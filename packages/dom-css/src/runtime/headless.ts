@@ -59,6 +59,7 @@ export function createHeadlessCSSRuntime(): CSSRuntime {
       type: 'document',
       children: readNodes(parseFragment(html).childNodes)
     }),
-    computeStyles: async (document, cssText) => computeHeadlessStyles(document, cssText)
+    computeStyles: async (document, cssText, { viewportWidth, windowWidth } = {}) =>
+      computeHeadlessStyles(document, cssText, viewportWidth ?? windowWidth)
   }
 }

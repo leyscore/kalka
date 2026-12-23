@@ -77,6 +77,9 @@
 - A page written as HTML hides the layers you hide, no longer takes the dark colors of your computer's theme on the canvas, shows to its end when it starts with a heading, and is as wide in Present as on the canvas when it is one element.
 - HTML that is pasted, opened from a file or a link, or brought in from Claude Design keeps the code it was written with, as pages an agent writes do.
 - A page that uses components of the library keeps its own code around them.
+- An instance in a page keeps how its component looks under the pointer and in narrow windows, with its transitions.
+- Outside the app, pages are read for the width of their window. Every `@media` rule applied, so a wide page got the padding meant for phones.
+- The tablet and phone versions of a page written as HTML are as wide as they say. One whose code sets a width stayed at that width. When the page has `@media` rules for that width, they decide how it looks there.
 - An artboard dragged into a page with code becomes part of that code instead of disappearing.
 - `kalka import` and the tools `kalka` runs without the app lay a page out from its code. Boxes with no height were 100 px tall and their content overlapped.
 - `kalka eval`, `kalka tool call` and `kalka diff apply` write their edits into the code of a page, which showed the old code once saved.
@@ -109,6 +112,7 @@
 - Undoing right after the arrow keys moved a layer undoes that move. It undid the step before it, which could take away the page just drawn.
 - With pages drawn from their own HTML: resizing a page or painting a card keeps its other colors, grouped layers stay in their place, and a layer its page lays out stays on its element when the arrow keys push it. A new width for a page is the only thing that changes in its code, a card of a grid moves with the pointer or the arrow keys without the others, and grouping a few cards moves none of them.
 - Screens an agent draws together keep the places it gives them on a page that already has some, instead of landing on top of each other, and pages that several agents draw at the same moment go side by side.
+- Whisper and Parakeet dictate on Macs from macOS 13.3 on. They started only on the version of macOS that packaged the app.
 - Dictation uses the speech model built into macOS 26 again: the app was packaged without the tool that reaches it, and fell back to another model without a word.
 - An icon swapped in an instance follows its component again once the swap is undone, and redo swaps it again.
 - A reply the connection cut in the middle says Cut off under it, also once the conversation is reopened, and the message names the connection instead of the provider settings.

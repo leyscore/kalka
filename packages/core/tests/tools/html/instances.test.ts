@@ -78,6 +78,32 @@ describe('components in a page kept as it was written', () => {
     expect(last().written?.html).not.toContain('Get started')
   })
 
+  test('look under the pointer as their component does, each by the same rules', async () => {
+    const { graph, run, last } = await setup()
+    await run('write_html', {
+      html: `<style>:root { --hot: #C00 }
+.card { background: #FFF; transition: background .2s }
+.card:hover { background: var(--hot); color: white }
+.card:hover span { color: blue }
+.card::after { content: "" }
+@media (max-width: 90px) { .card { padding: 2px } }</style>
+<a class="card" style="display: flex"><span>Open</span></a>`
+    })
+    await run('create_component', { id: last().id })
+    graph.updateNode(last().id, { name: 'Card' })
+    const tag = '<kalka-instance component="Card"></kalka-instance>'
+    await run('write_html', { html: `<main style="width: 800px">${tag}${tag}</main>` })
+    const code = expectDefined(last().written).html
+    expect(code.match(/transition: background \.2s/g)).toHaveLength(2)
+    expect(code.match(/:hover/g)).toHaveLength(2)
+    expect(code).toContain(':hover { background: #C00 !important; color: white; }')
+    expect(code).toMatch(/:hover \.[\w-]+ \{ color: blue !important; \}/)
+    expect(code.match(/::after/g)).toHaveLength(1)
+    expect(code.match(/@media/g)).toHaveLength(1)
+    expect(code).not.toContain('var(')
+    expect(code).not.toContain('; padding: 2px')
+  })
+
   test('are no page of their own', async () => {
     const { run, last } = await setup()
     await run('write_html', { html: '<kalka-instance component="Button"></kalka-instance>' })
