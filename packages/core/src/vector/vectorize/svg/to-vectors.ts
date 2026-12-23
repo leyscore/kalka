@@ -27,14 +27,22 @@ import type {
 import { parseSVGDocument } from '#core/io/formats/svg/document'
 import { parseSVGSize, parseSVGViewBox } from '#core/io/formats/svg/metadata'
 import { computeAccurateBounds } from '#core/vector/segment'
+import { turnedVector } from '#core/vector/vectorize/placement'
 
-import { parseSVGGradients, resolveGradientFill, type SVGGradients } from './gradients'
+import {
+  parseSVGGradients,
+  resolveGradientFill,
+  layerMatrix,
+  type PaintedPlace,
+  type SVGGradients
+} from './gradients'
 import {
   fittedViewport,
   mapSVGPathToViewport,
   stretchedViewport,
   svgMatrix,
   transformSVGPath,
+  turnOf,
   type SVGViewport
 } from './transform'
 
@@ -57,9 +65,14 @@ export interface VectorizedPath extends Surrounded, Pick<SceneNode, 'fills' | 's
   vectorNetwork: VectorNetwork
   /** From the shape's own coordinates to the box the SVG is drawn in. */
   matrix: Mat3
+  /** The degrees its layer is turned by, for a shape of a page that is without being skewed. */
+  turn: number
 }
 
-export type VectorizedTextRun = SVGTextRun & Pick<SceneNode, 'fills'>
+export interface VectorizedTextRun extends SVGTextRun, Pick<SceneNode, 'fills'> {
+  /** The gradient it is filled with, once its layer is as large as its words. */
+  gradient?: (layer: PaintedPlace['layer']) => Fill | null
+}
 export type VectorizedTextPiece = Omit<SVGTextPiece, 'runs'> & { runs: VectorizedTextRun[] }
 
 export interface VectorizedText extends Surrounded, Pick<SVGTextInfo, 'pathIndex'> {
@@ -106,7 +119,7 @@ export function svgToVectorPaths(
     viewport: preserveAspectRatio
       ? fittedViewport(ratio, space, bounds)
       : stretchedViewport(space, bounds),
-    gradients: parseSVGGradients(svgText),
+    gradients: parseSVGGradients(svgText, space),
     defaultColor,
     clips: new Map()
   }
@@ -120,41 +133,72 @@ export function svgToVectorPaths(
 }
 
 function drawPath(path: IconPathInfo, drawing: Drawing): { path: VectorizedPath; box: Rect } {
-  const { viewport, gradients, defaultColor } = drawing
+  const { viewport } = drawing
   const transform = path.transform ?? null
-  const solid = solidFillsOf(path, defaultColor)
+  const matrix = svgMatrix(transform, viewport)
+  const turn = isWritten(path) ? (turnOf(matrix) ?? 0) : 0
+  const solid = solidFillsOf(path, drawing)
   const data = mapSVGPathToViewport(transformSVGPath(path.d, transform), viewport)
   const vectorNetwork = parseSVGPath(data, path.fillRule, {
     // Open paths are closed for the fill only when no stroke would follow that edge.
     includeOpenRegions: solid.length > 0 && !path.stroke
   })
   const box = computeAccurateBounds(vectorNetwork)
-  const gradient = resolveGradientFill(path.fill, gradients, transform, viewport, box)
+  const paint = (name: string | null) => {
+    if (name === null || !isReference(name)) return null
+    const layer = turn === 0 ? { ...box, rotation: 0 } : turnedVector(vectorNetwork, turn)
+    const own = () => computeAccurateBounds(parseSVGPath(path.d, path.fillRule))
+    return resolveGradientFill(name, drawing.gradients, { matrix, layer, own })
+  }
+  const gradient = paint(path.fill)
   const drawn = {
     vectorNetwork,
     fills: gradient ? [{ ...gradient, opacity: path.fillOpacity }] : solid,
-    strokes: strokesOf(path, box, drawing),
+    strokes: strokesOf(path, paint, drawing),
     clips: path.clipPaths && drawClips(path.clipPaths, drawing, box),
     elements: path.elements,
-    matrix: svgMatrix(transform, viewport)
+    matrix,
+    turn
   }
   return { path: drawn, box }
 }
 
 function drawText(text: SVGTextInfo, drawing: Drawing): VectorizedText {
+  const matrix = svgMatrix(text.transform, drawing.viewport)
+  const isPage = text.elements.at(-1)?.element !== undefined
   const pieces = text.pieces.map((piece) => ({
     ...piece,
-    runs: piece.runs.map((run) => ({
-      ...run,
-      fills: [solidFill(run.fill ?? 'currentColor', run.fillOpacity, drawing.defaultColor)]
-    }))
+    runs: piece.runs.map((run) => ({ ...run, ...textPaint(run, matrix, drawing, isPage) }))
   }))
   return {
     pieces,
-    matrix: svgMatrix(text.transform, drawing.viewport),
+    matrix,
     clips: text.clipPaths && drawClips(text.clipPaths, drawing, null),
     elements: text.elements,
     pathIndex: text.pathIndex
+  }
+}
+
+function textPaint(
+  { fill, fillOpacity }: SVGTextRun,
+  matrix: Mat3,
+  drawing: Drawing,
+  isPage: boolean
+): Pick<VectorizedTextRun, 'fills' | 'gradient'> {
+  const paint = fill ?? 'currentColor'
+  if (!isPage || !isReference(paint))
+    return { fills: [solidFill(paint, fillOpacity, drawing.defaultColor)] }
+  const color = colorInstead(paint, drawing)
+  return {
+    fills: color === null ? [] : [solidFill(color, fillOpacity, drawing.defaultColor)],
+    gradient(layer) {
+      const place = Matrix.multiply(Matrix.invert(matrix) ?? Matrix.identity(), layerMatrix(layer))
+      const corners = Matrix.mapPoints(place, [0, 0, layer.width, layer.height])
+      const [left, top, right, bottom] = corners
+      const own = () => ({ x: left, y: top, width: right - left, height: bottom - top })
+      const gradient = resolveGradientFill(paint, drawing.gradients, { matrix, layer, own })
+      return gradient && { ...gradient, opacity: fillOpacity }
+    }
   }
 }
 
@@ -169,13 +213,24 @@ function solidFill(paint: string, opacity: number, defaultColor: string): Fill {
 /** A reference to a paint, such as a pattern, rather than a color. */
 const isReference = (paint: string) => paint.trim().startsWith('url(')
 
-function solidFillsOf(path: IconPathInfo, defaultColor: string): Fill[] {
+/** Icons say `none` for shapes meant to be seen; a page means it. */
+const isWritten = ({ elements }: IconPathInfo) => elements.at(-1)?.element !== undefined
+
+/** The color after a reference to nothing the SVG has: `url(#gone) red`. */
+function colorInstead(paint: string, { gradients }: Drawing): string | null {
+  const [, id = '', color = ''] = /^\s*url\(([^)]*)\)\s*(.*)$/.exec(paint) ?? []
+  const isGone = !gradients.servers.has(id.replaceAll(/["'#\s]/g, ''))
+  return isGone && color && color !== 'none' ? color : null
+}
+
+function solidFillsOf(path: IconPathInfo, drawing: Drawing): Fill[] {
+  const { defaultColor } = drawing
   const { fill, stroke, fillOpacity } = path
-  // Icons say `none` for shapes meant to be seen; a page means it.
-  const isWritten = path.elements.at(-1)?.element !== undefined
-  if (fill === null && !stroke && !isWritten) return [solidFill(defaultColor, 1, defaultColor)]
-  if (!fill || fill === 'none' || (isWritten && isReference(fill))) return []
-  return [solidFill(fill, fillOpacity, defaultColor)]
+  if (fill === null && !stroke && !isWritten(path))
+    return [solidFill(defaultColor, 1, defaultColor)]
+  if (!fill || fill === 'none') return []
+  const paint = isWritten(path) && isReference(fill) ? colorInstead(fill, drawing) : fill
+  return paint === null ? [] : [solidFill(paint, fillOpacity, defaultColor)]
 }
 
 /** How much longer a length across a path is drawn than written, such as that of its stroke. */
@@ -184,12 +239,17 @@ function lengthScale(transform: string | null, viewport: SVGViewport): number {
   return Matrix.scaleOf(svgMatrix(transform, viewport))
 }
 
-function strokesOf({ stroke, transform }: IconPathInfo, box: Rect, drawing: Drawing): Stroke[] {
+function strokesOf(
+  { stroke, transform }: IconPathInfo,
+  paint: (name: string) => Fill | null,
+  drawing: Drawing
+): Stroke[] {
   if (!stroke) return []
-  const { viewport, defaultColor, gradients } = drawing
-  const gradient = resolveGradientFill(stroke.paint, gradients, transform, viewport, box)
-  if (!gradient && isReference(stroke.paint)) return []
-  const color = gradient ? gradient.color : colorOf(stroke.paint, defaultColor)
+  const { viewport, defaultColor } = drawing
+  const gradient = paint(stroke.paint)
+  const plain = isReference(stroke.paint) ? colorInstead(stroke.paint, drawing) : stroke.paint
+  if (!gradient && plain === null) return []
+  const color = gradient ? gradient.color : colorOf(plain ?? stroke.paint, defaultColor)
   const scale = lengthScale(transform, viewport)
   const drawn = strokeOf({ ...stroke, width: stroke.width * scale }, color)
   const dashPattern = stroke.dashes?.map((length) => length * scale)

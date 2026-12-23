@@ -56,6 +56,16 @@ describe('HTMLSource', () => {
     expect(source.states(id)).toHaveLength(1)
   })
 
+  test('tells what wins for the elements in another while nothing is done to them', () => {
+    const css = 'b { top: 0 } .on { top: 1px !important } b:hover { top: 2px }'
+    const source = read(`<style>${css}</style><p><b class="on" style="top: 3px">x</b><b>y</b></p>`)
+    const said = source.atRest(idOf(source, 'p'), ['top', 'left'], { width: 1200 })
+    expect([...said.values()].map((values) => [...values])).toEqual([
+      [['top', '1px']],
+      [['top', '0']]
+    ])
+  })
+
   test('tells its rules, changes one and adds another beside it', () => {
     const source = read(PAGE)
     expect(source.rules()).toEqual([

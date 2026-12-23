@@ -52,6 +52,38 @@ test('shapes of an SVG drag, and undo brings the code back', async ({ page }) =>
   canvas.assertNoErrors()
 })
 
+test('a turned shape has a turned outline, and its gradient is edited in the panel', async ({
+  page
+}) => {
+  const stops = (last: string) =>
+    `<stop offset="0" stop-color="gold"/><stop offset="${last}" stop-color="tomato"/>`
+  const canvas = await writePage(
+    page,
+    `<style>body{margin:0;width:400px;height:300px}#leaf{rotate:30deg;transform-origin:100px 100px}</style>
+<svg width="200" height="200"><defs><linearGradient id="sun">${stops('1')}</linearGradient></defs><path id="leaf" d="M40 80h120v40h-120z" fill="url(#sun)"/></svg>`
+  )
+  const before = await writtenCode(page)
+  await pick(page, 'leaf')
+  const outline = () =>
+    page.evaluate(() => {
+      const store = window.kalka?.getStore?.()
+      const [id] = store?.state.selectedIds ?? []
+      const { width, height, rotation } = store?.graph.getNode(id) ?? {}
+      return [width, height, rotation].map((value) => Math.round(value ?? Number.NaN))
+    })
+  expect(await outline()).toEqual([120, 40, 30])
+
+  await page.getByTestId('fill-picker-swatch').first().click()
+  const handles = page.getByTestId('fill-picker-gradient-bar').getByRole('slider')
+  await expect(handles).toHaveCount(2)
+  await handles.last().press('ArrowLeft')
+  await expect.poll(() => writtenCode(page)).toBe(before.replace(stops('1'), stops('99%')))
+  await page.keyboard.press('Escape')
+  await undo(page)
+  await expect.poll(() => writtenCode(page)).toBe(before)
+  canvas.assertNoErrors()
+})
+
 test('typing in the text of an SVG writes in its code, and its layer fits', async ({ page }) => {
   const canvas = await writePage(page, PAGE)
   const before = await writtenCode(page)

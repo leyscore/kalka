@@ -7,9 +7,21 @@ import { addDrawing } from '#core/tools/html/drawing'
 
 import { expectDefined } from './assert'
 
+interface DrawnPage {
+  /** The rules of the page. */
+  css?: string
+  /** What the browser reads in the place of a text of the markup, such as a `class`. */
+  read?: Readonly<Record<string, string>>
+}
+
 /** An editor on a page that is one `<svg>` of 100 by 100 pixels, with the layers it draws. */
-export function setupDrawing(inside: string, attributes = 'viewBox="0 0 100 100"') {
-  const html = `<main><svg ${attributes}>${inside}</svg></main>`
+export function setupDrawing(
+  inside: string,
+  attributes = 'viewBox="0 0 100 100"',
+  { css, read = {} }: DrawnPage = {}
+) {
+  const head = css === undefined ? '' : `<style>${css}</style>`
+  const html = `${head}<main><svg ${attributes}>${inside}</svg></main>`
   const editor = createEditor()
   const { graph } = editor
   const written = { html }
@@ -31,9 +43,14 @@ export function setupDrawing(inside: string, attributes = 'viewBox="0 0 100 100"
       name: 'svg',
       writtenElement: idOf('svg')
     }).id
-    addDrawing(graph, ids.svg, markup.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"'))
+    const drawn = Object.entries(read).reduce(
+      (text, [written, computed]) => text.replaceAll(written, computed),
+      markup.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"')
+    )
+    addDrawing(graph, ids.svg, drawn)
   })
   const code = () => expectDefined(graph.getNode(ids.artboard)?.written).html
+  const insideOf = (text: string) => text.replace(/^.*?<main><svg[^>]*>|<\/svg><\/main>$/gs, '')
   const layer = (name: string, nth = 0): SceneNode =>
     expectDefined(
       graph
@@ -46,7 +63,7 @@ export function setupDrawing(inside: string, attributes = 'viewBox="0 0 100 100"
     editor,
     svg: expectDefined(graph.getNode(ids.svg)),
     layer,
-    inside: () => code().replace(/^<main><svg[^>]*>|<\/svg><\/main>$/g, ''),
+    inside: () => insideOf(code()),
     /** Makes an edit, tells what the SVG then holds, and checks that undo gives it all back. */
     edit(change: () => void): string {
       const was = code()
@@ -56,7 +73,7 @@ export function setupDrawing(inside: string, attributes = 'viewBox="0 0 100 100"
       expect(code()).toBe(was)
       editor.redoAction()
       expect(code()).toBe(edited)
-      return edited.replace(/^<main><svg[^>]*>|<\/svg><\/main>$/g, '')
+      return insideOf(edited)
     }
   }
 }
