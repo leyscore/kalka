@@ -12,6 +12,7 @@ import type { GUID } from '@kalka/scene-graph/primitives'
 
 import { withFigExportRuntime } from '#core/canvas/text/shape'
 import { IS_BROWSER, IS_TAURI } from '#core/constants'
+import { withEveryPage } from '#core/io/every-page'
 import {
   exportSchema,
   figExportRecordOptions,
@@ -23,12 +24,6 @@ import {
 } from '#core/io/formats/fig/export-setup'
 import { archiveImagesNamedForFigma, writePatchedFigFile } from '#core/io/formats/fig/patch/export'
 import { sceneNodeToKiwi } from '#core/kiwi/fig/node-change/serialize'
-import { cloneSceneGraphForFigExport } from '#core/kiwi/fig/parse/transfer'
-import {
-  hasPendingReaderPages,
-  populateFigInternalPages,
-  populateReaderExport
-} from '#core/kiwi/fig/session/document-state'
 import { originalFigArchive } from '#core/kiwi/fig/session/original-archive'
 
 import { hasDeletedComponents, withDeletedComponents } from './deleted-components'
@@ -136,15 +131,8 @@ async function writeFigFile(
   options: FigFileExtrasOptions
 ): Promise<Uint8Array> {
   await initCodec()
-  populateFigInternalPages(sourceGraph)
-  // The export reads the document itself and writes nothing to it. Only pages still in the
-  // archive need a copy, which they load into instead of the document.
-  let graph = sourceGraph
-  if (hasPendingReaderPages(sourceGraph)) {
-    graph = cloneSceneGraphForFigExport(sourceGraph)
-    populateReaderExport(sourceGraph, graph)
-  }
-  graph = withDeletedComponents(graph)
+  // The export reads the document itself and writes nothing to it.
+  const graph = withDeletedComponents(withEveryPage(sourceGraph))
   const setup = await prepareFigExport(graph, runtime)
   const { compiled, schemaDeflated } = exportSchema(graph)
   const { canvasEntries, internalCanvasGuid, localIdCounter, blobs } = setup

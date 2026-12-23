@@ -8,6 +8,7 @@ import { presenceOf } from '@/app/presence/registry'
 
 import { expectDefined, getNodeOrThrow } from '#tests/helpers/assert'
 import { createMemoryRooms } from '#tests/helpers/collab/memory-transport'
+import { layersByPage, openSiteOnFirstPage, SITE_LAYERS } from '#tests/helpers/fig/site'
 
 const ROOM_A = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
 const ROOM_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
@@ -67,6 +68,19 @@ describe('room sessions', () => {
       expect(guest.graph.rootId).toBe(host.graph.rootId)
       expect(getNodeOrThrow(guest.graph, 'host:1').name).toBe('Card')
       expect(guest.state.documentName).toBe('Checkout flow')
+    })
+  })
+
+  test('the pages its .fig has and nobody opened yet arrive too', async () => {
+    await withRooms(async (open, settle) => {
+      const host = newStore('Site')
+      host.replaceGraph(await openSiteOnFirstPage())
+      open({ roomId: ROOM_A, store: host, origin: 'shared' }).shareDocument()
+      const guest = newStore('Shared file')
+      open({ roomId: ROOM_A, store: guest, origin: 'joined' })
+      await settle()
+      await settle()
+      expect(layersByPage(guest.graph)).toEqual(SITE_LAYERS)
     })
   })
 

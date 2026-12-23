@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- A `.fig` of several pages saved as `.kalka`, duplicated, kept as a version or shared live before all its pages were opened keeps what they hold: those never opened were written empty. The `.fig` itself was never changed.
+
 ## 0.2.5 — 2026-12-22
 
 ### Fixed

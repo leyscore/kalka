@@ -12,6 +12,8 @@ import {
   type SceneNode
 } from '@kalka/scene-graph'
 
+import { withEveryPage } from '#core/io/every-page'
+
 import { imageFilePath, imageHashFromPath, imageSourceResolver } from './assets'
 import { readClassRules, reconcileClasses, stylesFile } from './classes'
 import {
@@ -155,9 +157,10 @@ async function pageHTML(
 }
 
 export async function writeKalkaFolder(
-  graph: SceneGraph,
+  source: SceneGraph,
   options: KalkaWriteOptions = {}
 ): Promise<KalkaFile[]> {
+  const graph = withEveryPage(source)
   const files: KalkaFile[] = []
   const text = (path: string, content: string) =>
     files.push({ path, content: encoder.encode(content) })
