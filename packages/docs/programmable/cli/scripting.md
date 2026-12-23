@@ -31,7 +31,7 @@ Longer scripts are easier in a file of their own:
 kalka eval landing.fig --stdin -o fixed.fig < fix-text.js
 ```
 
-Without a file, the script runs on the document open in the desktop app, where you watch it happen and can undo it.
+Give the command a file. Without one, it asks the open app to run the script, and the installed desktop app refuses: its security policy forbids running code from text. Only the app started from a checkout in development runs it, on the open document, where you can undo it. To change a document open in the installed app, call its tools with [`kalka tool call`](./app-control#calling-tools).
 
 ## What scripts can use {#supported-api-surface}
 

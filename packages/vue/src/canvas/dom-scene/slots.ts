@@ -45,6 +45,13 @@ import {
 
 /** Artboards woken in one frame at most, so a zoom out that shows many spreads the work. */
 const WAKES_PER_FRAME = 2
+/**
+ * Layers an artboard pictured on screen holds at most to wake while a zoom goes on. Loading and
+ * reading a document takes about a quarter of a millisecond a layer: a zoom past where snapshots
+ * stand in for artboards of 400 layers woke some twenty of them, and dropped a third of its
+ * frames. A larger one is drawn sharp once the zoom rests.
+ */
+const WAKES_IN_ZOOM_LAYERS = 100
 /** Artboards put to sleep in one frame at most. */
 const SLEEPS_PER_FRAME = 4
 /**
@@ -335,7 +342,8 @@ export class ArtboardSlots {
       // again from it instead, while the list stands in.
       const urgent =
         !view.resting &&
-        wakesDuringGesture(slot.tier, target, this.shownStretch(slot, view), !!slot.drawable)
+        wakesDuringGesture(slot.tier, target, this.shownStretch(slot, view), !!slot.drawable) &&
+        !(slot.tier === 'pictured' && this.holdsMoreThan(slot.id, WAKES_IN_ZOOM_LAYERS))
       if (urgent) target = 'visible'
       targets.set(slot, { target, urgent })
     }
@@ -349,6 +357,20 @@ export class ArtboardSlots {
     }
     this.refine(view)
     return left
+  }
+
+  /** Whether an artboard holds more than `most` layers, counted no further than that. */
+  private holdsMoreThan(artboardId: string, most: number): boolean {
+    const graph = this.host.graph()
+    const waiting = [artboardId]
+    let found = 0
+    for (let id = waiting.pop(); id !== undefined; id = waiting.pop()) {
+      const inside = graph.getNode(id)?.childIds ?? []
+      found += inside.length
+      if (found > most) return true
+      waiting.push(...inside)
+    }
+    return false
   }
 
   /**

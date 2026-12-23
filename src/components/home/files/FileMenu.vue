@@ -13,7 +13,7 @@ const { files } = useI18n()
 <template>
   <ButtonMenu :offset="6">
     <template #trigger>
-      <IconButton class="bg-white/90 shadow-sm" :label="files.fileActions({ name })">
+      <IconButton :label="files.fileActions({ name })">
         <icon-hugeicons-more-horizontal class="size-4" />
       </IconButton>
     </template>

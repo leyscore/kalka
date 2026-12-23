@@ -35,6 +35,7 @@
 - Kalka Snapshot copies the HTML and CSS of a site as it wrote them, instead of the values the browser worked out: hovers, sizes for each screen, variables and animations come along, and the code of the page reads like the site's. Tablet and Phone take them too, each at its own width, and so does a whole page: Parent now goes up to the page's body, header and footer included.
 - Kalka Snapshot looks like the app: the same panels, fields, typeface and icons, light or dark as your computer is, and its shortcuts are written the way your keyboard has them.
 - The models of Claude Code and Codex in Kalka follow the ones on your computer: when yours is newer than the copy Kalka's connection came with, Kalka runs yours, so a new model shows in the menu once your agent is up to date. Kalka installs nothing for it.
+- The files on Home seen as a list are lines you can scan: a small picture of each file, its name with Draft beside it, the date, and the three dots inside the line instead of in a white square on its edge.
 - Settings › Models chooses each model in the menu of the chat: a search, the models by who runs them and, for the agent that designs, how hard it thinks, in one row instead of three.
 - The field that asks the agent for a design on Home is wider, and so are the sizes under it.
 - What the pointer is on in the toolbar, menus, lists, tabs and side panels lights up in place, at once: the highlight that slid from one item to the next is gone.
@@ -89,6 +90,7 @@
 - With several layers selected, a press on one of them moves them all. Near the unseen handles of one, which on small layers was everywhere, it resized that one alone.
 - Selecting everything on a page and moving it follows the pointer in files of tens of thousands of layers: the screens are taken to their new place as they are, and a whole page moves as one picture instead of being gone through layer by layer. Letting go of them, and undoing the move, takes a fraction of the time.
 - Dragging a layer on a page of a hundred thousand no longer starts with a stutter: finding where it can be dropped, and naming the pictures of the screens, are prepared in short steps while nothing else goes on.
+- Zooming in on a page of large screens that hold turned or blended shapes stays fluid: on 77 screens and 36,000 layers, 57 to 60 images a second in our test, against 15 before. A large screen is drawn sharp as soon as the zoom stops.
 - Panning a page of thousands of screens seen from far drops fewer frames, most of all once every screen has its picture: each is drawn from a copy about its size on screen, and nothing looks for background work while the view moves.
 - A page whose screens hold a hundred thousand layers no longer runs out of memory while its pictures are made.
 - The copy kept in case of a crash, automatic saving and automatic versions no longer stop or slow a drag, a scroll or a zoom: they wait for its end.
@@ -259,6 +261,7 @@
 - Kalka Snapshot and Open from a URL bring over more of what a page looks like: a gradient inside letters no longer comes in as a filled block, a button in a line of text no longer breaks the line, fields, boxes limited in width and paragraphs keep their size, and text shadows, outlines, columns, floats, tables with single borders and text cut after some lines come along. The copy is also shorter, and leaves out the attributes a site keeps for its scripts.
 - A Kalka Snapshot copy pasted in a page that has its own style sheets keeps the look of its site, instead of taking the page's margins, type or a class of the same name.
 - Kalka Snapshot and Open from a URL bring the typeface of a site that links Google Fonts, or another site's fonts, instead of showing its text in a fallback, and the icons a site draws from an SVG file of its own, which came in empty.
+- Pressing Copy twice in a row in Kalka Snapshot, or holding the keys down, no longer gives a copy that cannot be seen, or leaves the element hidden on the site.
 - In the web version, and as WebP everywhere, an image exported from a page written as HTML looks as it does on the canvas: titles keep their font and weight, and stay where they are.
 
 ### Performance

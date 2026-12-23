@@ -82,12 +82,12 @@ export const filesHeading = tv({
   variants: { place: { home: 'text-md', files: 'font-display text-2xl tracking-[-0.03em]' } }
 })
 
-/** The files under the title: cards in columns, or rows on one quiet panel. */
+/** The files under the title: cards in columns, or rows whose pictures line up with the title. */
 export const filesLayout = tv({
   variants: {
     view: {
       grid: 'grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2 lg:grid-cols-4',
-      list: 'overflow-hidden rounded-xl bg-card'
+      list: '-mx-2 flex flex-col gap-0.5'
     }
   }
 })
