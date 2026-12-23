@@ -239,6 +239,7 @@
 
 ### Performance
 
+- Writing a large document needs much less memory: a page is written and checked a few artboards at a time, instead of holding every layer of the page twice until the end. The history writes one of these a while after a file opens, so a document of 100,000 layers no longer swells at that moment.
 - The Mac app is a much smaller download and takes less room on disk. A first dictation on a Mac without a speech model of its own now downloads Whisper for the app's built-in engine, which runs it natively.
 - Artboards fill in faster while a large page opens: the browser is asked once for each layer whether it is turned, no longer once for every layer inside it.
 - A `.fig` file full of instances opens faster: a file of 8,000 instances in about 3.5 seconds instead of 5, a large design kit in about a fifth less time.
