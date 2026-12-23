@@ -8,6 +8,7 @@ import { laidOutByPage, layerCSS, px, styleEdits } from '@kalka/scene-graph/css-
 import { drawingAround, drawingHolding } from '#core/editor/page-elements/drawings'
 import { renderSVGNode } from '#core/io/formats/svg/node'
 
+import { ComponentStates } from './component-states'
 import { newElement } from './drawing/outline'
 import { inlineStyleOf, styleable } from './element'
 
@@ -148,10 +149,20 @@ class StructureWriter {
       const element = parent && this.elementOf(parent)
       if (parent && element !== null && element !== undefined) this.writeChildren(parent, element)
     }
+    this.writeStates()
     const gone = [...this.changes.gone].filter((element) => !this.isDefinition(element))
     for (const element of gone) if (this.layers.get(element)?.isCopy) this.keepForUses(element)
     for (const element of gone)
       if (!this.layers.has(element)) this.source.edit({ op: 'remove', id: element })
+  }
+
+  /** The instances that came in look under the pointer as their components do. */
+  private writeStates(): void {
+    const states = new ComponentStates(this.graph, this.source, this.artboard)
+    for (const id of this.changes.arrived) {
+      const layer = this.graph.getNode(id)
+      if (layer?.type === 'INSTANCE') states.write(layer, (each) => this.given.get(each.id) ?? null)
+    }
   }
 
   /** Whether an element draws nothing itself: what went is one of the `<use>`s that draw it. */

@@ -111,3 +111,41 @@ test('a page that uses a component keeps its code, with the component in it', as
   await canvas.waitForRender()
   expect((await instances(page)).map(({ words }) => words)).toEqual(['Start', 'Start'])
 })
+
+test('an instance in a page looks under the pointer as its component does', async ({ page }) => {
+  await writePage(
+    page,
+    `<style>:root { --hot: rgb(200, 0, 0) }
+.card { display: inline-flex; padding: 12px; background: white; transition: background .2s }
+.card:hover { background: var(--hot) } .card:hover span { color: blue }
+.card::before { content: "→" } .card:hover::before { color: red }
+.dot { width: 40px; height: 20px } .dot::after { content: "" } .dot:hover::after { content: "+" }
+@media (max-width: 600px) { .card { padding: 4px } }</style>
+<a class="card"><span>Open</span><i class="dot"></i></a>`
+  )
+  await page.evaluate(async () => {
+    const run = (name: string, args: Record<string, unknown>) =>
+      window.kalka?.test?.automation?.('tool', { name, args })
+    const store = window.kalka?.getStore?.()
+    const drawn = () => store?.graph.getChildren(store.graph.getPages()[0].id).at(-1)?.id
+    await run('create_component', { id: drawn() })
+    await run('rename_node', { id: drawn(), name: 'Button' })
+  })
+  await call(page, 'write_html', { html: PAGE })
+  const written = await code(page)
+  if (!written) throw new Error('The page lost its code')
+
+  // The page as it leaves Kalka, under a real pointer.
+  await page.goto('about:blank')
+  await page.setContent(written)
+  const cards = page.locator('.card')
+  await expect(cards).toHaveCount(2)
+  for (const card of [cards.first(), cards.last()]) {
+    await expect(card).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+    await expect(card).toHaveCSS('transition-duration', '0.2s')
+    await card.hover()
+    await expect(card).toHaveCSS('background-color', 'rgb(200, 0, 0)')
+    await expect(card.getByText('Open')).toHaveCSS('color', 'rgb(0, 0, 255)')
+    await page.mouse.move(0, 0)
+  }
+})

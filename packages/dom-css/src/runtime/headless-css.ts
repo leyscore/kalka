@@ -1,6 +1,7 @@
 import { parse } from '@acemir/cssom'
 
 import type { DesignDocument, DesignNode, DesignStyleDeclaration } from '../types'
+import { mediaApplies } from './media-query'
 import { parseSelector, SelectorIndex, subjectOf, type Subject } from './selectors'
 import { expandShorthands } from './shorthands'
 
@@ -10,13 +11,22 @@ const INHERITED = ['color', 'font-family', 'font-size', 'font-weight', 'line-hei
 /** `rem` in pixels, with no page to say otherwise. */
 const REM = 16
 
-/** The style rules of a sheet in order, those of conditional blocks taken to apply. */
-function* styleRules(rules: readonly CSSRule[]): Generator<CSSStyleRule> {
+/** How wide a fragment's window is when nothing says, as in a browser. */
+const WINDOW_WIDTH = 1000
+
+/**
+ * The style rules of a sheet in order, for a window this wide. Those of conditional blocks other
+ * than `@media` are taken to apply.
+ */
+function* styleRules(rules: readonly CSSRule[], width: number): Generator<CSSStyleRule> {
   const setsStyle = (rule: CSSRule): rule is CSSStyleRule =>
     'selectorText' in rule && 'style' in rule
   for (const rule of rules) {
     if (setsStyle(rule)) yield rule
-    else if ('cssRules' in rule && Array.isArray(rule.cssRules)) yield* styleRules(rule.cssRules)
+    else if ('media' in rule && !mediaApplies((rule as CSSMediaRule).media.mediaText, width))
+      continue
+    else if ('cssRules' in rule && Array.isArray(rule.cssRules))
+      yield* styleRules(rule.cssRules, width)
   }
 }
 
@@ -58,8 +68,8 @@ interface CascadeEntry {
 class Cascade {
   readonly #rules = new SelectorIndex<CascadeEntry>()
 
-  constructor(cssText: string) {
-    const rules = [...styleRules(parse(cssText).cssRules)]
+  constructor(cssText: string, width: number) {
+    const rules = [...styleRules(parse(cssText).cssRules, width)]
     const variables: DesignStyleDeclaration = {}
     for (const rule of rules)
       if (selectorsOf(rule).includes(':root')) Object.assign(variables, readStyle(rule.style, {}))
@@ -111,7 +121,11 @@ function withStyle(
  * is no browser: it knows tags, ids and classes, variables of `:root`, and inheritance for text,
  * and computes no layout.
  */
-export function computeHeadlessStyles(document: DesignDocument, cssText = ''): DesignDocument {
-  const cascade = new Cascade(cssText)
+export function computeHeadlessStyles(
+  document: DesignDocument,
+  cssText = '',
+  width = WINDOW_WIDTH
+): DesignDocument {
+  const cascade = new Cascade(cssText, width)
   return { ...document, children: document.children.map((node) => withStyle(node, cascade, null)) }
 }

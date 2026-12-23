@@ -73,6 +73,8 @@
 
 - HTML that is pasted, opened from a file or a link, or brought in from Claude Design keeps the code it was written with, as pages an agent writes do.
 - A page that uses components of the library keeps its own code around them.
+- An instance in a page keeps how its component looks under the pointer and in narrow windows, with its transitions.
+- Outside the app, pages are read for the width of their window. Every `@media` rule applied, so a wide page got the padding meant for phones.
 - An artboard dragged into a page with code becomes part of that code instead of disappearing.
 - `kalka import` and the tools `kalka` runs without the app lay a page out from its code. Boxes with no height were 100 px tall and their content overlapped.
 - `kalka eval`, `kalka tool call` and `kalka diff apply` write their edits into the code of a page, which showed the old code once saved.

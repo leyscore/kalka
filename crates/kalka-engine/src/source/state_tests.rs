@@ -38,6 +38,7 @@ fn state<'a>(name: &'a str) -> NewState<'a> {
         media: None,
         state: Some(name),
         pseudo: None,
+        of: None,
     }
 }
 
@@ -171,6 +172,7 @@ fn a_new_state_styles_one_element() {
         media: Some("(max-width:600px)"),
         state: None,
         pseudo: Some("before"),
+        of: None,
     };
     source.add_state(text, &narrow, "color", "red").unwrap();
     let expected = PAGE
@@ -201,6 +203,7 @@ fn a_new_window_gets_its_media_and_a_page_without_styles_a_sheet() {
         media: Some("(max-width: 600px)"),
         state: None,
         pseudo: None,
+        of: None,
     };
     for (page, expected) in [
         ("<p id=\"a:b\">x</p>", "<style>\n@media (max-width: 600px) {\n  #a\\:b { top: 0; }\n}\n</style>\n<p id=\"a:b\">x</p>"),
@@ -359,4 +362,22 @@ fn elements_say_what_wins_at_rest() {
     let said = source.at_rest(svg, &["fill", "r", "stroke"], &wide(&[]));
     let wins = r#"["fill","blue"],["r","1"],["r","2"],["fill","green"],["fill","red"]"#;
     assert_eq!(said, Some(format!("[[{circle},[{wins}]]]")));
+}
+
+#[test]
+fn a_new_state_can_be_of_an_element_around_or_before() {
+    let mut source = Source::new("<div class=\"a\"><i>1</i><b>2</b></div>");
+    let [a, i, b] = ["div", "i", "b"].map(|tag| id_of(&source, tag, 0));
+    let of = |of| NewState {
+        of: Some(of),
+        ..state("hover")
+    };
+    source.add_state(b, &of(a), "color", "red").unwrap();
+    source.add_state(b, &of(i), "color", "blue").unwrap();
+    assert!(source.text().contains(".a:hover .b-2 { color: red; }"));
+    assert!(source.text().contains(".i-2:hover ~ .b-2 { color: blue; }"));
+    assert_eq!(
+        source.add_state(a, &of(b), "color", "red"),
+        Err(Refusal::Misread)
+    );
 }
