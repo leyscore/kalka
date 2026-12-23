@@ -448,7 +448,8 @@ class Converter {
   private attribute(node: number, name: string): string | undefined {
     const attributes = this.nodes.attributes?.[node] ?? []
     for (let index = 0; index + 1 < attributes.length; index += 2) {
-      if (this.strings[attributes[index]] === name) return this.strings[attributes[index + 1]]
+      // An empty value has no string of its own.
+      if (this.strings[attributes[index]] === name) return this.strings[attributes[index + 1]] ?? ''
     }
     return undefined
   }

@@ -2,9 +2,9 @@ import { describe, expect, test } from 'bun:test'
 
 import { captured, type TestBox } from '#core-tests/display-list/capture'
 
-import { displayListFromSnapshot, type DisplayOp } from '#core/display-list'
-
 import { OWN_BACKGROUND_ATTR } from '@kalka/scene-graph'
+
+import { displayListFromSnapshot, type DisplayOp } from '#core/display-list'
 
 const PAGE: TestBox[] = [
   { name: 'HTML', parent: -1, bounds: [0, 0, 200, 100] },
