@@ -1,17 +1,20 @@
-import { omit, pick } from 'es-toolkit/object'
+import { omit, pick, pickBy } from 'es-toolkit/object'
+import { isEmptyObject } from 'es-toolkit/predicate'
 import { toRaw } from 'vue'
 
-import type { Editor } from '@kalka/core/editor'
+import { drawingHolding, type Editor } from '@kalka/core/editor'
 import {
   cloneInstanceOverrideState,
   findInstanceAncestor,
   recordInstanceOverride,
+  writtenArtboard,
   type InstanceOverrideState,
   type SceneNode
 } from '@kalka/scene-graph'
 import { createResizeSnapshot } from '@kalka/scene-graph/resize'
 
 import { commitCellResize } from '#vue/shared/input/resize/cell'
+import { movedEdges } from '#vue/shared/input/resize/rect'
 import { optionalEditorState } from '#vue/shared/input/snap'
 import type { DragResize } from '#vue/shared/input/types'
 
@@ -136,6 +139,38 @@ function commitAlone(d: DragResize, resized: Partial<SceneNode>, editor: Editor)
   })
 }
 
+/** Whether a page kept as it was written lays out what is in a layer, or draws it in one of its SVGs. */
+function isInPage({ graph }: Editor, node: SceneNode): boolean {
+  if (node.writtenElement === null && !node.written) return false
+  return writtenArtboard(graph, node) !== null && !drawingHolding(graph, node.parentId)
+}
+
+/**
+ * Records the resize of an element of a page: the sides that were dragged, alone. Its page lays
+ * out what is in it, whose sizes would otherwise be written into the code for good.
+ */
+function commitInPage(d: DragResize, resized: Partial<SceneNode>, editor: Editor) {
+  const { before, handle, nodeId } = d
+  const original = boxBefore(d)
+  const { x: beside, y: above } = movedEdges(handle)
+  const { width = before.width, height = before.height } = resized
+  // Shift keeps the proportions, which sizes the side across the edge dragged too.
+  const isScaled = Math.abs(width * before.height - height * before.width) < before.width
+  const sides = [
+    ...(beside !== null || isScaled ? (['x', 'width'] as const) : []),
+    ...(above !== null || isScaled ? (['y', 'height'] as const) : [])
+  ]
+  const changes = pickBy(pick(resized, sides), (value, side) => value !== before[side])
+  endPreview(d, editor)
+  if (isEmptyObject(changes)) return
+  keepingOnlyOwnOverrides(editor, nodeId, Object.keys(changes), [], () =>
+    editor.graph.preserveSourceMetadataDuring(() => editor.updateNode(nodeId, changes))
+  )
+  forgetImportedGeometry(nodeId, editor)
+  editor.commitResize(nodeId, original)
+  editor.requestRepaint()
+}
+
 /** Puts the layers back as they were at the press. */
 function endPreview(d: DragResize, { graph }: Editor) {
   graph.updateNodePreview(d.nodeId, boxBefore(d))
@@ -150,7 +185,8 @@ function commitResizedLayer(d: DragResize, editor: Editor) {
   const node = editor.graph.getNode(d.nodeId)
   if (!node) return
   const resized = resizedFields(node)
-  if (d.inside) commitWithDescendants(d, d.inside, resized, editor)
+  if (isInPage(editor, node)) commitInPage(d, resized, editor)
+  else if (d.inside) commitWithDescendants(d, d.inside, resized, editor)
   else commitAlone(d, resized, editor)
 }
 

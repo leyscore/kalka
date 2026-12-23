@@ -1,8 +1,7 @@
 import { isEqual, omit } from 'es-toolkit'
 
 import {
-  mayShowAtRest,
-  pageWidths,
+  changesBetween,
   readingWritten,
   WRITTEN_PAGE_CSS,
   writtenMarkup,
@@ -215,11 +214,7 @@ export async function readForWidth(
 ): Promise<boolean> {
   const { written, width } = artboard
   if (!written) return false
-  const applied = (wide: number) =>
-    pageWidths(written).map((widths) =>
-      mayShowAtRest({ media: [{ text: '', ...widths }], states: [], pseudo: null }, wide)
-    )
-  if (isEqual(applied(from), applied(width))) return false
+  if (!changesBetween(written, from, width)) return false
   const now = { code: written, width }
   const made = await readBetween(graph, artboard, { ...now, width: from }, now)
   return made === 'outdated' ? readForWidth(graph, artboard, from) : made !== null
