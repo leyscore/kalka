@@ -1,3 +1,4 @@
+import { drawnLayers } from '@kalka/scene-graph'
 import { getWorldMatrix } from '@kalka/scene-graph/coordinate'
 import Matrix from '@kalka/scene-graph/matrix'
 import type { Color } from '@kalka/scene-graph/primitives'
@@ -121,7 +122,7 @@ function screenCorners(context: OverlayContext, nodeId: string): number[] | null
   const { graph, view } = context
   const node = graph.getNode(nodeId)
   if (!node) return null
-  const corners = Matrix.mapPoints(getWorldMatrix(node, graph), [
+  const corners = Matrix.mapPoints(getWorldMatrix(node, drawnLayers(graph)), [
     0,
     0,
     node.width,

@@ -1,5 +1,5 @@
 import type { Editor } from '@kalka/core/editor'
-import type { SceneNode } from '@kalka/scene-graph'
+import { drawnLayers, type SceneNode } from '@kalka/scene-graph'
 import { getWorldMatrix } from '@kalka/scene-graph/coordinate'
 import { layoutGuideLines } from '@kalka/scene-graph/layout-guides'
 import Matrix from '@kalka/scene-graph/matrix'
@@ -28,7 +28,7 @@ function straightLine(a: Vector, b: Vector): ExplicitSnapTarget | null {
 
 function layoutGridLines(frame: SceneNode, editor: Editor): ExplicitSnapTarget[] {
   if (frame.layoutGrids.length === 0) return []
-  const toCanvas = getWorldMatrix(frame, editor.graph)
+  const toCanvas = getWorldMatrix(frame, drawnLayers(editor.graph))
   const lines: ExplicitSnapTarget[] = []
   for (const grid of frame.layoutGrids) {
     for (const { axis, position } of layoutGuideLines(frame, grid)) {

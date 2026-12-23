@@ -1,6 +1,6 @@
 import type { Editor, EditorState } from '@kalka/core/editor'
 import { regenerateFillGeometry } from '@kalka/core/vector'
-import { transformVectorNetwork, type SceneNode } from '@kalka/scene-graph'
+import { drawnLayers, transformVectorNetwork, type SceneNode } from '@kalka/scene-graph'
 import { getWorldMatrix } from '@kalka/scene-graph/coordinate'
 import Matrix from '@kalka/scene-graph/matrix'
 
@@ -59,7 +59,7 @@ export class LiveEdits {
     if (!edit) return null
     const { graph } = this.editor
     const node = graph.getNode(edit.nodeId)
-    const inverse = node ? Matrix.invert(getWorldMatrix(node, graph)) : null
+    const inverse = node ? Matrix.invert(getWorldMatrix(node, drawnLayers(graph))) : null
     if (!node || !inverse) return null
     const vectorNetwork = transformVectorNetwork(inverse, {
       vertices: edit.vertices,

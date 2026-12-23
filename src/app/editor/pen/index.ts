@@ -1,5 +1,10 @@
 import type { Editor, EditorState, Tool } from '@kalka/core/editor'
-import { transformVectorNetwork, type VectorNetwork, type VectorSegment } from '@kalka/scene-graph'
+import {
+  drawnLayers,
+  transformVectorNetwork,
+  type VectorNetwork,
+  type VectorSegment
+} from '@kalka/scene-graph'
 import { getWorldMatrix } from '@kalka/scene-graph/coordinate'
 
 /** A segment followed from one of its ends to the other. */
@@ -67,7 +72,10 @@ export function createPenActions(editor: Editor, state: EditorState) {
       const { graph } = editor
       const layer = graph.getNode(nodeId)
       if (layer?.type !== 'VECTOR' || !layer.vectorNetwork) return
-      const onPage = transformVectorNetwork(getWorldMatrix(layer, graph), layer.vectorNetwork)
+      const onPage = transformVectorNetwork(
+        getWorldMatrix(layer, drawnLayers(graph)),
+        layer.vectorNetwork
+      )
       state.penState = {
         ...drawnUpTo(onPage, endpoint),
         resumed: { id: nodeId, fills: [...layer.fills], strokes: [...layer.strokes] },

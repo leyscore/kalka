@@ -1,5 +1,6 @@
 import { getNodeEditCapability, type Editor } from '@kalka/core/editor'
-import { readIcon, type SceneNode } from '@kalka/scene-graph'
+import { drawnLayers, readIcon, type SceneNode } from '@kalka/scene-graph'
+import { getAbsolutePosition } from '@kalka/scene-graph/coordinate'
 
 import type { CanvasLabelKind } from '#vue/canvas/labels/edit'
 import type { HitTestFns } from '#vue/shared/input/select'
@@ -21,7 +22,7 @@ interface TextEditInputOptions {
 function editedText({ graph, state, textCaret }: Editor, cx: number, cy: number) {
   const node = state.editingTextId ? graph.getNode(state.editingTextId) : undefined
   if (!textCaret || !node) return null
-  const { x, y } = graph.getAbsolutePosition(node.id)
+  const { x, y } = getAbsolutePosition(node, drawnLayers(graph))
   return { caret: textCaret, node, x: cx - x, y: cy - y }
 }
 
