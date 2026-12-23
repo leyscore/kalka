@@ -1,6 +1,6 @@
 import { omit } from 'es-toolkit'
 
-import { isFigPagePending } from '@kalka/core/io/formats/fig'
+import { isFigPagePending, populateFigPage } from '@kalka/core/io/formats/fig'
 import type { SceneGraph } from '@kalka/scene-graph'
 
 /**
@@ -9,17 +9,24 @@ import type { SceneGraph } from '@kalka/scene-graph'
  * variables are the incoming ones. The root stays, with its comments and reviews, so the room
  * keeps its document and everyone in it receives the change like any other edit.
  *
- * A page still in the `.fig` the document was opened from stays as it is: nobody has changed what
- * it holds, which loads when it is shown. Replaced, it would load a second time over its copy.
+ * A page still in the `.fig` the document was opened from is loaded first: replaced before, it
+ * would load a second time over its copy. It stays in the file when it is one of `unchanged`,
+ * the pages nobody opened since `incoming` was kept, or when `incoming` holds nothing of it:
+ * versions once left out the pages that were not opened.
  */
-export function replaceDocumentContent(graph: SceneGraph, incoming: SceneGraph): void {
+export function replaceDocumentContent(
+  graph: SceneGraph,
+  incoming: SceneGraph,
+  unchanged: ReadonlySet<string> = new Set()
+): void {
   for (const [hash, data] of incoming.images) graph.images.set(hash, data)
+  const unread = new Set<string>()
+  for (const { id, childIds } of incoming.getChildren(incoming.rootId)) {
+    if (!isFigPagePending(graph, id)) continue
+    if (unchanged.has(id) || childIds.length === 0) unread.add(id)
+    else populateFigPage(graph, id)
+  }
   graph.withBufferedEvents(() => {
-    const unread = new Set(
-      incoming
-        .getChildren(incoming.rootId)
-        .flatMap(({ id }) => (graph.hasNode(id) && isFigPagePending(graph, id) ? [id] : []))
-    )
     for (const child of graph.getChildren(graph.rootId))
       if (!unread.has(child.id)) graph.deleteNode(child.id)
     const copy = (id: string, parentId: string) => {

@@ -1,6 +1,8 @@
 import { useTimeoutFn } from '@vueuse/core'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 
+import { isFigPagePending } from '@kalka/core/io/formats/fig'
+import type { SceneGraph } from '@kalka/scene-graph'
 import { randomHex } from '@kalka/scene-graph/random'
 
 import { chatDocumentId } from '@/app/ai/chat/history/document'
@@ -65,12 +67,26 @@ export function keepsCheckpoints(store: EditorStore): boolean {
   return (!roomId || !isServerRoom(roomId)) && !previewEntry(store) && !store.state.viewOnly
 }
 
+/**
+ * The pages of each version still in the `.fig` when it was kept, for as long as the document
+ * stays open. Those still there when it is restored have not changed, and need not be loaded.
+ */
+const unreadPages = new WeakMap<SceneGraph, Map<string, ReadonlySet<string>>>()
+
+function pagesInFile(graph: SceneGraph): ReadonlySet<string> {
+  const pages = graph.getPages().map(({ id }) => id)
+  return new Set(pages.filter((id) => isFigPagePending(graph, id)))
+}
+
 /** Adds the current state to the version history, under `label` if one is given. */
 export async function captureCheckpoint(
   store: EditorStore,
   kind: CheckpointKind,
   label: string | null = null
 ): Promise<CheckpointMeta> {
+  const { graph } = store
+  // Taken before the writing, so that a page opened meanwhile counts as opened.
+  const unread = pagesInFile(graph)
   const bytes = await writeVersion(store, kind === 'auto')
   const meta: CheckpointMeta = {
     id: randomHex(16),
@@ -82,6 +98,8 @@ export async function captureCheckpoint(
     byteLength: bytes.byteLength
   }
   await writeCheckpoint(meta, bytes)
+  const versions = unreadPages.get(graph) ?? new Map<string, ReadonlySet<string>>()
+  unreadPages.set(graph, versions.set(meta.id, unread))
   written.value++
   return meta
 }
@@ -105,7 +123,7 @@ export async function restoreCheckpoint(
 ): Promise<void> {
   const incoming = await readCheckpointGraph(checkpoint)
   await captureCheckpoint(store, 'restore', before)
-  replaceDocumentContent(store.graph, incoming)
+  replaceDocumentContent(store.graph, incoming, unreadPages.get(store.graph)?.get(checkpoint.id))
   store.refreshVariables({ variables: store.graph.variables.keys() })
   const pages = store.graph.getPages()
   const first = pages.at(0)

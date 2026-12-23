@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { populateAllFigPages, populateFigPage } from '@kalka/core/io/formats/fig'
+import { isFigPagePending, populateAllFigPages, populateFigPage } from '@kalka/core/io/formats/fig'
 import { readKalkaArchive, writeKalkaArchive } from '@kalka/core/io/formats/kalka'
 
 import { replaceDocumentContent } from '@/app/collab/server/version'
@@ -8,14 +8,27 @@ import { replaceDocumentContent } from '@/app/collab/server/version'
 import { layersByPage, openSiteOnFirstPage, SITE_LAYERS } from '#tests/helpers/fig/site'
 
 describe('a version put back in a .fig whose other pages were never opened', () => {
-  test('leaves them to load from the file, once', async () => {
+  test('leaves those unchanged since to load from the file, once', async () => {
     const graph = await openSiteOnFirstPage()
     const version = readKalkaArchive(await writeKalkaArchive(graph))
-    graph.updateNode(graph.getPages()[0].childIds[0], { name: 'Hero' })
+    const [home, ...others] = graph.getPages()
+    graph.updateNode(home.childIds[0], { name: 'Hero' })
+
+    replaceDocumentContent(graph, version, new Set(others.map(({ id }) => id)))
+    expect(others.every(({ id }) => isFigPagePending(graph, id))).toBe(true)
+    populateAllFigPages(graph)
+    expect(layersByPage(graph)).toEqual(SITE_LAYERS)
+  })
+
+  test('gives them what the version holds, when the file changed since', async () => {
+    const graph = await openSiteOnFirstPage()
+    const version = readKalkaArchive(await writeKalkaArchive(graph))
+    const about = version.getPages()[2]
+    version.updateNode(about.childIds[0], { name: 'Team' })
 
     replaceDocumentContent(graph, version)
     populateAllFigPages(graph)
-    expect(layersByPage(graph)).toEqual(SITE_LAYERS)
+    expect(layersByPage(graph)).toEqual({ ...SITE_LAYERS, About: ['Team', 'About title'] })
   })
 
   test('does not empty them when it was kept without what they hold', async () => {
