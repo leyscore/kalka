@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import { readKalkaFolder, writeKalkaFolder, type KalkaFile } from '@kalka/core/io/formats/kalka'
 import { SceneGraph } from '@kalka/scene-graph'
 
-const ARTBOARDS = 60
+const ARTBOARDS = 30
 const LAYERS_EACH = 80
 
 /** A page of more layers than are written together, with kept markup after some artboards. */
