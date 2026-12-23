@@ -249,6 +249,7 @@
 
 ### Performance
 
+- The app's own code takes half the room in memory: a few accents and arrows made the browser keep all of it at two bytes a character.
 - Artboards just off a high-density screen no longer have their picture taken over and over in a document opened from a file: one let its picture go for its thumbnail, found the thumbnail too small, and took it again at once.
 - Writing a large document needs much less memory: a page is written and checked a few artboards at a time, instead of holding every layer of the page twice until the end. The history writes one of these a while after a file opens, so a document of 100,000 layers no longer swells at that moment.
 - The Mac app is a much smaller download and takes less room on disk. A first dictation on a Mac without a speech model of its own now downloads Whisper for the app's built-in engine, which runs it natively.
