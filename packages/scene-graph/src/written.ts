@@ -146,3 +146,34 @@ export class PreviewedLayers {
  * of the page wins over these.
  */
 export const WRITTEN_PAGE_CSS = `:where(html){font-family:${DEFAULT_FONT_FAMILY},system-ui,sans-serif}:where(body){margin:0}`
+
+/**
+ * The code of an artboard for one of another width, which a width the page says itself would hold
+ * at the old one. `element` is the artboard's own; a page around several is as wide as its window
+ * unless its `body` says otherwise.
+ */
+export function writtenAtWidth(
+  written: WrittenHTML,
+  element: number | null,
+  width: number
+): WrittenHTML {
+  return editWritten(written, (source) => {
+    const id = element ?? source.outline().find(({ kind }) => kind === 'body')?.id
+    if (id === undefined) return
+    const style = source.element(id)?.attributes?.style ?? ''
+    const saysWidth =
+      element !== null ||
+      /(?:^|;)\s*width\s*:/i.test(style) ||
+      source
+        .rules()
+        .some(
+          ({ selector, declarations }) =>
+            /(?:^|,)\s*body\s*(?:,|$)/i.test(selector) &&
+            declarations.some(({ name }) => name === 'width')
+        )
+    if (!saysWidth) return
+    // Pages count padding in or out of a width as they please; an artboard's holds it.
+    source.edit({ op: 'style', id, name: 'box-sizing', value: 'border-box' })
+    source.edit({ op: 'style', id, name: 'width', value: `${width}px` })
+  })
+}
