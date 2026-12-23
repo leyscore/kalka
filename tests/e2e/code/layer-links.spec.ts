@@ -11,6 +11,8 @@ const editor = useEditorSetup('/?test&no-rulers')
 let panel: CodePanel
 
 test.beforeEach(async () => {
+  // What the test before drew would come back as unsaved work to recover, over the editor.
+  await (await editorStore(editor.page)).evaluate((document) => document.discardRecovery())
   await editor.page.reload()
   await editor.canvas.waitForInit()
   const store = await editorStore(editor.page)
@@ -243,6 +245,32 @@ test('a canvas edit right after replacing all the code survives its preview', as
   // Undoing the code leaves the canvas edit, though the preview had to make it again.
   await undo()
   await expectCardSize(400, 160)
+})
+
+test('a canvas edit while the code is being drawn is not drawn over', async () => {
+  const card = await layerNamed(editor.page, 'Card')
+  const store = await editorStore(editor.page)
+  const edited = store.evaluate(
+    (document, id) =>
+      new Promise<void>((resolve) => {
+        const status = window.document.querySelector('[data-test-id="code-panel-status"]')
+        if (!status) throw new Error('The code panel shows no status')
+        const observer = new MutationObserver(() => {
+          if (status.textContent?.trim() !== 'Updating…') return
+          observer.disconnect()
+          document.updateNodeWithUndo(id, { width: 400 }, 'Edit')
+          resolve()
+        })
+        observer.observe(status, { childList: true, characterData: true, subtree: true })
+      }),
+    card?.id ?? ''
+  )
+  await panel.retype('Swatch', '80', '90')
+  await edited
+
+  await expect.poll(() => layerNamed(editor.page, 'Swatch')).toMatchObject({ width: 90 })
+  await expectCardSize(400, 160)
+  await expect(panel.tagLine('Card')).toContainText('w={400}')
 })
 
 test('a canvas edit while replaced code does not render survives the corrected code', async () => {
