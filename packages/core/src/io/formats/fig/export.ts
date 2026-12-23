@@ -65,7 +65,7 @@ async function writeWholeFile(
   options: FigFileExtrasOptions
 ): Promise<Uint8Array> {
   await initCodec()
-  const graph = withDeletedComponents(withPagesClosed(withEveryPage(source), source))
+  const graph = withDeletedComponents(withPagesClosed(await withEveryPage(source), source))
   const writer = await FigRecordWriter.create(graph, runtime)
   const nodeChanges = wholeFileRecords(writer)
   const imageNames = nameImagesForFigma(nodeChanges, graph.images)

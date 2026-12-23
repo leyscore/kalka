@@ -5,6 +5,7 @@ import {
 } from '@kalka/fig'
 import type { SceneGraph } from '@kalka/scene-graph'
 
+import { memoryGuard } from '#core/kiwi/fig/session/memory-guard'
 import { readerSessionOptions, type FigReaderDiagnostic } from '#core/kiwi/fig/session/options'
 
 /** Whether every page of the file is loaded, those Figma keeps to itself included. */
@@ -95,12 +96,25 @@ class DocumentReading {
     return !session || !hasLoadedAll(session)
   }
 
-  /** Completes a copy of the document, and leaves the document itself as it is. */
-  completeCopy(copy: SceneGraph): boolean {
-    if (!this.#source || !this.isPartial) return false
+  /**
+   * Completes a copy of the document, and leaves the document itself as it is. Each page's layers
+   * are packed before the next is read, since a large kit's do not all fit in memory as objects.
+   * Throws a `DocumentTooLargeError` when even so the memory runs short.
+   */
+  async completeCopy(copy: SceneGraph): Promise<void> {
+    if (!this.#source || !this.isPartial) return
+    copy.enableNodePacking()
     const session = this.#open(this.#source.bytes, copy)
-    for (const { id } of session.pages) session.loadPage(id)
-    return true
+    const check = memoryGuard()
+    const stopChecking = copy.observeNodeChanges({ before: check, created: check })
+    try {
+      for (const { id } of session.pages) {
+        session.loadPage(id, check)
+        await packLayers(copy)
+      }
+    } finally {
+      stopChecking()
+    }
   }
 
   #open(bytes: ArrayBuffer, graph: SceneGraph): FigDocumentSession {
@@ -121,6 +135,17 @@ class DocumentReading {
     this.#reached = session.checkpoint()
     this.#source = undefined
   }
+}
+
+/** Packs a graph's layers, and lets go of their objects. */
+async function packLayers(graph: SceneGraph): Promise<void> {
+  // The first call only sets apart the layers there are.
+  graph.packIdleNodes(0)
+  graph.packIdleNodes(Infinity)
+  // What a task has made a `WeakRef` of stays until the task ends.
+  await new Promise((resolve) => {
+    setTimeout(resolve, 0)
+  })
 }
 
 const readings = new WeakMap<SceneGraph, DocumentReading>()
@@ -189,5 +214,6 @@ export const hasPendingReaderPages = (graph: SceneGraph): boolean =>
   readings.get(graph)?.isPartial ?? false
 
 /** Loads into `copy`, a copy of `graph`, the pages that `graph` lacks. */
-export const populateReaderExport = (graph: SceneGraph, copy: SceneGraph): boolean =>
-  readings.get(graph)?.completeCopy(copy) ?? false
+export async function populateReaderExport(graph: SceneGraph, copy: SceneGraph): Promise<void> {
+  await readings.get(graph)?.completeCopy(copy)
+}
