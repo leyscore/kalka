@@ -1,6 +1,6 @@
 # Coding agents
 
-The Kalka desktop app can use a coding agent you already have — Claude Code, Codex, Gemini CLI, or [Pi](#pi) — as its design agent. The agent runs on your computer with your own subscription and chooses its own model; Kalka starts it when you send a message, through the [Agent Client Protocol](https://agentclientprotocol.com/) or, for Pi, its Harness companion, and gives it the canvas tools through Kalka's local [MCP server](./mcp-server).
+If you already pay for a coding agent, Kalka can design with it. Claude Code, Codex, Gemini CLI and [Pi](#pi) work this way in the desktop app. Your message starts the agent on your computer, under your own subscription and with the model it picks. Kalka talks to it over the [Agent Client Protocol](https://agentclientprotocol.com/), or through a companion program called Harness for Pi, and the agent draws with the tools of Kalka's local [MCP server](./mcp-server).
 
 This works in the desktop app only, since a web page cannot start a program. An agent can design; the jobs of looking at pictures, reviewing plans and small background tasks go to a model with an API key, which guided setup can add.
 
@@ -44,15 +44,15 @@ It needs nothing more. Run `gemini` once to sign in.
 
 ## Pi
 
-Pi runs through Kalka's Harness companion instead of ACP. It needs Node.js 22.15 or later, or Bun. Guided setup installs the companion with one click; to install it yourself, use the version that matches your app:
+Pi does not speak ACP, so Kalka reaches it through its Harness companion, which runs on Node.js 22.15 or later, or on Bun. One click in guided setup installs it. By hand, install the version that your app has:
 
 ```sh
 npm install -g @kalka/harness
 ```
 
-Kalka uses the providers you signed in to in Pi and Pi's default model, so there is no key to paste. Sign in by running `pi` and using `/login`, and pick a default model with `/model`. To use another model in Kalka, enter it as `provider/model` in the Pi model's settings. An [AI Gateway](https://vercel.com/ai-gateway) key is optional; when you save one, Pi uses the gateway instead of your Pi sign-ins.
+There is no key to give: Kalka works with the providers you are signed in to in Pi, and with Pi's default model. In `pi`, `/login` signs you in and `/model` sets that default. For a different model in Kalka only, write `provider/model` in the settings of the Pi model. You may also save an [AI Gateway](https://vercel.com/ai-gateway) key; Pi then goes through the gateway and leaves your sign-ins aside.
 
-Kalka reads only Pi's `settings.json` for the default model; your credentials stay with Pi. Your Pi extensions, themes, and prompt templates are not loaded into Kalka's sessions. Pi keeps a conversation's context while it runs; after Pi or Kalka restarts, the conversation continues in a fresh Pi session, because Pi's workspace lives in memory.
+Of Pi's files, Kalka opens only `settings.json`, to learn the default model. It never sees your credentials, and it does not load your extensions, themes or prompt templates. Pi's workspace is kept in memory: as long as Pi runs it remembers the conversation, and once Pi or Kalka restarts, the conversation goes on in a new Pi session.
 
 ## Troubleshooting
 

@@ -48,7 +48,7 @@ export default defineConfig(async ({ command }) => {
         automationRoute.browserURL.replace(/^ws/, 'http')
       )
     },
-    // Dynamic browser fixtures must not trigger a dependency-optimizer reload mid-test.
+    // Only tests import it, and late: found then, it would make Vite reload the page under them.
     optimizeDeps: { include: ['ai/test'] },
     plugins: [
       rawMarkdownPlugin(),
@@ -66,7 +66,7 @@ export default defineConfig(async ({ command }) => {
     ],
     clearScreen: false,
     build: {
-      // Syntax is lowered to the supported browser baseline; APIs are not polyfilled.
+      // The oldest browsers Kalka opens in. This covers the syntax; a missing API stays missing.
       target: viteBuildTarget(),
       chunkSizeWarningLimit: 2500,
       rolldownOptions: {

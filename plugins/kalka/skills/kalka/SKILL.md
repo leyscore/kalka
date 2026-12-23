@@ -1,6 +1,6 @@
 ---
 name: kalka
-description: Work with Figma .fig design files and the running Kalka editor — inspect structure, query nodes, analyze design tokens, export PNG/SVG/PDF/JSX, and modify designs programmatically. Use when asked to open, inspect, export, analyze, or edit .fig files, or to control the running Kalka app.
+description: Read, change and export designs in the Kalka editor or in .fig files. Lists and searches layers, reads design tokens, edits designs, and exports PNG, SVG, PDF or JSX. Use it when someone wants to open, inspect, analyze, edit or export a .fig file, or to control the Kalka app that is running.
 ---
 
 # Kalka
@@ -14,7 +14,7 @@ kalka tree design.fig   # the file
 kalka tree              # the open document
 ```
 
-Use `kalka --help`, per-command help, and the connected MCP server’s tool schemas to check the installed version’s capabilities. See the [CLI reference](https://github.com/leyscore/kalka/blob/main/packages/docs/reference/cli.md) and [MCP guide](https://github.com/leyscore/kalka/blob/main/packages/docs/programmable/mcp-server.md) for current documentation.
+`kalka --help`, the help of each command and the schemas of the MCP tools say what the installed version can do. The current documentation is in the [CLI reference](https://github.com/leyscore/kalka/blob/main/packages/docs/reference/cli.md) and the [MCP guide](https://github.com/leyscore/kalka/blob/main/packages/docs/programmable/mcp-server.md).
 
 ## Requirements
 
@@ -142,7 +142,7 @@ kalka eval design.fig -o modified.fig -c '...'
 echo 'figma.currentPage.children.map(n => n.name)' | kalka eval design.fig --stdin
 ```
 
-Next to `figma`, scripts get `kalka`: what Kalka adds to the Figma API, in its style. A main component can behave as a Reka UI control, by its own property and slot names:
+The script also gets `kalka`, for what Figma's API has no word for. For example, it makes a main component work as a Reka UI control, and you name the component's own properties and slots:
 
 ```bash
 kalka eval design.fig -w -c '
@@ -155,7 +155,7 @@ kalka eval design.fig -w -c '
 '
 ```
 
-`kalka.behaviourKinds` lists every kind with its values and parts; `kalka.getBehaviour(node)` reads one (a variant reads its set's); `kalka.createSlot(frame)` makes a frame a slot. The `set_behaviour`, `get_behaviour`, and `create_slot` tools do the same over MCP, and design JSX writes controls with Reka's element names (`Switch.Root`, `Switch.Thumb`).
+`kalka.behaviourKinds` has every kind of control, with its values and parts. `kalka.getBehaviour(node)` reads the behaviour of a component; for a variant, that of its set. `kalka.createSlot(frame)` turns a frame into a slot. Over MCP these are `set_behaviour`, `get_behaviour` and `create_slot`, and in design JSX a control is written with Reka's names, such as `Switch.Root` and `Switch.Thumb`.
 
 When you pick a typeface, keep it with the document: `kalka.searchFonts("grotesk")` lists open-licence families of the free catalogue (Google Fonts and Fontsource), and `await kalka.addFont("Space Grotesk")` downloads one with its licence into the document, so it draws the same offline, for teammates and in exported HTML. Over MCP, `search_fonts` and `add_font` do the same.
 
@@ -226,19 +226,19 @@ Use `undo` / `redo { document_id }` to step back your own changes. They refuse w
 
 ### Tools inside a browser page (WebMCP)
 
-WebMCP is off by default. In **Settings → MCP → WebMCP**, choose **Inspect** for read-only tools or **Edit** for scoped changes. These controls are independent of local MCP settings. Supporting browsers expose inspection and undoable existing-layer/property and variable edits directly from the Kalka workspace through `document.modelContext`, without an MCP server connection. Discover this browser surface separately: it excludes structural creation/deletion, arbitrary JS/JSX execution, external assets, filesystem operations, and credentials.
+A browser that supports WebMCP can give these tools to its own agent, straight from the page through `document.modelContext`, with no MCP server. It is off until the person turns it on in **Settings → MCP → WebMCP**: **Inspect** only reads, **Edit** also changes layers, their properties and variables that already exist, and each change can be undone. The settings of the local MCP server do not affect it. Look for these tools apart from the server's: none creates or deletes layers, runs JavaScript or JSX, loads files from elsewhere, or reaches the disk or credentials.
 
-Calls capture the active document/page. Cancellation prevents an edit from starting but does not reverse an already committed edit; use editor undo instead. Atomic edits require at most 10,000 nodes and variables combined, including when these same tools run through app AI/MCP. See the [WebMCP guide](https://github.com/leyscore/kalka/blob/main/packages/docs/programmable/mcp-server.md#webmcp) for scope and browser requirements.
+A call works on the document and page in front when it is made. Cancelling stops an edit that has not begun; one already made is taken back with the editor's undo. An atomic edit fails above 10,000 layers and variables together, and the limit is the same when the app's AI or MCP runs these tools. The [WebMCP guide](https://github.com/leyscore/kalka/blob/main/packages/docs/programmable/mcp-server.md#webmcp) gives the browsers and the scope.
 
 ## Tool discovery
 
-Users configure local server tools in **Settings → MCP → Tool access** → **Local MCP**, independently from **Built-in AI** tool preferences. Local MCP changes require a server restart and stdio client reconnection; built-in AI changes apply to the next message. ACP and Pi agents use the MCP surface, not the direct-model AI tool selection. Tool switches are not a sandbox: enabled scripting tools can still perform operations whose dedicated tools are disabled.
+The person chooses which tools exist, separately for the local server (**Settings → MCP → Tool access → Local MCP**) and for the AI built into Kalka (**Built-in AI**). The first takes effect once the server restarts and stdio clients connect again, the second at the next message. ACP agents and Pi go by the local server's choice. Turning a tool off is not a sandbox: a scripting tool that is on can still do what the tool would have done.
 
 A local client lists the few tools most designs need. `find_tools { query }` searches all the others and returns their arguments, and `run_tool { name, arguments }` runs one: a tool this skill names is there even when it is not listed. `KALKA_MCP_TOOL_LIST=full` on the server lists them all.
 
 What the server offers depends on its version and settings, so trust the list and the schemas it gives over any list you remember. Numbers may come as numbers or as text.
 
-> Tool availability can depend on server mode. `open_file`, `save_file`, and disk-writing export paths are scoped to the effective filesystem root; set it explicitly with `KALKA_MCP_ROOT`.
+> Some tools depend on how the server runs. `open_file`, `save_file` and the exports that write to disk stay inside the server's root folder; set it with `KALKA_MCP_ROOT`.
 
 ## Key tools for agents
 
@@ -250,7 +250,7 @@ What the server offers depends on its version and settings, so trust the list an
 - **`batch_update`** makes many changes in one call.
 - **`export_image`**, **`export_svg`** and **`export_pdf`** give a picture to check, or a file to hand over.
 - **`viewport_get`**, **`viewport_set`** and **`viewport_zoom_to_fit`** read and move what the person sees. Move it only when they ask to see something.
-- **`get_codegen_prompt`** — retrieve Kalka's current JSX/codegen guidance.
+- **`get_codegen_prompt`** gives the guide to Kalka's JSX, as the installed version has it.
 - **`undo`** and **`redo`** act on your last change, never on one the person made.
 
 ## JSX Rendering
@@ -265,7 +265,7 @@ Before writing JSX, read [Design authoring](references/design-authoring.md): the
 
 ## Tips
 
-- Omit the file path to work with the document open in the running Kalka editor.
+- With no file in the command, you work on the document open in the app.
 - Before changing a document, look at it with `info` or `get_page_tree`.
 - A large file has too many layers to list. Stop early with `tree --depth 2`, or ask for what you need with `query_nodes`.
 - `--node` exports one layer, which is quicker than the page.
@@ -273,5 +273,5 @@ Before writing JSX, read [Design authoring](references/design-authoring.md): the
 - People see your agent in the app, at the layers you work on, and their view follows you if they turned Follow agents on. Do not touch their selection or their view unless they ask.
 - Layers you write stay marked with your agent's name until you call `finish_working_on_nodes { node_ids }` (or with no IDs for everything), you stay quiet for a minute, or the session ends.
 - `analyze colors --similar` finds colors that are almost the same.
-- Use `kalka tool call` for MCP tools without a dedicated CLI command, and `eval` for Figma Plugin API operations not covered by any tool.
+- An MCP tool that has no command is run by `kalka tool call`. For what no tool does, write a script for `eval` with Figma's Plugin API.
 - Without a file, `eval` changes the open document at once, and the person sees it.

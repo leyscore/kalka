@@ -10,7 +10,7 @@ import { useCollabIdentity } from '@/app/collab/identity'
 import { serverAccount } from '@/app/collab/server/account'
 import { provideSettingsNavigation } from '@/app/settings/navigation/use'
 import {
-  registerSettingsNavigation,
+  guardSettingsPage,
   settingsOpen,
   settingsSection,
   type SettingsSection
@@ -74,7 +74,7 @@ const PAGES: Record<SettingsSection, Component> = {
 
 // An editor with unsaved changes gets a say before anything takes its place.
 const navigation = provideSettingsNavigation()
-tryOnScopeDispose(registerSettingsNavigation(navigation.request))
+tryOnScopeDispose(guardSettingsPage(navigation.request))
 const { editing, confirming } = navigation
 
 function show(section: string): void {

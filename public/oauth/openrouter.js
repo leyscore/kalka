@@ -1,5 +1,5 @@
-// Relays OpenRouter's redirect to the editor that started sign-in, which validates the state,
-// exchanges the code for a key, and closes this window.
+// OpenRouter sends this window here once the person has signed in. The editor that opened it is
+// waiting for the answer: it checks it and gets the key.
 const channel = new BroadcastChannel('kalka:openrouter-oauth')
 channel.postMessage(window.location.search)
 channel.close()

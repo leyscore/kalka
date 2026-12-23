@@ -1,5 +1,7 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 
+import { pixelsOfSurface } from '#core-tests/helpers/canvas/pixels'
+
 import {
   DISPLAY_LIST_VERSION,
   DisplayResources,
@@ -34,18 +36,9 @@ async function pixelsOf(list: DisplayList, snapScale = 1) {
   const canvas = surface.getCanvas()
   canvas.clear(ck.TRANSPARENT)
   const result = drawDisplayList(ck, canvas, list, resources, { snapScale })
-  const image = surface.makeImageSnapshot()
-  const data = image.readPixels(0, 0, {
-    width: 20,
-    height: 20,
-    colorType: ck.ColorType.RGBA_8888,
-    alphaType: ck.AlphaType.Unpremul,
-    colorSpace: ck.ColorSpace.SRGB
-  })
-  image.delete()
+  const data = pixelsOfSurface(ck, surface)
   surface.delete()
   resources.delete()
-  if (!(data instanceof Uint8Array)) throw new Error('no pixels')
   return {
     result,
     at: (x: number, y: number) => Array.from(data.subarray((y * 20 + x) * 4, (y * 20 + x) * 4 + 4))
@@ -170,18 +163,9 @@ test('draws a variable font at the weight its style asks for', async () => {
     const canvas = surface.getCanvas()
     canvas.clear(ck.TRANSPARENT)
     const result = drawDisplayList(ck, canvas, list, resources, { snapScale: 1 })
-    const image = surface.makeImageSnapshot()
-    const data = image.readPixels(0, 0, {
-      width: 120,
-      height: 40,
-      colorType: ck.ColorType.RGBA_8888,
-      alphaType: ck.AlphaType.Unpremul,
-      colorSpace: ck.ColorSpace.SRGB
-    })
-    image.delete()
+    const data = pixelsOfSurface(ck, surface)
     surface.delete()
     resources.delete()
-    if (!(data instanceof Uint8Array)) throw new Error('no pixels')
     let ink = 0
     for (let index = 3; index < data.length; index += 4) ink += data[index]
     return { ink, missing: result.missing }
