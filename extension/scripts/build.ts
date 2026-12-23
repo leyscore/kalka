@@ -44,4 +44,6 @@ await cp(
   join(fontsource, 'geist-mono/files/geist-mono-latin-wght-normal.woff2'),
   join(dist, 'fonts/geist-mono.woff2')
 )
+// Their license travels with them.
+await cp(join(fontsource, 'geist/LICENSE'), join(dist, 'fonts/LICENSE'))
 console.log(`Kalka Snapshot built into ${dist}`)
