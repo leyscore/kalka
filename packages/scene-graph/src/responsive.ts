@@ -15,6 +15,7 @@ import { claimSlotContent, slotScope } from './slots/content'
 import { instanceSlotFrames, ownsSlotContent, slotPropertyId } from './slots/frames'
 import { isInstance, layersInside } from './tree'
 import type { SceneNode } from './types'
+import { writtenAtWidth } from './written'
 
 /**
  * Breakpoints: one page design shown at several widths. A top-level frame is the primary
@@ -356,7 +357,13 @@ export function createBreakpoint(
   if (!wider) return undefined
   const { x, y } = placement(graph, primary)
   // A copy of the next wider artboard starts from what that width already shows.
-  const clone = graph.cloneTree(wider.id, primary.parentId, { name, x, y, width })
+  const clone = graph.cloneTree(wider.id, primary.parentId, {
+    name,
+    x,
+    y,
+    width,
+    ...(wider.written && { written: writtenAtWidth(wider.written, wider.writtenElement, width) })
+  })
   if (!clone) return undefined
   linkCopies(graph, clone, primary)
   graph.updateNode(clone.id, { responsiveSource: primary.id })

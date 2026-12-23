@@ -5,7 +5,7 @@ import type { DevResource } from '../dev-resources'
 import type { FrameReview } from '../frame-reviews'
 import type { CanvasGuide } from '../guides'
 import type { HTMLTag, KeptHTML } from '../html-element'
-import type { Color, Rect } from '../primitives'
+import type { Color, Rect, Vector } from '../primitives'
 import type { ProjectMemory } from '../project-memory'
 import type {
   OverflowDirection,
@@ -135,6 +135,9 @@ interface LookFields extends StrokeFields, StyleLinks {
   maskIsOutline: boolean
 }
 
+/** The corners of a slanted box, clockwise from its own top left one. */
+export type Slant = [Vector, Vector, Vector, Vector]
+
 /** What the layer is in the web page that it is exported as, or was read from. */
 interface MarkupFields {
   /** The tag the layer's element is written as; null keeps the one its type gives. */
@@ -153,6 +156,11 @@ interface MarkupFields {
   written: WrittenHTML | null
   /** The element of the {@link written} code around it that a layer was read from. */
   writtenElement: number | null
+  /**
+   * Where the corners of what the layer draws are, in shares of its box and clockwise from the top
+   * left one, when the SVG it was read from skews it. Null for a layer that fills its box squarely.
+   */
+  slant: Slant | null
   /**
    * The layer's CSS declarations, literal values in the order export writes them. The graph keeps
    * the fields it maps (`@kalka/scene-graph/css-model`) and this in step; declarations the

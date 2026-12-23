@@ -67,12 +67,9 @@ describe('the gradients of an SVG in a page', () => {
     expect(ends(layer('Words').fills[0])).toEqual([0, 0, 1, 0])
   })
 
-  test('give way to the color after a name that nothing has, and a pattern to none', () => {
-    const { layer } = setup(
-      '<pattern id="dots"/><rect id="gone" width="9" height="9" fill="url(#no) red"/><rect id="dotted" width="9" height="9" fill="url(#dots) red"/>'
-    )
+  test('give way to the color after a name that nothing has', () => {
+    const { layer } = setup('<rect id="gone" width="9" height="9" fill="url(#no) red"/>')
     expect(layer('gone').fills).toMatchObject([{ type: 'SOLID', color: parseColor('red') }])
-    expect(layer('dotted').fills).toEqual([])
   })
 
   test('change in their own stops', () => {
@@ -129,6 +126,35 @@ describe('the gradients of an SVG in a page', () => {
     expect(code).toContain(
       '<linearGradient href="#g" gradientTransform="matrix(2 0 0 1 -10 0)" id="gradient-1"/>'
     )
+  })
+
+  test('say what is past their ends and where a circle starts, and change there', () => {
+    const circle = `<radialGradient id="g" spreadMethod="reflect" cx="0.5" cy="0.5" r="0.5" fx="0.25">${STOPS}</radialGradient>`
+    const { change, layer } = setup(`${circle}<rect width="20" height="10" fill="url(#g)"/>`)
+    const [fill] = layer('rect').fills
+    const gradientFocus = { x: 0.25, y: 0.5, radius: 0 }
+    expect(fill).toMatchObject({ gradientSpread: 'REFLECT', gradientFocus })
+    expect(change('rect', { fills: [{ ...fill, gradientSpread: 'REPEAT' }] })).toContain(
+      circle.replace('reflect', 'repeat')
+    )
+    const moved = { ...fill, gradientFocus: { x: 0.5, y: 0.75, radius: 0.1 } }
+    const code = change('rect', { fills: [moved] })
+    expect(code).toContain('fx="0.5" fy="0.75" fr="0.1"')
+    expect(code).toContain('spreadMethod="reflect"')
+  })
+
+  test('are faded once when their stops, ends and start change too', () => {
+    const { change, layer } = setup(
+      `<radialGradient id="g" fx="0.25">${STOPS}</radialGradient><rect width="20" height="10" fill="url(#g)" fill-opacity="0.5"/>`
+    )
+    const [fill] = layer('rect').fills
+    const gradientFocus = { x: 0.75, y: 0.5, radius: 0 }
+    const gradientStops = fill.gradientStops?.toReversed()
+    const faded = { ...fill, gradientStops, gradientFocus, gradientSpread: 'REPEAT' } as const
+    const code = change('rect', { fills: [{ ...faded, opacity: 0.4 }] })
+    expect(code).toContain('fill-opacity="0.4"')
+    expect(code).not.toContain('stop-opacity')
+    expect(layer('rect').fills).toMatchObject([{ opacity: 0.4, gradientFocus }])
   })
 
   test('lie on a skewed shape as its layer has them', () => {

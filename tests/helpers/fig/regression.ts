@@ -50,8 +50,8 @@ function subtree(graph: SceneGraph, root: SceneNode): SceneNode[] {
  * to a layer, on its page or another one such as a component's, becomes its place in the
  * document's traversal order instead.
  */
-/** Fields null while unset: an artboard's code and what each layer stands for in it, too. */
-const NULL_WHEN_UNSET = new Set(['projectMemory', 'written', 'writtenElement'])
+/** Fields null while unset: an artboard's code, and what a layer stands for in it and how it slants. */
+const NULL_WHEN_UNSET = new Set(['projectMemory', 'written', 'writtenElement', 'slant'])
 
 /**
  * Fields added after the baselines were taken, left out while unset so those still hold: the

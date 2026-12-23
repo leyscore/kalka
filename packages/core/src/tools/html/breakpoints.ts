@@ -1,8 +1,9 @@
 import * as v from 'valibot'
 
-import { createBreakpoint, responsiveArtboards } from '@kalka/scene-graph'
+import { createBreakpoint, responsiveArtboards, responsiveParent } from '@kalka/scene-graph'
 
 import { computeAllLayouts } from '#core/layout'
+import { readForWidth } from '#core/tools/html/reading'
 import { nodeIdInput, number, text } from '#core/tools/input'
 import { notFound } from '#core/tools/layers'
 import { RUN, defineTool } from '#core/tools/schema'
@@ -26,6 +27,8 @@ export const addBreakpoint = defineTool({
       return {
         error: `"${primary.name}" must be a top-level artboard wider than ${width}px, not itself a breakpoint`
       }
+    const wider = responsiveParent(graph, created)
+    if (wider) await readForWidth(graph, created, wider.width)
     if (created.parentId) computeAllLayouts(graph, created.parentId)
     return {
       id: created.id,
