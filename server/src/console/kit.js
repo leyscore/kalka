@@ -1,5 +1,5 @@
-// Kalka's console kit: DOM helpers, the sky, the theme switch, pixel numbers and charts, pixel
-// portraits, tips, the custom dropdown, menus, dialogs and forms. Shared by the server console,
+// Kalka's console kit: DOM helpers, the sky, the theme switch, numbers and charts, pixel portraits,
+// settings rows, tips, the custom dropdown, menus, dialogs and forms. Shared by the server console,
 // Kalka Cloud and its owner's admin; exposed as window.K. Plain browser JavaScript.
 ;(() => {
   'use strict'
@@ -50,18 +50,18 @@
   // ---------- Sky and theme ----------
 
   const STARS = [[6, 12], [18, 64], [27, 30], [41, 8], [52, 46], [66, 18], [73, 70], [84, 34], [93, 10], [12, 88], [58, 82], [90, 58]]
-  function mountSky() {
-    if (document.querySelector('.k-sky')) return
-    const sky = el('div', { class: 'k-sky', 'aria-hidden': 'true' },
+  /** The sky, drawn inside the panel that welcomes people. */
+  function sky() {
+    return el('div', { class: 'k-sky', 'aria-hidden': 'true' },
       el('div', { class: 'night' }), el('div', { class: 'day' }), el('div', { class: 'clouds' }),
       STARS.map(([left, top], i) => el('svg', { class: 'star', viewBox: '0 0 24 24', style: { left: left + '%', top: top + '%', animationDelay: (-i * 0.7) + 's' } },
         el('path', { d: 'M12 0C12.6 6.6 17.4 11.4 24 12C17.4 12.6 12.6 17.4 12 24C11.4 17.4 6.6 12.6 0 12C6.6 11.4 11.4 6.6 12 0Z' }))))
-    document.body.prepend(sky)
   }
 
   const darkQuery = window.matchMedia('(prefers-color-scheme: dark)')
   function themeChoice() { return stored(THEME_KEY) || 'system' }
   function isDark() { return document.documentElement.dataset.theme === 'dark' }
+  function setTheme(choice) { store(THEME_KEY, choice === 'system' ? null : choice); applyTheme() }
   function applyTheme() {
     const choice = themeChoice()
     document.documentElement.dataset.theme = choice === 'dark' || (choice === 'system' && darkQuery.matches) ? 'dark' : 'light'
@@ -91,6 +91,20 @@
     return button
   }
 
+  /** The theme as the app offers it: day, night, or whatever the device says. */
+  function themePicker() {
+    const picker = el('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Theme' }, [['light', 'Light'], ['dark', 'Dark'], ['system', 'Like the device']].map(([id, label]) =>
+      el('button', { type: 'button', role: 'radio', 'aria-checked': String(themeChoice() === id), onclick: (event) => {
+        setTheme(id)
+        for (const button of picker.children) button.setAttribute('aria-checked', String(button === event.currentTarget))
+      } }, label)))
+    return picker
+  }
+
+  // The focus ring shows for people who move with the keyboard, not after a click in a field.
+  document.addEventListener('keydown', (event) => { if (event.key === 'Tab' || event.key.startsWith('Arrow')) document.documentElement.dataset.keyboard = '' }, true)
+  document.addEventListener('pointerdown', () => { delete document.documentElement.dataset.keyboard }, true)
+
   // ---------- Formatting ----------
 
   function when(ms) {
@@ -116,9 +130,9 @@
   function hash(text) { let h = 2166136261; for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619) } return h >>> 0 }
   function colorOf(text) { return PALETTE[hash(text) % PALETTE.length] }
 
-  // ---------- Pixel things ----------
+  // ---------- Numbers, charts, portraits ----------
 
-  /** A number written in pixels. */
+  /** A number or a word in the display type. */
   function px(text, size, extra) { return el('div', { class: 'px' + (extra ? ' ' + extra : ''), style: { fontSize: size + 'px' } }, String(text)) }
 
   function tip(text, label) { return el('button', { type: 'button', class: 'tip', 'aria-label': label || 'What this means', 'data-tip': text }, icon('information-circle', 14)) }
@@ -163,25 +177,51 @@
       Array.from({ length: n }, (_, i) => el('span', { class: i < used ? 'on' : null, style: { '--d': (i * 60) + 'ms' } })))
   }
 
-  // A pixel portrait per person, the same every time: an 8 by 8 face mirrored down the middle,
-  // drawn from a hash of the address in Kalka's palette.
-  const FACES = [['#dce6ff', '#2f5bea', '#0e1222'], ['#e7f6ee', '#0f9d6e', '#0e1222'], ['#ffe9df', '#e2632a', '#0e1222'], ['#efe7ff', '#8b5cf6', '#0e1222'], ['#fde7f1', '#db2777', '#0e1222'], ['#e3eafb', '#1236b8', '#ff6a3d']]
-  function portrait(seed, size, label) {
-    const key = String(seed || '?').toLowerCase()
-    const palette = FACES[hash(key) % FACES.length]
-    const cells = []
+  // A pixel creature per person, the same one the Kalka app draws for this name: an 8 by 8 grid whose
+  // halves mirror, with a face that is always there and two eyes cut out of it.
+  const CREATURE_COLORS = ['#2f5bea', '#0f9d6b', '#d6336c', '#8b5cf6', '#c2570c', '#0e8fb3']
+  function creature(seed) {
+    let state = hash(seed)
+    const next = () => {
+      state = (state + 0x6d2b79f5) >>> 0
+      let n = state
+      n = Math.imul(n ^ (n >>> 15), n | 1)
+      n ^= n + Math.imul(n ^ (n >>> 7), n | 61)
+      return ((n ^ (n >>> 14)) >>> 0) / 4294967296
+    }
+    let path = ''
     for (let y = 0; y < 8; y++) {
-      for (let x = 0; x < 8; x++) {
-        const mx = x < 4 ? x : 7 - x
-        const bit = hash(key + ':' + y + ':' + mx) % 100
-        let color = 'transparent'
-        if (y >= 1 && y <= 6 && bit < 58) color = palette[1]
-        if ((y === 3 && mx === 2) || (y === 3 && mx === 1 && bit < 30)) color = palette[2]
-        cells.push(el('i', { style: { background: color, animationDelay: ((y * 8 + x) * 6) + 'ms' } }))
+      for (let x = 0; x < 4; x++) {
+        const eye = y === 3 && x === 2
+        const face = y >= 2 && y <= 4 && x >= 1
+        if (!eye && (face || next() < 0.55)) path += 'M' + (x + 1) + ' ' + (y + 1) + 'h1v1h-1z' + 'M' + (8 - x) + ' ' + (y + 1) + 'h1v1h-1z'
       }
     }
-    const pad = Math.round(size * 0.11) + 'px'
-    return el('span', { class: 'portrait', role: 'img', 'aria-label': label || 'Portrait', style: { width: size + 'px', height: size + 'px', padding: pad, background: palette[0] } }, cells)
+    return path
+  }
+  function portrait(seed, size, label) {
+    const name = String(seed || '?')
+    const color = CREATURE_COLORS[hash(name) % CREATURE_COLORS.length]
+    return el('span', { class: 'portrait', role: 'img', 'aria-label': label || 'Portrait', style: { width: size + 'px', height: size + 'px' } },
+      el('svg', { viewBox: '0 0 10 10', 'shape-rendering': 'crispEdges', 'aria-hidden': 'true' },
+        el('rect', { width: 10, height: 10, fill: color, 'fill-opacity': 0.16 }), el('path', { d: creature(name), fill: color })))
+  }
+
+  // ---------- Settings ----------
+
+  /** How something stands, as a dot and a word: `kind` is ok, warn, bad or nothing. */
+  function state(text, kind, title) { return el('span', { class: 'state' + (kind ? ' ' + kind : ''), title }, text) }
+
+  /** One line of a settings card: what it is, a line under it, and its control at the right. */
+  function settingsRow(name, value, note) {
+    return el('div', { class: 'settings-row' }, el('div', { class: 'name' }, name, note ? el('small', {}, note) : null), el('div', { class: 'value' }, value))
+  }
+
+  /** A titled group of settings: the title and a few words at the left, the card of rows at the right. */
+  function settingsSection({ title, about, status, rows, after, id }) {
+    return el('section', { class: 'sec', id },
+      el('div', { class: 'about' }, el('h2', {}, title), about ? el('p', {}, about) : null, status || null),
+      el('div', { class: 'body' }, el('div', { class: 'rows' }, rows), after || null))
   }
 
   // ---------- Feedback ----------
@@ -269,8 +309,8 @@
         }
       },
       o.color ? el('span', { class: 'swatch', style: { '--c': o.color } }) : null,
-      el('span', { class: 'body' }, el('span', { style: { fontWeight: '500' } }, o.label), o.desc ? el('span', {}, o.desc) : null),
-      o.value === current ? el('span', { style: { color: 'var(--blue)' } }, icon('tick-02', 16)) : null)), { role: 'listbox', matchWidth: true })
+      el('span', { class: 'body' }, el('span', {}, o.label), o.desc ? el('span', {}, o.desc) : null),
+      o.value === current ? icon('tick-02', 16) : null)), { role: 'listbox', matchWidth: true })
     })
     paint()
     return el('div', { class: 'dd' + (wide ? ' wide' : '') }, button)
@@ -304,7 +344,7 @@
     return new Promise((resolve) => {
       dialog(title, null, el('p', { style: { margin: 0, color: 'var(--sub)' } }, text), [
         el('button', { type: 'button', class: 'btn ghost', onclick: () => { closeDialog(); resolve(false) } }, 'Cancel'),
-        el('button', { type: 'button', class: 'btn' + (danger ? ' danger' : ''), style: danger ? { background: 'var(--danger-bg)' } : null, onclick: () => { closeDialog(); resolve(true) } }, action)
+        el('button', { type: 'button', class: 'btn' + (danger ? ' danger' : ''), onclick: () => { closeDialog(); resolve(true) } }, action)
       ])
     })
   }
@@ -334,41 +374,44 @@
         : null
       return el('label', { class: 'stack' }, f.label,
         reveal ? el('span', { class: 'field-wrap' }, input, reveal) : input,
-        f.hint ? el('span', { style: { color: 'var(--faint)', fontSize: '12px' } }, f.hint) : null)
+        f.hint ? el('span', {}, f.hint) : null)
     }),
     error, submit)
     return node
   }
 
-  /** A signed-out screen: the full sky and one glass card. */
-  function screen(title, lead, card, foot) {
-    mountSky()
+  /**
+   * A signed-out screen: the sky with the title at the left, the form on the page at the right.
+   * `heading` titles the form itself, and `home` is the name beside the logo.
+   */
+  function screen(title, lead, card, foot, { heading, intro, home } = {}) {
     root.replaceChildren(el('main', { class: 'screen' },
-      el('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '18px' } }, mark(52), el('h1', {}, title), lead ? el('p', { class: 'lead' }, lead) : null),
-      el('div', { class: 'glass card' }, card),
-      el('p', { class: 'foot' }, foot || null)))
+      el('section', { class: 'welcome' }, sky(),
+        el('a', { class: 'home', href: '#/' }, mark(28), home || 'Kalka'),
+        el('div', { class: 'words' }, el('h1', {}, title), lead ? el('p', { class: 'lead' }, lead) : null)),
+      el('section', { class: 'side' },
+        el('div', { class: 'card' }, heading ? el('h2', {}, heading) : null, intro ? el('p', {}, intro) : null, card),
+        foot ? el('p', { class: 'foot' }, foot) : null)))
   }
 
   /**
-   * The signed-in frame: glass sidebar, a heading on the sky, then the page. When the sidebar starts with a
-   * `.brand`, phones and tablets show only that brand and a menu button, which opens the rest over the page.
+   * The signed-in frame: the sidebar, then the page on its sheet, under its title and a line about it
+   * (`eyebrow`). When the sidebar starts with a `.brand`, phones and tablets show only that brand and a menu button, which opens the rest over the page.
    */
   function shell({ side, eyebrow, title, actions, body }) {
-    mountSky()
     const parts = [side].flat(Infinity).filter((part) => part != null && part !== false)
-    const aside = el('aside', { class: 'glass k-side' })
+    const aside = el('aside', { class: 'k-side' })
+    // On a wide screen the sidebar folds to its icons, as Home's does in the app; the choice stays.
+    const app = el('div', { class: 'k-app' + (sideCollapsed() ? ' collapsed' : '') })
+    const fold = el('button', { type: 'button', class: 'icon-btn k-fold', onclick: () => setSideCollapsed(app, fold, !app.classList.contains('collapsed')) }, icon('sidebar-left', 17))
+    setSideCollapsed(app, fold, sideCollapsed())
     if (parts[0] instanceof Element && parts[0].classList.contains('brand')) {
       // Both icons stay in the button and CSS shows one: swapping nodes mid-click would detach the click target.
       const burger = el('button', { type: 'button', class: 'icon-btn k-burger', 'aria-label': 'Menu', 'aria-expanded': 'false', 'aria-controls': 'k-drawer', onclick: () => sideMenu() },
         icon('menu-01', 20), icon('cancel-01', 20))
-      aside.append(el('div', { class: 'k-bar' }, parts[0], burger),
+      aside.append(el('div', { class: 'k-bar' }, parts[0], fold, burger),
         el('div', { class: 'k-drawer', id: 'k-drawer', onclick: (event) => { if (event.target.closest('a')) sideMenu(false) } }, parts.slice(1)))
-    } else aside.append(...parts)
-    // On a wide screen the sidebar folds to its icons, as Home's does in the app; the choice stays.
-    const app = el('div', { class: 'k-app' + (sideCollapsed() ? ' collapsed' : '') })
-    const fold = el('button', { type: 'button', class: 'icon-btn k-fold', onclick: () => setSideCollapsed(app, fold, !app.classList.contains('collapsed')) }, icon('sidebar-left', 18))
-    setSideCollapsed(app, fold, sideCollapsed())
-    aside.append(fold)
+    } else aside.append(...parts, fold)
     app.append(aside,
       el('main', { class: 'k-main' },
         el('header', { class: 'k-head' }, el('div', {}, eyebrow ? el('div', { class: 'eyebrow' }, eyebrow) : null, el('h1', {}, title)), actions ? el('div', { class: 'actions' }, actions) : null),
@@ -407,7 +450,7 @@
   function nav(items, active) {
     return el('nav', { class: 'nav', 'aria-label': 'Sections' }, items.map((item) => item.group
       ? el('span', { class: 'group' }, item.group)
-      : el('a', { href: item.href, title: item.label, 'aria-current': item.id === active ? 'page' : null }, icon(item.icon), el('span', { class: 'label-text' }, item.label), item.count != null ? el('span', { class: 'count' }, String(item.count)) : null)))
+      : el('a', { href: item.href, title: item.label, 'aria-current': item.id === active ? 'page' : null }, icon(item.icon, 17), el('span', { class: 'label-text' }, item.label), item.count != null ? el('span', { class: 'count' }, String(item.count)) : null)))
   }
 
   /** Passwordless sign-in: the email, then the six digits sent to it. */
@@ -455,8 +498,8 @@
   }
 
   window.K = {
-    root, el, icon, mark, mountSky, themeToggle, toggleTheme, isDark, when, money, compact, bytes, colorOf, hash,
-    px, tip, stat, bars, meter, waffle, seats, portrait, toast, copy, menu, closePop, dropdown, dialog, closeDialog,
+    root, el, icon, mark, sky, themeToggle, toggleTheme, setTheme, themePicker, isDark, when, money, compact, bytes, colorOf, hash,
+    px, tip, stat, bars, meter, waffle, seats, portrait, state, settingsRow, settingsSection, toast, copy, menu, closePop, dropdown, dialog, closeDialog,
     confirmDialog, form, screen, shell, nav, codeSignIn, client, stored, store
   }
 })()
