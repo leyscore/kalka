@@ -41,14 +41,20 @@ function inPixels(toLayer: GradientTransform, node: SceneNode): GradientTransfor
   }
 }
 
-function stopElements(stops: readonly GradientStop[], drawing: SVGDrawing): SVGNode[] {
-  return stops.map(({ color, position }) =>
-    svg('stop', {
+/** The stops of a paint of this opacity, each as an opaque color and how much of it shows. */
+function stopElements(
+  stops: readonly GradientStop[],
+  opacity: number,
+  drawing: SVGDrawing
+): SVGNode[] {
+  return stops.map(({ color, position }) => {
+    const alpha = color.a * opacity
+    return svg('stop', {
       offset: `${round(position * 100)}%`,
       'stop-color': drawing.color({ ...color, a: 1 }),
-      'stop-opacity': color.a < 1 ? round(color.a) : undefined
+      'stop-opacity': alpha < 1 ? round(alpha) : undefined
     })
-  )
+  })
 }
 
 /**
@@ -156,14 +162,15 @@ function drawnGradient(
   const content =
     fill.type === 'GRADIENT_ANGULAR'
       ? angularWedges(stops, reach, drawing)
-      : diamondQuadrants(stopElements(stops, drawing), reach, id)
+      : diamondQuadrants(stopElements(stops, 1, drawing), reach, id)
+  const opacity = fill.opacity < 1 ? round(fill.opacity) : undefined
   // A pattern draws from its tile's corner, so the drawing moves back by as much.
   const back = `translate(${round(pad)} ${round(pad)})`
   const toPixels = matrix(inPixels(invertGradientTransform(transform), node))
   return svg(
     'pattern',
     { id, patternUnits: 'userSpaceOnUse', ...tile },
-    svg('g', { transform: `${back} ${toPixels}` }, ...content)
+    svg('g', { transform: `${back} ${toPixels}`, opacity }, ...content)
   )
 }
 
@@ -224,7 +231,7 @@ export function gradientServer(
   const units = strokeReach === undefined ? onBoundingBox(toLayer) : onLayer(toLayer, node)
   return svg(
     native.tag,
-    { id, ...native.line, ...svgOnly(fill), ...units },
-    ...stopElements(stops, drawing)
+    { id, ...native.line, ...units, ...svgOnly(fill) },
+    ...stopElements(stops, fill.opacity, drawing)
   )
 }

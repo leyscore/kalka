@@ -161,12 +161,17 @@ describe('cropped image projection', () => {
     expect(style['background-repeat']).toBe('no-repeat')
   })
 
-  test('leaves a rotated crop to the picture', () => {
-    const { graph, filled } = tiled({
-      imageScaleMode: 'CROP',
-      imageTransform: { m00: 0, m01: 1, m02: 0, m10: -1, m11: 0, m12: 1 }
-    })
-    const projected = element(sceneNodeToDesignDocument(graph, filled.id).children[0])
-    expect(projected.inlineStyle?.['background-image']).toBeUndefined()
+  test('turns and flips the image with its crop, in a file as large as the layer', () => {
+    const drawn = (imageTransform: Fill['imageTransform']) => {
+      const { graph, filled } = tiled({ imageScaleMode: 'CROP', imageTransform })
+      const projected = element(sceneNodeToDesignDocument(graph, filled.id).children[0])
+      expect(projected.inlineStyle?.['background-size']).toBe('100% 100%')
+      return decodeURIComponent(projected.inlineStyle?.['background-image'] ?? '')
+    }
+    const turned = drawn({ m00: 0, m01: 1, m02: 0, m10: -1, m11: 0, m12: 1 })
+    expect(turned).toContain('viewBox="0 0 200 100"')
+    expect(turned).toContain('transform="matrix(0 0.5 -2 0 200 0)"')
+    const flipped = drawn({ m00: -1, m01: 0, m02: 1, m10: 0, m11: 1, m12: 0 })
+    expect(flipped).toMatch(/transform="matrix\(-1 0 -?0 1 200 0\)"/)
   })
 })

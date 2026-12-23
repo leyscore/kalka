@@ -98,6 +98,16 @@ describe('the gradients of an SVG in a page', () => {
     expect(code).toContain('stop-color="#00FF00" stop-opacity="0.5"')
   })
 
+  test('are faded by the shape alone', () => {
+    const { change, layer } = setup(
+      `${shared}<rect width="20" height="10" fill="red"/><g fill="url(#g)"><circle r="5"/></g>`
+    )
+    const [gradient] = layer('circle').fills
+    const code = change('rect', { fills: [{ ...gradient, opacity: 0.5 }] })
+    expect(code).toContain('fill-opacity="0.5"')
+    expect(code).not.toContain('stop-opacity')
+  })
+
   test('go along with a shape, though they are fixed in the drawing', () => {
     const rect = '<rect x="10" y="10" width="20" height="10" fill="url(#g)"/>'
     const { change } = setup(`${fixed}${rect}`)
@@ -131,6 +141,20 @@ describe('the gradients of an SVG in a page', () => {
     const code = change('rect', { fills: [moved] })
     expect(code).toContain('fx="0.5" fy="0.75" fr="0.1"')
     expect(code).toContain('spreadMethod="reflect"')
+  })
+
+  test('are faded once when their stops, ends and start change too', () => {
+    const { change, layer } = setup(
+      `<radialGradient id="g" fx="0.25">${STOPS}</radialGradient><rect width="20" height="10" fill="url(#g)" fill-opacity="0.5"/>`
+    )
+    const [fill] = layer('rect').fills
+    const gradientFocus = { x: 0.75, y: 0.5, radius: 0 }
+    const gradientStops = fill.gradientStops?.toReversed()
+    const faded = { ...fill, gradientStops, gradientFocus, gradientSpread: 'REPEAT' } as const
+    const code = change('rect', { fills: [{ ...faded, opacity: 0.4 }] })
+    expect(code).toContain('fill-opacity="0.4"')
+    expect(code).not.toContain('stop-opacity')
+    expect(layer('rect').fills).toMatchObject([{ opacity: 0.4, gradientFocus }])
   })
 
   test('lie on a skewed shape as its layer has them', () => {
