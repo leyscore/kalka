@@ -13,7 +13,7 @@ import { bindSceneEvents, redrawAfter } from './events'
 import { GhostLayer, type DomScenePreview } from './ghosts'
 import { DomLayoutEngine } from './layout'
 import { LiveEdits } from './live'
-import { DomSceneProjector, type DomSceneProjectorOptions } from './projector'
+import { DomSceneProjector, type RestingPictureOptions } from './projector'
 import type { RevealStep } from './reveal/plan'
 import { RevealPlayer } from './reveal/play'
 import { ShaderLayers } from './shaders'
@@ -22,7 +22,7 @@ import { ArtboardTierWork, activeLayers } from './tier-work'
 import { CanvasTokens } from './tokens'
 import { ViewModes, viewModeDependencies } from './view-modes'
 
-export interface UseDomSceneOptions extends Pick<DomSceneProjectorOptions, 'thumbnails'> {
+export interface UseDomSceneOptions extends RestingPictureOptions {
   /** The view drawn by this pane. Defaults to `editor.state`. */
   getRenderState?: () => EditorState
   vectorElement?: VectorElementRenderer
@@ -159,7 +159,8 @@ export function useDomScene(
       fontFallbacks: () => fontManager.fallbackFamilies(),
       onTiersChanged: () => redraw(),
       activeLayers: () => activeLayers(view()),
-      thumbnails: options.thumbnails
+      thumbnails: options.thumbnails,
+      oneSurface: options.oneSurface
     })
     const p = projector
     tiers = new ArtboardTierWork(p, () => editor.graph, redraw, editor.state)
@@ -180,11 +181,10 @@ export function useDomScene(
       fontFallbacks: () => fontManager.fallbackFamilies()
     })
     reveals = new RevealPlayer(p)
-    const ghostLayer = ghosts
     // Text is edited in place, in the page, instead of by the canvas text engine.
     editor.setExternalTextEditor(new DomTextEditor(editor, p))
     stops.push(
-      ...bindSceneEvents(editor, p, canvasTokens, ghostLayer, redraw),
+      ...bindSceneEvents(editor, p, canvasTokens, ghosts, redraw),
       installLayoutEngine(engine)
     )
     redraw()
