@@ -11,12 +11,12 @@ import {
 } from '@/app/collab/server/versions'
 import type { EditorStore } from '@/app/editor/active-store'
 
+import { readCheckpointToCompare } from './checkpoints/read'
 import type { CheckpointKind } from './checkpoints/store'
 import {
   captureCheckpoint,
   openVersionPreview,
   previewCheckpoint,
-  readCheckpointGraph,
   restoreCheckpoint,
   useCheckpoints
 } from './checkpoints/use'
@@ -64,7 +64,7 @@ export function useDeviceHistory(store: EditorStore): HistorySource {
     save: async (label) => void (await captureCheckpoint(store, 'named', label)),
     preview: (version, name) => previewCheckpoint(store, find(version), name),
     restore: (version, before) => restoreCheckpoint(store, find(version), before),
-    read: (version) => readCheckpointGraph(find(version))
+    read: (version) => readCheckpointToCompare(store, find(version))
   }
 }
 
