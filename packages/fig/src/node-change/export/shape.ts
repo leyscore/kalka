@@ -75,7 +75,8 @@ function writeStroke({ node, record, saved }: LayerDraft): void {
   const dashes = stroke ? (stroke.dashPattern ?? []) : node.dashPattern
   if (dashes.length > 0 || 'dashPattern' in saved) record.dashPattern = dashes
   if (node.strokeCap !== 'NONE') record.strokeCap = node.strokeCap
-  if (node.strokeJoin !== 'MITER' || 'strokeJoin' in saved) record.strokeJoin = node.strokeJoin
+  // Figma reads a layer without a join as beveled, and always saves it, pointed corners included.
+  record.strokeJoin = node.strokeJoin
   if (node.strokeMiterLimit !== DEFAULT_STROKE_MITER_LIMIT || 'miterLimit' in saved)
     record.miterLimit = node.strokeMiterLimit
   if (!node.independentStrokeWeights) return
