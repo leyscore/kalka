@@ -55,6 +55,7 @@ export function createSelectionOverlayActions(ctx: EditorContext) {
     setRotationPreview,
     setHoveredNode: overlay('hoveredNodeId'),
     setTransforming: overlay('transforming'),
+    setCarried: overlay('carried'),
     /**
      * Shows on the canvas which layer the code editor's cursor is in. Hover has a mark of its own.
      */

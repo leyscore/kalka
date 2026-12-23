@@ -110,8 +110,8 @@ interface PageBuild {
  * axis-aligned box of its rotated and flipped bounds on the canvas, the shape hit testing
  * checks.
  *
- * A page is indexed the first time a point on it is looked up, a step per lookup on a large
- * page. The graph reports what moves, and boxes are brought up to date on the next lookup. A
+ * A page is indexed by {@link LayerIndex.prepare} while nothing else goes on, or from the first
+ * time a point on it is looked up, a step per lookup on a large page. The graph reports what moves, and boxes are brought up to date on the next lookup. A
  * container that moves again between lookups, as one dragged across the canvas does, is looked
  * into whole instead, and its boxes are written once it stays put, so a drag does not rewrite
  * thousands of boxes a frame.
@@ -162,6 +162,29 @@ export class LayerIndex {
     this.moving.clear()
   }
 
+  /** Whether looking up a point on the page has no indexing to do first, as on a small document. */
+  isReady(pageId: string): boolean {
+    if (this.tree === null || this.graph.nodeCount < this.minLayers) return true
+    return !this.stale && this.pages.has(pageId)
+  }
+
+  /**
+   * Indexes the next layers of the page. A drag looks up a point at each move, so a page that is
+   * not indexed before it starts is indexed in the frames of the drag.
+   */
+  prepare(pageId: string): void {
+    if (this.isReady(pageId)) return
+    const page = this.pageOf(pageId)
+    const tree = this.ensureTree()
+    if (page && tree) this.isIndexed(tree, page)
+  }
+
+  /** Whether the page is in the tree, after indexing its next layers where it was not. */
+  private isIndexed(tree: SpatialIndex, page: SceneNode): boolean {
+    if (this.stale) this.clear(tree)
+    return this.pages.has(page.id) || this.indexStep(tree, page)
+  }
+
   /**
    * The layers inside `scopeId` whose boxes may hold the point grown by `pad` on every side,
    * with all their ancestors: a hit test then only needs to look into these, and into whatever
@@ -173,9 +196,7 @@ export class LayerIndex {
     const page = this.pageOf(scopeId)
     if (!page) return undefined
     const tree = this.ensureTree()
-    if (!tree) return undefined
-    if (this.stale) this.clear(tree)
-    if (!this.pages.has(page.id) && !this.indexStep(tree, page)) return undefined
+    if (!tree || !this.isIndexed(tree, page)) return undefined
     this.refresh(tree)
 
     const layers = new Set<string>()

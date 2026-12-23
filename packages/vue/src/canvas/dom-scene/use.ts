@@ -6,6 +6,7 @@ import { installLayoutEngine } from '@kalka/core/layout'
 import { fontManager } from '@kalka/core/text'
 import type { VectorElementRenderer } from '@kalka/dom-css/export'
 
+import { carriedOn, carriedView } from '#vue/canvas/carried-view'
 import { createFrameRequest } from '#vue/canvas/frame-request'
 
 import { bindSceneEvents, redrawAfter } from './events'
@@ -81,7 +82,7 @@ export function useDomScene(
   function tick(): boolean {
     if (!projector) return false
     // The world moves to the view; artboards take their tiers from it.
-    tiers?.follow(view())
+    tiers?.follow(carriedView(view(), editor), carriedOn(view(), editor))
     live.sync(projector)
     projector.draw()
     // Whatever changed the DOM this frame is read back before the next one draws.
@@ -96,13 +97,11 @@ export function useDomScene(
     modes.sync(state)
     drawAgentWork(state.currentPageId)
     shaders?.sync(state.sceneVersion)
-    if (state.sceneVersion !== presentedScene) void tokens?.sync()
     if (state.sceneVersion !== presentedScene) {
+      void tokens?.sync()
       presentedScene = state.sceneVersion
-      options.onPresented?.({
-        renderVersion: state.renderVersion,
-        sceneVersion: state.sceneVersion
-      })
+      const { renderVersion, sceneVersion } = state
+      options.onPresented?.({ renderVersion, sceneVersion })
     }
     return projector.needsFlush || reflowed.size > 0 || (reveals?.busy ?? false) || tiersLeft
   }
@@ -122,6 +121,7 @@ export function useDomScene(
         state.panX,
         state.panY,
         state.zoom,
+        editor.state.carried,
         pixelRatio.value,
         state.currentPageId,
         state.sceneVersion,

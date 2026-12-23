@@ -1071,6 +1071,31 @@ export class SceneGraph extends LayerMethods {
   }
 
   /**
+   * The ids of the layers in one, as `flattenTree` orders them, without making their objects:
+   * those of a large page would all be in memory at once.
+   */
+  idsInside(parentId: string): string[] {
+    const childrenOf = new Map<string, string[]>()
+    for (let level = [parentId]; level.length > 0;) {
+      const read = this.readNodeFields(level, ['childIds'])
+      for (const { id, childIds } of read) childrenOf.set(id, childIds)
+      const inside = new Set(read.flatMap(({ childIds }) => childIds))
+      level = [...inside].filter((id) => !childrenOf.has(id))
+    }
+    const ids: string[] = []
+    // The next layer to list is the last one here. Each lists its children once.
+    const waiting = [parentId]
+    for (let id = waiting.pop(); id !== undefined; id = waiting.pop()) {
+      const children = childrenOf.get(id)
+      if (!children) continue
+      childrenOf.delete(id)
+      if (id !== parentId) ids.push(id)
+      waiting.push(...children.toReversed())
+    }
+    return ids
+  }
+
+  /**
    * The descendants of a layer in depth-first order with their depths. Each layer with children is
    * walked once, so a cycle or repeated links in bad data cannot hang it or repeat its subtree.
    */

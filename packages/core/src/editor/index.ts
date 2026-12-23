@@ -133,6 +133,7 @@ export type {
   EditorOptions,
   EditorState,
   EditorSharedState,
+  CarriedLayers,
   EditorViewState,
   ExternalTextEditor,
   FigmaClipboardImageResolver,
