@@ -31,6 +31,8 @@ export class FigIdentities {
 
   /** The layer each GUID read from a file came with, as its `source.id`. */
   readonly #importedBy = new Map<string, string>()
+  /** The layers no GUID was read for, which only have the ID Kalka gave them. */
+  readonly #unread: string[] = []
   readonly #propertyIds: ReadonlySet<string>
   readonly #isReserved: (id: string) => boolean
 
@@ -73,10 +75,10 @@ export class FigIdentities {
    * cleared its `source.id`. Layers that still have one are named by the serializer.
    */
   assignOwnLayers(): void {
-    for (const node of this.graph.getAllNodes()) {
-      if (node.id === this.graph.rootId || this.layers.has(node.id) || readGuid(node)) continue
-      const guid = this.#ownGuid(node)
-      if (guid) this.assignLayer(node.id, guid)
+    for (const id of this.#unread) {
+      if (id === this.graph.rootId || this.layers.has(id)) continue
+      const guid = this.#ownGuid({ id })
+      if (guid) this.assignLayer(id, guid)
     }
   }
 
@@ -123,7 +125,7 @@ export class FigIdentities {
   }
 
   /** The GUID a layer's own ID spells, unless another layer was read under it. */
-  #ownGuid({ id }: SceneNode): GUID | null {
+  #ownGuid({ id }: Pick<SceneNode, 'id'>): GUID | null {
     const importer = this.#importedBy.get(id)
     return importer === undefined || importer === id ? this.#ifFree(id) : null
   }
@@ -134,6 +136,14 @@ export class FigIdentities {
     return this.mint(1)
   }
 
+  /**
+   * Whether a layer's `source.id` names the record it was read from. A style's is an ID of its
+   * own, which only does when it has a GUID's shape; one made by token import or paste does not.
+   */
+  #namesRecord(id: string, sourceId: string): boolean {
+    return parseGuidOrNull(sourceId) !== null || this.graph.getNode(id)?.sharedStyleType === null
+  }
+
   /** Sessions 0 and 1 are the ones new GUIDs use; reads who came with which GUID on the way. */
   #highestLocalId(): number {
     let highest = 0
@@ -141,9 +151,10 @@ export class FigIdentities {
       const guid = parseGuidOrNull(id)
       if (guid && guid.sessionID <= 1) highest = Math.max(highest, guid.localID)
     }
-    for (const node of this.graph.getAllNodes()) {
-      if (node.source.id) this.#importedBy.set(node.source.id, node.id)
-      see(node.source.id || node.id)
+    for (const [id, sourceId] of this.graph.sourceIds()) {
+      if (sourceId) this.#importedBy.set(sourceId, id)
+      if (!sourceId || !this.#namesRecord(id, sourceId)) this.#unread.push(id)
+      see(sourceId || id)
     }
     for (const [id, collection] of this.graph.variableCollections) {
       see(id)
@@ -153,16 +164,6 @@ export class FigIdentities {
     for (const id of this.#propertyIds) see(id)
     return highest
   }
-}
-
-/**
- * The GUID of the record a layer was read from. A style's `source.id` is an ID of its own, which
- * only names a record when it has a GUID's shape; one made by token import or paste does not.
- */
-function readGuid(node: SceneNode): string | null {
-  const id = node.source.id
-  if (!id) return null
-  return node.sharedStyleType === null || parseGuidOrNull(id) ? id : null
 }
 
 /** Every component property the document defines, refers to or sets. */

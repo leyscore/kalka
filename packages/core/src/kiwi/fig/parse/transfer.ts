@@ -38,6 +38,15 @@ const copyMaps = (from: DocumentMaps) =>
 const copyIndex = (index: SceneGraph['instanceIndex']) =>
   new Map([...index].map(([componentId, instanceIds]) => [componentId, new Set(instanceIds)]))
 
+/** Gives a graph what `from` holds beside its layers. */
+const takeRest = (
+  graph: SceneGraph,
+  from: DocumentMaps & DocumentSettings & Pick<SceneGraph, 'instanceIndex'>
+): SceneGraph =>
+  Object.assign(graph, pick(from, [...SETTINGS]), copyMaps(from), {
+    instanceIndex: copyIndex(from.instanceIndex)
+  })
+
 /** A graph of these layers in place of a new one's, with the rest as in `from`. */
 function graphOf(
   nodes: Map<string, SceneNode>,
@@ -45,9 +54,7 @@ function graphOf(
 ): SceneGraph {
   const graph = new SceneGraph()
   graph.replaceNodes(nodes)
-  return Object.assign(graph, pick(from, [...SETTINGS]), copyMaps(from), {
-    instanceIndex: copyIndex(from.instanceIndex)
-  })
+  return takeRest(graph, from)
 }
 
 /** The document to post, which still shares what it holds with `graph`: posting it copies that. */
@@ -95,4 +102,16 @@ export function cloneSceneGraphForFigExport(graph: SceneGraph): SceneGraph {
   const nodes = new Map<string, SceneNode>()
   graph.forEachNode((node, id) => nodes.set(id, { ...node, childIds: [...node.childIds] }))
   return graphOf(nodes, graph)
+}
+
+/**
+ * Runs `use` with such a copy that lasts no longer than it does. On a large document this takes a
+ * small part of the time, as only the layers `use` reads are made for it.
+ */
+export function withSceneGraphCopy<T>(
+  graph: SceneGraph,
+  use: (copy: SceneGraph) => Promise<T>
+): Promise<T> {
+  const copy = new SceneGraph()
+  return graph.lendNodes(copy, () => use(takeRest(copy, graph)))
 }

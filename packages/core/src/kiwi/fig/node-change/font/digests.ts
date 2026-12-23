@@ -22,10 +22,13 @@ function digestOf(file: ArrayBuffer): Promise<Digest> {
   return digest
 }
 
+const FACE_FIELDS = ['fontFamily', 'fontWeight', 'italic', 'styleRuns'] as const
+
 /** The faces a document's text names, by the `family|style` key records look digests up by. */
 function facesInText(graph: SceneGraph) {
   const faces = new Map<string, { family: string; style: string }>()
-  for (const text of graph.nodesOfType('TEXT')) {
+  const texts = graph.idsOfType([...graph.nodeIds()], 'TEXT')
+  for (const text of graph.readNodeFields(texts, FACE_FIELDS)) {
     const add = (family = text.fontFamily, weight = text.fontWeight, italic = text.italic) => {
       const style = weightToStyle(weight, italic)
       faces.set(`${family}|${style}`, { family, style })

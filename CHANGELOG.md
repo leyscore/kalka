@@ -70,6 +70,7 @@
 
 ### Fixed
 
+- Working on a very large document no longer stops for half a second or more now and then after an edit, while Kalka keeps a draft of it.
 - A page written as HTML keeps the background of its `body` or `html` on the canvas at rest, in Preview, in PNG and JPG exports and in the pictures agents look at. It was left transparent.
 - Every tool of the toolbar stays in reach in a small window with both panels open: Ask AI shrinks to its icon, then the bar takes more rows. The bar under a selected screen takes a second row too, where Comment was cut off.
 - Layers, pictures or a piece of a page pasted in a new design go to the canvas, though the field that asks what to make has the keyboard. Words still go to the field.

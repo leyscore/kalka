@@ -18,6 +18,9 @@ import {
 
 /** A layer kept in the engine's memory, with its object for as long as something uses it. */
 class PackedLayer {
+  /** Its `source.id`, once `sourceIds` has read it: a packed layer does not change. */
+  sourceId: string | null | undefined
+
   constructor(
     readonly slot: number,
     public object: WeakRef<SceneNode> | undefined,
@@ -38,8 +41,18 @@ export class PackedNodeMap extends Map<string, SceneNode> {
   /** Layers held as objects: those added or written since the last full round, and before it. */
   private recent = new Set<string>()
   private idle = new Set<string>()
+  /** Layers left alone that have to stay objects, as `packLayer` refused them. */
+  private readonly refused = new Set<string>()
 
-  private constructor(private readonly store: GraphStore) {
+  /** The copies that read this map's slots, and the slots to free once there are none. */
+  private copies = 0
+  private readonly unused: number[] = []
+
+  private constructor(
+    private readonly store: GraphStore,
+    /** Whether the slots are another map's, to read only. */
+    private readonly borrows = false
+  ) {
     super()
   }
 
@@ -52,6 +65,38 @@ export class PackedNodeMap extends Map<string, SceneNode> {
     return map
   }
 
+  /**
+   * A copy to change apart from this map, for as long as `use` runs. It has the layers as they
+   * are now, and only makes objects of the packed ones that it reads.
+   */
+  async lendCopy<T>(use: (copy: PackedNodeMap) => Promise<T>): Promise<T> {
+    const copy = new PackedNodeMap(this.store, true)
+    for (const [id, layer] of this.layers)
+      if (layer instanceof PackedLayer) {
+        const lent = new PackedLayer(layer.slot, undefined, layer.overrides)
+        lent.sourceId = layer.sourceId
+        copy.layers.set(id, lent)
+      } else {
+        const object = { ...layer, childIds: [...layer.childIds] }
+        lockNode(object, this.size)
+        copy.set(id, object)
+      }
+    this.copies++
+    try {
+      return await use(copy)
+    } finally {
+      this.copies--
+      if (this.copies === 0) for (const slot of this.unused.splice(0)) this.store.delete(slot)
+    }
+  }
+
+  /** Frees a slot, once no copy reads it any more. */
+  private free(slot: number): void {
+    if (this.borrows) return
+    if (this.copies > 0) this.unused.push(slot)
+    else this.store.delete(slot)
+  }
+
   /** Says that a layer is about to be written: it stays an object until left alone again. */
   wake(id: string): void {
     const layer = this.layers.get(id)
@@ -59,9 +104,10 @@ export class PackedNodeMap extends Map<string, SceneNode> {
     if (layer instanceof PackedLayer) {
       // Whoever is about to write holds the layer's object, so this is that very object.
       this.layers.set(id, this.read(id, layer))
-      this.store.delete(layer.slot)
+      this.free(layer.slot)
     }
     this.idle.delete(id)
+    this.refused.delete(id)
     this.recent.add(id)
   }
 
@@ -71,6 +117,8 @@ export class PackedNodeMap extends Map<string, SceneNode> {
    * and packs nothing, so how far apart rounds are is how long a layer is left alone first.
    */
   settle(limit: number): boolean {
+    // A layer cannot be packed anew while a copy still reads the slot it had.
+    if (this.borrows || this.copies > 0) return false
     if (this.idle.size === 0) {
       this.idle = this.recent
       this.recent = new Set()
@@ -85,6 +133,7 @@ export class PackedNodeMap extends Map<string, SceneNode> {
       const slot = packLayer(this.store, id, node)
       if (slot !== undefined)
         this.layers.set(id, new PackedLayer(slot, new WeakRef(node), overridesToKeep(node)))
+      else this.refused.add(id)
     }
     return false
   }
@@ -157,6 +206,23 @@ export class PackedNodeMap extends Map<string, SceneNode> {
   }
 
   /**
+   * The id of every layer with its `source.id`, in order. A layer's source takes long to read
+   * for that alone, so each packed layer's is read once.
+   */
+  sourceIds(): Array<[id: string, sourceId: string | null]> {
+    const unread = new Map<string, PackedLayer>()
+    for (const [id, layer] of this.layers)
+      if (layer instanceof PackedLayer && layer.sourceId === undefined) unread.set(id, layer)
+    for (const { id, source } of this.readFields(unread.keys(), ['source'])) {
+      const layer = unread.get(id)
+      if (layer) layer.sourceId = source.id
+    }
+    return Array.from(this.layers, ([id, layer]) => {
+      return [id, (layer instanceof PackedLayer ? layer.sourceId : layer.source.id) ?? null]
+    })
+  }
+
+  /**
    * The ids of the layers of one of `types` among `ids`, in the order of `ids`; makes no objects.
    */
   idsOfType(types: readonly NodeType[], ids: readonly string[]): string[] {
@@ -170,7 +236,7 @@ export class PackedNodeMap extends Map<string, SceneNode> {
 
   /** Whether a layer held as an object passes `matches`; a search that finds none ends there. */
   private someObject(matches: (node: SceneNode) => boolean): boolean {
-    for (const ids of [this.recent, this.idle])
+    for (const ids of [this.recent, this.idle, this.refused])
       for (const id of ids) {
         const layer = this.layers.get(id)
         if (layer && !(layer instanceof PackedLayer) && matches(layer)) return true
@@ -224,26 +290,29 @@ export class PackedNodeMap extends Map<string, SceneNode> {
 
   override set(id: string, node: SceneNode): this {
     const layer = this.layers.get(id)
-    if (layer instanceof PackedLayer) this.store.delete(layer.slot)
+    if (layer instanceof PackedLayer) this.free(layer.slot)
     this.layers.set(id, node)
     this.idle.delete(id)
+    this.refused.delete(id)
     this.recent.add(id)
     return this
   }
 
   override delete(id: string): boolean {
     const layer = this.layers.get(id)
-    if (layer instanceof PackedLayer) this.store.delete(layer.slot)
+    if (layer instanceof PackedLayer) this.free(layer.slot)
     this.idle.delete(id)
+    this.refused.delete(id)
     this.recent.delete(id)
     return this.layers.delete(id)
   }
 
   override clear(): void {
     for (const layer of this.layers.values())
-      if (layer instanceof PackedLayer) this.store.delete(layer.slot)
+      if (layer instanceof PackedLayer) this.free(layer.slot)
     this.layers.clear()
     this.idle.clear()
+    this.refused.clear()
     this.recent.clear()
   }
 
