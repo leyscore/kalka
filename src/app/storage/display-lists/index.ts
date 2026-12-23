@@ -11,7 +11,7 @@ import {
   type DisplayList
 } from '@kalka/core/display-list'
 import { fontManager, type BrowserFontFace } from '@kalka/core/text'
-import { rasterDocument, readClipFrames, type DisplayListSource } from '@kalka/vue'
+import { drawnFaces, rasterDocument, readClipFrames, type DisplayListSource } from '@kalka/vue'
 
 import {
   APP_DATABASE_NAMES,
@@ -260,8 +260,7 @@ export function createDisplayListSource(
     const page = rasterDocument(graph, [artboardId], [])
     if (!page) return null
     const fonts = []
-    for (const face of fontManager.browserFacesFor(graph.interVersion)) {
-      if (!page.html.includes(face.family)) continue
+    for (const face of drawnFaces(page.html, fontManager.browserFacesFor(graph.interVersion))) {
       const fontKeyOf = await fontKey(face)
       if (!fontKeyOf) return null
       fonts.push({

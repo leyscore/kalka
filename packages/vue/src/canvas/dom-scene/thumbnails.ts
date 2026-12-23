@@ -26,7 +26,48 @@ export interface ArtboardThumbnail {
   kept: boolean
   /** Device pixels per canvas unit. */
   scale: number
-  bitmap: ImageBitmap
+  /** Its pixels, in the canvas that shows them: a large document holds thousands of these. */
+  canvas: HTMLCanvasElement
+}
+
+/** Pixels all thumbnails of a page hold together before each gives some up: 64 MiB. */
+const THUMBNAILS_BUDGET_PIXELS = 16_777_216
+
+/**
+ * Pixels each thumbnail of a page of `artboards` holds at most. One kept on disk has 384 on its
+ * longest side, which a page of thousands would hold most of a gigabyte of: there, each comes
+ * down to what a thumbnail taken in the page has.
+ */
+export function thumbnailRoom(artboards: number): number {
+  return Math.max(THUMBNAIL_MAX_PIXELS, THUMBNAILS_BUDGET_PIXELS / Math.max(1, artboards))
+}
+
+/**
+ * A thumbnail as an artboard keeps it, of at most `maxPixels`, from the bitmap it was taken as,
+ * which is closed: its pixels are held once, not by the bitmap and by the canvas showing it.
+ */
+export function keptThumbnail(
+  taken: Omit<ArtboardThumbnail, 'canvas'>,
+  bitmap: ImageBitmap,
+  maxPixels: number,
+  owner: Document
+): ArtboardThumbnail {
+  const { width, height } = bitmap
+  const shrink = Math.min(1, Math.sqrt(maxPixels / (width * height)))
+  const canvas = owner.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(width * shrink))
+  canvas.height = Math.max(1, Math.round(height * shrink))
+  const context = canvas.getContext('2d')
+  if (context) context.imageSmoothingQuality = 'high'
+  context?.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  bitmap.close()
+  return { ...taken, scale: taken.scale * shrink, canvas }
+}
+
+/** Lets a canvas's pixels go now, rather than when the garbage collector finds it. */
+export function releaseCanvas(canvas: HTMLCanvasElement): void {
+  canvas.width = 0
+  canvas.height = 0
 }
 
 /**
@@ -63,7 +104,7 @@ export interface ParkedThumbnail {
   key: string
   kept: boolean
   scale: number
-  bitmap: ImageBitmap
+  canvas: HTMLCanvasElement
 }
 
 /** Parked thumbnails by document and artboard; they go with the document. */
