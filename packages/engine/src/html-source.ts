@@ -173,6 +173,9 @@ const decoder = new TextDecoder('utf-8', { ignoreBOM: true })
  * do not remove it.
  */
 export class HTMLSource {
+  /** How many edits it took, so that one that changed nothing is known without its text. */
+  #edits = 0
+
   private constructor(
     private readonly engine: EngineExports,
     private readonly handle: number
@@ -193,6 +196,10 @@ export class HTMLSource {
     const source = new HTMLSource(engine, new DataView(answer.buffer).getUint32(0, true))
     if (ids) source.restoreIds(ids)
     return source
+  }
+
+  get edits(): number {
+    return this.#edits
   }
 
   /** The HTML as it is now. */
@@ -322,7 +329,9 @@ export class HTMLSource {
         engine.engine_source_edit(handle, ptr, length)
       )
     )
-    return REFUSALS.find((refusal) => refusal === answer)
+    const refused = REFUSALS.find((refusal) => refusal === answer)
+    if (!refused) this.#edits++
+    return refused
   }
 
   /** Frees the page now rather than when it is collected; it must not be used afterwards. */
