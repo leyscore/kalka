@@ -32,7 +32,6 @@
 ### Changed
 
 - The models of Claude Code and Codex in Kalka follow the ones on your computer: when yours is newer than the copy Kalka's connection came with, Kalka runs yours, so a new model shows in the menu once your agent is up to date. Kalka installs nothing for it.
-- The models of Claude Code in Kalka follow the Claude Code on your computer: when it is newer than the one Kalka's connection came with, Kalka runs yours, so a new model shows in the menu once Claude Code has updated itself. Kalka installs nothing for it.
 - Settings › Models chooses each model in the menu of the chat: a search, the models by who runs them and, for the agent that designs, how hard it thinks, in one row instead of three.
 - The field that asks the agent for a design on Home is wider, and so are the sizes under it.
 - What the pointer is on in the toolbar, menus, lists, tabs and side panels lights up in place, at once: the highlight that slid from one item to the next is gone.
