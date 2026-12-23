@@ -12,7 +12,7 @@ import {
 } from './breakpoints'
 import { captureElement, type Capture, type CaptureFormat } from './capture'
 import type { ReadFiles } from './data-url'
-import { describe, elementLabel } from './describe'
+import { describe, elementLabel, parentBox } from './describe'
 import { icon, make } from './dom'
 import { inlineFonts } from './fonts'
 import { readHiddenSheets } from './hidden-sheets'
@@ -97,6 +97,24 @@ function edges(
 ): [number, number, number, number] {
   const read = (side: string) => Number.parseFloat(style.getPropertyValue(`${kind}-${side}`)) || 0
   return [read('top'), read('right'), read('bottom'), read('left')]
+}
+
+/**
+ * Runs `work` with the page laid out as where scrollbars take no room, such as on a Mac: a window
+ * would be wider for the page's `@media` rules than for its elements, which no copy can be.
+ */
+async function withoutScrollbar<T>(work: () => Promise<T>): Promise<T> {
+  const { style } = document.documentElement
+  const own = style.getPropertyValue('scrollbar-width')
+  const priority = style.getPropertyPriority('scrollbar-width')
+  style.setProperty('scrollbar-width', 'none', 'important')
+  try {
+    return await work()
+  } finally {
+    style.setProperty('scrollbar-width', own, priority)
+    if (!document.documentElement.getAttribute('style'))
+      document.documentElement.removeAttribute('style')
+  }
 }
 
 export class Inspector {
@@ -275,7 +293,7 @@ export class Inspector {
     }
     if (!current) return
     const moves: Record<string, () => Element | null> = {
-      ArrowUp: () => (current.parentElement === document.body ? null : current.parentElement),
+      ArrowUp: () => parentBox(current),
       ArrowDown: () => current.firstElementChild,
       ArrowLeft: () => current.previousElementSibling,
       ArrowRight: () => current.nextElementSibling
@@ -318,8 +336,8 @@ export class Inspector {
     parent.type = 'button'
     parent.append(make('span', 'k', '↑'), make('span', '', 'Parent'))
     parent.addEventListener('click', () => {
-      const up = this.locked?.parentElement
-      if (up && up !== document.body) this.select(up)
+      const up = this.locked && parentBox(this.locked)
+      if (up) this.select(up)
     })
     const quit = make('button')
     quit.type = 'button'
@@ -424,7 +442,8 @@ export class Inspector {
       const computed = captureElement(element, format, { shots })
       const source = await captureSource(element, shots)
       if (!source) return computed
-      if (format === 'html') return source
+      // A whole page goes beside the others, in none of them.
+      if (format === 'html' || element === document.body) return source
       return { ...source, html: `${source.html}\n${inPageCopy(computed.html)}` }
     } finally {
       this.host.style.pointerEvents = 'none'
@@ -435,7 +454,7 @@ export class Inspector {
     const element = this.locked
     if (!element) return
     this.showToast(`Capturing ${elementLabel(element)}…`, 0)
-    const { capture, widths } = await this.captureFor(element, format)
+    const { capture, widths } = await withoutScrollbar(() => this.captureFor(element, format))
     // Kalka shows only the images a copy carries; other editors load the links themselves.
     const fonts = await inlineFonts(capture.html, this.widths.read)
     const html = format === 'kalka' ? await inlineImages(fonts, undefined, this.widths.read) : fonts

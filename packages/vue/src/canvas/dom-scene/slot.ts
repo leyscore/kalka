@@ -142,6 +142,8 @@ export class ArtboardSlot {
   /** Called once with whether it became live, by those waiting for it to. */
   readonly waiters: ((live: boolean) => void)[] = []
   private standIn: HTMLElement | null = null
+  /** The display its stand-in was last given; null for one just put in. Styles are slow to read. */
+  private standInDisplay: string | null = null
   private standInKind: StandInKind | null = null
   private blend = ''
   /** Its place in the canvas's stacking order. */
@@ -359,7 +361,9 @@ export class ArtboardSlot {
     if (!this.standIn) return
     const away = rank(this.tier) > rank('near') && rank(this.target) > rank('near')
     const display = away || this.onSurface ? 'none' : ''
-    if (this.standIn.style.display !== display) this.standIn.style.display = display
+    if (this.standInDisplay === display) return
+    this.standInDisplay = display
+    this.standIn.style.display = display
   }
 
   destroy(): void {
@@ -390,6 +394,7 @@ export class ArtboardSlot {
 
   private insertStandIn(element: HTMLElement, kind: StandInKind, picture: RestingPicture): void {
     this.standIn = element
+    this.standInDisplay = null
     this.picture = picture
     this.standInKind = kind
     this.applyStyle()

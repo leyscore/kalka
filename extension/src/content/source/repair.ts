@@ -30,6 +30,9 @@ const MAX_LOAD_MS = 2_000
 const MAX_SIZE_PASSES = 4
 /** With more of its elements out of place than this, a copy is not the page any more. */
 const MAX_MISPLACED = 0.03
+/** An element may be this many pixels from its place, and a little more for each pixel above it. */
+const MAX_OFF = 2
+const MAX_DRIFT = 0.002
 
 /** One element on the page, in the copy, and in the copy as it is laid out by itself. */
 interface Trio {
@@ -84,14 +87,16 @@ class Beside {
     page.write('<!doctype html><body></body>')
     page.close()
     this.#view = view
+    // Kalka draws a page with no scrollbar, which would take room from what is as wide as the window.
     // Sheets made by a script are the ones a page's own policy lets in.
     const sheet = new (view as Window & typeof globalThis).CSSStyleSheet()
     sheet.replaceSync(
-      `:where(html){font-family:kalka-unsaid}:where(body){margin:0;display:flow-root}\n${css}\n*,::before,::after{animation:none!important;transition:none!important}`
+      `html{overflow:hidden!important}:where(html){font-family:kalka-unsaid}:where(body){margin:0;display:flow-root}\n${css}\n*,::before,::after{animation:none!important;transition:none!important}`
     )
     page.adoptedStyleSheets = [sheet]
     this.#root = page.importNode(copy, true)
-    page.body.append(this.#root)
+    if (this.#root.localName === 'body') page.body.replaceWith(this.#root)
+    else page.body.append(this.#root)
     const shown = [this.#root, ...this.#root.querySelectorAll('*')]
     const order = new Map([copy, ...copy.querySelectorAll('*')].map((each, at) => [each, at]))
     for (const [from, to] of copies) {
@@ -252,9 +257,15 @@ class Beside {
     const shown = this.#trios.filter(
       ({ source }) => seen.has(source) && source.getClientRects().length > 0
     )
-    const misplaced = shown.filter((trio) =>
-      Object.values(this.box(trio)).some((by) => Math.abs(by) > 2)
-    )
+    const start = this.source.getBoundingClientRect().top
+    const misplaced = shown.filter((trio) => {
+      const { top, ...rest } = this.box(trio)
+      const above = Math.max(0, trio.source.getBoundingClientRect().top - start)
+      return (
+        Math.abs(top) > MAX_OFF + above * MAX_DRIFT ||
+        Object.values(rest).some((by) => Math.abs(by) > MAX_OFF)
+      )
+    })
     return {
       css: this.#extra,
       isSame: misplaced.length <= Math.max(1, shown.length * MAX_MISPLACED)

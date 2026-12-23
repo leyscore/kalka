@@ -160,8 +160,9 @@ export class ArtboardTierWork {
   apply(): boolean {
     const left = this.projector.applyTiers()
     const resting = this.resting
-    if (left && !resting) this.redrawAtRest()
-    this.scheduleIdle()
+    // Idle work starts at rest only: looking for some reads every artboard, on each frame.
+    if (resting) this.scheduleIdle()
+    else this.redrawAtRest()
     return left && resting
   }
 
