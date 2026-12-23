@@ -1,11 +1,14 @@
 //! What an edit of an element is up against: the rules of its page that would hide what its
 //! `style` attribute was just given, and those that the attribute would hide.
 
+use std::collections::HashSet;
+
 use super::edit::{declarations, spliced, Splice};
 use super::media::{Media, Widths};
 use super::rules::Placed;
-use super::states::{related, Applied, Condition};
+use super::states::{related, Applied, Condition, Subject};
 use super::{NodeKind, Refusal, Source};
+use crate::json::Json;
 
 /// How large what a page is seen in is.
 pub struct Room<'a> {
@@ -40,8 +43,19 @@ impl Source {
     /// value and whether it is `!important`.
     fn ruled(&self, index: usize, room: &Room) -> Vec<(String, String, bool)> {
         let rules = self.placed_rules();
+        self.ruled_by(&rules, &self.subjects(&rules), index, room)
+    }
+
+    /// [`Self::ruled`], by these rules alone, whose `subjects` are read already.
+    fn ruled_by(
+        &self,
+        rules: &[Placed],
+        subjects: &[Option<Subject>],
+        index: usize,
+        room: &Room,
+    ) -> Vec<(String, String, bool)> {
         let mut told: Vec<(String, String, bool)> = Vec::new();
-        for applied in self.applied(&rules, index) {
+        for applied in self.applied_by(rules, subjects, index) {
             if applied.when.pseudo.is_none() && self.holds(&applied, index, room) {
                 told.extend(rules[applied.place].declarations.iter().map(
                     |(name, value, important)| {
@@ -57,7 +71,18 @@ impl Source {
 
     /// [`Self::ruled`], with what its `style` attribute says.
     fn told(&self, index: usize, room: &Room) -> Vec<(String, String, bool)> {
-        let mut told = self.ruled(index, room);
+        let rules = self.placed_rules();
+        self.told_by(&rules, &self.subjects(&rules), index, room)
+    }
+
+    fn told_by(
+        &self,
+        rules: &[Placed],
+        subjects: &[Option<Subject>],
+        index: usize,
+        room: &Room,
+    ) -> Vec<(String, String, bool)> {
+        let mut told = self.ruled_by(rules, subjects, index, room);
         let style = self.attribute(self.nodes[index].id, "style");
         let style = style.unwrap_or_default();
         told.extend(declarations(&style).into_iter().map(|said| {
@@ -66,6 +91,51 @@ impl Source {
         }));
         told.sort_by_key(|(_, _, important)| *important);
         told
+    }
+
+    /// What the page's rules and `style` attributes say at rest in this room of the properties
+    /// `names`, for an element and all in it that they say something of, as JSON:
+    /// `[[id, [[name, value]]]]`, the last one of a name winning.
+    pub fn at_rest(&self, id: u32, names: &[&str], room: &Room) -> Option<String> {
+        let index = self.index_of(id)?;
+        let is_asked = |name: &str| names.iter().any(|asked| name.eq_ignore_ascii_case(asked));
+        let mut rules = self.placed_rules();
+        for rule in &mut rules {
+            rule.declarations
+                .retain(|(name, _, _)| is_asked(&self.text[name.clone()]));
+        }
+        rules.retain(|rule| !rule.declarations.is_empty());
+        let subjects = self.subjects(&rules);
+        let mut json = Json::new();
+        json.begin_array();
+        let mut inside = HashSet::from([index]);
+        for at in index..self.nodes.len() {
+            let is_inside = self.nodes[at]
+                .parent
+                .is_some_and(|parent| inside.contains(&parent));
+            if at != index && !is_inside {
+                continue;
+            }
+            inside.insert(at);
+            let mut told = self.told_by(&rules, &subjects, at, room);
+            told.retain(|(name, _, _)| is_asked(name));
+            if told.is_empty() {
+                continue;
+            }
+            json.begin_array();
+            json.number(f64::from(self.nodes[at].id));
+            json.begin_array();
+            for (name, value, _) in told {
+                json.begin_array();
+                json.string(&name);
+                json.string(&value);
+                json.end_array();
+            }
+            json.end_array();
+            json.end_array();
+        }
+        json.end_array();
+        Some(json.finish())
     }
 
     /// The width inside the container an `@container` is about for an element.

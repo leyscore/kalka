@@ -1,4 +1,4 @@
-import type { FigArchiveRecordInfo } from '@kalka/fig'
+import { writtenPagesOf, type FigArchiveRecordInfo, type WrittenPage } from '@kalka/fig'
 import {
   buildComponentPropIndex,
   exportCanvasGuides,
@@ -136,6 +136,16 @@ export class FigRecordWriter {
     const { graph, blobs, ids } = this
     const all = { ...this.#layerOptions, ...options }
     return writeLayer(new ExportSession(graph, blobs, ids.nextLocalId, all), node, parent, index)
+  }
+
+  /** The code of the pages written as HTML, by the GUIDs their layers are written under. */
+  writtenPages(): WrittenPage[] {
+    const { graph, ids } = this
+    return writtenPagesOf(graph, (id) => {
+      const node = graph.getNode(id)
+      const guid = node && ids.written(node)
+      return guid ? guidToString(guid) : undefined
+    })
   }
 
   private addPage(page: SceneNode, index: number): void {

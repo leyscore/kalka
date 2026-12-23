@@ -60,6 +60,10 @@ Frames, components, shapes and everything else that is not a text.
 - **Vectors and boolean groups** become an `<svg>`.
 - **Declarations that no field holds** stay with the layer as written, and come back in the page.
 
+## Tailwind
+
+Tailwind classes come from this same CSS. A page kept as HTML has code of its own, so its Tailwind starts from that code instead: every element stays, its rules become utilities on the elements they match, and states, media queries and pseudo-elements become variants. Where Tailwind orders two utilities against the cascade of the page, the winning one takes `!`. What no utility can say (`@keyframes`, `@font-face`, `::selection`) stays in a leading `<style>`.
+
 ## Reading CSS
 
 In the app, a browser reads the page: it lays the document out in an isolated frame, and Kalka takes the computed styles and boxes. That is the reference.

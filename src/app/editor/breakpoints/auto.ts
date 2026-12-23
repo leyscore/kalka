@@ -1,7 +1,6 @@
 import {
   breakpointsOf,
   createBreakpoint,
-  fitBreakpoint,
   responsiveArtboards,
   type SceneGraph,
   type SceneNode
@@ -12,7 +11,7 @@ import { panelMessages } from '@kalka/vue'
 import { executeWithDocumentUndo } from '@/app/automation/execution/editor'
 import type { EditorStore } from '@/app/editor/active-store'
 
-import { BREAKPOINT_PRESETS } from './actions'
+import { BREAKPOINT_PRESETS, fitToWidth } from './actions'
 
 /**
  * Responsive versions made for the designer: a desktop screen gets its tablet and phone
@@ -122,7 +121,7 @@ export async function addResponsiveVersions(
         )
         if (!artboard) continue
         store.runLayoutForNode(pageId)
-        fitBreakpoint(store.graph, artboard.id, () => store.runLayoutForNode(pageId))
+        await fitToWidth(store, artboard, pageId)
         row.push(artboard)
       }
       // Laid out first, so the place found fits their real heights.

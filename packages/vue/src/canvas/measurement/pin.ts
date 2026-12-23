@@ -1,6 +1,6 @@
 import { computeMeasurementSegments, type MeasurementSegment } from '@kalka/core/canvas'
 import type { Editor } from '@kalka/core/editor'
-import type { CommentMeasurement, MeasurementSide } from '@kalka/scene-graph'
+import { drawnLayers, type CommentMeasurement, type MeasurementSide } from '@kalka/scene-graph'
 import { getAxisAlignedWorldBounds } from '@kalka/scene-graph/coordinate'
 import type { Rect } from '@kalka/scene-graph/primitives'
 
@@ -72,8 +72,9 @@ export function pickPinnedMeasurement(
   const fromNode = fromId ? graph.getNode(fromId) : undefined
   const target = graph.getNode(targetId)
   if (!fromId || !fromNode || !target || fromId === targetId) return null
-  const from = getAxisAlignedWorldBounds(fromNode, graph)
-  const to = getAxisAlignedWorldBounds(target, graph)
+  const drawn = drawnLayers(graph)
+  const from = getAxisAlignedWorldBounds(fromNode, drawn)
+  const to = getAxisAlignedWorldBounds(target, drawn)
   let best: { segment: MeasurementSegment; distance: number } | null = null
   for (const segment of computeMeasurementSegments(from, to)) {
     const distance = distanceToSegment(segment, cx, cy)

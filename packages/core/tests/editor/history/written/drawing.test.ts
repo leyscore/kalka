@@ -201,21 +201,19 @@ describe('the shapes of an SVG in a page', () => {
     expect(editor.movingLayer(rect)).toBe(rect)
   })
 
-  test('a turned rectangle keeps its angle, and grows along its own sides', () => {
+  test('a rectangle in a turned group turns on its own, and grows along its sides', () => {
     const { editor, layer, edit } = setupDrawing(
       '<g transform="rotate(30 50 50)"><rect x="40" y="40" width="20" height="10"/><path d="M0 0h1v1z"/></g>'
     )
     const rect = layer('rect')
     expect(rect.type).toBe('RECTANGLE')
-    expect([rect.rotation, rect.width, rect.height].map(Math.round)).toEqual([30, 20, 10])
-    const { id, x, y } = rect
-    const turned = edit(() => editor.updateNodeWithUndo(id, { rotation: 0 }))
+    expect([rect.rotation, rect.width, rect.height].map(Math.round)).toEqual([0, 20, 10])
+    expect(layer('g').rotation).toBeCloseTo(30)
+    const { id } = rect
+    const turned = edit(() => editor.updateNodeWithUndo(id, { rotation: -30 }))
     expect(turned).toMatch(/<rect [^>]*transform="[^"]*rotate\(-30/)
     editor.undoAction()
-    // The corner it grows from stays, so its middle moves along both sides.
-    const [cos, sin] = [Math.cos(Math.PI / 6), Math.sin(Math.PI / 6)]
-    const grown = { width: 30, x: x + 5 * cos - 5, y: y + 5 * sin }
-    expect(edit(() => editor.updateNodeWithUndo(id, grown))).toContain(
+    expect(edit(() => editor.updateNodeWithUndo(id, { width: 30 }))).toContain(
       '<rect x="40" y="40" width="30" height="10"/>'
     )
   })

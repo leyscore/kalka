@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { isEmptyObject } from 'es-toolkit'
-import { computed, useTemplateRef } from 'vue'
+import { computed, h, Teleport, useTemplateRef } from 'vue'
 
 import {
   applyPersona,
@@ -10,7 +9,11 @@ import {
   type PlayPersona,
   type PresentVariables
 } from '@kalka/core/editor'
-import { ALL_ANIMATION_KEYFRAMES_CSS, sceneNodeToDesignDocument } from '@kalka/dom-css/export'
+import {
+  ALL_ANIMATION_KEYFRAMES_CSS,
+  sceneNodeToDesignDocument,
+  type DesignNode
+} from '@kalka/dom-css/export'
 import { findLayerByPath, layerPath, type SceneGraph } from '@kalka/scene-graph'
 
 import { renderNode } from '#vue/canvas/islands/render'
@@ -78,34 +81,70 @@ const projection = computed(() => {
   // The screen's shadow root has no variables stylesheet, so variables are written as the values
   // this copy resolved them to, in the modes the prototype and the persona chose: a `var()` would
   // be left undefined, and a dark button bound to a colour would lose its fill.
-  const [root] = sceneNodeToDesignDocument(graph, rootId, { tokens: false }).children
-  return { graph, root }
+  return { graph, node: graph.getNode(rootId) }
 })
 
-/**
- * The screen's own code plays it when nothing changes its layers: the prototype, its persona and
- * the controls among them are drawn from the layers.
- */
+/** The layers as elements, for what is drawn from them rather than from a page's code. */
+const drawn = computed(
+  () => sceneNodeToDesignDocument(projection.value.graph, rootId, { tokens: false }).children[0]
+)
+
+/** A screen kept as it was written plays from its code, as the prototype and its persona change it. */
 const written = computed(() => {
-  void editor.state.sceneVersion
-  const node = editor.graph.getNode(rootId)
-  const asDesigned =
-    (persona ?? 'default') === 'default' &&
-    running.value.size === 0 &&
-    isEmptyObject(variants ?? {}) &&
-    isEmptyObject({ ...variables?.values, ...variables?.modes })
-  return node && asDesigned && playsFromCode(editor.graph, node)
-    ? { graph: editor.graph, node }
-    : null
+  const { graph, node } = projection.value
+  if (!node || !playsFromCode(node)) return null
+  // A control in another is drawn with it.
+  const controls = [...running.value.keys()].filter(
+    (path, _at, all) => !all.some((other) => path.startsWith(`${other}/`))
+  )
+  const clips = [node, ...graph.flattenTree(rootId).map((entry) => entry.node)]
+    .filter(({ fills }) => fills.some(({ type }) => type === 'VIDEO'))
+    .map(({ id }) => (id === rootId ? '' : layerPath(graph, rootId, id)))
+  return { graph, node, dark: persona === 'dark', controls, clips }
 })
-useWrittenScreen(container, () => written.value)
+const places = useWrittenScreen(container, () => written.value)
+
+const media = (layerId: string) => videos.videoOf(projection.value.graph, layerId)
+
+function draw(element: DesignNode, parentPath: string) {
+  const { graph } = projection.value
+  return renderNode(
+    { graph, rootId, roles: roles.value, state: running.value, media },
+    element,
+    parentPath
+  )
+}
+
+/** The element drawing the layer at a path, among those of `node`. */
+function elementAt(node: DesignNode | undefined, path: string): DesignNode | undefined {
+  if (node?.type !== 'element') return undefined
+  const { graph } = projection.value
+  const layer = node.sourceSceneNodeId
+  if (layer && (layer === rootId ? '' : layerPath(graph, rootId, layer)) === path) return node
+  for (const child of node.children) {
+    const found = elementAt(child, path)
+    if (found) return found
+  }
+  return undefined
+}
+
+/** What runs in a place of a page: a control, or the clip behind a layer. */
+function drawPlace(path: string) {
+  if (running.value.has(path)) {
+    const element = elementAt(drawn.value, path)
+    return element ? draw(element, path.split('/').slice(0, -1).join('/')) : null
+  }
+  const { graph } = projection.value
+  const layer = path === '' ? graph.getNode(rootId) : findLayerByPath(graph, rootId, path)
+  return layer ? media(layer.id) : null
+}
 
 function Layers() {
-  if (written.value) return null
-  const { graph, root } = projection.value
-  if (!root) return null
-  const media = (layerId: string) => videos.videoOf(graph, layerId)
-  return renderNode({ graph, rootId, roles: roles.value, state: running.value, media }, root, '')
+  if (written.value)
+    return [...places.value].map(([path, place]) =>
+      h(Teleport, { key: path, to: place }, [drawPlace(path)])
+    )
+  return drawn.value ? draw(drawn.value, '') : null
 }
 
 /** The layers at an element of this frame, innermost first, as the presenter's graph has them. */

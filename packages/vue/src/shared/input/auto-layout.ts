@@ -1,5 +1,6 @@
 import type { Editor } from '@kalka/core/editor'
-import type { SceneNode } from '@kalka/scene-graph'
+import { drawnLayers, type SceneNode } from '@kalka/scene-graph'
+import { getAbsolutePosition } from '@kalka/scene-graph/coordinate'
 import type { Rect } from '@kalka/scene-graph/primitives'
 import { resolveNodeLayoutDirection } from '@kalka/scene-graph/text-direction'
 
@@ -23,7 +24,7 @@ interface FlowLine {
 }
 
 function canvasBox(node: SceneNode, editor: Editor): Rect {
-  const { x, y } = editor.graph.getAbsolutePosition(node.id)
+  const { x, y } = getAbsolutePosition(node, drawnLayers(editor.graph))
   return { x, y, width: node.width, height: node.height }
 }
 

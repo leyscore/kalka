@@ -19,12 +19,9 @@ test('Import from Figma on Home opens a .fig file chosen on disk', async ({ page
   await expect(
     page.locator('[data-slot="tab-item"]').filter({ hasText: 'gold-preview' })
   ).toBeVisible()
-  await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const store = window.kalka?.getStore?.()
-        return store ? store.graph.getChildren(store.state.currentPageId).length : 0
-      })
-    )
-    .toBeGreaterThan(0)
+  // The page shows layers of the file.
+  await page.waitForFunction(() => {
+    const { graph, state } = window.kalka?.getStore?.() ?? {}
+    return graph?.getNode(state?.currentPageId ?? '')?.childIds.length
+  })
 })

@@ -56,20 +56,25 @@ function showInstance(preview: SceneGraph, componentId: string, original: SceneN
   return shown.id
 }
 
+/** An instance and the component it shows, which came from a library as `assetKey`. */
+function linkedInstance(consumer: SceneGraph, id: string) {
+  const instance = consumer.getNode(id)
+  const componentId = instance?.type === 'INSTANCE' ? instance.componentId : null
+  if (!instance || !componentId) throw new Error('Linked instance not found')
+  const component = consumer.getNode(componentId)
+  if (!component) throw new Error('Linked component not found')
+  const assetKey = libraryAssetKeyForComponent(consumer, componentId)
+  if (!assetKey) throw new Error('Linked library asset not found')
+  return { instance, component, assetKey }
+}
+
 /** Shows what updating an instance to `latest` would do, without touching the document. */
 export function createLibraryUpdatePreview(
   consumer: SceneGraph,
   instanceId: string,
   latest: ComponentLibraryRevision
 ): LibraryUpdatePreview {
-  const instance = consumer.getNode(instanceId)
-  if (instance?.type !== 'INSTANCE' || !instance.componentId)
-    throw new Error('Linked instance not found')
-  const current = consumer.getNode(instance.componentId)
-  if (!current) throw new Error('Linked component not found')
-  const assetKey = libraryAssetKeyForComponent(consumer, current.id)
-  if (!assetKey) throw new Error('Linked library asset not found')
-
+  const { instance, component: current, assetKey } = linkedInstance(consumer, instanceId)
   const { assets } = latest.manifest
   const asset = assets.find(({ key }) => key === assetKey)
   const root = asset && latest.graph.getNode(asset.sourceNodeId)

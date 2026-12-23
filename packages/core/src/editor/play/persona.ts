@@ -1,8 +1,9 @@
-import type { PrototypeDevice, SceneGraph } from '@kalka/scene-graph'
+import { writtenWindowHeight, type PrototypeDevice, type SceneGraph } from '@kalka/scene-graph'
 
 import { applySampleFill, planSampleFill } from '#core/editor/sample-data'
 
 import type { PresentVariables } from './variables'
+import { hasWrittenDark, narrowWritten } from './written'
 
 /**
  * Who a prototype is seen as, from the presenter's "View as" menu. The document never changes:
@@ -36,7 +37,7 @@ export function darkModes(graph: SceneGraph): Record<string, string> {
 
 /** Whether the persona can show anything in this document: dark needs a dark mode. */
 export function personaAvailable(graph: SceneGraph, persona: PlayPersona): boolean {
-  return persona !== 'dark' || Object.keys(darkModes(graph)).length > 0
+  return persona !== 'dark' || Object.keys(darkModes(graph)).length > 0 || hasWrittenDark(graph)
 }
 
 /** The variables a screen shows as the persona, over those the prototype set. */
@@ -69,7 +70,10 @@ export function applyPersona(
       planSampleFill(graph, [rootId], { scenario, seed: 1, locale: options.locale })
     )
   }
-  if (persona === 'mobile' && options.width) fitToWidth(graph, rootId, options.width)
+  const { width } = options
+  if (persona !== 'mobile' || !width) return
+  if (!narrowWritten(graph, rootId, { width, height: writtenWindowHeight(width) }))
+    fitToWidth(graph, rootId, width)
 }
 
 /** The side padding a layer keeps on a phone, at most: a desktop's 80 px leaves no room. */

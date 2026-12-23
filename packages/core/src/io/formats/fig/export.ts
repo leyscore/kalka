@@ -1,6 +1,11 @@
 import { deflateSync, inflateSync } from 'fflate'
 
-import { FIG_CANVAS_COMMENT, renameFigArchive, type WriteFigArchiveInput } from '@kalka/fig'
+import {
+  FIG_CANVAS_COMMENT,
+  renameFigArchive,
+  writtenPagesEntries,
+  type WriteFigArchiveInput
+} from '@kalka/fig'
 import {
   nameImagesForFigma,
   placeSlotContent,
@@ -82,7 +87,8 @@ async function writeWholeFile(
     schemaDeflated,
     kiwiData: encode(message),
     ...(await figFileContents(graph, imageNames, options)),
-    figKiwiVersion: graph.figKiwiVersion ?? undefined
+    figKiwiVersion: graph.figKiwiVersion ?? undefined,
+    writtenPages: writer.writtenPages()
   }
   return IS_TAURI ? packWithTauri(archive) : packFigArchive(archive)
 }
@@ -160,12 +166,16 @@ function fileSchema(graph: SceneGraph) {
 /** Tauri packs files in its own process, which takes bytes as lists of numbers. */
 async function packWithTauri(contents: WriteFigArchiveInput): Promise<Uint8Array> {
   const { invoke } = await import('@tauri-apps/api/core')
+  const code = writtenPagesEntries(contents.kiwiData, contents.writtenPages)
   const packed = await invoke<ArrayBuffer>('build_fig_file', {
     schemaDeflated: [...contents.schemaDeflated],
     kiwiData: [...contents.kiwiData],
     thumbnailPng: [...contents.thumbnailPNG],
     metaJson: contents.metaJSON,
-    images: (contents.images ?? []).map(({ name, data }) => ({ name, data: [...data] })),
+    images: [...(contents.images ?? []), ...code].map(({ name, data }) => ({
+      name,
+      data: [...data]
+    })),
     figKiwiVersion: contents.figKiwiVersion,
     canvasComment: FIG_CANVAS_COMMENT
   })

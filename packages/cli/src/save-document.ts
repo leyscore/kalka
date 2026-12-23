@@ -2,6 +2,7 @@ import { writeFile } from 'node:fs/promises'
 import { extname } from 'node:path'
 
 import { writeKalkaArchive } from '@kalka/core/io/formats/kalka'
+import { computeAllLayouts } from '@kalka/core/layout'
 import type { SceneGraph } from '@kalka/scene-graph'
 
 import { dim, warn } from '#cli/format'
@@ -51,7 +52,11 @@ export async function saveChanges(
   { notSaved, quiet = false }: { notSaved?: string; quiet?: boolean }
 ): Promise<void> {
   const path = savePath(args)
-  if (path) await saveDocument(graph, path)
+  if (path) {
+    // What was edited last is laid out too; the rest already is.
+    computeAllLayouts(graph)
+    await saveDocument(graph, path)
+  }
   if (quiet) return
   if (path) console.error(dim(`Written to ${path}`))
   else if (notSaved) console.error(warn(notSaved))

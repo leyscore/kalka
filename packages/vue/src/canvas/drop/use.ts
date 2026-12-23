@@ -2,6 +2,8 @@ import { useEventListener } from '@vueuse/core'
 import { shallowRef, type Ref } from 'vue'
 
 import type { Editor } from '@kalka/core/editor'
+import { drawnLayers } from '@kalka/scene-graph'
+import { getAbsolutePosition } from '@kalka/scene-graph/coordinate'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
 import { cycleSafeTarget, findMoveDropTarget } from '#vue/shared/input/drop-target'
@@ -29,7 +31,7 @@ function placeComponent(editor: Editor, componentId: string, { x, y }: Vector): 
   // Never inside the component itself: Figma goes up to the nearest frame that can hold it.
   const under = findMoveDropTarget(x, y, editor, new Set([componentId]))
   const frame = cycleSafeTarget(under, [componentId], editor)
-  const origin = frame ? editor.graph.getAbsolutePosition(frame.id) : { x: 0, y: 0 }
+  const origin = frame ? getAbsolutePosition(frame, drawnLayers(editor.graph)) : { x: 0, y: 0 }
   const id = editor.createInstanceFromComponent(
     componentId,
     x - origin.x - component.width / 2,

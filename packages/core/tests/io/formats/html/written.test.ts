@@ -50,9 +50,15 @@ describe('exporting a page kept as it was written', () => {
     expect(html).toContain(`<img src="${assets[0].path}" alt="A dot">`)
   })
 
-  test('still writes Tailwind and layer ids from the layers', async () => {
-    const { graph, id } = await written(BODY)
-    const marked = await renderNodesToHTML(graph, [id], { html: 'standalone', sourceIds: true })
-    expect(marked.html).toContain(`data-kalka-node-id="${id}"`)
+  test('plays elsewhere from its code, its layers marked and nothing in it that runs', async () => {
+    const page = `${STYLE}<main class="card" onclick="go()"><a href="javascript:go()">Visit</a><script>go()</script></main><p>Open</p>`
+    const { graph, id } = await written(page)
+    const [main] = graph.getChildren(id)
+    const { html } = await renderNodesToHTML(graph, [id], { html: 'standalone', sourceIds: true })
+    expect(html).toContain('.card a:hover { color: red }')
+    expect(html).toContain(`<body data-kalka-node-id="${id}">`)
+    expect(html).toContain(`<main data-kalka-node-id="${main.id}" class="card">`)
+    expect(html).not.toContain('go()')
+    expect(html).not.toContain('data-kalka-element')
   })
 })

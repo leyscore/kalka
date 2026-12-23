@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
-import { missingRemoteFiles, setRemoteFileFetch, withRemoteFiles } from '#core/tools/html/remote'
-
 import { SceneGraph, writtenSource } from '@kalka/scene-graph'
+
+import { missingRemoteFiles, setRemoteFileFetch, withRemoteFiles } from '#core/tools/html/remote'
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3])
 const MP4 = new Uint8Array([0, 0, 0, 24, ...new TextEncoder().encode('ftypisom'), 1])
@@ -95,7 +95,8 @@ describe('the files a page takes from other sites', () => {
 
   test('a sheet cannot end the style it goes in, and a comment is no address', async () => {
     site = {
-      'https://x.test/a.css': 'p::after { content: "</style><img src=x>" } /* url(https://x.test/n.png) */'
+      'https://x.test/a.css':
+        'p::after { content: "</style><img src=x>" } /* url(https://x.test/n.png) */'
     }
     const { html } = await bring('<link rel="stylesheet" href="https://x.test/a.css"><p>A</p>')
     expect(html.match(/<\/style/g)).toHaveLength(1)
@@ -116,9 +117,13 @@ describe('the files a page takes from other sites', () => {
   test('an element after a sheet keeps its id', async () => {
     site = { 'https://x.test/a.css': 'p { color: red }' }
     const html = '<link rel="stylesheet" href="https://x.test/a.css"><p>A</p>'
-    const before = writtenSource({ html })?.elements(0).find(({ name }) => name === 'p')?.id
+    const before = writtenSource({ html })
+      ?.elements(0)
+      .find(({ name }) => name === 'p')?.id
     const code = await withRemoteFiles(new SceneGraph(), { html })
-    const after = writtenSource(code)?.elements(0).find(({ name }) => name === 'p')?.id
+    const after = writtenSource(code)
+      ?.elements(0)
+      .find(({ name }) => name === 'p')?.id
     expect(before).toBeDefined()
     expect(after).toBe(before)
   })

@@ -1,11 +1,11 @@
 import type { Page } from '@playwright/test'
 
+/** Waits until the demo document shows its first page, with nothing left to load. */
 export async function waitForDemo(page: Page) {
-  await page.waitForFunction(() => {
-    const store = window.kalka?.getStore?.()
-    return (
-      store?.graph.getNode(store.state.currentPageId)?.name === '01 · Components & variables' &&
-      store.state.preparation === null
-    )
-  })
+  const firstPage = '01 · Components & variables'
+  await page.waitForFunction((name) => {
+    const { graph, state } = window.kalka?.getStore?.() ?? {}
+    if (!graph || !state || state.preparation) return false
+    return graph.getNode(state.currentPageId)?.name === name
+  }, firstPage)
 }

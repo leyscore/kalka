@@ -34,9 +34,16 @@ export async function usedTokensCSS(
   return (await tokenStylesheet(sourceGraph, { format, include })).css
 }
 
-/** The rules of Tailwind that some classes use, by the theme `tokens` adds to. */
-export async function tailwindCSS(classes: string[], tokens: string): Promise<string> {
-  if (classes.length === 0) return ''
+/**
+ * The rules of Tailwind that some classes use, by the theme `tokens` adds to, after its base
+ * styles for a page that starts from those.
+ */
+export async function tailwindCSS(
+  classes: string[],
+  tokens: string,
+  withBase = false
+): Promise<string> {
+  if (classes.length === 0 && !withBase) return ''
   // Only a page with Tailwind loads it, and never one exported in a browser, which has no files.
   const { compile } = await import('tailwindcss')
   const { readFile } = await import(/* @vite-ignore */ 'node:fs/promises')
@@ -45,5 +52,8 @@ export async function tailwindCSS(classes: string[], tokens: string): Promise<st
     read(import.meta.resolve('tailwindcss/theme.css')),
     read(import.meta.resolve('tailwindcss/utilities.css'))
   ])
-  return (await compile([theme, tokens, utilities].join('\n'))).build(classes)
+  if (!withBase) return (await compile([theme, tokens, utilities].join('\n'))).build(classes)
+  const base = await read(import.meta.resolve('tailwindcss/preflight.css'))
+  const sheet = `${theme}\n${tokens}\n@layer base{${base}}\n@layer utilities{${utilities}}`
+  return (await compile(sheet)).build(classes)
 }

@@ -1,6 +1,11 @@
-import { figCheckpointRecords, type FigArchiveRecordInfo, type FigRecordPatch } from '@kalka/fig'
+import {
+  figCheckpointRecords,
+  type FigArchiveRecordInfo,
+  type FigRecordPatch,
+  type WrittenPage
+} from '@kalka/fig'
 import { nameImagesForFigma, type FigNodeChangeExportRuntime } from '@kalka/fig/node-change'
-import { stringToGuid } from '@kalka/kiwi/fig/guid'
+import { guidToString, stringToGuid } from '@kalka/kiwi/fig/guid'
 import { computeImageHash, type SceneGraph } from '@kalka/scene-graph'
 
 import { figFileContents, type FigFileExtrasOptions } from '#core/io/formats/fig/contents'
@@ -36,13 +41,19 @@ export async function writePatchedFigFile(
   const recordOwners = archivedLayers(graph)
   if (!recordOwners) return null
   const info = await archive.info()
-  const patch = await buildPatch({ graph, runtime, info, changes, recordOwners })
-  if (!patch) return null
+  const built = await buildPatch({ graph, runtime, info, changes, recordOwners })
+  if (!built) return null
+  const { patch, writtenPages } = built
   const imageNames = nameImagesForFigma(patch.records, graph.images)
   const contents = await figFileContents(graph, imageNames, options)
   const held = new Set(info.imageHashes.map((hash) => `images/${hash}`))
   const images = contents.images.filter(({ name }) => !held.has(name))
-  return archive.patch(patch, { ...contents, images })
+  // The code of an artboard on a page nobody opened is still the archive's.
+  const removed = new Set(patch.removed.map(guidToString))
+  const keptWrittenPageIds = info.writtenPageIds.filter(
+    (guid) => !recordOwners.has(guid) && !removed.has(guid)
+  )
+  return archive.patch(patch, { ...contents, images, writtenPages, keptWrittenPageIds })
 }
 
 const checkedArchives = new WeakMap<FigArchiveAccess, Promise<boolean>>()
@@ -102,7 +113,9 @@ interface PatchRequest {
   recordOwners: ReadonlyMap<string, string>
 }
 
-async function buildPatch(request: PatchRequest): Promise<FigRecordPatch | null> {
+async function buildPatch(
+  request: PatchRequest
+): Promise<{ patch: FigRecordPatch; writtenPages: WrittenPage[] } | null> {
   const { graph, runtime, info, changes, recordOwners } = request
   const plan = planUnlessUnpatchable(request)
   if (!plan) return null
@@ -125,11 +138,14 @@ async function buildPatch(request: PatchRequest): Promise<FigRecordPatch | null>
     archivedRecords
   )
   return {
-    records,
-    fields,
-    blobs: writer.blobs.slice(info.blobCount),
-    removed: plan.removed,
-    replaceVariables: plan.replaceVariables
+    patch: {
+      records,
+      fields,
+      blobs: writer.blobs.slice(info.blobCount),
+      removed: plan.removed,
+      replaceVariables: plan.replaceVariables
+    },
+    writtenPages: writer.writtenPages()
   }
 }
 

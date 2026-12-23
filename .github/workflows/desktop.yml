@@ -54,6 +54,16 @@ jobs:
         if: runner.os == 'macOS'
         run: electron/native/bin/kalka-speech status en-US
 
+      # Built for the image's own macOS, the dictation helpers would start on no older one.
+      - name: Check the oldest macOS the dictation helpers run on
+        if: runner.os == 'macOS'
+        run: |
+          for helper in kalka-speech whisper-cli parakeet-cli; do
+            oldest=$(vtool -show-build "electron/native/bin/$helper" | awk '$1 == "minos" { print $2 }' | sort -u)
+            echo "$helper: macOS $oldest"
+            [ "$oldest" = 13.3 ] || exit 1
+          done
+
       # macOS builds are signed from a keychain made here: with the Developer ID Application
       # certificate when MAC_CERTIFICATE_P12_BASE64 exists, which electron-builder then finds by
       # CSC_NAME in CSC_KEYCHAIN (its own CSC_LINK import unlocks its keychain with the

@@ -1,9 +1,10 @@
-import type { SceneGraph, SceneNode, Vector } from '@kalka/scene-graph'
+import { drawnLayers, type SceneGraph, type SceneNode, type Vector } from '@kalka/scene-graph'
 import {
   getAxisAlignedWorldBounds,
   getNodeLocalMatrix,
   getWorldHandles,
-  getWorldMatrix
+  getWorldMatrix,
+  type LayerReader
 } from '@kalka/scene-graph/coordinate'
 import { radToDeg, turningPoint } from '@kalka/scene-graph/geometry'
 import Matrix, { type Mat3 } from '@kalka/scene-graph/matrix'
@@ -41,7 +42,8 @@ function isMirrored([xx, yx, , xy, yy]: Mat3): boolean {
  */
 export function createSceneGeometry(graph: SceneGraph, preview?: RotationPreview | null) {
   const shown = (node: SceneNode) => projectedNode(node, preview)
-  const reader: Pick<SceneGraph, 'getNode'> = {
+  const reader: LayerReader = {
+    shiftOf: drawnLayers(graph).shiftOf,
     getNode(id) {
       const node = graph.getNode(id)
       return node && shown(node)

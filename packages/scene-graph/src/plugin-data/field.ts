@@ -5,10 +5,7 @@ import type { PluginDataEntry } from '../types'
 /** What Kalka signs its plugin data with, in memory as in a saved `.fig`. */
 export const KALKA_PLUGIN_ID = 'kalka'
 
-/**
- * Plugin ids written before the app was renamed Kalka. Files saved then, and `.fig` files from
- * the editor Kalka is forked from, keep them; reading maps them to the current ids.
- */
+/** Plugin ids that older files carry. Reading turns them into the ids Kalka writes now. */
 const LEGACY_PLUGIN_IDS: Readonly<Record<string, string>> = {
   'open-pencil': KALKA_PLUGIN_ID,
   'open-pencil-dom-css': 'kalka-dom-css'

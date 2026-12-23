@@ -1,14 +1,17 @@
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
 import { generateGuestName } from '@/app/collab/guest-name'
 
-describe('guest names', () => {
-  test('pairs a color with an animal', () => {
-    expect(generateGuestName(() => 0)).toBe('Amber Badger')
-    expect(generateGuestName((length) => length - 1)).toBe('Violet Wombat')
-  })
+test('a guest is a color and an animal, from the first of each list to the last', () => {
+  const first = generateGuestName(() => 0)
+  const last = generateGuestName((length) => length - 1)
+  expect([first, last]).toEqual(['Amber Badger', 'Violet Wombat'])
+})
 
-  test('picks from the whole word lists', () => {
-    expect(generateGuestName()).toMatch(/^[A-Z][a-z]+ [A-Z][a-z]+$/)
-  })
+test('left to chance, the name is still two capitalized words', () => {
+  const words = generateGuestName().split(' ')
+  expect(words).toEqual([
+    expect.stringMatching(/^[A-Z][a-z]+$/),
+    expect.stringMatching(/^[A-Z][a-z]+$/)
+  ])
 })

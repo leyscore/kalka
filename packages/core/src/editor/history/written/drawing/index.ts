@@ -3,6 +3,7 @@ import { isEqualWith, pick } from 'es-toolkit'
 import type { HTMLSource } from '@kalka/engine'
 import {
   scaleNodeChanges,
+  writtenArtboard,
   writtenSource,
   type SceneGraph,
   type SceneNode,
@@ -12,11 +13,13 @@ import { getWorldMatrix } from '@kalka/scene-graph/coordinate'
 import Matrix, { type Mat3 } from '@kalka/scene-graph/matrix'
 
 import { BLACK } from '#core/constants'
+import { roomAround } from '#core/editor/history/written/element'
 
 import { DrawingCode } from './code'
 import { isRedrawn, outlineData } from './outline'
 import { writePaint, type DrawingTarget } from './paint'
 import { isSamePlace, writePlace } from './place'
+import { PageReferences } from './servers'
 import { anchorOf } from './text'
 import { writeSVGWords } from './words'
 
@@ -127,12 +130,14 @@ class DrawingWriter {
     private readonly added: AddedLayers,
     { source, svg }: { source: HTMLSource; svg: number }
   ) {
-    const code = new DrawingCode(source, svg, root)
+    const artboard = writtenArtboard(graph, root)
+    const room = artboard ? roomAround(graph, artboard, root) : { width: root.width }
+    const code = new DrawingCode(source, svg, root, room)
     const old = writtenSource(before.written)
-    this.from = old ? new DrawingCode(old, svg, before.layers.get(root.id) ?? root) : code
+    this.from = old ? new DrawingCode(old, svg, before.layers.get(root.id) ?? root, room) : code
     const undo = Matrix.invert(this.from.viewport)
     this.resized = undo ? Matrix.multiply(code.viewport, undo) : Matrix.identity()
-    this.target = { code, source, graph }
+    this.target = { code, source, graph, references: new PageReferences(source, code.page) }
   }
 
   write(): void {
@@ -151,7 +156,8 @@ class DrawingWriter {
       const growth = code.scale / from.scale
       const scale =
         writtenElement === null ? code.scaleIn(id) : from.scaleIn(writtenElement) * growth
-      writePaint(this.target, id, was, node, scale)
+      const place = node.type === 'TEXT' ? null : placeIn(this.root.id, node, this.graph)
+      writePaint(this.target, id, was, node, { scale, place })
     }
   }
 
@@ -244,7 +250,7 @@ class DrawingWriter {
     // A group made in this edit is where the shapes put in it are.
     if (this.added.get(node.id) === null && node.childIds.length > 0) return
     const back = Matrix.invert(code.around(id))
-    if (back) writePlace(code, id, Matrix.multiply(back, move, origin.written))
+    if (back) writePlace(this.target, id, Matrix.multiply(back, move, origin.written))
   }
 
   /** Writes the points of a shape someone changed; false for one that kept them. */

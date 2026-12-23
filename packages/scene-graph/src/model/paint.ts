@@ -55,9 +55,20 @@ export type ImageFilterKey = (typeof IMAGE_FILTER_KEYS)[number]
  */
 export type ImageFilters = Partial<Record<ImageFilterKey, number>>
 
+/** What a gradient does past its ends: keep their colors, start over, or go back and forth. */
+export type GradientSpread = 'PAD' | 'REPEAT' | 'REFLECT'
+
+/** The circle a radial gradient starts from, in gradient space; its center and no size by default. */
+export interface GradientFocus extends Vector {
+  radius: number
+}
+
 interface GradientPaint {
   gradientStops: GradientStop[]
   gradientTransform: GradientTransform
+  /** Only on a gradient of an SVG in a page, since Figma has neither this nor the next. */
+  gradientSpread: GradientSpread
+  gradientFocus: GradientFocus
 }
 
 interface PicturePaint {
@@ -73,6 +84,8 @@ interface PicturePaint {
 /** Copies of another layer, laid side by side. */
 interface PatternPaint {
   sourceNodeId: string
+  /** The id of the `<pattern>` that draws the tile instead of a layer, in an SVG of a page. */
+  patternElement: string
   patternTileType: PatternTileType
   patternSpacing: Vector
   spacing: number

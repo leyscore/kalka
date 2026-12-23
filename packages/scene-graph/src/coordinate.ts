@@ -4,7 +4,10 @@ import Matrix, { type Mat3 } from './matrix'
 import { FITTED_CONTAINER_TYPES } from './node-defaults'
 import type { Rect, Size, Vector } from './primitives'
 
-type LayerReader = Pick<SceneGraph, 'getNode'>
+export interface LayerReader extends Pick<SceneGraph, 'getNode'> {
+  /** How far from its place the canvas draws a layer, for a reader that counts it in. */
+  shiftOf?: (id: string) => Vector | undefined
+}
 
 const ORIGIN: Vector = { x: 0, y: 0 }
 
@@ -44,13 +47,15 @@ export function getNodeLocalMatrix(node: SceneNode, position: Vector = node): Ma
 export function getWorldMatrix(node: SceneNode, graph: LayerReader): Mat3 {
   const parent = parentOf(node, graph)
   const outer = parent ? getWorldMatrix(parent, graph) : Matrix.identity()
-  return Matrix.multiply(outer, getNodeLocalMatrix(node))
+  const shift = graph.shiftOf?.(node.id)
+  const position = shift && { x: node.x + shift.x, y: node.y + shift.y }
+  return Matrix.multiply(outer, getNodeLocalMatrix(node, position))
 }
 
 /** Where a parent sits on the page; at the origin when there is none or it is the document. */
 export function getParentWorldMatrix(
   parent: SceneNode | undefined,
-  graph: Pick<SceneGraph, 'getNode' | 'rootId'>
+  graph: LayerReader & Pick<SceneGraph, 'rootId'>
 ): Mat3 {
   const atRoot = !parent || parent.id === graph.rootId
   return atRoot ? Matrix.identity() : getWorldMatrix(parent, graph)

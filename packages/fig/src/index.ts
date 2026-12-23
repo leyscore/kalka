@@ -15,12 +15,14 @@ export {
   type PlainLayers,
   type PlainLayerSource
 } from './document/plain-layers'
+export { writtenPagesOf, type WrittenPage } from './written-pages'
 export { figCheckpointRecords } from './document/checkpoint-records'
 export {
   KALKA_ARCHIVE_PREFIX,
   parseFigBuffer,
   renameFigArchive,
   writeFigArchive,
+  writtenPagesEntries,
   type FigImageEntry,
   type FigParseResult,
   type WriteFigArchiveInput
