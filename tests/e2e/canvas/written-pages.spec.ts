@@ -573,6 +573,68 @@ test('a page dragged to the width of a phone keeps the rules of one once let go'
   canvas.assertNoErrors()
 })
 
+test('a page of several elements dragged to the width of a phone settles, and undo brings it back', async ({
+  page
+}) => {
+  const canvas = await writePage(
+    page,
+    `<style>
+      h1 { margin: 0; padding: 48px 48px 0; font-size: 56px }
+      .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; padding: 48px }
+      .card { padding: 24px; height: 160px; background: #eee }
+      @media (max-width: 600px) { h1 { font-size: 28px; padding: 16px } .grid { grid-template-columns: 1fr; padding: 16px } }
+    </style>
+    <h1>Moka</h1><div class="grid"><div class="card">One</div><div class="card">Two</div><div class="card">Three</div></div>`
+  )
+  await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
+  const boxes = () =>
+    page.evaluate(() => {
+      const store = window.kalka?.getStore?.()
+      if (!store) return []
+      const inside = (id: string): number[][] => {
+        const layer = store.graph.getNode(id)
+        if (!layer) return []
+        const { x, y, width, height } = layer
+        return [[x, y, width, height].map(Math.round), ...layer.childIds.flatMap(inside)]
+      }
+      return store.graph.getChildren(store.state.currentPageId).flatMap(({ id }) => inside(id))
+    })
+  await page.evaluate(() => {
+    const store = window.kalka?.getStore?.()
+    const [artboard] = store?.graph.getChildren(store.state.currentPageId) ?? []
+    if (!store || !artboard) return
+    store.select([artboard.id])
+    store.zoomToFit()
+  })
+  await canvas.waitForRender()
+  const before = await boxes()
+  const box = await page.locator('iframe[data-kalka-artboard]').boundingBox()
+  if (!box) throw new Error('The page is not drawn')
+  const y = box.y + box.height / 2
+  await page.mouse.move(box.x + box.width, y)
+  await page.mouse.down()
+  const phone = (box.width * 390) / (before[0]?.[2] ?? 0)
+  await page.mouse.move(box.x + phone, y, { steps: 12 })
+  await page.mouse.up()
+
+  await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
+  await canvas.waitForRender()
+  const dragged = await boxes()
+  expect(dragged[0]?.[2]).toBeCloseTo(390, -1)
+  // Every element across the page is as wide as it, not as wide as before.
+  expect(Math.max(...dragged.map(([, , width]) => width ?? 0))).toBe(dragged[0]?.[2])
+  // Measured again, it stays as it is.
+  for (let look = 0; look < 5; look++) {
+    await page.evaluate(() => window.kalka?.getStore?.().requestRender())
+    await canvas.waitForRender()
+  }
+  expect(await boxes()).toEqual(dragged)
+
+  await page.evaluate(() => window.kalka?.getStore?.().undoAction())
+  await expect.poll(boxes).toEqual(before)
+  canvas.assertNoErrors()
+})
+
 /** The middle of the element that says `text`, on the screen. */
 async function onScreen(page: Page, text: string) {
   const frame = await page.locator('iframe[data-kalka-artboard]').boundingBox()
