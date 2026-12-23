@@ -101,6 +101,16 @@ describe('the gradients of an SVG in a page', () => {
     expect(code).toContain('stop-color="#00FF00" stop-opacity="0.5"')
   })
 
+  test('are faded by the shape alone', () => {
+    const { change, layer } = setup(
+      `${shared}<rect width="20" height="10" fill="red"/><g fill="url(#g)"><circle r="5"/></g>`
+    )
+    const [gradient] = layer('circle').fills
+    const code = change('rect', { fills: [{ ...gradient, opacity: 0.5 }] })
+    expect(code).toContain('fill-opacity="0.5"')
+    expect(code).not.toContain('stop-opacity')
+  })
+
   test('go along with a shape, though they are fixed in the drawing', () => {
     const rect = '<rect x="10" y="10" width="20" height="10" fill="url(#g)"/>'
     const { change } = setup(`${fixed}${rect}`)

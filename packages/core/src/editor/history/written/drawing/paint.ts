@@ -61,10 +61,12 @@ function gradientFor(
   place: Mat3 | null
 ): SVGNode | null {
   const drawing = new SVGDrawing(graph, () => null, { colorSpace: 'srgb' })
+  // Its opacity is written on the element, which has the same for any paint.
+  const paint = { ...fill, opacity: 1 }
   const { gradientTransform } = fill
   const box = code.bounds(id)
   const toLayer = place && Matrix.invert(place)
-  if (!box || !toLayer || !gradientTransform) return gradientServer(fill, layer, drawing)
+  if (!box || !toLayer || !gradientTransform) return gradientServer(paint, layer, drawing)
   const own = Matrix.multiply(toLayer, code.around(id), code.ownMatrix(id))
   // A line has no box that a gradient could take shares of.
   const isFlat = box.width === 0 || box.height === 0
@@ -75,7 +77,7 @@ function gradientFor(
   const { m00, m01, m02, m10, m11, m12 } = gradientTransform
   const [a, c, e, b, d, f] = Matrix.multiply([m00, m01, m02, m10, m11, m12, 0, 0, 1], units)
   const inOwn = { m00: a, m01: c, m02: e, m10: b, m11: d, m12: f }
-  const seen = isFilled ? fill : { ...fill, gradientTransform: inOwn }
+  const seen = isFilled ? paint : { ...paint, gradientTransform: inOwn }
   const server = gradientServer(seen, layer, drawing)
   if (!server || !isFlat) return server
   return { ...server, attrs: { ...server.attrs, gradientUnits: 'userSpaceOnUse' } }
