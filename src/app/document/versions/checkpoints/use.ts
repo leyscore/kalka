@@ -12,6 +12,7 @@ import { createEditorStore } from '@/app/editor/session/create'
 import { closeTab, createTab, getTabForStore, switchTab } from '@/app/tabs'
 
 import { CheckpointInterruptedError, writeVersion } from './between-frames'
+import { holdsEdits } from './edits'
 import {
   listCheckpoints,
   readCheckpoint,
@@ -245,8 +246,7 @@ export function useAutoCheckpoints(store: EditorStore): void {
   const stopEdits = watch(
     () => store.state.sceneVersion,
     () => {
-      // Opening, switching pages and saving move the scene too; only an edit leaves it unsaved.
-      if (!store.hasUnsavedChanges()) return
+      if (!holdsEdits(store)) return
       edited = true
       idle.start()
     }

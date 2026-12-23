@@ -529,16 +529,13 @@ export class SceneGraph extends LayerMethods {
     for (const observer of this.changeObservers) observer.before(node)
   }
 
+  /** How many layers a layer holds, at any depth; makes no object of any. */
   countDescendants(nodeId: string): number {
-    // Layers still to look into. A list, since a page can be deeper than calls can nest.
-    const parents = [this.nodes.get(nodeId)]
     let count = 0
-    for (let parent = parents.pop(); parent; parent = parents.pop()) {
-      count += parent.childIds.length
-      for (const id of parent.childIds) {
-        const child = this.nodes.get(id)
-        if (child && child.childIds.length > 0) parents.push(child)
-      }
+    for (let level = [nodeId]; level.length > 0;) {
+      const read = this.readNodeFields(level, ['childIds'])
+      level = read.flatMap(({ childIds }) => childIds)
+      count += level.length
     }
     return count
   }

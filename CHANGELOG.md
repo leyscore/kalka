@@ -31,6 +31,7 @@
 
 ### Changed
 
+- The models of Claude Code and Codex in Kalka follow the ones on your computer: when yours is newer than the copy Kalka's connection came with, Kalka runs yours, so a new model shows in the menu once your agent is up to date. Kalka installs nothing for it.
 - Settings › Models chooses each model in the menu of the chat: a search, the models by who runs them and, for the agent that designs, how hard it thinks, in one row instead of three.
 - The field that asks the agent for a design on Home is wider, and so are the sizes under it.
 - What the pointer is on in the toolbar, menus, lists, tabs and side panels lights up in place, at once: the highlight that slid from one item to the next is gone.
@@ -83,6 +84,7 @@
 - Selecting everything on a page and moving it follows the pointer in files of tens of thousands of layers: the screens are taken to their new place as they are, and a whole page moves as one picture instead of being gone through layer by layer. Letting go of them, and undoing the move, takes a fraction of the time.
 - Dragging a layer on a page of a hundred thousand no longer starts with a stutter: finding where it can be dropped, and naming the pictures of the screens, are prepared in short steps while nothing else goes on.
 - A page whose screens hold a hundred thousand layers no longer runs out of memory while its pictures are made.
+- A very large document that was only opened no longer stops for a second or two about half a minute later: a version of it was written although nothing had changed.
 - Working on a very large document no longer stops for half a second or more now and then after an edit, while Kalka keeps a draft of it.
 - A page written as HTML keeps the background of its `body` or `html` on the canvas at rest, in Preview, in PNG and JPG exports and in the pictures agents look at. It was left transparent.
 - Every tool of the toolbar stays in reach in a small window with both panels open: Ask AI shrinks to its icon, then the bar takes more rows. The bar under a selected screen takes a second row too, where Comment was cut off.

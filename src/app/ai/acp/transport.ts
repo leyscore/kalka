@@ -33,6 +33,7 @@ import {
 import { agentLaunch } from './launch'
 import { createUpdateMapper } from './map-update'
 import { sessionOffer, type AgentChoice } from './offer'
+import { ownProgram, refuseOwnProgram } from './own-program'
 import { requestPermissionFromUser } from './permission'
 import { clearReplyHTML, createReplyHTMLReader, type ReplyHTMLPreview } from './reply-html'
 import REPLY_HTML_GUIDE from './reply-html.md?raw'
@@ -390,7 +391,7 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
   }
 
   private start(): Promise<ACPSession> {
-    this.starting ??= this.startSession()
+    this.starting ??= this.startWithLatest()
       .then((session) => (this.session = session))
       .finally(() => {
         this.starting = null
@@ -398,7 +399,18 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
     return this.starting
   }
 
-  private async startSession(): Promise<ACPSession> {
+  /** Starts on the person's own agent when it is newer than the adapter's copy, else on that. */
+  private async startWithLatest(): Promise<ACPSession> {
+    const own = await ownProgram(this.agentDef.id)
+    if (Object.keys(own).length === 0) return this.startSession()
+    return this.startSession(own).catch((error: unknown) => {
+      if (this.destroying) throw error
+      refuseOwnProgram(this.agentDef.id)
+      return this.startSession()
+    })
+  }
+
+  private async startSession(program: Record<string, string> = {}): Promise<ACPSession> {
     const { agentDef, cwd } = this
     const authorizationToken = await canvasAccess().catch((error: unknown) => {
       throw startupError(error, agentDef)
@@ -414,7 +426,7 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
     let session: ACPSession | null = null
     const { connection, child, initialized } = await openACPConnection({
       agentDef,
-      env,
+      env: { ...env, ...program },
       client: {
         requestPermission: (request) => requestPermission(request, session?.reply?.signal),
         async sessionUpdate(params) {
