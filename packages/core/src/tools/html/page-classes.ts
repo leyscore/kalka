@@ -23,10 +23,7 @@ const LOOK =
 const COMBINED = /[\s>+~&]/
 const CLASS = /\.((?:[\p{L}\p{N}_-]|\\.)+)/gu
 
-interface OwnStyle {
-  name: string
-  value: string
-}
+type OwnStyle = Pick<HTMLState['declarations'][number], 'name' | 'value'>
 
 const classesOf = (source: HTMLSource, element: number): string[] =>
   compact((source.element(element)?.attributes?.class ?? '').split(/\s+/))
