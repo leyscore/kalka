@@ -400,6 +400,8 @@ label.stack > span:last-child:not(.field-wrap) { font-weight: 400; color: var(--
 
 /* ---------- Phones and tablets: the sidebar becomes a bar with a menu over the page ---------- */
 @media (max-width: 900px) {
+  /* A tip near the right edge would push the page wider than the screen. */
+  .tip::after { position: fixed; top: auto; bottom: 16px; left: 16px; width: auto; right: 16px; }
   .k-app { flex-direction: column; }
   .k-fold { display: none; }
   .k-side { top: 0; z-index: 20; flex: none; height: auto; overflow: visible; padding: 8px 14px; background: var(--side); border-bottom: 1px solid var(--line); }
@@ -417,7 +419,6 @@ label.stack > span:last-child:not(.field-wrap) { font-weight: 400; color: var(--
   .screen .card { padding: 28px 22px 36px; margin: 0 auto auto; }
 }
 @media (max-width: 760px) {
-  .tip::after { position: fixed; top: auto; bottom: 16px; left: 16px; width: calc(100vw - 32px); }
   .sec { flex-direction: column; gap: 12px; }
   .sec > .about { flex: none; }
   .settings-row > .value { justify-content: flex-start; }

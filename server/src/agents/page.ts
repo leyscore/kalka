@@ -1,4 +1,4 @@
-import { AUTHORIZE_JS, ICONS_JS, KIT_CSS, KIT_JS } from '../console/bundle'
+import { AUTHORIZE_JS, FR_JS, ICONS_JS, KIT_CSS, KIT_JS } from '../console/bundle'
 import { THEME_BOOT } from '../page'
 
 /** What the consent page shows: the request to approve, or why there is none. */
@@ -41,6 +41,7 @@ export function authorizePage(serverName: string, serverUrl: string, request: Au
 <div id="console"></div>
 <script>window.KALKA_AUTHORIZE=${JSON.stringify({ serverName, serverUrl, ...request }).replaceAll('<', '\\u003c')}</script>
 <script>${safe(ICONS_JS)}</script>
+<script>${safe(FR_JS)}</script>
 <script>${safe(KIT_JS)}</script>
 <script>${safe(AUTHORIZE_JS)}</script>
 </body>
