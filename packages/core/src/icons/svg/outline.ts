@@ -1,6 +1,8 @@
-import type { Element } from '@xmldom/xmldom'
+import type { Element as XMLElement } from '@xmldom/xmldom'
 
 import { numberOf } from './style'
+
+type Element = Pick<XMLElement, 'getAttribute'>
 
 /** An ellipse as two half turns, from its left end round to it again. */
 function ellipse(cx: number, cy: number, rx: number, ry: number): string | null {

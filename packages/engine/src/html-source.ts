@@ -258,6 +258,21 @@ export class HTMLSource {
     return JSON.parse(decoder.decode(takeResult(engine, engine.engine_source_rules(handle))))
   }
 
+  /**
+   * What the rules of the page and `style` attributes say of the properties `names` while nothing
+   * is done to the page, seen this large: their values, for an element and each in it that has
+   * some, by id and then by property.
+   */
+  atRest(id: number, names: readonly string[], room: HTMLRoom): Map<number, Map<string, string>> {
+    const { engine, handle } = this
+    const asked = encoder.encode(JSON.stringify({ id, names, ...room }))
+    const answer = lend(engine, asked, (ptr, length) =>
+      engine.engine_source_rest(handle, ptr, length)
+    )
+    const said: [number, [string, string][]][] = JSON.parse(decoder.decode(answer))
+    return new Map(said.map(([element, values]) => [element, new Map(values)]))
+  }
+
   /** The rules for an element's states, narrow windows and pseudo-elements; the last one wins. */
   states(id: number): HTMLState[] {
     const { engine, handle } = this
