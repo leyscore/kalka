@@ -54,7 +54,7 @@ const classes = useSlotClasses(
 const root = useTemplateRef<{ $el: HTMLElement }>('root')
 useGlide(
   computed(() => root.value?.$el ?? null),
-  { items: '[data-state]', active: '[data-state="on"]', pillClass: glidePills.segment }
+  { active: '[data-state="on"]', pillClass: glidePills.segment }
 )
 
 /**

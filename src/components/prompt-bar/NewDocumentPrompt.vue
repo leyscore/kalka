@@ -80,6 +80,7 @@ function onPaste(event: ClipboardEvent) {
     <div :class="ui.startBar()">
       <PromptBar
         ref="bar"
+        large
         :placeholder="ai.startPromptPlaceholder"
         :label="ai.startPromptTitle"
         @submit="sendStartPrompt(store, $event)"

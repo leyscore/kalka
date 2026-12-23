@@ -22,6 +22,7 @@ export const layerRow = tv({
     root: [
       'group/row relative flex w-full items-center gap-[7px] rounded-md pr-1.5 text-left text-xs',
       'cursor-pointer text-subtle transition-colors duration-150',
+      'hover:not-data-selected:not-data-[drop-position=child]:bg-(--pill-hover-bg)',
       'data-selected:bg-accent data-selected:font-medium',
       'data-selected:not-data-[drop-position=child]:text-white',
       // Takes in the layer being dragged.

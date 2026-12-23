@@ -29,14 +29,12 @@ const store = useEditorStore()
 const { state, listing, error, open, start, addDocument } = useInstructions(store)
 const styles = instructionsPanel()
 
-// The open row's pill slides to the row chosen; a soft one follows the pointer.
+// The open row's pill slides to the row chosen.
 const list = useTemplateRef<HTMLElement>('list')
 useGlide(list, {
-  items: '[data-slot="row"]',
   active: '[data-slot="row"][data-active]',
   pillClass: glidePills.selected
 })
-useGlide(list, { items: '[data-slot="row"]', hover: true, pillClass: glidePills.selectedHover })
 
 /** A document is being added, and the name typed for it. */
 const adding = ref(false)

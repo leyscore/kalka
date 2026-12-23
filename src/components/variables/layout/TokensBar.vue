@@ -10,7 +10,8 @@ import { useTokensPanel } from '@/components/variables/useTokensPanel'
 import { settingsShell } from '@/theme/settings/shell'
 import theme from '@/theme/tokens/panel'
 
-/** The bar over the page of variables, as over Settings: fold, back and forth, and the path. */
+/** The bar over the page of variables, as over Settings: back and forth, and the path. It opens
+ * the sidebar again once that is folded out of sight. */
 const { sidebar } = defineProps<{
   /** Whether there is room for the sidebar, which has the way back while it shows. */
   sidebar: boolean
@@ -26,11 +27,11 @@ const path = settingsShell()
 <template>
   <div :class="classes.bar">
     <IconButton
-      v-if="sidebar && collection"
-      :label="sidebarFolded ? files.expandSidebar : files.collapseSidebar"
-      :aria-expanded="!sidebarFolded"
+      v-if="sidebar && sidebarFolded && collection"
+      :label="files.expandSidebar"
+      aria-expanded="false"
       data-test-id="variables-sidebar-toggle"
-      @click="sidebarFolded = !sidebarFolded"
+      @click="sidebarFolded = false"
     >
       <icon-hugeicons-sidebar-left class="size-4" />
     </IconButton>

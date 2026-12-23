@@ -1,6 +1,6 @@
 import { tv } from 'tailwind-variants'
 
-/** The list of pages above the layers. Pills glide behind the current page and the hovered one. */
+/** The list of pages above the layers. A pill slides behind the current page. */
 export const pageList = tv({
   slots: {
     panel: 'flex min-h-0 flex-1 flex-col',
@@ -22,7 +22,7 @@ export const pageRow = tv({
     button: [
       'flex h-7 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-xs',
       'outline-none focus-visible:ring-1 focus-visible:ring-panel-focus',
-      'text-subtle not-aria-[current=page]:transition-colors not-aria-[current=page]:duration-150 hover:text-surface',
+      'text-subtle not-aria-[current=page]:transition-colors not-aria-[current=page]:duration-150 not-aria-[current=page]:hover:bg-(--pill-hover-bg) hover:text-surface',
       'aria-[current=page]:font-semibold aria-[current=page]:text-surface'
     ],
     name: 'min-w-0 flex-1 truncate',

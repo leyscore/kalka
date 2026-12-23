@@ -28,14 +28,12 @@ const versions = isTauri() ? useDocumentVersions(store) : null
 const { source, rows, collapsed, error, toggle, refresh, read } = useDocumentFolder(store, versions)
 const styles = folderPanel()
 
-// The open file's pill slides to the one chosen; a soft one follows the pointer.
+// The open file's pill slides to the one chosen.
 const tree = useTemplateRef<HTMLElement>('tree')
 useGlide(tree, {
-  items: '[data-slot="row"]',
   active: '[data-slot="row"][data-active]',
   pillClass: glidePills.selected
 })
-useGlide(tree, { items: '[data-slot="row"]', hover: true, pillClass: glidePills.selectedHover })
 
 function indent(row: FolderRow): string {
   return FOLDER_INDENT[Math.min(row.depth, FOLDER_INDENT.length - 1)] ?? ''

@@ -47,14 +47,16 @@ export const shellFrame = tv({
 })
 
 /**
- * The sidebar itself: a glass card on the ground, light or dark with the theme. Its places take no
- * background of their own: a hover pill and the accent pill of the current place glide between
- * them (`glidePills.shellHover` and `glidePills.shellActive`).
+ * The sidebar itself: a glass card on the ground, light or dark with the theme. The current
+ * place takes no background of its own: a pill slides to it (`glidePills.shellActive`).
  */
 export const shellSidebar = tv({
   slots: {
     root: 'flex min-h-0 w-full flex-col gap-3.5 overflow-y-auto rounded-2xl bg-shell [--color-muted:var(--color-shell-muted)] px-2.5 py-3.5 text-surface shadow-[0_0_0_1px_var(--color-shell-border),var(--shell-shadow)] backdrop-blur-[28px] backdrop-saturate-150',
-    workspace: 'flex items-center gap-2.5 rounded-xl p-1.5',
+    /** The first line: whose sidebar it is or the way back, and what folds it at the other end. */
+    header: 'flex items-center gap-1',
+    toggle: 'ml-auto hidden size-8 shrink-0 rounded-lg md:flex',
+    workspace: 'flex min-w-0 flex-1 items-center gap-2.5 rounded-xl p-1.5',
     workspaceMark:
       'flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-accent text-sm font-semibold text-white',
     workspaceText: 'flex min-w-0 flex-1 flex-col whitespace-nowrap transition-opacity',
@@ -63,7 +65,7 @@ export const shellSidebar = tv({
     nav: 'flex flex-col gap-0.5',
     group:
       'px-2.5 pt-3 pb-1 font-mono text-3xs font-medium tracking-[0.08em] whitespace-nowrap text-muted uppercase transition-opacity',
-    item: 'flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-lg border-0 bg-transparent px-2.5 text-left text-sm text-muted transition-colors outline-none hover:text-surface focus-visible:ring-2 focus-visible:ring-accent',
+    item: 'flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-lg border-0 bg-transparent px-2.5 text-left text-sm text-muted transition-colors outline-none not-aria-[current=page]:not-data-[state=active]:not-data-parent:hover:bg-surface/6 hover:text-surface focus-visible:ring-2 focus-visible:ring-accent',
     itemIcon: 'size-4 shrink-0',
     itemLabel: 'min-w-0 flex-1 truncate transition-opacity',
     itemCount: 'font-mono text-xs opacity-90 tabular-nums transition-opacity',
@@ -97,10 +99,13 @@ export const shellSidebar = tv({
     /** Icons only, on a wide screen: the words fade out while the sidebar narrows over them. */
     collapsed: {
       true: {
-        // A 36 px square for every icon, centred in the 60 px strip, so the hover and current-place
-        // pills sit square around it.
+        // A 36 px square for every icon, centred in the 60 px strip, so the hover and the current
+        // place's pill sit square around it.
         root: 'md:overflow-x-hidden md:px-3',
-        workspace: 'md:p-0.5',
+        // One above the other: there is room for a single icon.
+        header: 'md:flex-col md:items-start',
+        toggle: 'md:ml-0 md:size-9',
+        workspace: 'md:flex-none md:p-0.5',
         item: 'md:w-9 md:px-2.5',
         account: 'md:p-0.5',
         workspaceText: 'md:opacity-0',

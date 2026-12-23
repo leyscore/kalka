@@ -31,6 +31,9 @@
 
 ### Changed
 
+- What the pointer is on in the toolbar, menus, lists, tabs and side panels lights up in place, at once: the highlight that slid from one item to the next is gone.
+- The question a new, empty file opens on is larger: its title, its field and its buttons.
+- The button that folds the sidebar is at its top right, facing the logo, on Home, in Settings and on the page of variables. Folded, it stays at the top to open the sidebar again.
 - The console of Kalka Server has the look of the app: a sidebar with one page for each subject (General, Single sign-on, Email, GitHub, License, Audit log, Backups, Directory), settings in rows, a page for your account and your theme, and a menu that works on a phone. Setup and sign-in open on the sky.
 - The pointer over the canvas is Kalka's own arrow, the same on Mac, Windows and Linux, and the move tool wears it in the toolbar.
 - The toolbar goes from ten tools to seven, in the same places as in Figma, beside Ask AI: move, frame, shapes, pen, text, comment and More tools. The hand is in the move menu; inserting an icon, comparing two frames and recording a brief are under More tools. The pen wears a nib. Every shortcut stays the same.
