@@ -121,7 +121,9 @@ export class FillImages {
     canvas.clear(this.ck.TRANSPARENT)
     canvas.drawImage(image, 0, 0, paint)
     const adjusted = surface.makeImageSnapshot()
-    for (const made of [filter, paint, surface]) made.delete()
+    for (const made of [filter, paint]) made.delete()
+    // Frees the surface's pixels too, which `delete` leaves allocated.
+    surface.dispose()
     return adjusted
   }
 }

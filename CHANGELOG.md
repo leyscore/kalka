@@ -79,12 +79,14 @@
 ### Fixed
 
 - A page written as HTML whose rules are in cascade layers, as Tailwind 4 writes them, keeps the layout of its outermost element: a `main` laid out as a row no longer comes out as a column.
+- Kalka no longer closes about a minute after an edit in a very large `.fig` with pages you never opened: an automatic version of it loaded them all. It now leaves them in the file, and loads them when the version is opened, compared or restored.
 - A `.fig` of several pages saved as `.kalka`, duplicated, kept as a version or shared live before all its pages were opened keeps what they hold: those never opened were written empty. The `.fig` itself was never changed.
 - Moving over, dragging in and panning a file of tens of thousands of layers stays smooth: the pointer finds its layers without a pause, and every screen becomes a picture once the whole page is in view.
 - With several layers selected, a press on one of them moves them all. Near the unseen handles of one, which on small layers was everywhere, it resized that one alone.
 - Selecting everything on a page and moving it follows the pointer in files of tens of thousands of layers: the screens are taken to their new place as they are, and a whole page moves as one picture instead of being gone through layer by layer. Letting go of them, and undoing the move, takes a fraction of the time.
 - Dragging a layer on a page of a hundred thousand no longer starts with a stutter: finding where it can be dropped, and naming the pictures of the screens, are prepared in short steps while nothing else goes on.
 - A page whose screens hold a hundred thousand layers no longer runs out of memory while its pictures are made.
+- The copy kept in case of a crash, automatic saving and automatic versions no longer stop or slow a drag, a scroll or a zoom: they wait for its end.
 - Selecting thousands of layers, letting go of them after a move and undoing it takes about a third of the time: the panels went through copies of the whole selection several times at each change.
 - A very large document that was only opened no longer stops for a second or two about half a minute later: a version of it was written although nothing had changed.
 - Working on a very large document no longer stops for half a second or more now and then after an edit, while Kalka keeps a draft of it.
@@ -252,6 +254,8 @@
 
 ### Performance
 
+- Without a graphics card to draw them, the pictures of artboards no longer keep their pixels once shown: a document of 2,000 artboards left up to a gigabyte behind while it filled in. A photo whose colors are adjusted gives its memory back too, on every computer.
+- The app's own code takes half the room in memory: a few accents and arrows made the browser keep all of it at two bytes a character.
 - Artboards just off a high-density screen no longer have their picture taken over and over in a document opened from a file: one let its picture go for its thumbnail, found the thumbnail too small, and took it again at once.
 - Writing a large document needs much less memory: a page is written and checked a few artboards at a time, instead of holding every layer of the page twice until the end. The history writes one of these a while after a file opens, so a document of 100,000 layers no longer swells at that moment.
 - The Mac app is a much smaller download and takes less room on disk. A first dictation on a Mac without a speech model of its own now downloads Whisper for the app's built-in engine, which runs it natively.
