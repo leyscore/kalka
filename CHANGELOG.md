@@ -31,6 +31,8 @@
 
 ### Changed
 
+- Settings › Models chooses each model in the menu of the chat: a search, the models by who runs them and, for the agent that designs, how hard it thinks, in one row instead of three.
+- The field that asks the agent for a design on Home is wider, and so are the sizes under it.
 - What the pointer is on in the toolbar, menus, lists, tabs and side panels lights up in place, at once: the highlight that slid from one item to the next is gone.
 - The question a new, empty file opens on is larger: its title, its field and its buttons.
 - The button that folds the sidebar is at its top right, facing the logo, on Home, in Settings and on the page of variables. Folded, it stays at the top to open the sidebar again.
