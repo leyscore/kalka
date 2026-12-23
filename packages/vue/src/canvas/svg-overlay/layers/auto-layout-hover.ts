@@ -1,5 +1,6 @@
 import type { RenderOverlays } from '@kalka/core/canvas'
-import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
+import { drawnLayers, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
+import { getAbsolutePosition } from '@kalka/scene-graph/coordinate'
 import type { Color, Vector } from '@kalka/scene-graph/primitives'
 
 import {
@@ -44,7 +45,7 @@ function rectOf([x, y, width, height]: Region) {
  */
 export function autoLayoutGapRects(node: SceneNode, graph: SceneGraph): Region[] {
   if (node.itemSpacing <= 0) return []
-  const { x, y } = graph.getAbsolutePosition(node.id)
+  const { x, y } = getAbsolutePosition(node, drawnLayers(graph))
   const isRow = node.layoutMode === 'HORIZONTAL'
   const inner = isRow
     ? node.height - node.paddingTop - node.paddingBottom
@@ -69,7 +70,7 @@ export function autoLayoutPaddingRect(
   graph: SceneGraph,
   side: Hover['side']
 ): Region | null {
-  const { x, y } = graph.getAbsolutePosition(node.id)
+  const { x, y } = getAbsolutePosition(node, drawnLayers(graph))
   const { width, height, paddingTop, paddingRight, paddingBottom, paddingLeft } = node
   switch (side) {
     case 'top':
@@ -209,7 +210,7 @@ function ticks({ graph, view }: OverlayContext, node: SceneNode): OverlayShape[]
     return [tick(pointIn(rectOf(band)), axis, PADDING_LOOK.line)]
   })
   // Gaps are marked in line with the frame's own middle, whatever its paddings.
-  const { x, y } = graph.getAbsolutePosition(node.id)
+  const { x, y } = getAbsolutePosition(node, drawnLayers(graph))
   const middle = pointIn({ x, y, width: node.width, height: node.height })
   const axis = node.layoutMode === 'HORIZONTAL' ? 'x' : 'y'
   const gaps = autoLayoutGapRects(node, graph).map((gap) =>

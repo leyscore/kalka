@@ -159,6 +159,7 @@ import {
   isTranslationOnly,
   localTransformFromWorld
 } from './coordinate'
+import { drawnLayers } from './drawn-shifts'
 import type { Rect, Vector } from './primitives'
 import type {
   DocumentColorSpace,
@@ -955,7 +956,7 @@ export class SceneGraph extends LayerMethods {
   }
 
   private parentWorldMatrix(parent: SceneNode | undefined): Mat3 {
-    return getParentWorldMatrix(parent, this)
+    return getParentWorldMatrix(parent, drawnLayers(this))
   }
 
   /** Puts a layer at `insertIndex` among the others of a parent, or last when that is past them. */
@@ -1095,6 +1096,7 @@ export * from './fonts'
 export * from './html-element'
 export * from './written'
 export * from './opened'
+export * from './drawn-shifts'
 export { pageMoves } from './written-motion'
 export * from './written-states'
 export * from './responsive'

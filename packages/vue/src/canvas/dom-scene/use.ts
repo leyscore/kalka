@@ -172,7 +172,7 @@ export function useDomScene(
     )
     tokens = canvasTokens
     void canvasTokens.sync()
-    engine = new DomLayoutEngine(p, () => editor.graph)
+    engine = new DomLayoutEngine(p, editor)
     shaders = new ShaderLayers(p, () => editor.graph)
     ghosts = new GhostLayer(p, {
       vectorElement: options.vectorElement,

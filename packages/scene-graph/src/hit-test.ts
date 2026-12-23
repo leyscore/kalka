@@ -1,5 +1,6 @@
 import type { SceneGraph, SceneNode, Vector } from './'
-import { getWorldMatrix } from './coordinate'
+import { getWorldMatrix, type LayerReader } from './coordinate'
+import { drawnLayers } from './drawn-shifts'
 import Matrix from './matrix'
 import { isShownOnCanvas } from './opened'
 import { childIdsTopFirst } from './stacking'
@@ -58,7 +59,8 @@ interface ProbeOptions extends Pick<DeepClickOptions, 'pad' | 'skipLocked'> {
 
 /** Looks for layers at one point. */
 class Probe {
-  private readonly turned = new Map<string, boolean>()
+  private readonly transformed = new Map<string, boolean>()
+  private readonly drawn: LayerReader
   /** In a large document, which layers can be there at all, as the spatial index tells. */
   private near: ReturnType<SceneGraph['layerIndex']['around']>
 
@@ -66,7 +68,9 @@ class Probe {
     private readonly graph: SceneGraph,
     private readonly point: Vector,
     private readonly options: ProbeOptions = {}
-  ) {}
+  ) {
+    this.drawn = drawnLayers(graph)
+  }
 
   /** Has the index narrow the search inside `scopeId`. */
   within(scopeId: string): this {
@@ -82,8 +86,8 @@ class Probe {
   /** Whether the point is in a layer's box, or less than `pad` away from it. */
   isOn(node: SceneNode, pad = 0): boolean {
     let { x, y } = this.point
-    if (this.isTurned(node)) {
-      const toLayer = Matrix.invert(getWorldMatrix(node, this.graph))
+    if (this.isTransformed(node)) {
+      const toLayer = Matrix.invert(getWorldMatrix(node, this.drawn))
       if (!toLayer) return false
       ;[x, y] = Matrix.mapPoints(toLayer, [x, y])
     } else {
@@ -155,16 +159,20 @@ class Probe {
     return hasSurface && this.isOn(frame) ? frame : null
   }
 
-  /** Whether a layer, or one around it, is rotated or flipped, so that its box is not upright. */
-  private isTurned(node: SceneNode): boolean {
-    let isTurned = this.turned.get(node.id)
-    if (isTurned === undefined) {
+  /** Whether a layer, or one around it, is rotated, flipped or drawn away from its place. */
+  private isTransformed(node: SceneNode): boolean {
+    let isTransformed = this.transformed.get(node.id)
+    if (isTransformed === undefined) {
       const parent = parentOf(this.graph, node)
-      isTurned =
-        node.rotation !== 0 || node.flipX || node.flipY || (!!parent && this.isTurned(parent))
-      this.turned.set(node.id, isTurned)
+      isTransformed =
+        node.rotation !== 0 ||
+        node.flipX ||
+        node.flipY ||
+        this.drawn.shiftOf?.(node.id) !== undefined ||
+        (!!parent && this.isTransformed(parent))
+      this.transformed.set(node.id, isTransformed)
     }
-    return isTurned
+    return isTransformed
   }
 }
 

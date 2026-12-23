@@ -1,5 +1,5 @@
 import type { Editor, Tool } from '@kalka/core/editor'
-import type { NodeType, SceneNode } from '@kalka/scene-graph'
+import { drawnLayers, type NodeType, type SceneNode } from '@kalka/scene-graph'
 import { getWorldMatrix } from '@kalka/scene-graph/coordinate'
 import Matrix from '@kalka/scene-graph/matrix'
 import type { Vector } from '@kalka/scene-graph/primitives'
@@ -41,7 +41,9 @@ const LINE_ANGLE_STEP = 45
 function parentSpace(editor: Editor, parentId: string): DragDraw['toLocal'] {
   const parent = editor.graph.getNode(parentId)
   const toLocal =
-    parent && parent.type !== 'CANVAS' && Matrix.invert(getWorldMatrix(parent, editor.graph))
+    parent &&
+    parent.type !== 'CANVAS' &&
+    Matrix.invert(getWorldMatrix(parent, drawnLayers(editor.graph)))
   return (x, y) => (toLocal ? Matrix.mapPoint(toLocal, { x, y }) : { x, y })
 }
 

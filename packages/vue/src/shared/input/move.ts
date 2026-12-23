@@ -1,5 +1,6 @@
 import type { Editor } from '@kalka/core/editor'
-import type { SceneNode } from '@kalka/scene-graph'
+import { drawnLayers, type SceneNode } from '@kalka/scene-graph'
+import { getAbsolutePosition } from '@kalka/scene-graph/coordinate'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
 import {
@@ -34,7 +35,7 @@ function lockToAxis({ x, y }: Vector): Vector {
 function staysInFlow(frameId: string, cx: number, cy: number, editor: Editor): boolean {
   const frame = editor.graph.getNode(frameId)
   if (!frame) return false
-  const { x, y } = editor.graph.getAbsolutePosition(frameId)
+  const { x, y } = getAbsolutePosition(frame, drawnLayers(editor.graph))
   const isRow = frame.layoutMode === 'HORIZONTAL'
   const reachX = isRow ? MAIN_AXIS_REACH : CROSS_AXIS_REACH
   const reachY = isRow ? CROSS_AXIS_REACH : MAIN_AXIS_REACH

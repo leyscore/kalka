@@ -1,4 +1,5 @@
 import type { PresenceCursor } from '@kalka/core/canvas'
+import { drawnLayers } from '@kalka/scene-graph'
 import { getWorldMatrix } from '@kalka/scene-graph/coordinate'
 import Matrix from '@kalka/scene-graph/matrix'
 
@@ -52,7 +53,7 @@ function selectionOutlines(context: OverlayContext, cursor: PresenceCursor): Ove
     if (!node) continue
     // A box from x, y, width and height would miss the rotation and flips of the layer and its
     // parents.
-    const corners = Matrix.mapPoints(getWorldMatrix(node, graph), [
+    const corners = Matrix.mapPoints(getWorldMatrix(node, drawnLayers(graph)), [
       0,
       0,
       node.width,
