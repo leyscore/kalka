@@ -5,7 +5,10 @@ import type { EditorContext } from './types'
  * all it holds as it is, and nothing around it follows: dropping a page of screens laid each of
  * them out again.
  */
-export function runMovedLayout(ctx: EditorContext, id: string): void {
+export function runMovedLayout(
+  ctx: Pick<EditorContext, 'graph' | 'runLayoutForNode'>,
+  id: string
+): void {
   const parentId = ctx.graph.getNode(id)?.parentId
   if (parentId && ctx.graph.getNode(parentId)?.type === 'CANVAS') return
   ctx.runLayoutForNode(id)

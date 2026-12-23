@@ -1,8 +1,9 @@
-import type { EditorState } from '@kalka/core/editor'
+import type { CarriedLayers, EditorState } from '@kalka/core/editor'
 import type { ViewportTransform } from '@kalka/core/geometry'
 import { computeLayout } from '@kalka/core/layout'
 import type { SceneGraph } from '@kalka/scene-graph'
 
+import { CarriedBox } from './carried-box'
 import type { DomSceneProjector } from './projector'
 
 /** How long the view must stay still before artboards wake and sleep, and snapshots are taken. */
@@ -63,6 +64,7 @@ export class ArtboardTierWork {
   private layerZoom = 0
   /** The zoom of the view last followed. */
   private lastZoom = 0
+  private readonly carriedBox = new CarriedBox()
 
   constructor(
     private readonly projector: TierProjector,
@@ -108,7 +110,8 @@ export class ArtboardTierWork {
    * Moves the projector's world to the view and gives it the view, before it flushes, so new
    * artboards start at their tier.
    */
-  follow(view: ViewportTransform): void {
+  follow(view: ViewportTransform, carried: CarriedLayers | null = null): void {
+    this.carriedBox.sync(this.projector.world, carried, this.getGraph(), view.zoom)
     const transform = `translate(${view.panX}px, ${view.panY}px) scale(${view.zoom})`
     const world = this.projector.world.style
     if (transform !== this.transform) {

@@ -98,7 +98,8 @@ export function createGestures({ editor, guides, linkPan, spaceHeld }: GestureTo
     move: {
       move: (drag, { cx, cy, sx, sy, event }) =>
         handleMoveMove(drag, cx, cy, sx, sy, editor, event),
-      release: (drag) => handleMoveUp(drag, editor)
+      release: (drag) => handleMoveUp(drag, editor),
+      cancel: () => editor.setCarried(null)
     },
     resize: {
       move: (drag, { cx, cy, event }) =>

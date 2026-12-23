@@ -154,6 +154,16 @@ export interface NavigationState {
   lastInputAt: number
 }
 
+/**
+ * Layers a drag takes along together, shown `dx` and `dy` from where the graph still has them. The
+ * canvas draws them all moved at once, and the drop writes where each one lands.
+ */
+export interface CarriedLayers {
+  readonly ids: ReadonlySet<string>
+  readonly dx: number
+  readonly dy: number
+}
+
 /** What a tool or an open control draws over the layers, null while it draws nothing. */
 interface ToolOverlays {
   marquee: Rect | null
@@ -195,6 +205,8 @@ export interface EditorViewState extends ViewportTransform, ToolOverlays {
   dropTargetId: string | null
   /** Layers are being moved, resized or rotated with the pointer. */
   transforming: boolean
+  /** Every layer of the page, while a drag takes them all along. */
+  carried: CarriedLayers | null
   cursorCanvasX?: number | null
   cursorCanvasY?: number | null
   navigation: NavigationState

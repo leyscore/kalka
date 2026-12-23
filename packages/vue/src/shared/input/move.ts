@@ -9,6 +9,7 @@ import {
   computeAutoLayoutIndicatorForFrame
 } from '#vue/shared/input/auto-layout'
 import { findMoveDropTarget } from '#vue/shared/input/drop-target'
+import { carriesPage, showCarried } from '#vue/shared/input/move/carry'
 import { dropMovedLayers } from '#vue/shared/input/move/drop'
 import { startsDrag } from '#vue/shared/input/press'
 import { applyMoveSnap } from '#vue/shared/input/snap/move'
@@ -83,6 +84,18 @@ function showLayers(d: DragMove, editor: Editor, place: (pressed: Vector) => Vec
   }
 }
 
+/** What the layers would go into, if they may change parents and something on the page stays. */
+function dropTarget(
+  d: DragMove,
+  cx: number,
+  cy: number,
+  editor: Editor,
+  moving: ReadonlySet<string>
+): SceneNode | null {
+  if (d.keepParents || carriesPage(d, editor)) return null
+  return findMoveDropTarget(cx, cy, editor, moving)
+}
+
 /** Follows the pointer: shows the layers where they would land, and what they would land in. */
 export function handleMoveMove(
   d: DragMove,
@@ -109,7 +122,7 @@ export function handleMoveMove(
   const travelled = { x: cx - d.start.x, y: cy - d.start.y }
   const wanted = shiftKey ? lockToAxis(travelled) : travelled
   const moving = new Set(d.originals.keys())
-  const target = d.keepParents ? null : findMoveDropTarget(cx, cy, editor, moving)
+  const target = dropTarget(d, cx, cy, editor, moving)
   d.absoluteInsertIndex = absoluteIndex(d, target, cx, cy, editor, moving)
 
   if (target && target.layoutMode !== 'NONE' && !ctrlKey) {
@@ -125,8 +138,8 @@ export function handleMoveMove(
     const snapped = applyMoveSnap(d, wanted, editor, ctrlKey)
     // Snapping must not pull the layers off a locked axis.
     const offset = shiftKey ? lockToAxis(snapped) : snapped
-    showLayers(d, editor, (pressed) => shifted(pressed, offset))
     d.offset = offset
+    if (!showCarried(d, editor)) showLayers(d, editor, (pressed) => shifted(pressed, offset))
   }
   editor.setDropTarget(target?.id ?? null)
   editor.requestRepaint()
@@ -151,5 +164,6 @@ export function handleMoveUp(d: DragMove, editor: Editor) {
   } else {
     dropMovedLayers(d, editor)
   }
+  editor.setCarried(null)
   editor.setDropTarget(null)
 }
