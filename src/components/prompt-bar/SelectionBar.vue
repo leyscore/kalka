@@ -55,7 +55,7 @@ const prompt = selectionPrompt()
 const layer = useTemplateRef<HTMLElement>('layer')
 const { width, height } = useElementSize(layer)
 const bar = useTemplateRef<HTMLElement>('bar')
-const { width: barWidth } = useElementSize(bar, undefined, { box: 'border-box' })
+const { width: barWidth, height: barHeight } = useElementSize(bar, undefined, { box: 'border-box' })
 
 const VERSIONS = 3
 /**
@@ -112,6 +112,10 @@ const middle = computed(() => {
   const half = barWidth.value / 2 + ROOM.side
   return clamp(shown.value?.left ?? 0, half, Math.max(half, width.value - half))
 })
+/** On a narrow canvas the bar takes more rows, and moves up so they stay clear of the tools. */
+const topEdge = computed(() =>
+  Math.min(shown.value?.top ?? 0, height.value - ROOM.foot - barHeight.value)
+)
 
 function writeStates(states?: readonly ScreenState[]): void {
   if (screen.value) queueVersionJob({ kind: 'states', store, screenId: screen.value.id, states })
@@ -165,7 +169,7 @@ function addPhone(): void {
       role="toolbar"
       :aria-label="ai.selectionActions"
       :class="ui.bar()"
-      :style="{ left: `${middle}px`, top: `${shown.top}px` }"
+      :style="{ left: `${middle}px`, top: `${topEdge}px` }"
       data-test-id="selection-bar"
       @pointerdown.stop
     >
