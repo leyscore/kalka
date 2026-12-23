@@ -44,7 +44,8 @@ function* pairs(
   for (const [at, id] of layer.childIds.entries()) {
     const child = graph.getNode(id)
     const same = graph.getNode(origin.childIds[at])
-    if (same && child?.type === same.type) yield* pairs(graph, child, same)
+    if (!child || !same || child.type !== same.type) continue
+    yield* pairs(graph, child, same)
   }
 }
 
@@ -231,7 +232,8 @@ export class ComponentStates {
   }
 
   private add({ to, state, key, values }: CarriedState): void {
-    const [first, ...others] = values
+    const first = values.at(0)
+    const others = values.slice(1)
     if (!first || this.source.edit({ op: 'add-state', id: to, ...state, ...first })) return
     // The rule just written is the last of those for this state.
     const rule = Math.max(

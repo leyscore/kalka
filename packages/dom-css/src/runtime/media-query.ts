@@ -39,11 +39,11 @@ function holds(test: string, width: number): boolean {
     const [, size, unit, operator, next, limit, limitUnit] = before
     return (
       compares(pixels(size, unit), operator, width) &&
-      (next === undefined || compares(width, next, pixels(limit, limitUnit)))
+      (!next || compares(width, next, pixels(limit, limitUnit)))
     )
   }
-  const [name, value] = test.split(':').map((part) => part.trim())
-  return value === undefined || !(name in FEATURES) || FEATURES[name] === value
+  const [name, ...value] = test.split(':').map((part) => part.trim())
+  return value.length === 0 || !(name in FEATURES) || FEATURES[name] === value[0]
 }
 
 /** Whether `@media` rules with this condition apply on a screen, in a window this wide. */
@@ -55,10 +55,10 @@ export function mediaApplies(condition: string, width: number): boolean {
       const [, not, type, tests] =
         /^\s*(?:(not)\s+|only\s+)?([a-z]+)?\s*(?:and\s+)?(.*)$/s.exec(query) ?? []
       const applies =
-        (type === undefined || type === 'screen' || type === 'all') &&
+        (!type || type === 'screen' || type === 'all') &&
         Array.from(tests.matchAll(/\(([^()]*)\)/g), ([, test]) => test.trim()).every((test) =>
           holds(test, width)
         )
-      return not === undefined ? applies : !applies
+      return not ? !applies : applies
     })
 }
