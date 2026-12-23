@@ -106,6 +106,15 @@
   </tr>
 </table>
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/phone-dark.webp">
+    <img src="assets/readme/phone.webp" width="100%" alt="The same page twice on the canvas: as wide as a desktop, and 390 pixels wide, where its photographs stack in one column">
+  </picture>
+</p>
+
+<p align="center">The phone version of a page is the same page, narrower. Its own <code>@media</code> rules decide what changes.</p>
+
 <br />
 
 <p align="center">
