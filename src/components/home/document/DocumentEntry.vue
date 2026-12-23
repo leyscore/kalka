@@ -15,7 +15,7 @@ interface DocumentEntryProps {
   class?: HTMLAttributes['class']
 }
 
-/** A file on Home: a card with its picture in the grid, a row in the list. */
+/** A file on Home: a card in the grid, a row in the list. */
 const {
   view = 'grid',
   disabled = false,
@@ -44,19 +44,17 @@ const classes = useSlotClasses(
       :disabled="disabled"
       @click="emit('open')"
     >
-      <icon-hugeicons-file-image v-if="view === 'list'" :class="classes.icon" />
       <span data-slot="body" :class="classes.body">
         <span data-slot="name" :class="classes.name">{{ name }}</span>
         <span v-if="badge" data-slot="badge" :class="classes.badge">{{ badge }}</span>
         <span data-slot="metadata" :class="classes.metadata">{{ metadata }}</span>
       </span>
-      <span v-if="view === 'list'" :class="classes.trailingMetadata">{{ metadata }}</span>
-      <span v-else data-slot="preview" :class="classes.preview">
+      <span data-slot="preview" :class="classes.preview">
         <img v-if="previewURL" alt="" :class="classes.image" :src="previewURL" />
         <icon-hugeicons-file-image v-else :class="classes.fallback" />
       </span>
     </button>
-    <div v-if="$slots.actions" data-slot="actions" :class="classes.actions">
+    <div v-if="$slots.actions || view === 'list'" data-slot="actions" :class="classes.actions">
       <slot name="actions" />
     </div>
   </div>

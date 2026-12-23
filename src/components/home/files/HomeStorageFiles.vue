@@ -53,25 +53,15 @@ function open(document: StorageDocument): void {
 <template>
   <AppAlert v-if="problem" tone="error" :heading="problem" />
 
-  <div v-if="state === 'files' && view === 'grid'" :class="filesLayout({ view })">
+  <div v-if="state === 'files'" :class="filesLayout({ view })">
     <DocumentEntry
       v-for="document in shown"
       :key="document.id"
       v-picture="document.id"
+      :view="view"
       :name="document.name"
       :metadata="dateOf(document.updatedAt)"
       :previewURL="previewURL(document.id)"
-      @open="open(document)"
-    />
-  </div>
-  <!-- A row has no picture, so none is read for it. -->
-  <div v-else-if="state === 'files'" :class="filesLayout({ view })">
-    <DocumentEntry
-      v-for="document in shown"
-      :key="document.id"
-      view="list"
-      :name="document.name"
-      :metadata="dateOf(document.updatedAt)"
       @open="open(document)"
     />
   </div>

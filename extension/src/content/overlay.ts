@@ -17,6 +17,7 @@ import { describe, elementLabel, parentBox } from './describe'
 import { icon, ICONS, make } from './dom'
 import { withFiles } from './files'
 import { readHiddenSheets } from './hidden-sheets'
+import { oneAtATime } from './one-at-a-time'
 import { addOwnFonts, type OwnFonts } from './own-fonts'
 import { Panel, type PanelLayout } from './panel'
 import { section, swatches } from './rows'
@@ -117,6 +118,7 @@ export class Inspector {
   private hovered: Element | null = null
   private locked: Element | null = null
   private toastTimer = 0
+  private readonly alone = oneAtATime()
   private removeFonts: (() => void) | undefined
   private readonly listeners: [EventTarget, string, EventListener, boolean][] = []
   /** The breakpoints a copy for Kalka also takes, and their buttons. */
@@ -303,7 +305,7 @@ export class Inspector {
       event.preventDefault()
       event.stopPropagation()
       this.select(current)
-      void this.copy(event.altKey ? 'html' : this.format)
+      void this.alone(() => this.copy(event.altKey ? 'html' : this.format))
     }
   }
 
@@ -316,7 +318,7 @@ export class Inspector {
     const copy = make('button', 'go')
     copy.type = 'button'
     copy.append(make('span', '', 'Copy for Kalka'), make('span', 'k', KEYS.copy))
-    copy.addEventListener('click', () => void this.copy('kalka'))
+    copy.addEventListener('click', () => void this.alone(() => this.copy('kalka')))
     // The other copy formats open from a chevron joined to the copy button, as one split button.
     const more = make('button', 'go more')
     more.type = 'button'
@@ -356,9 +358,9 @@ export class Inspector {
     this.bar.append(make('span', 'sep'), parent, quit)
 
     const items: [string, string, () => void][] = [
-      ['HTML and CSS', KEYS.copyCode, () => void this.copy('html')],
-      ['CSS of this element', '', () => void this.copyCSS()],
-      ['Text only', '', () => void this.copyText()]
+      ['HTML and CSS', KEYS.copyCode, () => void this.alone(() => this.copy('html'))],
+      ['CSS of this element', '', () => void this.alone(() => this.copyCSS())],
+      ['Text only', '', () => void this.alone(() => this.copyText())]
     ]
     for (const [text, keys, run] of items) {
       const item = make('button')

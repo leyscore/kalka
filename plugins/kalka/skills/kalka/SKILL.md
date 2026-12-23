@@ -117,14 +117,14 @@ The `lint` tool gives each finding with a `fix`, when there is a safe one, and `
 
 ### Eval (Figma Plugin API)
 
-A script gets `figma`, which works like Figma's Plugin API on the document:
+A script runs on a design file, and gets `figma`, which works like Figma's Plugin API on it. The installed app refuses scripts on its open document; change that one with its tools:
 
 ```bash
 # How many texts a file has
 kalka eval design.fig -c 'figma.currentPage.findAll(n => n.type === "TEXT").length'
 
-# Round the cards of the open document
-kalka eval -c '
+# Round the cards of a file and save it
+kalka eval design.fig -w -c '
   const cards = figma.currentPage.findAll(({ name }) => name === "Card");
   for (const card of cards) card.cornerRadius = 12;
   `${cards.length} cards`
@@ -273,5 +273,5 @@ Before writing JSX, read [Design authoring](references/design-authoring.md): the
 - People see your agent in the app, at the layers you work on, and their view follows you if they turned Follow agents on. Do not touch their selection or their view unless they ask.
 - Layers you write stay marked with your agent's name until you call `finish_working_on_nodes { node_ids }` (or with no IDs for everything), you stay quiet for a minute, or the session ends.
 - `analyze colors --similar` finds colors that are almost the same.
-- An MCP tool that has no command is run by `kalka tool call`. For what no tool does, write a script for `eval` with Figma's Plugin API.
-- Without a file, `eval` changes the open document at once, and the person sees it.
+- An MCP tool that has no command is run by `kalka tool call`. For what no tool does, write a script for `eval` with Figma's Plugin API and run it on a file.
+- Always give `eval` a file: without one it needs the open app to run the script, which the installed app refuses for security.

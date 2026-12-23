@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Kalka Snapshot",
-  "description": "Inspect any site and copy an element into Kalka as editable layers, with its tablet and phone breakpoints.",
-  "version": "0.1.1",
+  "description": "Copy any page or element into Kalka with its own HTML and CSS, ready to edit, with its tablet and phone breakpoints.",
+  "version": "0.2.1",
   "homepage_url": "https://kalka.design/tools/kalka-snapshot",
   "action": {
     "default_title": "Kalka Snapshot",
