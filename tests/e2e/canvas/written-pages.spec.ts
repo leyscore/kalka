@@ -550,14 +550,14 @@ test('a page dragged to the width of a phone keeps the rules of one once let go'
       const columns = view && grid && view.getComputedStyle(grid).gridTemplateColumns
       const store = window.kalka?.getStore?.()
       const [artboard] = store?.graph.getChildren(store.state.currentPageId) ?? []
-      return { window: view?.innerWidth, columns: columns?.split(' ').length, artboard }
+      return { innerWidth: view?.innerWidth, columns: columns?.split(' ').length, artboard }
     })
   await canvas.waitForRender()
   await expect.poll(async () => (await seen()).columns).toBe(1)
   await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
-  const { window, artboard } = await seen()
+  const { innerWidth, artboard } = await seen()
   expect(artboard?.width).toBeCloseTo(390, -1)
-  expect(window).toBe(Math.round(artboard?.width ?? 0))
+  expect(innerWidth).toBe(Math.round(artboard?.width ?? 0))
   // Only the width dragged is written: what is in the page is still laid out by it.
   const dragged = await code(page)
   expect(dragged?.match(/style="[^"]*"/g)).toHaveLength(1)
