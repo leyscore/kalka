@@ -1,6 +1,7 @@
 import type { ArtboardFrameBox } from './frame'
 import type { ArtboardSlot } from './slot'
 import type { ProjectorView } from './slots'
+import { SmallCopies } from './small-copies'
 
 type Box = Pick<ArtboardFrameBox, 'x' | 'y' | 'width' | 'height'>
 
@@ -61,6 +62,7 @@ function onScreen(box: Box, view: ProjectorView, snapped: boolean): Box {
 export class RestingSurface {
   private readonly canvas: HTMLCanvasElement
   private readonly context: CanvasRenderingContext2D | null
+  private readonly copies = new SmallCopies()
   private stale = true
   /** The view last drawn. */
   private drawn = ''
@@ -115,6 +117,7 @@ export class RestingSurface {
     if (!left) return
     // As the browser stretches an element's pixels.
     context.imageSmoothingQuality = 'low'
+    this.copies.startFrame()
     const screen = { x: 0, y: 0, width: this.canvas.width, height: this.canvas.height }
     for (const slot of ordered) {
       if (!slot.box || !slot.picture || slot.replaced || left.has(slot)) continue
@@ -139,7 +142,8 @@ export class RestingSurface {
   ): void {
     if (!box || !picture) return
     if (picture.source) {
-      context.drawImage(picture.source, place.x, place.y, place.width, place.height)
+      const source = this.copies.of(picture.source, place.width)
+      context.drawImage(source, place.x, place.y, place.width, place.height)
       return
     }
     // A placeholder covers the layer's own box, inside what it draws past it.
