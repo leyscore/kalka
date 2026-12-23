@@ -68,6 +68,34 @@ describe('artboard idle work', () => {
     tiers.destroy()
   })
 
+  test('looks for none while the view moves, and starts once it rests', async () => {
+    const { work, projector: p } = projector()
+    let looked = 0
+    p.nextUnmeasured = () => {
+      looked++
+      return null
+    }
+    let redraws = 0
+    const tiers = new ArtboardTierWork(
+      p,
+      () => new SceneGraph(),
+      () => {
+        redraws++
+        tiers.apply()
+      }
+    )
+    tiers.moved()
+    tiers.apply()
+    tiers.apply()
+    expect(looked).toBe(0)
+    expect(idle).toHaveLength(0)
+    await Bun.sleep(REST_MS + 50)
+    expect(redraws).toBe(1)
+    idle.shift()?.()
+    expect(work.captures).toBe(1)
+    tiers.destroy()
+  })
+
   test('waits while a gesture edits layers and runs once it ends', async () => {
     const { work, projector: p } = projector()
     let transforming = true
