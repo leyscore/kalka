@@ -1,6 +1,6 @@
 import type { BrowserFontFace } from '@kalka/core/text'
 import { ARTBOARD_SANDBOX, artboardSrcdoc } from '@kalka/dom-css/export'
-import { openedElements, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
+import { changesBetween, openedElements, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
 import { getNodeWorldBounds } from '@kalka/scene-graph/coordinate'
 import {
   computeDescendantVisualBounds,
@@ -84,6 +84,24 @@ export function artboardInk(graph: SceneGraph, node: SceneNode): ArtboardInk {
   }
 }
 
+/** Lengths in shares of the window's width. */
+const WINDOW_LENGTH = /\d(?:[sld]?v(?:w|i|min|max))\b/i
+
+/**
+ * The ink of an artboard as its iframe can show it. The iframe is the window of a page drawn from
+ * its code: one made wider for what sticks out would take the page past its rules for a phone,
+ * which then sticks out for good. Such a page is cut at its sides instead.
+ */
+function frameInk(graph: SceneGraph, node: SceneNode): ArtboardInk {
+  const ink = artboardInk(graph, node)
+  const beside = ink.left + ink.right
+  const { written, width } = node
+  if (!written || beside === 0) return ink
+  const isSame =
+    !WINDOW_LENGTH.test(written.html) && !changesBetween(written, width, width + beside)
+  return isSame ? ink : { ...ink, left: 0, right: 0 }
+}
+
 /** Where an artboard's iframe sits, in canvas units, and how far it reaches past the layer. */
 export interface ArtboardFrameBox {
   x: number
@@ -99,7 +117,7 @@ export interface ArtboardFrameBox {
  */
 export function artboardFrameBox(graph: SceneGraph, node: SceneNode): ArtboardFrameBox {
   const position = artboardOrigin(graph, node)
-  const ink = artboardInk(graph, node)
+  const ink = frameInk(graph, node)
   return {
     x: position.x - ink.left,
     y: position.y - ink.top,
