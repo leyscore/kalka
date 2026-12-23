@@ -115,6 +115,7 @@ class SVGReader {
         opacity: opacityIn(ownStyle(element)('opacity')),
         clip: clip && clipPaths.length - 1,
         element: elementIdOf(element),
+        transform,
         tag,
         radius: tag === 'rect' ? radiusOf(element) : undefined
       }

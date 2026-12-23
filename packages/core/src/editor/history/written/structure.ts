@@ -1,4 +1,4 @@
-import { isEqual, pick } from 'es-toolkit'
+import { isEqual, omit, pick, without } from 'es-toolkit'
 
 import { serializeNode, sceneNodeToDesignDocument } from '@kalka/dom-css/export'
 import type { HTMLNode, HTMLSource } from '@kalka/engine'
@@ -8,6 +8,7 @@ import { laidOutByPage, layerCSS, px, styleEdits } from '@kalka/scene-graph/css-
 import { drawingAround, drawingHolding } from '#core/editor/page-elements/drawings'
 import { renderSVGNode } from '#core/io/formats/svg/node'
 
+import { ComponentStates } from './component-states'
 import { newElement } from './drawing/outline'
 import { inlineStyleOf, styleable } from './element'
 
@@ -25,6 +26,11 @@ export interface StructureChanges {
   arrived: Set<string>
   /** Layers that were there and took another place, as they were in the one they left. */
   moved: Map<string, LayerBefore>
+  /**
+   * CSS to place some of the layers that came in with, instead of where their layers are: the
+   * page lays them out like the elements written beside them.
+   */
+  placed?: ReadonlyMap<string, Readonly<Record<string, string>>>
 }
 
 /** Elements the browser gives no margin of its own. */
@@ -34,6 +40,17 @@ const BARE_TAGS = new Set(['div', 'span', 'section', 'header', 'footer', 'main',
 const DEFINITIONS = new Set(['defs', 'symbol'])
 
 const PLACE = ['position', 'left', 'top', 'right', 'bottom', 'width', 'height']
+
+/** What of a layer's CSS is about the one it is in, except its size. */
+const AMONG_OTHERS = [
+  ...without(PLACE, 'width', 'height'),
+  'margin',
+  'flex-grow',
+  'flex-shrink',
+  'flex-basis',
+  'align-self',
+  'justify-self'
+]
 
 /** Says whole where and how large a layer is drawn, whatever its page's rules would give it. */
 const placeOf = (css: Readonly<Record<string, string>>): Record<string, string> => ({
@@ -132,10 +149,20 @@ class StructureWriter {
       const element = parent && this.elementOf(parent)
       if (parent && element !== null && element !== undefined) this.writeChildren(parent, element)
     }
+    this.writeStates()
     const gone = [...this.changes.gone].filter((element) => !this.isDefinition(element))
     for (const element of gone) if (this.layers.get(element)?.isCopy) this.keepForUses(element)
     for (const element of gone)
       if (!this.layers.has(element)) this.source.edit({ op: 'remove', id: element })
+  }
+
+  /** The instances that came in look under the pointer as their components do. */
+  private writeStates(): void {
+    const states = new ComponentStates(this.graph, this.source, this.artboard)
+    for (const id of this.changes.arrived) {
+      const layer = this.graph.getNode(id)
+      if (layer?.type === 'INSTANCE') states.write(layer, (each) => this.given.get(each.id) ?? null)
+    }
   }
 
   /** Whether an element draws nothing itself: what went is one of the `<use>`s that draw it. */
@@ -222,7 +249,8 @@ class StructureWriter {
       else if (inDrawing && own !== null && was)
         this.source.edit({ op: 'move', id: own, parent: element, before })
       else if (own !== null && was) own = this.writeMove(child, own, parent, element, before, was)
-      if (isNew || was) pins ||= layerCSS(child, parent).position === 'absolute'
+      if ((isNew && !this.changes.placed?.has(child.id)) || was)
+        pins ||= layerCSS(child, parent).position === 'absolute'
       // A text beside elements has none of its own.
       if (own !== null) before = own
     }
@@ -391,9 +419,11 @@ class StructureWriter {
     }).children.at(0)
     if (node?.type !== 'element') return null
     const known = this.outline()
+    const placed = this.changes.placed?.get(layer.id)
+    const drawn = placed ? omit(node.inlineStyle ?? {}, AMONG_OTHERS) : (node.inlineStyle ?? {})
     const element = {
       ...node,
-      inlineStyle: { ...neutral(node.tagName, node.inlineStyle ?? {}), ...node.inlineStyle }
+      inlineStyle: { ...neutral(node.tagName, drawn), ...drawn, ...placed }
     }
     const html = (tagName: string) => serializeNode({ ...element, tagName })
     // A box is not allowed among the words of a paragraph, where a `span` drawn as one is.

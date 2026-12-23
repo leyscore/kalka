@@ -1,5 +1,6 @@
 import type { Editor } from '@kalka/core/editor'
-import type { SceneNode, Vector } from '@kalka/scene-graph'
+import { drawnLayers, type SceneNode, type Vector } from '@kalka/scene-graph'
+import { getAbsolutePosition } from '@kalka/scene-graph/coordinate'
 
 /** How far the pointer still finds a spacing: from its line, inside a padding, and from a gap. */
 const REACH = { tick: 8, padding: 20, gap: 12 }
@@ -99,7 +100,7 @@ export function resolveAutoLayoutHover(
   const frame = selectedId && !other ? editor.graph.getNode(selectedId) : undefined
   if (frame?.layoutMode !== 'HORIZONTAL' && frame?.layoutMode !== 'VERTICAL') return null
 
-  const origin = editor.graph.getAbsolutePosition(frame.id)
+  const origin = getAbsolutePosition(frame, drawnLayers(editor.graph))
   const point = { x: cx - origin.x, y: cy - origin.y }
   if (point.x < 0 || point.y < 0 || point.x > frame.width || point.y > frame.height) return null
 
@@ -117,7 +118,7 @@ export function resolveAutoLayoutHover(
  * reaches over its neighbours, which a press there should still move rather than resize.
  */
 export function isOnLayoutChild(cx: number, cy: number, frame: SceneNode, editor: Editor): boolean {
-  const origin = editor.graph.getAbsolutePosition(frame.id)
+  const origin = getAbsolutePosition(frame, drawnLayers(editor.graph))
   const point = { x: cx - origin.x, y: cy - origin.y }
   return childIndexAt(flowChildren(frame, editor), point) >= 0
 }
@@ -157,7 +158,7 @@ export function autoLayoutValueAnchor(
 ): Vector | null {
   const node = editor.graph.getNode(nodeId)
   if (!node) return null
-  const abs = editor.graph.getAbsolutePosition(node.id)
+  const abs = getAbsolutePosition(node, drawnLayers(editor.graph))
   const middle = { x: abs.x + node.width / 2, y: abs.y + node.height / 2 }
   if (field === 'paddingTop') return { x: middle.x, y: abs.y + node.paddingTop / 2 }
   if (field === 'paddingBottom')

@@ -4,7 +4,8 @@ import {
   FLASH_RELEASE_MS,
   SELECTION_COLOR
 } from '@kalka/core/constants'
-import type { SceneGraph } from '@kalka/scene-graph'
+import { drawnLayers, type SceneGraph } from '@kalka/scene-graph'
+import { getAbsolutePosition } from '@kalka/scene-graph/coordinate'
 import Matrix from '@kalka/scene-graph/matrix'
 
 import type { OverlayContext } from '#vue/canvas/svg-overlay/layers/selection'
@@ -55,7 +56,7 @@ export function highlightRing(
   const { panX, panY, zoom } = context.view
   const node = graph.getNode(nodeId)
   if (!node) return []
-  const abs = graph.getAbsolutePosition(nodeId)
+  const abs = getAbsolutePosition(node, drawnLayers(graph))
   const cx = (abs.x + node.width / 2) * zoom + panX
   const cy = (abs.y + node.height / 2) * zoom + panY
   const hw = (node.width / 2) * zoom

@@ -74,6 +74,8 @@ export interface NewHTMLState {
   /** A pseudo-class without its colon. */
   state?: string
   pseudo?: 'before' | 'after'
+  /** The element whose state it is, when it is one around the element styled or before it. */
+  of?: number
 }
 
 /** A rule of a page's `<style>`, as written. */
@@ -86,6 +88,11 @@ export interface HTMLRule {
   /** For an `@media` about the width of the window, the widths it applies at, in pixels. */
   min?: number | null
   max?: number | null
+  /**
+   * Which of its selectors are not understood, so {@link HTMLSource.styles} leaves out what they
+   * style; absent for a rule that styles no element, such as `@font-face`.
+   */
+  unread?: string[]
 }
 
 export interface HTMLDeclaration {
@@ -258,10 +265,35 @@ export class HTMLSource {
     return JSON.parse(decoder.decode(takeResult(engine, engine.engine_source_rules(handle))))
   }
 
+  /**
+   * What the rules of the page and `style` attributes say of the properties `names` while nothing
+   * is done to the page, seen this large: their values, for an element and each in it that has
+   * some, by id and then by property.
+   */
+  atRest(id: number, names: readonly string[], room: HTMLRoom): Map<number, Map<string, string>> {
+    const { engine, handle } = this
+    const asked = encoder.encode(JSON.stringify({ id, names, ...room }))
+    const answer = lend(engine, asked, (ptr, length) =>
+      engine.engine_source_rest(handle, ptr, length)
+    )
+    const said: [number, [string, string][]][] = JSON.parse(decoder.decode(answer))
+    return new Map(said.map(([element, values]) => [element, new Map(values)]))
+  }
+
   /** The rules for an element's states, narrow windows and pseudo-elements; the last one wins. */
   states(id: number): HTMLState[] {
+    return this.toldRules(id, false)
+  }
+
+  /** Every rule of the page for an element, those at rest among its states; the last one wins. */
+  styles(id: number): HTMLState[] {
+    return this.toldRules(id, true)
+  }
+
+  private toldRules(id: number, rest: boolean): HTMLState[] {
     const { engine, handle } = this
-    return JSON.parse(decoder.decode(takeResult(engine, engine.engine_source_states(handle, id))))
+    const answer = takeResult(engine, engine.engine_source_states(handle, id, Number(rest)))
+    return JSON.parse(decoder.decode(answer))
   }
 
   /**

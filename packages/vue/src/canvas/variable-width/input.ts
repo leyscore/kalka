@@ -8,7 +8,12 @@ import {
   widthProfileFunction,
   type Centerline
 } from '@kalka/core/vector'
-import { sortedWidthProfile, type SceneNode, type StrokeWidthPoint } from '@kalka/scene-graph'
+import {
+  drawnLayers,
+  sortedWidthProfile,
+  type SceneNode,
+  type StrokeWidthPoint
+} from '@kalka/scene-graph'
 import { getWorldMatrix } from '@kalka/scene-graph/coordinate'
 import Matrix from '@kalka/scene-graph/matrix'
 import type { Vector } from '@kalka/scene-graph/primitives'
@@ -43,7 +48,7 @@ interface Frame {
 }
 
 function frameOf(editor: Editor, node: SceneNode): Frame | null {
-  const world = getWorldMatrix(node, editor.graph)
+  const world = getWorldMatrix(node, drawnLayers(editor.graph))
   const inverse = Matrix.invert(world)
   if (!inverse) return null
   return {

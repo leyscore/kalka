@@ -666,10 +666,10 @@ fn rules_are_told_with_what_is_around_them() {
     assert_eq!(
         source.rules(),
         concat!(
-            r#"[{"selector":".a","around":[],"declarations":[{"name":"color","value":"red","important":true}]},"#,
-            r#"{"selector":"&:hover","around":[".a"],"declarations":[{"name":"opacity","value":".5","important":false}]},"#,
+            r#"[{"selector":".a","around":[],"declarations":[{"name":"color","value":"red","important":true}],"unread":[]},"#,
+            r#"{"selector":"&:hover","around":[".a"],"declarations":[{"name":"opacity","value":".5","important":false}],"unread":[]},"#,
             r#"{"selector":"@media (width < 9px)","around":[],"declarations":[],"min":null,"max":8.98},"#,
-            r#"{"selector":".a::before","around":["@media (width < 9px)"],"declarations":[{"name":"content","value":"'}'","important":false}]}]"#
+            r#"{"selector":".a::before","around":["@media (width < 9px)"],"declarations":[{"name":"content","value":"'}'","important":false}],"unread":[]}]"#
         )
     );
 }

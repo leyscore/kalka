@@ -1,5 +1,6 @@
+import type { Editor } from '@kalka/core/editor'
 import { applyMeasuredLayout, computeLayout, type LayoutEngine } from '@kalka/core/layout'
-import type { SceneGraph } from '@kalka/scene-graph'
+import { setDrawnShifts, type SceneGraph } from '@kalka/scene-graph'
 
 import type { DomSceneProjector } from './projector'
 
@@ -15,11 +16,11 @@ import type { DomSceneProjector } from './projector'
 export class DomLayoutEngine implements LayoutEngine {
   constructor(
     private readonly projector: DomSceneProjector,
-    private readonly getGraph: () => SceneGraph
+    private readonly editor: Pick<Editor, 'graph' | 'requestRepaint'>
   ) {}
 
   layout(graph: SceneGraph, nodeId: string): boolean {
-    if (graph !== this.getGraph()) return false
+    if (graph !== this.editor.graph) return false
     const plan = this.projector.layoutPlan(nodeId)
     if (!plan) return false
     // A layout runs right after an edit: bring the DOM up to date first, synchronously.
@@ -32,7 +33,7 @@ export class DomLayoutEngine implements LayoutEngine {
 
   /** The canvas on screen lays the page it shows out as its artboards load. */
   presentsPages(graph: SceneGraph): boolean {
-    return graph === this.getGraph() && this.projector.shown
+    return graph === this.editor.graph && this.projector.shown
   }
 
   computedStyle(
@@ -40,7 +41,7 @@ export class DomLayoutEngine implements LayoutEngine {
     nodeId: string,
     properties: readonly string[]
   ): Record<string, string> | null {
-    if (graph !== this.getGraph()) return null
+    if (graph !== this.editor.graph) return null
     if (this.projector.needsFlush) this.projector.flush()
     const element = this.projector.elementOf(nodeId)
     const view = element?.ownerDocument.defaultView
@@ -57,14 +58,14 @@ export class DomLayoutEngine implements LayoutEngine {
 
   /** Wakes the artboard drawing a layer of the page shown, so its computed style can be read. */
   async drawLayer(graph: SceneGraph, nodeId: string): Promise<boolean> {
-    if (graph !== this.getGraph()) return false
+    if (graph !== this.editor.graph) return false
     const artboardId = this.projector.artboardIdOf(nodeId)
     return artboardId ? this.projector.whenLive(artboardId) : false
   }
 
   /** Re-reads artboards whose layout changed on its own, such as when a font arrives. */
   refresh(artboardIds: Iterable<string>): void {
-    const graph = this.getGraph()
+    const graph = this.editor.graph
     for (const id of artboardIds) this.read(graph, id)
   }
 
@@ -78,5 +79,7 @@ export class DomLayoutEngine implements LayoutEngine {
     const measured = this.projector.measureArtboard(id)
     if (derived) graph.applyDerivedLayoutDuring(() => applyMeasuredLayout(graph, measured))
     else applyMeasuredLayout(graph, measured)
+    // Its elements can be drawn elsewhere while their layers' places stay.
+    if (setDrawnShifts(graph, id, this.projector.shiftsIn(id))) this.editor.requestRepaint()
   }
 }

@@ -14,6 +14,7 @@ export const fillPicker = tv({
       'focus-visible:ring-1 focus-visible:ring-panel-focus',
       'data-active:bg-hover data-active:text-surface'
     ],
+    hint: 'px-1 py-0.5 text-2xs text-muted',
     media: 'space-y-2',
     preview: 'flex h-24 items-center justify-center overflow-hidden rounded border border-border',
     previewImage: 'max-h-full max-w-full object-contain',
@@ -31,6 +32,10 @@ export const gradientEditor = tv({
   slots: {
     shape: 'mb-2 w-28',
     bar: 'relative mb-2 h-6 rounded',
+    setting: 'mb-1.5 flex items-center gap-2',
+    settingLabel: 'min-w-0 flex-1 truncate text-2xs text-muted',
+    choice: 'w-28',
+    share: 'w-14',
     barStop: [
       'absolute top-1/2 size-3.5 -translate-1/2 cursor-grab rounded-sm border-2 border-white/60',
       'shadow-sm outline-none focus-visible:ring-1 focus-visible:ring-panel-focus',

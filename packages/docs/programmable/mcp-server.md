@@ -46,7 +46,7 @@ After connecting Claude Code from Settings, check the connection:
 claude mcp list
 ```
 
-Claude Code asks before using each MCP tool unless you allow the server's tools. To auto-approve Kalka tools only, add this to `~/.claude/settings.json`:
+By default Claude Code asks your permission for each MCP tool. To let it use Kalka's without asking, and no other server's, put this in `~/.claude/settings.json`:
 
 ```json
 {

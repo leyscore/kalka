@@ -6,8 +6,8 @@ import type { Color } from '@kalka/scene-graph/primitives'
 import type { BindingState } from '#vue/controls/binding-provider/types'
 import type { BindableValueStateAttrs } from '#vue/primitives/BindableValue/types'
 
-/** The kinds of paint a picker offers; every gradient shape is one kind. */
-export type FillCategory = 'SOLID' | 'GRADIENT' | 'IMAGE' | 'VIDEO'
+/** The kinds of paint a picker shows; every gradient shape is one kind. */
+export type FillCategory = 'SOLID' | 'GRADIENT' | 'IMAGE' | 'VIDEO' | 'PATTERN'
 
 /** Turns the fill into another kind, keeping what the two kinds share. */
 export type FillActions = Record<'toSolid' | 'toGradient' | 'toImage' | 'toVideo', () => void>

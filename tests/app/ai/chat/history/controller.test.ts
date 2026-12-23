@@ -66,7 +66,7 @@ test('drafts that nobody wrote in are not saved', async () => {
 })
 
 test('a conversation that cannot be saved stays open until it can', async () => {
-  const chat = reactive(chatOf())
+  const chat = reactive<object>(chatOf()) as ReturnType<typeof chatOf>
   const { app, history, store, open } = openHistory(async () => chat)
   await history.ensureChat()
   const { id } = open()

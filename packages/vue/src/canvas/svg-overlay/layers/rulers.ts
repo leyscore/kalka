@@ -1,5 +1,7 @@
 import { getGuideScreenSegment, type RulerTheme } from '@kalka/core/canvas'
 import { SELECTION_COLOR } from '@kalka/core/constants'
+import { drawnLayers } from '@kalka/scene-graph'
+import { getAbsolutePosition } from '@kalka/scene-graph/coordinate'
 import { computeAbsoluteBounds } from '@kalka/scene-graph/geometry'
 import Matrix from '@kalka/scene-graph/matrix'
 import type { Color } from '@kalka/scene-graph/primitives'
@@ -134,7 +136,11 @@ function extentShapes(context: RulerContext, axis: Axis, extent: Extent) {
 function selectionExtents({ graph, view, selectedIds }: RulerContext): Record<Axis, Extent> | null {
   const nodes = nodesOf(graph, selectedIds)
   if (nodes.length === 0) return null
-  const bounds = computeAbsoluteBounds(nodes, (id) => graph.getAbsolutePosition(id))
+  const drawn = drawnLayers(graph)
+  const bounds = computeAbsoluteBounds(nodes, (id) => {
+    const node = graph.getNode(id)
+    return node ? getAbsolutePosition(node, drawn) : { x: 0, y: 0 }
+  })
   const shown = screenRect(view, bounds)
   const extent = (axis: Axis, size: 'width' | 'height'): Extent => ({
     from: shown[axis],

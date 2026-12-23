@@ -3,7 +3,10 @@ import {
   artboardAttributes,
   elementAttributes,
   measureLayerBoxes,
+  measureTextsBesideElements,
   sceneNodeToDesignDocument,
+  textsInside,
+  writtenPageSize,
   type DesignTokens,
   type DesignElement,
   type DesignNode,
@@ -28,13 +31,13 @@ import { isLeftOut, OpenedOnCanvas } from './opened'
 import { setArtboardOutlines } from './outlines'
 import type { ArtboardOverview } from './overview'
 import { PatternUsers } from './patterns'
+import { readShifts } from './shifts'
 import { ArtboardSlot } from './slot'
 import { ArtboardSlots, type ArtboardSlotsHost, type ProjectorView } from './slots'
 import type { ThumbnailCache } from './thumbnails'
 import { isLive, type ArtboardTier } from './tiers'
-import { showWrittenPage, untransformed, writtenPageSize, writtenDrawing } from './written'
+import { showWrittenPage, untransformed, writtenDrawing } from './written'
 import { WrittenGesture } from './written-gesture'
-import { measureTextsBesideElements } from './written-texts'
 
 export type { ProjectorView } from './slots'
 
@@ -778,8 +781,9 @@ export class DomSceneProjector {
     if (!slot.written) return read()
     const elementOf = (id: string) => this.elements.get(id)
     const readDrawn = (within = scopes) => {
+      const texts = textsInside(this.graph, artboardId)
       const drawn = [...read(within)].filter(([id]) => !isLeftOut(elementOf(id)))
-      return new Map([...drawn, ...measureTextsBesideElements(this.graph, artboardId, elementOf)])
+      return new Map([...drawn, ...measureTextsBesideElements(texts, elementOf)])
     }
     return untransformed(slot.doc, () => {
       // A save has the page as it starts, not as it is shown while someone works in an answer.
@@ -787,6 +791,14 @@ export class DomSceneProjector {
       setClosedBoxes(this.graph, artboardId, closed)
       return readDrawn()
     })
+  }
+
+  /** How far an artboard draws its layers from their places, once those are read. */
+  shiftsIn(artboardId: string): Map<string, Vector> {
+    const root = this.elements.get(artboardId)
+    if (!root) return new Map()
+    const written = this.artboards.get(artboardId)?.written
+    return readShifts(root, written?.html, (id) => this.graph.getNode(id))
   }
 
   /** A layer's element, or that of its closest drawn parent when it has none now. */

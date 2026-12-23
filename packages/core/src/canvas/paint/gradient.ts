@@ -18,7 +18,10 @@ half4 main(float2 at) {
 }
 `
 
-type GradientPaint = Pick<Fill, 'type' | 'gradientStops' | 'gradientTransform'>
+type GradientPaint = Pick<
+  Fill,
+  'type' | 'gradientStops' | 'gradientTransform' | 'gradientSpread' | 'gradientFocus'
+>
 
 export function drawsGradient(paint: GradientPaint): boolean {
   return paint.type.startsWith('GRADIENT') && !!paint.gradientStops && !!paint.gradientTransform
@@ -36,7 +39,13 @@ export class Gradients {
    * its bands too. `resolve` gives each stop its final color.
    */
   shader(
-    { type, gradientStops, gradientTransform }: GradientPaint,
+    {
+      type,
+      gradientStops,
+      gradientTransform,
+      gradientSpread = 'PAD',
+      gradientFocus
+    }: GradientPaint,
     { width, height }: Size,
     resolve: (color: Color, stop: number) => Color
   ): Shader | null {
@@ -49,11 +58,24 @@ export class Gradients {
     const down = [unit.m10, unit.m11, unit.m12].map((value) => value * height)
     const toLayer = [...across, ...down, 0, 0, 1]
     const edge = TileMode.Clamp
+    const spread = { PAD: edge, REPEAT: TileMode.Repeat, REFLECT: TileMode.Mirror }[gradientSpread]
+    const { x, y, radius } = gradientFocus ?? { x: 0.5, y: 0.5, radius: 0 }
     switch (type) {
       case 'GRADIENT_LINEAR':
-        return shaders.MakeLinearGradient([0, 0.5], [1, 0.5], colors, at, edge, toLayer)
+        return shaders.MakeLinearGradient([0, 0.5], [1, 0.5], colors, at, spread, toLayer)
       case 'GRADIENT_RADIAL':
-        return shaders.MakeRadialGradient([0.5, 0.5], 0.5, colors, at, edge, toLayer)
+        return gradientFocus
+          ? shaders.MakeTwoPointConicalGradient(
+              [x, y],
+              radius,
+              [0.5, 0.5],
+              0.5,
+              colors,
+              at,
+              spread,
+              toLayer
+            )
+          : shaders.MakeRadialGradient([0.5, 0.5], 0.5, colors, at, spread, toLayer)
       case 'GRADIENT_ANGULAR':
         return shaders.MakeSweepGradient(0.5, 0.5, colors, at, edge, toLayer)
       case 'GRADIENT_DIAMOND': {
