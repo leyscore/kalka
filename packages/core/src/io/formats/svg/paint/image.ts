@@ -7,8 +7,7 @@ import {
   type SceneNode,
   type Size
 } from '@kalka/scene-graph'
-import { invertGradientTransform } from '@kalka/scene-graph/gradient'
-import { imageTileSize } from '@kalka/scene-graph/images'
+import { cropTransform, imageTileSize } from '@kalka/scene-graph/images'
 
 import type { SVGDrawing } from '#core/io/formats/svg/drawing'
 import { svg, type SVGAttrs, type SVGNode } from '#core/io/formats/svg/node'
@@ -37,19 +36,12 @@ function adjustments(fill: Fill, drawing: SVGDrawing): string | undefined {
   )
 }
 
-/**
- * What moves an image drawn over the whole layer to show the part a crop keeps. The paint's
- * transform goes from the layer's unit box to the image's, so this is its inverse, in pixels.
- */
-function cropTransform(fill: Fill, { width, height }: SceneNode): string | undefined {
-  const crop = fill.imageScaleMode === 'CROP' ? fill.imageTransform : undefined
-  if (!crop || width === 0 || height === 0) return undefined
-  if (crop.m00 * crop.m11 - crop.m01 * crop.m10 === 0) return undefined
-  const { m00, m01, m02, m10, m11, m12 } = invertGradientTransform(crop)
-  const linear = [m00, (m10 * height) / width, (m01 * width) / height, m11]
-  const moved = [m02 * width, m12 * height]
-  const values = [...linear.map((value) => round(value, 6)), ...moved.map((value) => round(value))]
-  return `matrix(${values.join(' ')})`
+/** The transform of a cropped image drawn over the whole layer. */
+function cropped(fill: Fill, node: SceneNode): string | undefined {
+  const crop = cropTransform(fill, node)
+  if (!crop) return undefined
+  const linear = [crop.m00, crop.m10, crop.m01, crop.m11].map((value) => round(value, 6))
+  return `matrix(${[...linear, round(crop.m02), round(crop.m12)].join(' ')})`
 }
 
 /** An image paint's server: the image repeated at its tile size, or once over the layer. */
@@ -71,7 +63,7 @@ export function imageServer(fill: Fill, node: SceneNode, drawing: SVGDrawing): S
   const tile = fill.imageScaleMode === 'TILE' ? imageTileSize(fill, image) : null
   if (tile) return server({ width: round(tile.width), height: round(tile.height) }, {})
   const layer = { width: round(node.width), height: round(node.height) }
-  const transform = cropTransform(fill, node)
+  const transform = cropped(fill, node)
   if (transform) return server(layer, { preserveAspectRatio: 'none', transform })
   const fit = fill.imageScaleMode === 'FIT' ? 'meet' : 'slice'
   return server(layer, { preserveAspectRatio: `xMidYMid ${fit}` })

@@ -1,7 +1,9 @@
 import { bytesToHex } from '@noble/hashes/utils.js'
 
+import { invertGradientTransform } from './gradient'
+import type { Size } from './primitives'
 import { sha1 } from './sha1'
-import type { Fill } from './types'
+import type { Fill, GradientTransform } from './types'
 
 /**
  * The name an image's bytes are stored under: the hex SHA-1 of the bytes, as Figma names images,
@@ -116,4 +118,27 @@ export function imageTileSize(fill: Pick<Fill, 'scale'>, data: Uint8Array): Imag
   if (!size || size.width <= 0 || size.height <= 0) return null
   const scale = fill.scale && fill.scale > 0 ? fill.scale : 1
   return { width: size.width * scale, height: size.height * scale }
+}
+
+/**
+ * What moves a cropped image, first stretched over its whole layer, to show the part the crop
+ * keeps, turned and flipped with it. Null for an image that is not cropped. The paint's transform
+ * goes from the layer's unit square to the image's, so this is its inverse, in pixels.
+ */
+export function cropTransform(
+  { imageScaleMode, imageTransform }: Pick<Fill, 'imageScaleMode' | 'imageTransform'>,
+  { width, height }: Size
+): GradientTransform | null {
+  if (imageScaleMode !== 'CROP' || !imageTransform || width === 0 || height === 0) return null
+  if (imageTransform.m00 * imageTransform.m11 === imageTransform.m01 * imageTransform.m10)
+    return null
+  const { m00, m01, m02, m10, m11, m12 } = invertGradientTransform(imageTransform)
+  return {
+    m00,
+    m01: (m01 * width) / height,
+    m02: m02 * width,
+    m10: (m10 * height) / width,
+    m11,
+    m12: m12 * height
+  }
 }
