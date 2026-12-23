@@ -84,9 +84,51 @@ export function growFromContent(declared: string): string {
   return writeDeclarations(style)
 }
 
+/**
+ * Text cut after some lines keeps the old flex box it takes, which the browser computes as
+ * another display.
+ */
+export function clampLines(declared: string): string {
+  const style = parseDeclarations(declared)
+  if (!style.has('-webkit-line-clamp')) return declared
+  style.set('display', '-webkit-box')
+  style.set('-webkit-box-orient', 'vertical')
+  return writeDeclarations(style)
+}
+
+/** Leaves out the offsets of a box in the flow that do not move it. */
+export function dropStill(declared: string): string {
+  const style = parseDeclarations(declared)
+  if (style.get('position') !== 'relative') return declared
+  for (const side of ['top', 'right', 'bottom', 'left'])
+    if (style.get(side) === '0px') style.delete(side)
+  return writeDeclarations(style)
+}
+
 /** What every element's copy does with its declarations before they are written. */
 export function finalDeclarations(declared: string): string {
-  return growFromContent(hideFaded(foldTranslation(declared)))
+  return dropStill(clampLines(growFromContent(hideFaded(foldTranslation(declared)))))
+}
+
+/** What the box of a copy's root is read from. */
+type RootStyle = Pick<CSSStyleDeclaration, 'boxSizing' | 'maxHeight' | 'maxWidth'>
+
+/**
+ * The box of a copy's root: as wide as it was on the page, borders and padding included. Limits
+ * and a height the page counts without them would make it smaller. `tall` says the page's CSS
+ * sets its height, rather than its content.
+ */
+export function rootBox(
+  { boxSizing, maxWidth, maxHeight }: RootStyle,
+  { width, height }: { width: number; height: number },
+  tall: boolean
+): string[] {
+  const out = ['box-sizing: border-box', `width: ${Math.round(width)}px`]
+  if (maxWidth !== 'none') out.push('max-width: none')
+  if (boxSizing === 'border-box') return out
+  if (tall) out.push(`height: ${Math.round(height)}px`)
+  if (maxHeight !== 'none') out.push('max-height: none')
+  return out
 }
 
 /**
