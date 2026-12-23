@@ -2,6 +2,7 @@ import { watch } from 'vue'
 
 import { holdLiveRecovery } from '@/app/document/recovery/live'
 import { getRecoveryStore, type RecoveryStore } from '@/app/document/recovery/store'
+import { createGestureRest } from '@/app/runtime/gesture-rest'
 import { createLatestRunner } from '@/app/runtime/latest'
 import { createTaskQueue } from '@/app/runtime/mutex'
 import { randomUUID } from '@/app/runtime/uuid'
@@ -28,6 +29,8 @@ export interface DocumentRecoveryOptions {
 /** A snapshot waits this long after the last edit, and this long at most after the first. */
 const QUIET_MS = 1000
 const MAX_WAIT_MS = 10_000
+/** A snapshot that comes due during a gesture waits for its end, this long at most. */
+const GESTURE_WAIT_MS = 5000
 /**
  * How many times what the last snapshot cost to build the next one waits. Building one holds the
  * app still, three seconds for a hundred thousand layers, so while an agent writes screen after
@@ -106,6 +109,9 @@ export function createDocumentRecovery(options: DocumentRecoveryOptions) {
 
   let timer: ReturnType<typeof setTimeout> | undefined
   let oldestEdit: number | null = null
+  const atRest = createGestureRest(() => {
+    snapshots.run().catch(warn)
+  }, GESTURE_WAIT_MS)
 
   function keepSoon(): void {
     const now = performance.now()
@@ -114,7 +120,7 @@ export function createDocumentRecovery(options: DocumentRecoveryOptions) {
     timer = setTimeout(
       () => {
         oldestEdit = null
-        snapshots.run().catch(warn)
+        atRest.run()
       },
       snapshotWait(now, oldestEdit, lastCost)
     )
@@ -166,6 +172,7 @@ export function createDocumentRecovery(options: DocumentRecoveryOptions) {
       disposed = true
       snapshots.stop()
       clearTimeout(timer)
+      atRest.cancel()
       for (const stop of stopFollowing) stop()
       releaseLive()
     }
