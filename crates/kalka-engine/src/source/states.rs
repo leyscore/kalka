@@ -196,6 +196,19 @@ impl Source {
         applied
     }
 
+    /// The selectors of a rule that are not understood, so what they style is not known; none for
+    /// a rule that styles no element.
+    pub(super) fn unread(&self, rule: &Placed) -> Option<Vec<&str>> {
+        let subject = self.subject(rule)?;
+        let head = &self.text[rule.prelude.clone()];
+        if head.starts_with('@') {
+            return Some(Vec::new());
+        }
+        let selectors = parts(head).into_iter().zip(subject.selectors);
+        let unread = selectors.filter(|(_, selector)| selector.is_none());
+        Some(unread.map(|(part, _)| head[part].trim()).collect())
+    }
+
     /// How many elements a rule styles.
     fn reach(&self, rule: &Placed) -> usize {
         let Some(subject) = self.subject(rule) else {
@@ -214,14 +227,15 @@ impl Source {
 
     /// The rules for an element that say how it looks other than at rest, or draw beside its
     /// content, as JSON: `[{ rule, part, parts, media: [{ text, min, max }],
-    /// states: [{ name, element }], pseudo, reach, declarations }]`, the last one winning.
-    pub fn states(&self, id: u32) -> Option<String> {
+    /// states: [{ name, element }], pseudo, reach, declarations }]`, the last one winning. With
+    /// `rest`, those for how it looks at rest are among them.
+    pub fn states(&self, id: u32, rest: bool) -> Option<String> {
         let index = self.index_of(id)?;
         let rules = self.placed_rules();
         let mut json = Json::new();
         json.begin_array();
         for applied in self.applied(&rules, index) {
-            if applied.at_rest() && applied.when.pseudo.is_none() {
+            if !rest && applied.at_rest() && applied.when.pseudo.is_none() {
                 continue;
             }
             let rule = &rules[applied.place];

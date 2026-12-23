@@ -10,7 +10,7 @@ import {
 } from '@kalka/scene-graph'
 
 import { addDrawing } from '#core/tools/html/drawing'
-import { asOnePage, BARE_BOX_CSS, styleSheets } from '#core/tools/html/page-css'
+import { asOnePage, KEPT_PAGE_CSS, styleSheets } from '#core/tools/html/page-css'
 import { copySubtree } from '#core/tools/html/subtree'
 import { nameTexts } from '#core/tools/html/texts'
 
@@ -42,7 +42,7 @@ export async function readCode(
     shown: true
   })
   const importHTML = async (html: string) => {
-    const page = `<style>${WRITTEN_PAGE_CSS}</style>${html}<style>${BARE_BOX_CSS}</style>`
+    const page = `<style>${WRITTEN_PAGE_CSS}</style>${html}<style>${KEPT_PAGE_CSS}body>div>*{margin:0!important}</style>`
     const read = await htmlToSceneGraph(page, {
       pageName: 'HTML',
       compute: { windowWidth: width, offline: true },

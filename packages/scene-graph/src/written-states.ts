@@ -1,6 +1,13 @@
-import type { HTMLEditRefusal, HTMLSource, HTMLState, NewHTMLState } from '@kalka/engine'
+import type {
+  HTMLEditRefusal,
+  HTMLElementNode,
+  HTMLRule,
+  HTMLSource,
+  HTMLState,
+  NewHTMLState
+} from '@kalka/engine'
 
-export type { HTMLEditRefusal, HTMLSource, NewHTMLState }
+export type { HTMLEditRefusal, HTMLElementNode, HTMLRule, HTMLSource, HTMLState, NewHTMLState }
 
 import type { SceneGraph } from './index'
 import type { SceneNode } from './types'

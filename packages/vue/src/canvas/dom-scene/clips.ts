@@ -79,12 +79,15 @@ export function stillClips(page: Document, graph: SceneGraph): void {
 /** Starts the clips of a page that start with it, and gives them. */
 export function playClips(page: ParentNode): HTMLVideoElement[] {
   const clips = [...page.querySelectorAll<HTMLVideoElement>('video[autoplay]')]
-  for (const clip of clips) {
-    // Read in a document of its own, a clip does not take this from its attribute.
-    clip.muted = clip.hasAttribute('muted')
-    void clip.play().catch(() => undefined)
-  }
+  for (const clip of clips) playClip(clip)
   return clips
+}
+
+/** Starts a clip if it starts by itself. */
+export function playClip(clip: HTMLVideoElement): void {
+  // Read in a document of its own, a clip does not take this from its attribute.
+  clip.muted = clip.hasAttribute('muted')
+  if (clip.autoplay) void clip.play().catch(() => undefined)
 }
 
 /** Resolves when a clip has played to its end; never for one that starts over. */

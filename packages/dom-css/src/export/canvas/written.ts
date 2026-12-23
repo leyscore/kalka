@@ -19,10 +19,6 @@ export const FRAME_CSS = `html{overflow:hidden!important;color-scheme:light}${EM
 export const STILL_CSS =
   '*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;animation-iteration-count:1!important;transition:none!important}'
 
-/** An artboard that is one element of its page leaves out the box of the `body` around it. */
-export const BARE_BODY_CSS =
-  'html,body{display:block!important;width:auto!important;max-width:none!important;height:auto!important;min-height:0!important;margin:0!important;border:0!important}body{padding:0!important}'
-
 /** A page without scripts shows the controls of any clip, asked for or not. */
 export const CLIP_CSS = 'video:not([controls])::-webkit-media-controls{display:none!important}'
 
