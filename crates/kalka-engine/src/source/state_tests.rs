@@ -44,7 +44,7 @@ fn state<'a>(name: &'a str) -> NewState<'a> {
 /// Which of an element's states a page's rules are for: `hover`, `media`, `after`.
 fn told(css: &str, body: &str, tag: &str) -> Vec<String> {
     let source = Source::new(format!("<style>{css}</style>{body}"));
-    let json = source.states(id_of(&source, tag, 0)).unwrap();
+    let json = source.states(id_of(&source, tag, 0), false).unwrap();
     let names = ["hover", "focus", "active", "checked", "before", "after"];
     json.split("{\"rule\":")
         .skip(1)
@@ -66,7 +66,7 @@ fn told(css: &str, body: &str, tag: &str) -> Vec<String> {
 fn an_elements_states_are_told_with_what_they_take() {
     let source = Source::new(PAGE);
     let (card, link) = (id_of(&source, "div", 0), id_of(&source, "a", 0));
-    let states = source.states(link).unwrap();
+    let states = source.states(link, false).unwrap();
     let hovered = format!(r#""states":[{{"name":"hover","element":{card}}}]"#);
     assert!(states.contains(&hovered), "{states}");
     assert!(states.contains(r#""part":1,"parts":2,"media":[],"states":[{"name":"focus-visible""#));
@@ -76,8 +76,8 @@ fn an_elements_states_are_told_with_what_they_take() {
     assert!(states.contains(r#""pseudo":"after","reach":2"#));
     // What it is at rest is not a state.
     assert!(!states.contains("padding"));
-    assert_eq!(source.states(id_of(&source, "p", 0)).unwrap(), "[]");
-    assert_eq!(source.states(9999), None);
+    assert_eq!(source.states(id_of(&source, "p", 0), false).unwrap(), "[]");
+    assert_eq!(source.states(9999, false), None);
 }
 
 #[test]
@@ -347,6 +347,30 @@ fn a_side_left_alone_stays_as_long() {
     assert!(!resized("p{padding:5px}", "<p>x</p>", "p"));
     let css = "p{height:50px;box-sizing:border-box}";
     assert!(!resized(css, "<p>x</p>", "p"));
+}
+
+#[test]
+fn every_rule_of_an_element_is_told_in_the_order_they_win() {
+    let source = Source::new(
+        "<style>#a { color: red } p:hover { color: blue } p { color: green }</style><p id=a>x</p>",
+    );
+    let told = source.states(id_of(&source, "p", 0), true).unwrap();
+    let places: Vec<&str> = ["green", "blue", "red"].to_vec();
+    let found: Vec<usize> = places
+        .iter()
+        .map(|color| told.find(color).unwrap())
+        .collect();
+    assert!(found.is_sorted(), "{told}");
+}
+
+#[test]
+fn a_rule_says_which_of_its_selectors_are_not_understood() {
+    let source = Source::new(
+        "<style>p, p::selection { color: red } @keyframes in { to { opacity: 1 } }</style><p>x</p>",
+    );
+    let rules = source.rules();
+    assert_eq!(rules.matches("\"unread\"").count(), 1, "{rules}");
+    assert!(rules.contains("\"unread\":[\"p::selection\"]"), "{rules}");
 }
 
 #[test]
