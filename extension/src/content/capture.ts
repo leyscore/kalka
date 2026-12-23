@@ -86,6 +86,9 @@ export const PROPERTIES = [
   'column-rule',
   'column-span',
   'overflow',
+  // How much room a scrollbar takes, and whether it shows.
+  'scrollbar-width',
+  'scrollbar-color',
   'color',
   'background-color',
   'background-image',
@@ -190,7 +193,8 @@ const INHERITED = new Set<string>([
   'border-spacing',
   'text-shadow',
   'writing-mode',
-  'direction'
+  'direction',
+  'scrollbar-color'
 ])
 
 /** Lines around or between boxes: one drawn by neither the page nor the browser is left out. */
@@ -740,6 +744,13 @@ function centredButton(source: Element, style: CSSStyleDeclaration, declared: st
   return writeDeclarations(written)
 }
 
+/** A page may take a scrollbar away with a rule only WebKit and Chrome read. */
+function withoutHiddenScrollbar(source: Element, style: CSSStyleDeclaration, declared: string) {
+  if (!/auto|scroll/.test(style.overflow) || style.scrollbarWidth !== 'auto') return declared
+  if (getComputedStyle(source, '::-webkit-scrollbar').display !== 'none') return declared
+  return `${declared}; scrollbar-width: none`
+}
+
 /** The styles written on an element's copy. */
 function elementStyle(
   source: Element,
@@ -756,7 +767,8 @@ function elementStyle(
   const key = source.localName === 'a' && source.hasAttribute('href') ? 'a[href]' : source.localName
   const own = SIZED.has(tag) || empty || placed
   const fixed = own ? { width: true, height: true } : explicitSize(source)
-  const declared = declarations(style, parent, key, defaults, fixed)
+  const stated = declarations(style, parent, key, defaults, fixed)
+  const declared = withoutHiddenScrollbar(source, style, stated)
   return tag === 'BUTTON' ? centredButton(source, style, declared) : declared
 }
 

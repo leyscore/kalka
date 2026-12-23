@@ -164,6 +164,23 @@ describe.skipIf(browser === null)('a copy beside the page it comes from', () => 
     expect(copy).toEqual(original)
   })
 
+  test('keeps a scrollbar as thin as the page has it, or hidden', async () => {
+    const { copy } = await besideCopy(
+      '<div id="root"><div class="thin">One</div><div class="none">Two</div></div>',
+      `<style>div div{overflow-x:auto}.thin{scrollbar-width:thin;scrollbar-color:red blue}
+      .none::-webkit-scrollbar{display:none}</style>`,
+      (root) =>
+        [...root.children].map((child) => {
+          const { scrollbarWidth, scrollbarColor } = getComputedStyle(child)
+          return [scrollbarWidth, scrollbarColor]
+        })
+    )
+    expect(copy).toEqual([
+      ['thin', 'rgb(255, 0, 0) rgb(0, 0, 255)'],
+      ['none', 'auto']
+    ])
+  })
+
   test('leaves on the page what the site keeps for its scripts', async () => {
     const html = await copyOf('<p id="root" data-session="secret" title="Kept">One</p>')
     expect(html).not.toContain('secret')
