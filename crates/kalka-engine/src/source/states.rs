@@ -46,7 +46,7 @@ impl Applied {
 }
 
 /// The selectors of a rule, in the rules around it.
-struct Subject {
+pub(super) struct Subject {
     conditions: Vec<Condition>,
     selectors: Vec<Option<Selector>>,
 }
@@ -146,9 +146,24 @@ impl Source {
 
     /// The rules that style an element, the last one winning over those before it.
     pub(super) fn applied(&self, rules: &[Placed], index: usize) -> Vec<Applied> {
+        self.applied_by(rules, &self.subjects(rules), index)
+    }
+
+    /// What each rule styles, to ask of many elements.
+    pub(super) fn subjects(&self, rules: &[Placed]) -> Vec<Option<Subject>> {
+        rules.iter().map(|rule| self.subject(rule)).collect()
+    }
+
+    /// [`Self::applied`], with the `subjects` of the rules read already.
+    pub(super) fn applied_by(
+        &self,
+        rules: &[Placed],
+        subjects: &[Option<Subject>],
+        index: usize,
+    ) -> Vec<Applied> {
         let mut applied: Vec<Applied> = Vec::new();
-        for (place, rule) in rules.iter().enumerate() {
-            let Some(subject) = self.subject(rule) else {
+        for (place, (rule, subject)) in rules.iter().zip(subjects).enumerate() {
+            let Some(subject) = subject else {
                 continue;
             };
             let parts = if self.text[rule.prelude.clone()].starts_with('@') {

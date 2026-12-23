@@ -69,6 +69,7 @@
 - The full-screen canvas keeps only what you use: each agent is a small face at the bottom left whose conversation opens above it, Ask AI takes the place of the tools while you write, properties come with a selection, rulers stay out of the way, and one button at the top leaves it.
 - Home opens on one question, in the middle of the page: the request to the agent is now the chat's own field, with images, the model, up to three versions and the microphone. Paste a link there and choose to copy the page, get its design system or take inspiration from it. The sizes sit in a tidy grid, recent files show their name and how long ago you opened them under the picture, and the sidebar and the page are one panel, as in Settings.
 - In an agent's questions, answers sit in slightly rounded boxes, and the Recommended tag moves to the box's top corner, so a long answer uses the full width.
+- With an Anthropic or OpenRouter key, Kalka suggests Claude Sonnet 5.6, Opus 5.6 and Fable 5.2 in place of the versions before them.
 
 ### Fixed
 
@@ -211,6 +212,7 @@
 - Undo after Add auto layout puts the layers back where they were, instead of leaving them lined up.
 - Undoing everything and redoing it brings frames back with each of their layers once, not listed twice or missing.
 - Recovery still keeps your draft when it cannot be written as a `.fig`: it keeps a `.kalka` copy instead of nothing.
+- A shape that an SVG turns, mirrors or stretches has an outline that follows it, also when the style sheet of the page does it, in place of a straight box around it. The gradients of the SVGs in a page show in the Design panel for shapes, strokes and text, and changing one there rewrites its own code. An exported gradient no longer has the transparency of its colors twice.
 - An SVG whose clip or copies refer to themselves imports instead of failing or drawing shapes twice, and one that asks for a billion copies no longer freezes Kalka.
 - Importing an SVG keeps a gradient that takes its colors from another one, instead of turning it black, and no longer draws the hidden shapes of its patterns, markers and symbols, or the text of a clip.
 - Turned lines and shapes placed freely in an auto layout stay where they are: they slid by a fraction of a pixel each time the canvas drew them, several pixels after a few zooms.
@@ -247,6 +249,7 @@
 - Closing one canvas of a split view leaves the sizes of the others around it as you dragged them.
 - A text's line height stays as set in a `.fig` file: Auto no longer becomes a fixed height, and a line of two sizes no longer grows when the file is opened.
 - A screen is marked as finished once the agent is really done. The mark came up after 20 seconds of silence, while an agent such as Codex was still writing the rest.
+- Opus 5.6 and Sonnet 5.6, used with your own key, answer when thinking is off: they always think, so they now think as little as they can instead of refusing the message.
 
 ### Performance
 

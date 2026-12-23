@@ -3,17 +3,19 @@
  * would turn black without one. A gradient is kept as three points in its own units, which go
  * through the same transforms as the path it fills, then into the box around that path.
  */
-import type { Fill, GradientStop } from '@kalka/scene-graph'
+import type { Fill, GradientStop, SceneNode } from '@kalka/scene-graph'
 import { parseColor } from '@kalka/scene-graph/color'
 import {
   ellipticalGradientTransform,
   linearGradientTransformFromAxes
 } from '@kalka/scene-graph/gradient'
-import type { Rect, Vector } from '@kalka/scene-graph/primitives'
+import Matrix, { type Mat3 } from '@kalka/scene-graph/matrix'
+import type { Rect, Size, Vector } from '@kalka/scene-graph/primitives'
 
+import { opacityIn, ownStyle } from '#core/icons/svg/style'
 import { parseSVGDocument } from '#core/io/formats/svg/document'
 
-import { mapSVGPointToViewport, transformSVGPoint, type SVGViewport } from './transform'
+import { transformSVGPoint } from './transform'
 
 interface SVGGradient {
   type: 'GRADIENT_LINEAR' | 'GRADIENT_RADIAL'
@@ -28,7 +30,11 @@ interface SVGGradient {
   points: [Vector, Vector, Vector]
 }
 
-export type SVGGradients = ReadonlyMap<string, SVGGradient>
+export interface SVGGradients {
+  byId: ReadonlyMap<string, SVGGradient>
+  /** The ids of all that a paint can name, patterns too. */
+  servers: ReadonlySet<string>
+}
 
 /** The part of an XML element that gradients are read from. */
 interface MarkupElement {
@@ -58,35 +64,46 @@ function withTemplates(
   }
 }
 
-/** A number or a percentage, or `fallback` for anything else. */
-function lengthOf(element: MarkupElement, attribute: string, fallback: number): number {
+/** A number, a share of `whole` when it is a percentage, or `fallback` for anything else. */
+function lengthOf(element: MarkupElement, attribute: string, fallback: number, whole = 1): number {
   const value = element.getAttribute(attribute)?.trim() ?? ''
   const length = Number.parseFloat(value)
-  if (value.endsWith('%')) return length / 100
-  return Number.isFinite(length) ? length : fallback
+  if (!Number.isFinite(length)) return fallback
+  return value.endsWith('%') ? (length / 100) * whole : length
 }
 
 function stopsOf(gradient: MarkupElement): GradientStop[] {
-  const stops = Array.from(gradient.getElementsByTagName('stop'), (stop, index) => {
-    const color = parseColor(stop.getAttribute('stop-color') ?? '#000000')
-    const position = lengthOf(stop, 'offset', index === 0 ? 0 : 1)
-    const opacity = Number.parseFloat(stop.getAttribute('stop-opacity') ?? '')
+  const stops = Array.from(gradient.getElementsByTagName('stop'), (stop) => {
+    const said = ownStyle(stop)
+    const color = parseColor(said('stop-color') ?? '#000000')
     return {
-      color: Number.isFinite(opacity) ? { ...color, a: opacity } : color,
-      position: Math.min(1, Math.max(0, position))
+      color: { ...color, a: color.a * opacityIn(said('stop-opacity')) },
+      position: Math.min(1, Math.max(0, lengthOf(stop, 'offset', 0)))
     }
   })
   return stops.sort((a, b) => a.position - b.position)
 }
 
-function linePoints(line: MarkupElement, isRelativeToBox: boolean): SVGGradient['points'] {
-  const start = { x: lengthOf(line, 'x1', 0), y: lengthOf(line, 'y1', 0) }
-  const end = { x: lengthOf(line, 'x2', isRelativeToBox ? 1 : 0), y: lengthOf(line, 'y2', 0) }
+/** The lengths that a whole one is, for shares of the box painted or of the part shown. */
+interface Wholes extends Size {
+  diagonal: number
+}
+
+const UNIT_BOX: Wholes = { width: 1, height: 1, diagonal: 1 }
+
+function linePoints(line: MarkupElement, { width, height }: Wholes): SVGGradient['points'] {
+  const start = { x: lengthOf(line, 'x1', 0, width), y: lengthOf(line, 'y1', 0, height) }
+  const end = { x: lengthOf(line, 'x2', width, width), y: lengthOf(line, 'y2', 0, height) }
   return [start, end, { x: start.x - (end.y - start.y), y: start.y + (end.x - start.x) }]
 }
 
-function circlePoints(circle: MarkupElement): SVGGradient['points'] {
-  const [x, y, radius] = ['cx', 'cy', 'r'].map((name) => lengthOf(circle, name, 0.5))
+function circlePoints(
+  circle: MarkupElement,
+  { width, height, diagonal }: Wholes
+): SVGGradient['points'] {
+  const x = lengthOf(circle, 'cx', width / 2, width)
+  const y = lengthOf(circle, 'cy', height / 2, height)
+  const radius = lengthOf(circle, 'r', diagonal / 2, diagonal)
   return [
     { x, y },
     { x: x + radius, y },
@@ -94,8 +111,9 @@ function circlePoints(circle: MarkupElement): SVGGradient['points'] {
   ]
 }
 
-/** The gradients an SVG defines, by id; none when it cannot be read. */
-export function parseSVGGradients(svg: string): SVGGradients {
+/** The gradients an SVG that shows this much of its drawing defines; none when it cannot be read. */
+export function parseSVGGradients(svg: string, { width, height }: Size): SVGGradients {
+  const shown = { width, height, diagonal: Math.hypot(width, height) / Math.SQRT2 }
   const gradients = new Map<string, SVGGradient>()
   const root: MarkupElement | null = parseSVGDocument(svg)?.documentElement ?? null
   const elementsOf = (tag: string) => Array.from(root?.getElementsByTagName(tag) ?? [])
@@ -119,47 +137,63 @@ export function parseSVGGradients(svg: string): SVGGradients {
         isRelativeToBox,
         transform: gradient.getAttribute('gradientTransform'),
         stops: stopsOf(gradient),
-        points: pointsOf(gradient, isRelativeToBox)
+        points: pointsOf(gradient, isRelativeToBox ? UNIT_BOX : shown)
       })
     }
   }
   read(lines, 'GRADIENT_LINEAR', linePoints)
   read(circles, 'GRADIENT_RADIAL', circlePoints)
-  return gradients
+  const patterns = elementsOf('pattern').map((pattern) => pattern.getAttribute('id') ?? '')
+  return { byId: gradients, servers: new Set([...gradients.keys(), ...patterns]) }
 }
 
 /** The gradient that a fill such as `url(#sky)` names. */
 function gradientOf(fill: string | null, gradients: SVGGradients): SVGGradient | undefined {
-  const id = fill && /^\s*url\(\s*#\s*([^\s)]+)\s*\)\s*$/.exec(fill)?.[1]
-  return id ? gradients.get(id) : undefined
+  const id = fill && /^\s*url\(\s*["']?\s*#\s*([^\s"')]+)\s*["']?\s*\)/.exec(fill)?.[1]
+  return id ? gradients.byId.get(id) : undefined
+}
+
+/** Where a path that a gradient fills is. */
+export interface PaintedPlace {
+  /** From the path's own coordinates to those its layer is in. */
+  matrix: Mat3
+  /** The box of its layer before it is turned about its middle. */
+  layer: Rect & Pick<SceneNode, 'rotation'>
+  /** The box around the path in its own coordinates. */
+  own: () => Rect
+}
+
+/** From a layer's own axes to those it is placed in. */
+export function layerMatrix({ x, y, width, height, rotation }: PaintedPlace['layer']): Mat3 {
+  const radians = (rotation * Math.PI) / 180
+  return Matrix.multiply(Matrix.translated(x, y), Matrix.rotated(radians, width / 2, height / 2))
 }
 
 /**
  * The gradient fill that a path's `fill` names, or null when it names none that can be drawn.
- * `box` is the one around the path once drawn.
  */
 export function resolveGradientFill(
   fill: string | null,
   gradients: SVGGradients,
-  pathTransform: string | null,
-  viewport: SVGViewport,
-  box: Rect
+  { matrix, layer, own }: PaintedPlace
 ): Fill | null {
   const gradient = gradientOf(fill, gradients)
   if (!gradient || gradient.stops.length === 0) return null
-  if (box.width <= 0 || box.height <= 0) return null
+  if (layer.width <= 0 && layer.height <= 0) return null
 
   const { type, stops, transform, isRelativeToBox } = gradient
-  const drawn = (point: Vector): Vector => {
-    if (!isRelativeToBox) {
-      return mapSVGPointToViewport(point, [transform, pathTransform], viewport)
-    }
-    const { x, y } = transformSVGPoint(point, transform)
-    return { x: box.x + x * box.width, y: box.y + y * box.height }
-  }
+  const box = isRelativeToBox ? own() : null
+  // Shares of a box without a width or a height, such as that of a straight line, say nothing.
+  if (box && (box.width <= 0 || box.height <= 0)) return null
+  const toLayer = Matrix.multiply(
+    Matrix.scaled(1 / (layer.width || 1), 1 / (layer.height || 1)),
+    Matrix.invert(layerMatrix(layer)) ?? Matrix.identity(),
+    matrix
+  )
   const [origin, first, second] = gradient.points.map((point) => {
-    const { x, y } = drawn(point)
-    return { x: (x - box.x) / box.width, y: (y - box.y) / box.height }
+    const said = transformSVGPoint(point, transform)
+    const inOwn = box ? { x: box.x + said.x * box.width, y: box.y + said.y * box.height } : said
+    return Matrix.mapPoint(toLayer, inOwn)
   })
   return {
     type,

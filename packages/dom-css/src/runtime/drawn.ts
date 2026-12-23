@@ -79,27 +79,34 @@ function embeddedFontFaces(svg: Element, view: Window & typeof globalThis): stri
   return kept.length > 0 ? kept.map((face) => face.cssText).join('\n') : undefined
 }
 
-/** What the elements under one refer to by id: what a `<use>` draws, a gradient, a clip. */
-function referencesIn(root: Element): string[] {
-  return [root, ...root.querySelectorAll('*')].flatMap((element) =>
-    Array.from(element.attributes).flatMap(({ localName, value }) => {
+/**
+ * What the elements under one refer to by id: what a `<use>` draws, a gradient, a clip. A style
+ * sheet can name the paint too.
+ */
+function referencesIn(root: Element, view: Window): string[] {
+  const named = (value: string) =>
+    Array.from(value.matchAll(/url\(\s*["']?#([^"')\s]+)/g), ([, id = '']) => id)
+  return [root, ...root.querySelectorAll('*')].flatMap((element) => {
+    const { fill, stroke } = view.getComputedStyle(element)
+    const said = Array.from(element.attributes).flatMap(({ localName, value }) => {
       if (localName === 'href') return value.startsWith('#') ? [value.slice(1)] : []
-      return Array.from(value.matchAll(/url\(\s*["']?#([^"')\s]+)/g), ([, id = '']) => id)
+      return named(value)
     })
-  )
+    return [...said, ...named(fill), ...named(stroke)]
+  })
 }
 
 /** What an SVG draws from others of the page, such as the icons of a sprite or its gradients. */
-function referencedOutside(svg: Element): Element[] {
+function referencedOutside(svg: Element, view: Window): Element[] {
   const found = new Set<Element>()
-  const wanted = referencesIn(svg)
+  const wanted = referencesIn(svg, view)
   for (let id = wanted.pop(); id !== undefined; id = wanted.pop()) {
     const target = svg.ownerDocument.getElementById(id)
     if (!target || target.namespaceURI !== SVG_NAMESPACE) continue
     // One that holds the drawing would hold a copy of itself.
     if (svg.contains(target) || target.contains(svg) || found.has(target)) continue
     found.add(target)
-    wanted.push(...referencesIn(target))
+    wanted.push(...referencesIn(target, view))
   }
   return [...found]
 }
@@ -113,6 +120,54 @@ function pairsInside(source: Element, copy: Element): { source: Element; copy: E
   }))
 }
 
+/** What a style can move a shape by, and the point and the box it does so from. */
+const PLACING_PROPERTIES = [
+  'transform',
+  'translate',
+  'rotate',
+  'scale',
+  'transform-origin',
+  'transform-box'
+]
+
+/** What the `transform` attribute of a shape does. */
+function saidByAttribute(shape: SVGGraphicsElement): DOMMatrix {
+  let matrix = new DOMMatrix()
+  for (const { matrix: step } of Array.from(shape.transform.baseVal))
+    matrix = matrix.multiply(DOMMatrix.fromMatrix(step))
+  return matrix
+}
+
+/**
+ * Has `copy` say in its `transform` attribute where the page's styles turn or move `source`, which
+ * a file without them could not tell. One that only its attribute places keeps it as written.
+ */
+function keepPlace(source: Element, copy: Element, view: Window & typeof globalThis): void {
+  const around = source.parentElement
+  // An `<svg>` in another says with its `viewBox` where what it holds goes.
+  if (!(source instanceof view.SVGGraphicsElement) || source instanceof view.SVGSVGElement) return
+  if (!(around instanceof view.SVGGraphicsElement)) return
+  const isPlaced = ['transform', 'translate', 'rotate', 'scale'].some((name) => {
+    const value = view.getComputedStyle(source).getPropertyValue(name)
+    return value !== '' && value !== 'none'
+  })
+  if (!isPlaced) return
+  const outer = around.getScreenCTM()
+  const drawn = source.getScreenCTM()
+  if (!outer || !drawn) return
+  const { a, b, c, d, e, f } = outer.inverse().multiply(drawn)
+  const said = saidByAttribute(source)
+  const numbers = [a, b, c, d, e, f]
+  const isSaid = [said.a, said.b, said.c, said.d, said.e, said.f].every(
+    (value, at) => Math.abs(value - numbers[at]) < 1e-6
+  )
+  if (isSaid || !numbers.every(Number.isFinite)) return
+  const exact = numbers.map((value) => Number(value.toFixed(8)))
+  copy.setAttribute('transform', `matrix(${exact.join(' ')})`)
+  if (copy instanceof view.SVGElement)
+    for (const name of PLACING_PROPERTIES) copy.style.removeProperty(name)
+}
+
 /**
  * An inline SVG as a standalone file that draws as the page drew it: every shape carries its
  * computed paint where it is not inherited, and the root its measured size and none of the
@@ -123,7 +178,7 @@ export function drawnSVG(svg: Element, box: LayoutBox): string | undefined {
   if (!view) return undefined
   const clone = svg.cloneNode(true)
   if (!(clone instanceof view.Element)) return undefined
-  const borrowed = referencedOutside(svg).map((source) => ({
+  const borrowed = referencedOutside(svg, view).map((source) => ({
     source,
     copy: source.cloneNode(true)
   }))
@@ -147,6 +202,7 @@ export function drawnSVG(svg: Element, box: LayoutBox): string | undefined {
     // The root's own style places and animates it on the page; the layer does that now.
     const own = copy === clone ? '' : (copy.getAttribute('style') ?? '')
     copy.setAttribute('style', own ? `${own};${paint}` : paint)
+    if (source !== svg) keepPlace(source, copy, view)
   }
   if (borrowed.length > 0) {
     const definitions = svg.ownerDocument.createElementNS(SVG_NAMESPACE, 'defs')
