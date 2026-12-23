@@ -153,3 +153,33 @@ test('an artboard that moves keeps its size and all it draws past its edges', ()
   slot.moveTo({ x: 300, y: 40 })
   expect(slot.box).toEqual({ x: 292, y: 36, width: 128, height: 96, ink })
 })
+
+test('an artboard near the screen keeps the picture its display list drew', () => {
+  const slots = new ArtboardSlots(hostWith({}))
+  const slot = new ArtboardSlot('a', WORLD, 'far')
+  slot.box = {
+    x: 3800,
+    y: 0,
+    width: 1200,
+    height: 800,
+    ink: { top: 0, right: 0, bottom: 0, left: 0 }
+  }
+  slot.list = { content: slot.content, list: LIST }
+  const canvas = Reflect.get<object, string>({ canvas: {} }, 'canvas') as HTMLCanvasElement
+  slot.thumbnail = { content: slot.content, kept: true, scale: 0.32, canvas }
+  // More than a snapshot taken in the page holds, which its thumbnail would do as well as.
+  slot.snapshot = { version: slot.version, scale: 1, pixels: 960_000 }
+  slots.set(slot)
+  slots.setView({
+    panX: 0,
+    panY: 0,
+    zoom: 0.5,
+    width: 500,
+    height: 400,
+    pixelRatio: 2,
+    resting: true
+  })
+  slots.apply()
+  expect(slot.tier).toBe('far')
+  expect(slot.snapshot).not.toBeNull()
+})
