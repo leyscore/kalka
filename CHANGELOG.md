@@ -75,6 +75,7 @@
 
 ### Fixed
 
+- A `.fig` of several pages saved as `.kalka`, duplicated, kept as a version or shared live before all its pages were opened keeps what they hold: those never opened were written empty. The `.fig` itself was never changed.
 - Moving over, dragging in and panning a file of tens of thousands of layers stays smooth: the pointer finds its layers without a pause, and every screen becomes a picture once the whole page is in view.
 - Working on a very large document no longer stops for half a second or more now and then after an edit, while Kalka keeps a draft of it.
 - A page written as HTML keeps the background of its `body` or `html` on the canvas at rest, in Preview, in PNG and JPG exports and in the pictures agents look at. It was left transparent.
