@@ -4,12 +4,15 @@ import type { Editor } from '@kalka/core/editor'
 import {
   cloneNodeProps,
   createBreakpoint,
+  editWritten,
+  readingWritten,
   RESPONSIVE_FIELDS,
   type SceneGraph,
-  type SceneNode
+  type SceneNode,
+  type WrittenHTML
 } from '@kalka/scene-graph'
 
-import { linkedStylesheets, webFontCSS } from '@/app/document/io/web/fonts'
+import { layersOfExternalHTML } from './external-html'
 
 /**
  * A page copied at several widths, as Kalka Snapshot writes it: the widest copy is the HTML
@@ -50,7 +53,9 @@ const COPIED_FIELDS: readonly (keyof SceneNode)[] = [
   'width',
   'height',
   // CSS the layer model has no field for, such as a flex basis, which the canvas lays out with.
-  'style'
+  'style',
+  // The element of the copy's code it stands for.
+  'writtenElement'
 ]
 
 /**
@@ -121,6 +126,7 @@ function textFromFrame(frame: SceneNode, text: SceneNode, shift: number): Partia
   const reads = omit(text.style, ['display'])
   return {
     ...changes,
+    writtenElement: text.writtenElement ?? frame.writtenElement,
     style: { ...frame.style, ...reads },
     x: frame.x + text.x + shift,
     y: frame.y + text.y
@@ -186,6 +192,8 @@ function adopt(
   const { source, ...props } = cloneNodeProps(layer, null)
   const made = graph.createNode(layer.type, parentId, {
     ...props,
+    // It is no part of the code of the page it goes in until it is written there.
+    writtenElement: null,
     ...(source ? { source: { ...source, id: null, orderKey: null } } : {})
   })
   for (const child of copyGraph.getChildren(layer.id)) adopt(graph, made.id, copyGraph, child)
@@ -240,26 +248,35 @@ export function applyCopy(
     }
     const text = placed && child.type === 'TEXT' ? onlyShownText(copyGraph, placed) : undefined
     if (placed && text) graph.updateNode(child.id, textFromFrame(placed, text, childShift))
-    else if (child.visible) graph.updateNode(child.id, { visible: false })
+    else graph.updateNode(child.id, { visible: false, writtenElement: null })
   }
 }
 
 async function importCopy(
-  html: string,
-  fonts: Map<string, Promise<string>>
+  document: SceneGraph,
+  html: string
 ): Promise<{ graph: SceneGraph; root: SceneNode } | null> {
-  const { browserHTMLToSceneGraph } = await import('@kalka/dom-css/browser')
-  // Measured in the page's web fonts, as the widest copy is, or its text wraps differently.
-  const cssText = await webFontCSS(linkedStylesheets(html), fonts)
-  const graph = await browserHTMLToSceneGraph(html, {
-    pageName: 'Pasted HTML',
-    cssText: cssText || undefined
+  const copy = await layersOfExternalHTML(document, html)
+  const root = copy?.roots.at(0)
+  return copy && root ? { graph: copy.graph, root } : null
+}
+
+/** The code of a copy, its element drawn as wide as the breakpoint with the margins it had there. */
+function codeOfCopy(source: SceneNode, artboard: number): WrittenHTML | null {
+  const { written, writtenElement } = source
+  const gutter = sideGutter(source, artboard)
+  if (!written || writtenElement === null || !gutter) return written
+  return editWritten(written, (page) => {
+    const styles = {
+      'box-sizing': 'border-box',
+      width: `${artboard}px`,
+      'max-width': 'none',
+      'padding-left': `${source.paddingLeft + gutter}px`,
+      'padding-right': `${source.paddingRight + gutter}px`
+    }
+    for (const [name, value] of Object.entries(styles))
+      page.edit({ op: 'style', id: writtenElement, name, value })
   })
-  const root = graph
-    .getPages()
-    .flatMap((page) => graph.getChildren(page.id))
-    .at(0)
-  return root ? { graph, root } : null
 }
 
 /**
@@ -274,9 +291,8 @@ export async function addSnapshotBreakpoints(
   const pageId = editor.graph.getNode(primaryId)?.parentId
   if (!pageId) return
   // Laid out before the edit starts, so the recorded step holds only the breakpoints.
-  const fonts = new Map<string, Promise<string>>()
   const copies = await Promise.all(
-    breakpoints.map((breakpoint) => importCopy(breakpoint.html, fonts))
+    breakpoints.map((breakpoint) => importCopy(editor.graph, breakpoint.html))
   )
   const finish = editor.captureDocumentChange(pageId)
   // Before any breakpoint is made from the artboard, so each holds what any width shows.
@@ -284,12 +300,17 @@ export async function addSnapshotBreakpoints(
   for (const copy of copies)
     if (primary && copy) adoptLayers(editor.graph, primary, copy.graph, copy.root)
   const created: string[] = []
-  breakpoints.forEach((breakpoint, index) => {
-    const copy = copies.at(index)
-    const artboard = createBreakpoint(editor.graph, primaryId, breakpoint.width, breakpoint.name)
-    if (!artboard) return
-    created.push(artboard.id)
-    if (copy) applyCopy(editor.graph, artboard, copy.graph, copy.root, true)
+  // Each breakpoint has the code of its own copy, which its layers are read from already.
+  readingWritten(editor.graph, () => {
+    for (const [index, { width, name }] of breakpoints.entries()) {
+      const copy = copies.at(index)
+      const artboard = createBreakpoint(editor.graph, primaryId, width, name)
+      if (!artboard) continue
+      created.push(artboard.id)
+      if (!copy) continue
+      applyCopy(editor.graph, artboard, copy.graph, copy.root, true)
+      editor.graph.updateNode(artboard.id, { written: codeOfCopy(copy.root, width) })
+    }
   })
   editor.runLayoutForNode(pageId)
   const change = finish()

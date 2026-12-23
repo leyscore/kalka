@@ -1,9 +1,27 @@
-import { parseFragment, type DefaultTreeAdapterTypes } from 'parse5'
+import { parseFragment, serializeOuter, type DefaultTreeAdapterTypes } from 'parse5'
 
 import { parseStyleAttribute } from '../import/style-attribute'
 import type { CSSRuntime, DesignElement, DesignNode } from '../types'
 import { computeHeadlessStyles } from './headless-css'
 import { isSafeAttribute, UNSAFE_OR_HIDDEN_TAGS } from './sanitize'
+
+/** Marks what a page starts with closed: a dialog, and all of an answer but the question. */
+function markClosed({ tagName, attrs, children }: DesignElement): void {
+  if (tagName !== 'details' || 'open' in attrs) return
+  const question = children.find((child) => child.type === 'element' && child.tagName === 'summary')
+  for (const child of children) if (child !== question) child.isClosed = true
+}
+
+const startsClosed = ({ tagName, attrs }: DesignElement): boolean =>
+  (tagName === 'dialog' && !('open' in attrs)) || 'popover' in attrs
+
+/** An inline SVG as a file. */
+function svgFile(svg: DefaultTreeAdapterTypes.Element): string {
+  const markup = serializeOuter(svg)
+  return /^<svg[^>]*\sxmlns=/.test(markup)
+    ? markup
+    : markup.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"')
+}
 
 /** parse5's nodes as design nodes, without scripts, comments, and the blanks between tags. */
 function readNodes(nodes: readonly DefaultTreeAdapterTypes.ChildNode[]): DesignNode[] {
@@ -26,6 +44,9 @@ function readNodes(nodes: readonly DefaultTreeAdapterTypes.ChildNode[]): DesignN
     }
     const inlineStyle = parseStyleAttribute(attrs.style)
     if (inlineStyle) element.inlineStyle = inlineStyle
+    if (tagName === 'svg') element.drawnSVG = svgFile(node)
+    if (startsClosed(element)) element.isClosed = true
+    markClosed(element)
     read.push(element)
   }
   return read
@@ -38,6 +59,7 @@ export function createHeadlessCSSRuntime(): CSSRuntime {
       type: 'document',
       children: readNodes(parseFragment(html).childNodes)
     }),
-    computeStyles: async (document, cssText) => computeHeadlessStyles(document, cssText)
+    computeStyles: async (document, cssText, { viewportWidth, windowWidth } = {}) =>
+      computeHeadlessStyles(document, cssText, viewportWidth ?? windowWidth)
   }
 }

@@ -1,5 +1,7 @@
 import type { SceneGraph, SceneNode, VectorNetwork } from '@kalka/scene-graph'
+import Matrix from '@kalka/scene-graph/matrix'
 import type { Rect, Vector } from '@kalka/scene-graph/primitives'
+import { transformVectorNetwork } from '@kalka/scene-graph/vector-network'
 
 import { pathStrokeLineStyle } from '#core/icons/path-style'
 import { computeAccurateBounds } from '#core/vector/segment'
@@ -45,9 +47,20 @@ function drawnFrom(network: VectorNetwork, origin: Vector): VectorNetwork {
 }
 
 /** What a vector layer drawing this path has: a box as tight as it goes, and the path in it. */
-export function placedVector(network: VectorNetwork): Partial<SceneNode> {
+export function placedVector(network: VectorNetwork): Rect & { vectorNetwork: VectorNetwork } {
   const box = computeAccurateBounds(network)
   return { ...box, vectorNetwork: drawnFrom(network, box) }
+}
+
+/** {@link placedVector} for a path turned by so many degrees: its box turns with it. */
+export function turnedVector(network: VectorNetwork, rotation: number) {
+  if (rotation === 0) return { ...placedVector(network), rotation }
+  const radians = (rotation * Math.PI) / 180
+  const upright = placedVector(transformVectorNetwork(Matrix.rotated(-radians), network))
+  const { x, y, width, height } = upright
+  // Layers turn about their middle, and this one was turned back about the origin.
+  const middle = Matrix.mapPoint(Matrix.rotated(radians), { x: x + width / 2, y: y + height / 2 })
+  return { ...upright, x: middle.x - width / 2, y: middle.y - height / 2, rotation }
 }
 
 /** The look of a traced path, as fields of its layer. */

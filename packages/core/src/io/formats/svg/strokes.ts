@@ -37,11 +37,12 @@ export interface LayerStroke {
  * as far as the stroke does, arrowheads included.
  */
 function strokePaint(stroke: Stroke, node: SceneNode, drawing: SVGDrawing): string | null {
-  // A color's opacity is written as the stroke's own, below.
   if (stroke.type === 'SOLID') return drawing.color(stroke.color)
-  if (!isGradientFill(stroke.type)) return paintValue(stroke, node, drawing)
+  // Its opacity is written as the stroke's own, below.
+  const paint = { ...stroke, opacity: 1 }
+  if (!isGradientFill(stroke.type)) return paintValue(paint, node, drawing)
   const reach = strokeOverflow([stroke], node.strokeCap, node.vectorNetwork)
-  const server = gradientServer(stroke, node, drawing, reach)
+  const server = gradientServer(paint, node, drawing, reach)
   return server && drawing.define(server)
 }
 

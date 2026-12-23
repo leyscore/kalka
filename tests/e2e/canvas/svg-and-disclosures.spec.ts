@@ -52,6 +52,68 @@ test('shapes of an SVG drag, and undo brings the code back', async ({ page }) =>
   canvas.assertNoErrors()
 })
 
+test('a turned shape has a turned outline, and its gradient is edited in the panel', async ({
+  page
+}) => {
+  const stops = (last: string) =>
+    `<stop offset="0" stop-color="gold"/><stop offset="${last}" stop-color="tomato"/>`
+  const canvas = await writePage(
+    page,
+    `<style>body{margin:0;width:400px;height:300px}#leaf{rotate:30deg;transform-origin:100px 100px}</style>
+<svg width="200" height="200"><defs><linearGradient id="sun">${stops('1')}</linearGradient></defs><path id="leaf" d="M40 80h120v40h-120z" fill="url(#sun)"/></svg>`
+  )
+  const before = await writtenCode(page)
+  await pick(page, 'leaf')
+  const outline = () =>
+    page.evaluate(() => {
+      const store = window.kalka?.getStore?.()
+      const [id] = store?.state.selectedIds ?? []
+      const { width, height, rotation } = store?.graph.getNode(id) ?? {}
+      return [width, height, rotation].map((value) => Math.round(value ?? Number.NaN))
+    })
+  expect(await outline()).toEqual([120, 40, 30])
+
+  await page.getByTestId('fill-picker-swatch').first().click()
+  const handles = page.getByTestId('fill-picker-gradient-bar').getByRole('slider')
+  await expect(handles).toHaveCount(2)
+  await handles.last().press('ArrowLeft')
+  await expect.poll(() => writtenCode(page)).toBe(before.replace(stops('1'), stops('99%')))
+  await page.keyboard.press('Escape')
+  await undo(page)
+  await expect.poll(() => writtenCode(page)).toBe(before)
+  canvas.assertNoErrors()
+})
+
+test('a pattern shows in the panel and can be hidden, and a circle repeats past its ends', async ({
+  page
+}) => {
+  const canvas = await writePage(
+    page,
+    `<style>body{margin:0;width:400px;height:300px}</style>
+<svg width="300" height="200"><defs><pattern id="dots" width="8" height="8" patternUnits="userSpaceOnUse"><circle cx="4" cy="4" r="3"/></pattern><radialGradient id="sun" r=".2" fx=".4" spreadMethod="reflect"><stop offset="0" stop-color="gold"/><stop offset="1" stop-color="tomato"/></radialGradient></defs><rect id="dotted" width="90" height="90" fill="url(#dots)"/><rect id="sunny" x="100" width="90" height="90" fill="url(#sun)"/></svg>`
+  )
+  const before = await writtenCode(page)
+  await pick(page, 'dotted')
+  await page.getByTestId('fill-picker-swatch').click()
+  await expect(page.getByText('Its tile is drawn by the SVG.')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Toggle visibility' }).last().click()
+  await expect
+    .poll(() => writtenCode(page))
+    .toBe(before.replace('height="90" fill="url(#dots)"', 'height="90" fill="none"'))
+  await undo(page)
+  await expect.poll(() => writtenCode(page)).toBe(before)
+
+  await pick(page, 'sunny')
+  await page.getByTestId('fill-picker-swatch').click()
+  const spread = page.getByTestId('fill-picker-gradient-spread')
+  await expect(spread).toContainText('Mirror')
+  await spread.getByRole('combobox').click()
+  await page.getByRole('option', { name: 'Repeat' }).click()
+  await expect.poll(() => writtenCode(page)).toBe(before.replace('reflect', 'repeat'))
+  canvas.assertNoErrors()
+})
+
 test('typing in the text of an SVG writes in its code, and its layer fits', async ({ page }) => {
   const canvas = await writePage(page, PAGE)
   const before = await writtenCode(page)

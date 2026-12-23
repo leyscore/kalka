@@ -96,6 +96,28 @@ fn styles(request: &JsonValue) -> Result<Vec<LetterStyle<'_>>, String> {
 }
 
 impl Source {
+    /// [`Self::at_rest`] as `request` asks for it: `{ id, names, width, boxes }`.
+    pub fn rest(&self, request: &str) -> Result<String, String> {
+        let request = json_parse::parse(request).ok_or("What is asked of a page is not JSON")?;
+        let id = index(&request, "id")?;
+        let Some(JsonValue::Array(names)) = request.get("names") else {
+            return Err("Nothing is asked of a page".into());
+        };
+        let names: Vec<&str> = names
+            .iter()
+            .filter_map(|name| match name {
+                JsonValue::String(name) => Some(name.as_ref()),
+                _ => None,
+            })
+            .collect();
+        let room = Room {
+            width: width(&request)?,
+            boxes: &boxes(&request),
+        };
+        self.at_rest(id, &names, &room)
+            .ok_or_else(|| format!("The page has no element {id}"))
+    }
+
     /// Makes the edit `request` asks for. The outer error is a request that says nothing; the
     /// inner one, an edit the page refused.
     pub fn edit(&mut self, request: &str) -> Result<Result<(), Refusal>, String> {
@@ -140,6 +162,10 @@ impl Source {
                     media: optional(request, "media")?,
                     state: optional(request, "state")?,
                     pseudo: optional(request, "pseudo")?,
+                    of: match request.get("of") {
+                        None | Some(JsonValue::Null) => None,
+                        _ => Some(index(request, "of")?),
+                    },
                 },
                 text(request, "name")?,
                 text(request, "value")?,

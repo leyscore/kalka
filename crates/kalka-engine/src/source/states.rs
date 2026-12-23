@@ -46,7 +46,7 @@ impl Applied {
 }
 
 /// The selectors of a rule, in the rules around it.
-struct Subject {
+pub(super) struct Subject {
     conditions: Vec<Condition>,
     selectors: Vec<Option<Selector>>,
 }
@@ -59,6 +59,8 @@ pub struct NewState<'a> {
     pub state: Option<&'a str>,
     /// `before` or `after`.
     pub pseudo: Option<&'a str>,
+    /// The element whose state it is, when it is one around the element styled or before it.
+    pub of: Option<u32>,
 }
 
 /// Whether setting one property can hide what the other sets.
@@ -146,9 +148,24 @@ impl Source {
 
     /// The rules that style an element, the last one winning over those before it.
     pub(super) fn applied(&self, rules: &[Placed], index: usize) -> Vec<Applied> {
+        self.applied_by(rules, &self.subjects(rules), index)
+    }
+
+    /// What each rule styles, to ask of many elements.
+    pub(super) fn subjects(&self, rules: &[Placed]) -> Vec<Option<Subject>> {
+        rules.iter().map(|rule| self.subject(rule)).collect()
+    }
+
+    /// [`Self::applied`], with the `subjects` of the rules read already.
+    pub(super) fn applied_by(
+        &self,
+        rules: &[Placed],
+        subjects: &[Option<Subject>],
+        index: usize,
+    ) -> Vec<Applied> {
         let mut applied: Vec<Applied> = Vec::new();
-        for (place, rule) in rules.iter().enumerate() {
-            let Some(subject) = self.subject(rule) else {
+        for (place, (rule, subject)) in rules.iter().zip(subjects).enumerate() {
+            let Some(subject) = subject else {
                 continue;
             };
             let parts = if self.text[rule.prelude.clone()].starts_with('@') {
@@ -181,6 +198,19 @@ impl Source {
         applied
     }
 
+    /// The selectors of a rule that are not understood, so what they style is not known; none for
+    /// a rule that styles no element.
+    pub(super) fn unread(&self, rule: &Placed) -> Option<Vec<&str>> {
+        let subject = self.subject(rule)?;
+        let head = &self.text[rule.prelude.clone()];
+        if head.starts_with('@') {
+            return Some(Vec::new());
+        }
+        let selectors = parts(head).into_iter().zip(subject.selectors);
+        let unread = selectors.filter(|(_, selector)| selector.is_none());
+        Some(unread.map(|(part, _)| head[part].trim()).collect())
+    }
+
     /// How many elements a rule styles.
     fn reach(&self, rule: &Placed) -> usize {
         let Some(subject) = self.subject(rule) else {
@@ -199,14 +229,15 @@ impl Source {
 
     /// The rules for an element that say how it looks other than at rest, or draw beside its
     /// content, as JSON: `[{ rule, part, parts, media: [{ text, min, max }],
-    /// states: [{ name, element }], pseudo, reach, declarations }]`, the last one winning.
-    pub fn states(&self, id: u32) -> Option<String> {
+    /// states: [{ name, element }], pseudo, reach, declarations }]`, the last one winning. With
+    /// `rest`, those for how it looks at rest are among them.
+    pub fn states(&self, id: u32, rest: bool) -> Option<String> {
         let index = self.index_of(id)?;
         let rules = self.placed_rules();
         let mut json = Json::new();
         json.begin_array();
         for applied in self.applied(&rules, index) {
-            if applied.at_rest() && applied.when.pseudo.is_none() {
+            if !rest && applied.at_rest() && applied.when.pseudo.is_none() {
                 continue;
             }
             let rule = &rules[applied.place];
@@ -339,8 +370,16 @@ impl Source {
         }
         let mut next = self.clone();
         let mut selector = next.own_selector(id)?;
-        if let Some(state) = new.state {
-            selector.push_str(&format!(":{state}"));
+        let state = new
+            .state
+            .map(|state| format!(":{state}"))
+            .unwrap_or_default();
+        match new.of.filter(|&of| of != id) {
+            Some(of) => {
+                let joined = next.combinator_from(of, id).ok_or(Refusal::Misread)?;
+                selector = format!("{}{state}{joined}{selector}", next.own_selector(of)?);
+            }
+            None => selector.push_str(&state),
         }
         let mut says = vec![format!("{property}: {value}")];
         if let Some(pseudo) = new.pseudo {
@@ -354,6 +393,16 @@ impl Source {
         next.have_win(id, place, property)?;
         *self = next;
         Ok(())
+    }
+
+    /// What a selector writes between an element and one in it, or one after it.
+    fn combinator_from(&self, from: u32, to: u32) -> Option<&'static str> {
+        let (from, to) = (self.index_of(from)?, self.index_of(to)?);
+        let around = |index| self.parent_element(index);
+        if std::iter::successors(around(to), |&at| around(at)).any(|at| at == from) {
+            return Some(" ");
+        }
+        (around(from) == around(to) && from < to).then_some(" ~ ")
     }
 
     /// A selector for one element: its id, a class only it has, or one it is given.
