@@ -57,6 +57,32 @@ function readers<Field extends keyof SceneNode>(
   return { reads, read: () => values.map(({ value }) => value) }
 }
 
+describe('a change of the scene told by no layer', () => {
+  test('reaches the copies of all the selected layers, and leaves alone what reads the same', async () => {
+    const { editor, left, right, selection } = open()
+    const fill = (r: number): Fill => ({
+      type: 'SOLID',
+      color: { r, g: 0, b: 0, a: 1 },
+      opacity: 1,
+      visible: true
+    })
+    for (const { id } of [left, right]) editor.graph.updateNode(id, { fills: [fill(1)] })
+    editor.select([left.id, right.id])
+    const [first, second] = selection.nodes.value
+    const [kept, before] = [first.fills, second.fills]
+
+    editor.graph.setNodeFieldsRaw(left.id, { fills: [fill(1)] })
+    editor.graph.setNodeFieldsRaw(right.id, { fills: [fill(0.5)], x: 77 })
+    editor.requestRender()
+    await Promise.resolve()
+    expect(selection.nodes.value).toEqual([first, second])
+    expect(first.fills).toBe(kept)
+    expect(second.fills).not.toBe(before)
+    expect(second.fills).toEqual([fill(0.5)])
+    expect(second.x).toBe(77)
+  })
+})
+
 describe('the copy of the selected layer', () => {
   test('is there while exactly one layer is selected', () => {
     const { editor, left, right, selection } = open()
