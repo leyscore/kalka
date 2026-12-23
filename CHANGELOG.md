@@ -250,6 +250,7 @@
 - A page written as HTML keeps its rules for a phone once you let go of it at that width. Its frame grew to show what the wider layout had sticking out, so the page took itself for a wide one again. The drag writes only the side you dragged in the page's code: the pictures in it no longer get a fixed width, nor lose their background. Undo gives the page its width back.
 - Kalka Snapshot and Open from a URL bring over more of what a page looks like: a gradient inside letters no longer comes in as a filled block, a button in a line of text no longer breaks the line, fields, boxes limited in width and paragraphs keep their size, and text shadows, outlines, columns, floats, tables with single borders and text cut after some lines come along. The copy is also shorter, and leaves out the attributes a site keeps for its scripts.
 - A Kalka Snapshot copy pasted in a page that has its own style sheets keeps the look of its site, instead of taking the page's margins, type or a class of the same name.
+- In the web version, and as WebP everywhere, an image exported from a page written as HTML looks as it does on the canvas: titles keep their font and weight, and stay where they are.
 
 ### Performance
 
