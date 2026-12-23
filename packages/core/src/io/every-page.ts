@@ -13,10 +13,10 @@ import {
  * file are read into a copy, so that saving does not load them into the editor. Without any, no
  * copy is needed.
  */
-export function withEveryPage(source: SceneGraph): SceneGraph {
+export async function withEveryPage(source: SceneGraph): Promise<SceneGraph> {
   populateFigInternalPages(source)
   if (!source.getPages(true).some(({ id }) => isReaderPagePending(source, id))) return source
   const whole = cloneSceneGraphForFigExport(source)
-  populateReaderExport(source, whole)
+  await populateReaderExport(source, whole)
   return whole
 }

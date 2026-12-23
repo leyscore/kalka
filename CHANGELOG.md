@@ -80,6 +80,7 @@
 
 - Kalka no longer closes about a minute after an edit in a very large `.fig` with pages you never opened: an automatic version of it loaded them all. It now leaves them in the file, and loads them when the version is opened, compared or restored.
 - A `.fig` of several pages saved as `.kalka`, duplicated, kept as a version or shared live before all its pages were opened keeps what they hold: those never opened were written empty. The `.fig` itself was never changed.
+- Saving a very large `.fig` as `.kalka` no longer closes the app when the document does not fit in memory: Kalka says so, writes nothing and keeps the `.fig` you have open, where saving works.
 - Moving over, dragging in and panning a file of tens of thousands of layers stays smooth: the pointer finds its layers without a pause, and every screen becomes a picture once the whole page is in view.
 - With several layers selected, a press on one of them moves them all. Near the unseen handles of one, which on small layers was everywhere, it resized that one alone.
 - Selecting everything on a page and moving it follows the pointer in files of tens of thousands of layers: the screens are taken to their new place as they are, and a whole page moves as one picture instead of being gone through layer by layer. Letting go of them, and undoing the move, takes a fraction of the time.
