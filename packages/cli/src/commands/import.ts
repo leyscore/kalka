@@ -4,12 +4,18 @@ import { basename, dirname, extname, resolve } from 'node:path'
 import { defineCommand } from 'citty'
 import { compact } from 'es-toolkit/array'
 
-import { createHeadlessCSSRuntime, htmlToDesignDocument, htmlToSceneGraph } from '@kalka/dom-css'
+import { importWritten } from '@kalka/core/tools'
+import { compileTailwindCSS, createHeadlessCSSRuntime, htmlToDesignDocument } from '@kalka/dom-css'
+import { SceneGraph } from '@kalka/scene-graph'
 
 import { list, ok } from '#cli/format'
+import { layOutNew } from '#cli/headless'
 import { flag, input, option } from '#cli/options'
 import { print, printJSON, stop } from '#cli/output'
 import { saveAs } from '#cli/save-document'
+
+/** How wide the window is that the page is read in, as in the app. */
+const WINDOW_WIDTH = 1440
 
 /** What was given inline and in a file, whichever of them were. */
 async function gather(file: string | undefined, inline: string | undefined): Promise<string[]> {
@@ -26,12 +32,24 @@ interface Stylesheet {
 /** The page as a design document, for JSON, and as a scene graph, for a `.fig`. */
 async function convert(html: string, { css, classes, pageName }: Stylesheet) {
   // With Tailwind the stylesheet goes through its compiler, as it may hold a theme or `@apply`.
-  const styles = classes.length > 0 ? { tailwind: { classes, css } } : { cssText: css }
-  const options = { ...styles, runtime: createHeadlessCSSRuntime(), pageName }
+  const cssText = classes.length > 0 ? await compileTailwindCSS(classes, { css }) : css
   return {
-    document: await htmlToDesignDocument(html, options),
-    graph: await htmlToSceneGraph(html, options)
+    document: await htmlToDesignDocument(html, {
+      cssText,
+      runtime: createHeadlessCSSRuntime()
+    }),
+    graph: await drawPage(cssText ? `${html}<style>\n${cssText}\n</style>` : html, pageName)
   }
+}
+
+/** The page on a canvas, each layer where the browser puts its element. */
+async function drawPage(html: string, pageName: string): Promise<SceneGraph> {
+  const graph = new SceneGraph()
+  const [page] = graph.getPages()
+  graph.updateNode(page.id, { name: pageName })
+  await importWritten(graph, page.id, html, { windowWidth: WINDOW_WIDTH })
+  await layOutNew(graph)
+  return graph
 }
 
 export default defineCommand({

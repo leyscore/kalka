@@ -41,7 +41,8 @@ export function isNotRendered(node: DesignNode): boolean {
  * no margins, so a child with margins is placed by measure instead, and with it its siblings.
  */
 export function keepsAutoLayout(node: SceneNode, element: DesignElement): boolean {
-  if (node.layoutMode === 'NONE' || !element.layoutBox) return node.layoutMode !== 'NONE'
+  if (node.layoutMode === 'NONE') return false
+  if (!element.layoutBox && node.writtenElement === null) return true
   return element.children.every(
     (child) => child.type === 'text' || isOutOfFlow(child) || !hasMargins(child)
   )

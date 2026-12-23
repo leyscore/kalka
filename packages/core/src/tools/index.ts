@@ -24,6 +24,12 @@ export type {
 } from './component-catalog'
 export { ALL_TOOLS, CORE_TOOLS, EXTENDED_TOOLS } from './registry'
 export { editPageCode } from './html/code'
+export {
+  importWritten,
+  insertWritten,
+  readWrittenImport,
+  type WrittenImportOptions
+} from './html/import'
 export { loadRemoteFiles, missingRemoteFiles, setRemoteFileFetch } from './html/remote'
 export { exportImage } from './vector'
 export * from './schema'
