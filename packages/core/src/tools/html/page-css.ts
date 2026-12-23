@@ -98,7 +98,8 @@ export function needsBody({ body }: PageRules, element: SceneNode): boolean {
   if (placesContent(body)) return true
   const { style, maxWidth } = element
   const isMoved =
-    /translate|matrix/.test(style.transform ?? '') || !/^(?:none)?$/.test(style.translate ?? '')
+    ('transform' in style && /translate|matrix/.test(style.transform)) ||
+    ('translate' in style && style.translate !== 'none')
   if (isMoved) return true
   const hasBody = Object.keys(body).some((property) => /^(?:background|position)/.test(property))
   const isPlaced = element.layoutPositioning === 'ABSOLUTE' && (element.x !== 0 || element.y !== 0)

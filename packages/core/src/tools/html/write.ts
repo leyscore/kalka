@@ -2,6 +2,7 @@ import { isEmptyObject, pick } from 'es-toolkit'
 import * as v from 'valibot'
 
 import type { RenderResult } from '@kalka/design-jsx'
+import type { PageRules } from '@kalka/dom-css/import'
 import {
   cssClassKind,
   findCSSClass,
@@ -242,8 +243,23 @@ async function inPageCode(
 }
 
 /** Whether a page has a background and dark colors, which it paints behind its one element. */
-const paintsInTheDark = (html: string, page: Parameters<typeof pageBackground>[0]): boolean =>
+const paintsInTheDark = (html: string, page: PageRules): boolean =>
   hasDarkCSS(html) && pageBackground(page) !== undefined
+
+/** Whether what is written onto a page of the document is one with its body, not an element alone. */
+function isWholePage(
+  roots: readonly SceneNode[],
+  {
+    html,
+    page,
+    width,
+    keepsCode
+  }: { html: string; page: PageRules; width: number; keepsCode: boolean }
+): boolean {
+  if (roots.length > 1) return true
+  if (!keepsCode) return false
+  return needsBody(page, roots[0]) || (roots[0].width === width && paintsInTheDark(html, page))
+}
 
 /** What the agent is told of the HTML that did not go in as it was sent. */
 const writingNotes = (
@@ -340,12 +356,7 @@ export const writeHTML = defineTool({
     if (await loadNewFaces(imported, graph.interVersion))
       ({ imported, roots } = await importHTML(markup()))
     if (roots.length === 0) return { error: 'The HTML has no visible elements' }
-    const asWide = code !== null && roots[0].width === width
-    const wrapped =
-      onPage &&
-      (roots.length > 1 ||
-        (code !== null && needsBody(page, roots[0])) ||
-        (asWide && paintsInTheDark(html, page)))
+    const wrapped = onPage && isWholePage(roots, { html, page, width, keepsCode: code !== null })
     if (wrapped)
       ({ imported, roots } = await importHTML(asOnePage(markup(), page, HTML_PAGE_WIDTH)))
     else if (onPage && roots[0].width !== width && WINDOW_CSS.test(html)) {

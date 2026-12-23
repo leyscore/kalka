@@ -56,7 +56,7 @@ export async function readCode(
   const rules = parsePageRules(styleSheets(markup))
   const whole = () => asOnePage(markup, rules, width)
   let page = await importHTML(isElement === false ? whole() : markup)
-  const [first] = page.roots
+  const first = page.roots.at(0)
   if (page.roots.length > 1 || (isElement === undefined && first && needsBody(rules, first)))
     page = await importHTML(whole())
   const root = page.roots.at(0)
