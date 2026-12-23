@@ -12,7 +12,7 @@ import {
   fillToCSS,
   type FieldCSS
 } from '@kalka/scene-graph/css-model'
-import { imageTileSize } from '@kalka/scene-graph/images'
+import { cropTransform, imageTileSize } from '@kalka/scene-graph/images'
 
 import type { DesignStyleDeclaration } from '../types'
 import { encodedImageDataURL, imageDataURL } from './data-url'
@@ -56,7 +56,7 @@ function tiledPlace(fill: Fill, bytes: Uint8Array): PicturePlace | undefined {
 /**
  * A cropped image: the paint's transform maps the layer onto the part of the image it shows, so
  * the whole image is the layer's size divided by that part, moved to put the part in place. CSS
- * has no place for a rotated crop.
+ * has no place for a turned or flipped crop, which {@link retouchedPicture} draws.
  */
 function croppedPlace(fill: Fill, layer: SceneNode): PicturePlace | undefined {
   const crop = fill.imageScaleMode === 'CROP' ? fill.imageTransform : undefined
@@ -71,12 +71,44 @@ function croppedPlace(fill: Fill, layer: SceneNode): PicturePlace | undefined {
   }
 }
 
+/** How a picture lies in an SVG file of its own. */
+interface PictureInFile {
+  /** On the file: its size when the picture is placed in the layer's pixels. */
+  file?: Record<string, string>
+  /** On the picture. */
+  picture: Record<string, string | number>
+}
+
 /**
- * The picture as an SVG file that fades and adjusts it, which a CSS background cannot do to one
- * of its layers. It has no size of its own, so `preserveAspectRatio` fits the picture to whatever
- * box the background gives it.
+ * The picture over the whole of its file, which has no size of its own, so `preserveAspectRatio`
+ * fits it to whatever box the background gives it.
  */
-function retouchedPicture(fill: Fill, bytes: Uint8Array, preserveAspectRatio: string): string {
+const filling = (preserveAspectRatio: string): PictureInFile => ({
+  picture: { width: '100%', height: '100%', preserveAspectRatio }
+})
+
+/** A turned or flipped crop, in a file that stands for the layer and stretches with it. */
+function turnedCrop(fill: Fill, { width, height }: SceneNode): PictureInFile | undefined {
+  const crop = cropTransform(fill, { width, height })
+  if (!crop) return undefined
+  // A rounded slope would show on a wide layer, so these keep every digit.
+  const matrix = [crop.m00, crop.m10, crop.m01, crop.m11, crop.m02, crop.m12]
+  return {
+    file: { viewBox: `0 0 ${width} ${height}`, preserveAspectRatio: 'none' },
+    picture: {
+      width,
+      height,
+      preserveAspectRatio: 'none',
+      transform: `matrix(${matrix.join(' ')})`
+    }
+  }
+}
+
+/**
+ * The picture as an SVG file that fades, adjusts or turns it, which a CSS background cannot do to
+ * one of its layers.
+ */
+function retouchedPicture(fill: Fill, bytes: Uint8Array, lies: PictureInFile): string {
   const adjusted = hasImageFilters(fill.filters)
   const matrix = adjusted ? imageFilterMatrix(fill.filters).map(thousandths).join(' ') : ''
   const filter = svgElement('filter', { id: 'f', 'color-interpolation-filters': 'sRGB' }, [
@@ -85,15 +117,13 @@ function retouchedPicture(fill: Fill, bytes: Uint8Array, preserveAspectRatio: st
   // The picture's name stands in for its bytes, which are encoded once however often it is drawn.
   const picture = svgElement('image', {
     href: 'PICTURE',
-    width: '100%',
-    height: '100%',
-    preserveAspectRatio,
+    ...lies.picture,
     opacity: thousandths(fill.opacity),
     ...(adjusted && { filter: 'url(#f)' })
   })
   const file = svgElement(
     'svg',
-    { xmlns: 'http://www.w3.org/2000/svg' },
+    { xmlns: 'http://www.w3.org/2000/svg', ...lies.file },
     adjusted ? [filter, picture] : [picture]
   )
   const markup = encodeURIComponent(serializeNode(file))
@@ -107,9 +137,10 @@ function imageLayer(graph: SceneGraph, layer: SceneNode, fill: Fill): Background
   const blend = blendModeToCSS(fill.blendMode) ?? 'normal'
   const fits = fill.imageScaleMode === 'FIT'
   const place = tiledPlace(fill, bytes) ?? croppedPlace(fill, layer)
-  if (fill.opacity < 1 || hasImageFilters(fill.filters)) {
+  const turned = place ? undefined : turnedCrop(fill, layer)
+  if (turned || fill.opacity < 1 || hasImageFilters(fill.filters)) {
     const fit = fits ? 'xMidYMid meet' : 'xMidYMid slice'
-    const image = retouchedPicture(fill, bytes, place ? 'none' : fit)
+    const image = retouchedPicture(fill, bytes, turned ?? filling(place ? 'none' : fit))
     return { image, blend, ...(place ?? WHOLE_BOX) }
   }
   const image = `url("${imageDataURL(bytes)}")`

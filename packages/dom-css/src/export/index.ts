@@ -12,6 +12,7 @@ export type { HairlineScale } from './hairlines'
 export { canTakeHTMLTag, defaultTagForNode, imageSourceURL, tagForNode } from './tags'
 export { exportHTMLBundle } from './bundle'
 export { encodedImageDataURL, imageDataURL, mediaURL } from './data-url'
+export { answerColorScheme, colorSchemeCSS, type ColorScheme } from '../runtime/color-scheme'
 export { offlineCSS, takeOffline } from '../runtime/offline'
 export { escapeAttribute } from './markup-text'
 export { hideOpened, isElementOpen, openElement } from '../runtime/open'
@@ -37,6 +38,18 @@ export {
 } from './canvas/markup'
 export { measureLayerBoxes, type MeasuredGeometry } from './canvas/measure'
 export {
+  CLIP_CSS,
+  createWrittenPages,
+  FRAME_CSS,
+  giveRoom,
+  layersByElement,
+  measureTextsBesideElements,
+  STILL_CSS,
+  textsInside,
+  UNTRANSFORMED_CSS,
+  writtenPageSize
+} from './canvas/written'
+export {
   createDocumentLayout,
   createPageLayout,
   type PageArtboard,
@@ -57,6 +70,7 @@ export {
   sceneNodesToTailwindJSX,
   sceneNodesToTailwindJSXWithLayers
 } from './tailwind-jsx'
+export { writtenLayerDocument, type WrittenLayerOptions } from './utilities/layer'
 export {
   ALL_ANIMATION_KEYFRAMES_CSS,
   animationEasing,

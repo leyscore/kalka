@@ -38,6 +38,7 @@ function copyItems<T extends object>(items: readonly T[] | undefined): T[] {
 
 const PAINT_OBJECTS = [
   'gradientTransform',
+  'gradientFocus',
   'imageTransform',
   'patternSpacing',
   'noiseSize',

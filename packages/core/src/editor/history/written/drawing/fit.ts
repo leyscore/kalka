@@ -10,6 +10,8 @@ import Matrix from '@kalka/scene-graph/matrix'
 import type { Size } from '@kalka/scene-graph/primitives'
 import { scaledGeometryChanges } from '@kalka/scene-graph/resize'
 
+import { roomAround } from '#core/editor/history/written/element'
+
 import { DrawingCode } from './code'
 
 /** What `node` had in the fields in which it differs from `other`. */
@@ -31,11 +33,13 @@ export function fitDrawing(
   before: Size,
   isPlaced: (layer: SceneNode) => boolean
 ): [string, Partial<SceneNode>][] {
-  const { written } = writtenArtboard(graph, root) ?? {}
+  const artboard = writtenArtboard(graph, root)
+  const written = artboard?.written
   const source = written && writtenSource(written)
-  if (!source || root.writtenElement === null || root.childIds.length === 0) return []
-  const from = new DrawingCode(source, root.writtenElement, before).viewport
-  const to = new DrawingCode(source, root.writtenElement, root).viewport
+  if (!artboard || !source || root.writtenElement === null || root.childIds.length === 0) return []
+  const room = roomAround(graph, artboard, root)
+  const from = new DrawingCode(source, root.writtenElement, before, room).viewport
+  const to = new DrawingCode(source, root.writtenElement, root, room).viewport
   const undo = Matrix.invert(from)
   if (!undo) return []
   const move = Matrix.multiply(to, undo)

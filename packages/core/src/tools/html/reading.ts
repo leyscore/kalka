@@ -10,12 +10,12 @@ import {
 } from '@kalka/scene-graph'
 
 import { addDrawing } from '#core/tools/html/drawing'
-import { asOnePage, BARE_BOX_CSS, styleSheets } from '#core/tools/html/page-css'
+import { asOnePage, KEPT_PAGE_CSS, styleSheets } from '#core/tools/html/page-css'
 import { copySubtree } from '#core/tools/html/subtree'
 import { nameTexts } from '#core/tools/html/texts'
 
 /** What a browser makes of a page's code. */
-interface Reading {
+export interface CodeReading {
   graph: SceneGraph
   root: SceneNode
 }
@@ -23,24 +23,26 @@ interface Reading {
 /** What says where a layer is among the others, not what it is like. */
 const TREE_FIELDS = ['id', 'parentId', 'childIds'] as const
 
-/** Reads the code of an artboard as it is read when it is first written; null for an empty page. */
-async function read(
+/**
+ * Reads the code of an artboard, which is one element of it or the page around several, as it is
+ * read when it is first written; null for an empty page.
+ */
+export async function readCode(
   graph: SceneGraph,
-  artboard: SceneNode,
+  { width, isElement }: { width: number; isElement: boolean },
   code: WrittenHTML
-): Promise<Reading | null> {
+): Promise<CodeReading | null> {
   const [{ htmlToSceneGraph }, { parsePageRules }, { resolveHTMLImageReferences }] =
     await Promise.all([
       import('@kalka/dom-css'),
       import('@kalka/dom-css/import'),
       import('#core/tools/html/images')
     ])
-  const width = Math.max(1, Math.round(artboard.width))
   const markup = resolveHTMLImageReferences(graph, writtenMarkup(code, width) ?? code.html, {
     shown: true
   })
   const importHTML = async (html: string) => {
-    const page = `<style>${WRITTEN_PAGE_CSS}</style>${html}<style>${BARE_BOX_CSS}</style>`
+    const page = `<style>${WRITTEN_PAGE_CSS}</style>${html}<style>${KEPT_PAGE_CSS}body>div>*{margin:0!important}</style>`
     const read = await htmlToSceneGraph(page, {
       pageName: 'HTML',
       compute: { windowWidth: width, offline: true },
@@ -49,7 +51,7 @@ async function read(
     return { read, roots: read.getPages().flatMap((page) => read.getChildren(page.id)) }
   }
   const whole = () => asOnePage(markup, parsePageRules(styleSheets(markup)), width)
-  let page = await importHTML(artboard.writtenElement === null ? whole() : markup)
+  let page = await importHTML(isElement ? markup : whole())
   if (page.roots.length > 1) page = await importHTML(whole())
   const root = page.roots.at(0)
   if (!root) return null
@@ -66,8 +68,8 @@ class LayerUpdate {
 
   constructor(
     private readonly graph: SceneGraph,
-    private readonly before: Reading,
-    private readonly after: Reading
+    private readonly before: CodeReading,
+    private readonly after: CodeReading
   ) {}
 
   run(artboard: SceneNode): void {
@@ -191,8 +193,12 @@ export async function readAgain(
   const { written } = artboard
   if (!written) return null
   if (code === written) return []
-  const before = await read(graph, artboard, written)
-  const after = await read(graph, artboard, code)
+  const shown = {
+    width: Math.max(1, Math.round(artboard.width)),
+    isElement: artboard.writtenElement !== null
+  }
+  const before = await readCode(graph, shown, written)
+  const after = await readCode(graph, shown, code)
   if (artboard.written !== written) return 'outdated'
   if (!before || !after) return null
   const update = new LayerUpdate(graph, before, after)

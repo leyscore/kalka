@@ -86,17 +86,17 @@ test('a symbol is drawn in the paint of the element that uses it', async ({ page
     `<div><svg width="0" height="0"><symbol id="dot" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5"/></symbol></svg>
      <svg class="icon" style="fill:#d9480f" width="20" height="20"><symbol id="own" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5"/></symbol><use href="#own"/></svg><p>Bread</p></div>`
   )
-  const drawing = () =>
+  // The circle names no paint of its own, so it takes the icon's.
+  const painted = () =>
     page.evaluate(() => {
       const graph = window.kalka?.getStore?.().graph
       const icon =
         graph && [...graph.getAllNodes()].find((node) => node.htmlClasses.includes('icon'))
-      const bytes = graph?.images.get(icon?.fills[0]?.imageHash ?? '')
-      return bytes ? new TextDecoder().decode(bytes) : ''
+      return graph && icon
+        ? graph.flattenTree(icon.id).map(({ node }) => [node.type, node.fills[0]?.color])
+        : []
     })
-  await expect.poll(drawing).toContain('<circle')
-  // The circle names no paint of its own, so it takes the icon's.
-  expect(/<circle[^>]*>/.exec(await drawing())?.[0]).not.toContain('fill:')
-  expect(await drawing()).toContain('fill:rgb(217, 72, 15)')
+  const orange = { r: 0xd9 / 255, g: 0x48 / 255, b: 0x0f / 255, a: 1 }
+  await expect.poll(painted).toContainEqual(['ELLIPSE', orange])
   canvas.assertNoErrors()
 })
