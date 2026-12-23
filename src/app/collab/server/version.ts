@@ -12,7 +12,8 @@ import type { SceneGraph } from '@kalka/scene-graph'
  * A page still in the `.fig` the document was opened from is loaded first: replaced before, it
  * would load a second time over its copy. It stays in the file when it is one of `unchanged`,
  * the pages nobody opened since `incoming` was kept, or when `incoming` holds nothing of it:
- * versions once left out the pages that were not opened.
+ * versions once left out the pages that were not opened. Pages still in the file of `incoming`
+ * are loaded from it.
  */
 export function replaceDocumentContent(
   graph: SceneGraph,
@@ -21,9 +22,11 @@ export function replaceDocumentContent(
 ): void {
   for (const [hash, data] of incoming.images) graph.images.set(hash, data)
   const unread = new Set<string>()
-  for (const { id, childIds } of incoming.getChildren(incoming.rootId)) {
-    if (!isFigPagePending(graph, id)) continue
-    if (unchanged.has(id) || childIds.length === 0) unread.add(id)
+  for (const { id } of incoming.getChildren(incoming.rootId)) {
+    const inFile = isFigPagePending(graph, id)
+    if (!inFile || !unchanged.has(id)) populateFigPage(incoming, id)
+    if (!inFile) continue
+    if (unchanged.has(id) || incoming.getChildren(id).length === 0) unread.add(id)
     else populateFigPage(graph, id)
   }
   graph.withBufferedEvents(() => {

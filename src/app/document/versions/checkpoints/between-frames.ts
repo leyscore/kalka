@@ -1,6 +1,8 @@
 import type { EditorStore } from '@/app/editor/active-store'
 import { gestureRest } from '@/app/runtime/gesture-rest'
 
+import { pagesInFile } from './unread-pages'
+
 /** A version given up while it was written, because the document changed under it. */
 export class CheckpointInterruptedError extends Error {
   constructor() {
@@ -54,11 +56,17 @@ function betweenFrames(store: EditorStore): () => Promise<void> {
 }
 
 /**
- * The document as a version's bytes. One kept on its own, with nobody waiting for it, is
- * written between frames: a large document took seconds in one stretch, with the app frozen.
+ * The document as a version's bytes. One with pages nobody opened is a `.fig`, which takes them
+ * from its file as they are; a `.kalka` needs every page loaded, more than the app can hold for a
+ * large design system. A `.kalka` kept on its own, with nobody waiting for it, is written between
+ * frames: a large document took seconds in one stretch, with the app frozen.
  */
 export async function writeVersion(store: EditorStore, unattended: boolean): Promise<Uint8Array> {
-  const { writeKalkaArchive } = await import('@kalka/core/io/formats/kalka')
   if (unattended) await gestureRest(GESTURE_WAIT_MS)
+  if (pagesInFile(store.graph).size > 0) {
+    const { exportFigFile } = await import('@kalka/core/io/formats/fig')
+    return exportFigFile(store.graph, { documentName: store.state.documentName })
+  }
+  const { writeKalkaArchive } = await import('@kalka/core/io/formats/kalka')
   return writeKalkaArchive(store.graph, unattended ? { pause: betweenFrames(store) } : {})
 }
