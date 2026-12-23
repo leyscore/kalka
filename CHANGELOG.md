@@ -259,6 +259,7 @@
 - Kalka Snapshot and Open from a URL bring over more of what a page looks like: a gradient inside letters no longer comes in as a filled block, a button in a line of text no longer breaks the line, fields, boxes limited in width and paragraphs keep their size, and text shadows, outlines, columns, floats, tables with single borders and text cut after some lines come along. The copy is also shorter, and leaves out the attributes a site keeps for its scripts.
 - A Kalka Snapshot copy pasted in a page that has its own style sheets keeps the look of its site, instead of taking the page's margins, type or a class of the same name.
 - Kalka Snapshot and Open from a URL bring the typeface of a site that links Google Fonts, or another site's fonts, instead of showing its text in a fallback, and the icons a site draws from an SVG file of its own, which came in empty.
+- Pressing Copy twice in a row in Kalka Snapshot, or holding the keys down, no longer gives a copy that cannot be seen, or leaves the element hidden on the site.
 - In the web version, and as WebP everywhere, an image exported from a page written as HTML looks as it does on the canvas: titles keep their font and weight, and stay where they are.
 
 ### Performance
