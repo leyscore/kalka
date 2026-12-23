@@ -165,6 +165,8 @@ export interface DragResize {
   before: ResizeSnapshot
   /** The layers inside it at the press, which their constraints place; null when it has none. */
   inside: Map<string, ResizeSnapshot> | null
+  /** The layers inside that the drag has placed so far, rather than the page they are in. */
+  placed?: Set<string>
   /** For a cell of a table, how the drag resizes it and the code its page had at the press. */
   cell?: { edit: PageTableEdit; page: WrittenHTML }
 }
