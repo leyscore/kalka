@@ -4,21 +4,23 @@ import type { HTMLSource } from '@kalka/engine'
 import type { Fill, SceneGraph, SceneNode } from '@kalka/scene-graph'
 import { colorToHex } from '@kalka/scene-graph/color'
 import { isGradientFill } from '@kalka/scene-graph/gradient'
+import Matrix, { type Mat3 } from '@kalka/scene-graph/matrix'
 
 import { SVGDrawing } from '#core/io/formats/svg/drawing'
-import { renderSVGNode, type SVGNode } from '#core/io/formats/svg/node'
+import type { SVGNode } from '#core/io/formats/svg/node'
 import { gradientServer } from '#core/io/formats/svg/paint/gradient'
 
 import type { DrawingCode } from './code'
+import { isSamePlace } from './place'
+import { addGradient, writeGradient, type PageReferences } from './servers'
 
 /** The SVG in the code, the page it is in, and the document whose layers it is. */
 export interface DrawingTarget {
   code: DrawingCode
   source: HTMLSource
   graph: SceneGraph
+  references: PageReferences
 }
-
-const REFERENCE = /^\s*url\(\s*['"]?#([^'")\s]+)['"]?\s*\)/
 
 /** The paint on top, the only one a shape in an SVG takes. */
 const shown = <Paint extends Fill>(paints: readonly Paint[]) =>
@@ -32,40 +34,53 @@ function writeShare(code: DrawingCode, id: number, name: string, value: number):
   code.present(id, name, isSaid ? String(percent(value)) : null)
 }
 
-/** Puts a gradient in the SVG, in place of the one the shape had when nothing else uses it. */
-function writeGradient(
-  { code, source }: DrawingTarget,
+/** Adds the gradient that words of a text are filled with, and returns how a style names it. */
+export function paintWith(target: DrawingTarget, layer: SceneNode, fill: Fill): string | null {
+  const drawing = new SVGDrawing(target.graph, () => null, { colorSpace: 'srgb' })
+  const gradient = isGradientFill(fill.type) ? gradientServer(fill, layer, drawing) : null
+  return gradient && addGradient(target, gradient)
+}
+
+type Gradient = Pick<Fill, 'type' | 'gradientStops' | 'gradientTransform'>
+
+const gradientIn = ({ type, gradientStops, gradientTransform }: Gradient): Gradient => ({
+  type,
+  gradientStops,
+  gradientTransform
+})
+
+/**
+ * The gradient a layer is painted with as its element is: `place` is where a square of one unit
+ * lands to be the layer, which a skewed shape does not fill as its element does its own box.
+ */
+function gradientFor(
+  { code, graph }: DrawingTarget,
   id: number,
-  name: 'fill' | 'stroke',
-  gradient: SVGNode
-): void {
-  const svg = code.svg
-  const said = code.inline(id).get(name) ?? code.attribute(id, name) ?? ''
-  const own = REFERENCE.exec(said)?.[1]
-  const elements = source.elements(svg)
-  const known = elements.find((element) => element.attributes?.id === own && own !== undefined)
-  const uses = elements
-    .flatMap((element) => Object.values(element.attributes ?? {}))
-    .filter((value) => own !== undefined && value.includes(`#${own}`))
-  if (known && own !== undefined && uses.length === 1) {
-    const html = renderSVGNode({ ...gradient, attrs: { ...gradient.attrs, id: own } })
-    if (!source.edit({ op: 'replace', id: known.id, html })) return
-  }
-  const page = source.text
-  let count = 1
-  while (page.includes(`gradient-${count}`)) count++
-  const html = renderSVGNode({ ...gradient, attrs: { ...gradient.attrs, id: `gradient-${count}` } })
-  const children = code.children(svg)
-  const defs = children.find((child) => child.name === 'defs')
-  const refused = defs
-    ? source.edit({ op: 'insert', id: defs.id, before: null, html })
-    : source.edit({
-        op: 'insert',
-        id: svg,
-        before: children.at(0)?.id ?? null,
-        html: `<defs>${html}</defs>`
-      })
-  if (!refused) code.present(id, name, `url(#gradient-${count})`)
+  layer: SceneNode,
+  fill: Fill,
+  place: Mat3 | null
+): SVGNode | null {
+  const drawing = new SVGDrawing(graph, () => null, { colorSpace: 'srgb' })
+  // Its opacity is written on the element, which has the same for any paint.
+  const paint = { ...fill, opacity: 1 }
+  const { gradientTransform } = fill
+  const box = code.bounds(id)
+  const toLayer = place && Matrix.invert(place)
+  if (!box || !toLayer || !gradientTransform) return gradientServer(paint, layer, drawing)
+  const own = Matrix.multiply(toLayer, code.around(id), code.ownMatrix(id))
+  // A line has no box that a gradient could take shares of.
+  const isFlat = box.width === 0 || box.height === 0
+  const units = isFlat
+    ? own
+    : Matrix.multiply(own, Matrix.translated(box.x, box.y), Matrix.scaled(box.width, box.height))
+  const isFilled = isSamePlace(units, Matrix.identity())
+  const { m00, m01, m02, m10, m11, m12 } = gradientTransform
+  const [a, c, e, b, d, f] = Matrix.multiply([m00, m01, m02, m10, m11, m12, 0, 0, 1], units)
+  const inOwn = { m00: a, m01: c, m02: e, m10: b, m11: d, m12: f }
+  const seen = isFilled ? paint : { ...paint, gradientTransform: inOwn }
+  const server = gradientServer(seen, layer, drawing)
+  if (!server || !isFlat) return server
+  return { ...server, attrs: { ...server.attrs, gradientUnits: 'userSpaceOnUse' } }
 }
 
 function writeColor(
@@ -73,10 +88,10 @@ function writeColor(
   id: number,
   name: 'fill' | 'stroke',
   layer: SceneNode,
-  was: Fill | undefined,
-  now: Fill | undefined
+  { was, now }: { was: Fill | undefined; now: Fill | undefined },
+  place: Mat3 | null
 ): void {
-  const { code, graph } = target
+  const { code } = target
   if (isEqual(was, now)) return
   if (!now) {
     code.present(id, name, 'none')
@@ -84,10 +99,9 @@ function writeColor(
   }
   let opacity = now.opacity
   if (isGradientFill(now.type)) {
-    if (!isEqual({ ...was, opacity }, now)) {
-      const drawing = new SVGDrawing(graph, () => null, { colorSpace: 'srgb' })
-      const gradient = gradientServer(now, layer, drawing)
-      if (gradient) writeGradient(target, id, name, gradient)
+    if (!was || !isEqual(gradientIn(was), gradientIn(now))) {
+      const gradient = gradientFor(target, id, layer, now, place)
+      if (gradient) writeGradient(target, id, name, { was, now, gradient })
     }
   } else if (now.type !== 'SOLID') return
   else if (was?.type !== 'SOLID' || !isEqual(was.color, now.color)) {
@@ -133,18 +147,20 @@ function writeLine(
 
 /**
  * Writes how a shape, a group or a text of an SVG is painted. `scale` is how many pixels of the
- * layer `was` a length written in the element was.
+ * layer `was` a length written in the element was, and `place` where a square of one unit lands
+ * to be the layer, null for a text.
  */
 export function writePaint(
   target: DrawingTarget,
   id: number,
   was: SceneNode,
   now: SceneNode,
-  scale: number
+  { scale, place }: { scale: number; place: Mat3 | null }
 ): void {
   const { code } = target
-  writeColor(target, id, 'fill', now, shown(was.fills), shown(now.fills))
-  writeColor(target, id, 'stroke', now, shown(was.strokes), shown(now.strokes))
+  writeColor(target, id, 'fill', now, { was: shown(was.fills), now: shown(now.fills) }, place)
+  const strokes = { was: shown(was.strokes), now: shown(now.strokes) }
+  writeColor(target, id, 'stroke', now, strokes, place)
   writeLine(target, id, was, now, scale)
   if (was.opacity !== now.opacity) writeShare(code, id, 'opacity', now.opacity)
   if (was.visible !== now.visible) code.present(id, 'display', now.visible ? null : 'none')

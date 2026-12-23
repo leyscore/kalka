@@ -348,3 +348,15 @@ fn a_side_left_alone_stays_as_long() {
     let css = "p{height:50px;box-sizing:border-box}";
     assert!(!resized(css, "<p>x</p>", "p"));
 }
+
+#[test]
+fn elements_say_what_wins_at_rest() {
+    let css = ".a{fill:red!important;r:1}circle{fill:blue}#c{r:2}circle:hover{r:3}\
+        @media (width < 600px){circle{stroke:red}}g{color:red}";
+    let shapes = "<g><circle id=c class=a style=\"fill:green\" /></g><path />";
+    let source = Source::new(format!("<style>{css}</style><svg>{shapes}</svg><circle />"));
+    let (svg, circle) = (id_of(&source, "svg", 0), id_of(&source, "circle", 0));
+    let said = source.at_rest(svg, &["fill", "r", "stroke"], &wide(&[]));
+    let wins = r#"["fill","blue"],["r","1"],["r","2"],["fill","green"],["fill","red"]"#;
+    assert_eq!(said, Some(format!("[[{circle},[{wins}]]]")));
+}
