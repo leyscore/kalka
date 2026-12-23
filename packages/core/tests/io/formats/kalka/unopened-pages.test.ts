@@ -42,8 +42,8 @@ function layersByPage(graph: SceneGraph): Record<string, string[]> {
   return Object.fromEntries(graph.getPages().map((page) => [page.name, inside(page.id)]))
 }
 
-const WHOLE = Object.fromEntries(
-  PAGES.map((name) => [name, [`${name} card`, `${name} title`]] as const)
+const WHOLE: Record<string, string[]> = Object.fromEntries(
+  PAGES.map((name) => [name, [`${name} card`, `${name} title`]])
 )
 
 const asMap = (files: readonly KalkaFile[]) =>
