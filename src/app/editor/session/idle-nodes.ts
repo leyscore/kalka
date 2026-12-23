@@ -12,8 +12,12 @@ const FEWEST_NODES = 2_000
 const ROUND_MS = 5_000
 /** Layers packed in one idle period: about 5 ms of work. */
 const STEP = 100
-/** How long a page that is never idle may put a step off. */
-const IDLE_TIMEOUT_MS = 2_000
+/**
+ * How long a page that is never idle may put a step off. The thumbnails of a large page keep it
+ * busy for minutes and lay out some two hundred layers a second, which are objects until packed:
+ * steps two seconds apart fell behind, and the page ended up holding most layers as objects.
+ */
+const IDLE_TIMEOUT_MS = 200
 
 /**
  * Has a document whose layers are still to come in from its file take them straight into the
