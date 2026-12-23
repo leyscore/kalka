@@ -21,15 +21,15 @@ const LIST: DisplayList = {
 const WORLD = Reflect.get<object, string>({ world: {} }, 'world') as HTMLElement
 
 function hostWith(
-  own: Partial<Pick<ArtboardSlotsHost, 'changed' | 'sleep'>> & {
+  own: Partial<Pick<ArtboardSlotsHost, 'changed' | 'graph' | 'sleep' | 'wake'>> & {
     draw?: DisplayListSource['draw']
   }
 ): ArtboardSlotsHost {
   const graph = new SceneGraph()
   return {
-    graph: () => graph,
+    graph: own.graph ?? (() => graph),
     destroyed: () => false,
-    wake: () => undefined,
+    wake: own.wake ?? (() => undefined),
     sleep: own.sleep ?? (() => undefined),
     holdsLock: () => false,
     activeArtboards: () => new Set(),
@@ -182,4 +182,39 @@ test('an artboard near the screen keeps the picture its display list drew', () =
   slots.apply()
   expect(slot.tier).toBe('far')
   expect(slot.snapshot).not.toBeNull()
+})
+
+test('a zoom in wakes a light artboard at once and a heavy one when it rests', () => {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  const woken: string[] = []
+  const slots = new ArtboardSlots(
+    hostWith({
+      graph: () => graph,
+      wake: (slot) => {
+        woken.push(slot.id)
+      }
+    })
+  )
+  const pictured = (layers: number, x: number) => {
+    const artboard = graph.createNode('FRAME', page, { x, width: 400, height: 400 })
+    const row = graph.createNode('FRAME', artboard.id)
+    for (let index = 0; index < layers; index++) graph.createNode('RECTANGLE', row.id)
+    const slot = new ArtboardSlot(artboard.id, WORLD, 'pictured')
+    const ink = { top: 0, right: 0, bottom: 0, left: 0 }
+    slot.box = { x, y: 0, width: 400, height: 400, ink }
+    slots.set(slot)
+    return artboard.id
+  }
+  const light = pictured(20, 0)
+  const heavy = pictured(400, 500)
+  const view = { panX: 0, panY: 0, zoom: 0.5, width: 1280, height: 800, pixelRatio: 1 }
+
+  slots.setView({ ...view, resting: false })
+  slots.apply()
+  expect(woken).toEqual([light])
+
+  slots.setView({ ...view, resting: true })
+  slots.apply()
+  expect(woken).toContain(heavy)
 })
