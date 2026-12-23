@@ -23,7 +23,7 @@ import { vectorElement } from '#core/io/formats/html/vectors'
 
 import { imageFilePath, imageSourceResolver, imagesByContent, pageRelativePath } from './assets'
 import { ATTR, STYLES_FILE, TOKENS_CSS_FILE } from './constants'
-import { impliedLayerType, readPageLayerSteps } from './layers-read'
+import { impliedLayerType, readPageLayerSteps, type ReadLayersOptions } from './layers-read'
 import { layerResidual } from './residual'
 import { encodeValue } from './values'
 
@@ -112,6 +112,12 @@ class PageProjector {
       // Props keep the fills; a tile's CSS read back would stay on the layer as its own.
       tiles: false
     })
+  }
+
+  /** Lets go of the elements projected so far, once their markup is written. */
+  forget(): void {
+    this.elements.clear()
+    this.kept.clear()
   }
 
   /** A layer and its subtree, followed by a template of the children its SVG drawing hides. */
@@ -215,21 +221,31 @@ function printChildren(
   lines: string[],
   printing: Printing
 ): void {
-  const indent = '  '.repeat(depth)
-  const layerOf = (child: DesignNode) =>
-    child.type === 'element' ? child.sourceSceneNode?.id : undefined
   const ids = new Set(children.flatMap((child) => layerOf(child) ?? []))
-  const keptAfter = (id: string | null) => {
-    for (const piece of kept) if (piece.after === id) lines.push(`${indent}${piece.html}`)
-  }
-  keptAfter(null)
+  const print = (piece: KeptHTML) => lines.push(`${'  '.repeat(depth)}${piece.html}`)
+  for (const piece of kept) if (piece.after === null) print(piece)
+  printLayers(children, kept, depth, lines, printing)
+  for (const piece of kept) if (piece.after !== null && !ids.has(piece.after)) print(piece)
+}
+
+const layerOf = (child: DesignNode) =>
+  child.type === 'element' ? child.sourceSceneNode?.id : undefined
+
+/** Children, each followed by the kept markup that came after it. */
+function printLayers(
+  children: readonly DesignNode[],
+  kept: readonly KeptHTML[],
+  depth: number,
+  lines: string[],
+  printing: Printing
+): void {
+  const indent = '  '.repeat(depth)
   for (const child of children) {
     printNode(child, depth, lines, printing)
     const id = layerOf(child)
-    if (id) keptAfter(id)
+    if (!id) continue
+    for (const piece of kept) if (piece.after === id) lines.push(`${indent}${piece.html}`)
   }
-  for (const piece of kept)
-    if (piece.after !== null && !ids.has(piece.after)) lines.push(`${indent}${piece.html}`)
 }
 
 function printNode(node: DesignNode, depth: number, lines: string[], printing: Printing): void {
@@ -259,9 +275,9 @@ function printNode(node: DesignNode, depth: number, lines: string[], printing: P
 /** The lines of `<head>` that come before the page's own links. */
 const HEAD_START = 5
 
-/** A page's lines, the last one empty so they end with a line break once joined. */
-function printPage(page: SceneNode, layers: readonly DesignNode[], printing: Printing): string[] {
-  const lines = [
+/** A page's lines up to its first layer. */
+function pageStart(page: SceneNode): string[] {
+  return [
     '<!doctype html>',
     '<html>',
     '<head>',
@@ -273,11 +289,10 @@ function printPage(page: SceneNode, layers: readonly DesignNode[], printing: Pri
     '</head>',
     `<body${attribute(ATTR.page, page.id)}>`
   ]
-  const body = page.keptHTML.filter((piece) => !piece.inHead)
-  printChildren(layers, body, 1, lines, printing)
-  lines.push('</body>', '</html>', '')
-  return lines
 }
+
+/** A page's lines after its last layer, the last one empty so the page ends with a line break. */
+const PAGE_END = ['</body>', '</html>', '']
 
 /**
  * Each layer's props put in the printed lines as its last attribute, where printing the element
@@ -298,7 +313,7 @@ function addProps(
   return true
 }
 
-/** The page's lines with the document's fonts linked, so a browser opening the page draws them. */
+/** The page's first lines with the document's fonts linked, so a browser opening it draws them. */
 function withFonts(lines: string[]): string[] {
   lines.splice(
     HEAD_START,
@@ -335,9 +350,18 @@ export function writePageHTML(
 }
 
 /**
+ * Layers written and read back together. Artboards are taken until they hold this many, so a
+ * page of thousands of them does not hold them all at once, nor parse as many documents.
+ */
+const LAYERS_AT_ONCE = 2000
+
+/**
  * `writePageHTML` in steps, one after each artboard projected and each read back, so a caller
  * on the page's thread can let a frame through in between. The graph must not change between
  * two steps: the page is checked against the layers as they are when it ends.
+ *
+ * Artboards are written a few at a time, their layers let go once their markup is checked: kept
+ * until the page's end, those of 100,000 layers took two gigabytes while a version was written.
  */
 export function* writePageSteps(
   graph: SceneGraph,
@@ -345,24 +369,66 @@ export function* writePageSteps(
   context: PageWriteContext
 ): Generator<void, string> {
   const projector = new PageProjector(graph, context)
-  const layers: ReturnType<PageProjector['project']> = []
-  for (const id of page.childIds) {
+  const readBack = {
+    artboards: artboardPositions(graph, page),
+    classRules: context.classRules,
+    resolveImage: imageSourceResolver(graph.images)
+  }
+  const kept = page.keptHTML.filter((piece) => !piece.inHead)
+  const keptWhere = (matches: (after: string | null) => boolean) =>
+    kept.filter((piece) => matches(piece.after)).map((piece) => `  ${piece.html}`)
+
+  const start = pageStart(page)
+  const parts = [
+    ...(graph.fonts.size > 0 ? withFonts(start) : start),
+    ...keptWhere((after) => after === null)
+  ]
+  const printed = new Set<string>()
+  let written = 0
+  let layers: DesignNode[] = []
+  for (const [index, id] of page.childIds.entries()) {
     layers.push(...projector.project(id))
     yield
+    if (projector.elements.size < LAYERS_AT_ONCE && index < page.childIds.length - 1) continue
+    for (const layer of layers) printed.add(layerOf(layer) ?? '')
+    const batch = yield* writeLayers(graph, page, layers, kept, projector, readBack)
+    parts.push(...batch.lines)
+    written += batch.count
+    layers = []
+    projector.forget()
   }
-  const artboards = artboardPositions(graph, page)
+  const expected = descendantCount(graph, page)
+  if (written !== expected)
+    throw new Error(`Page "${page.name}" kept ${written} of its ${expected} layers`)
+  parts.push(...keptWhere((after) => after !== null && !printed.has(after)), ...PAGE_END)
+  return parts.join('\n')
+}
+
+/** The lines of some of a page's top layers, with their props, and how many layers they hold. */
+function* writeLayers(
+  graph: SceneGraph,
+  page: SceneNode,
+  layers: readonly DesignNode[],
+  kept: readonly KeptHTML[],
+  projector: PageProjector,
+  readBack: Omit<ReadLayersOptions, 'residual'>
+): Generator<void, { lines: string[]; count: number }> {
+  const print = (tagEnds: Printing['tagEnds']) => {
+    const lines: string[] = []
+    printLayers(layers, kept, 1, lines, { kept: projector.kept, tagEnds })
+    return lines
+  }
+  const tagEnds: Printing['tagEnds'] = new Map()
+  const lines = print(tagEnds)
 
   const scratch = new SceneGraph()
   const scratchPage = scratch.createNodeWithId(page.id, 'CANVAS', scratch.rootId, {
     name: page.name
   })
-  const printing: Printing = { kept: projector.kept, tagEnds: new Map() }
-  const lines = printPage(page, layers, printing)
   const props = new Map<string, string>()
-  yield* readPageLayerSteps(scratch, scratchPage, lines.join('\n'), {
-    artboards,
-    classRules: context.classRules,
-    resolveImage: imageSourceResolver(graph.images),
+  const html = `<!doctype html><html><head></head><body>${lines.join('\n')}</body></html>`
+  yield* readPageLayerSteps(scratch, scratchPage, html, {
+    ...readBack,
     residual: (read) => {
       const original = graph.getNode(read.id)
       if (!original) throw new Error(`A page wrote a layer it does not have: ${read.id}`)
@@ -371,17 +437,11 @@ export function* writePageSteps(
       return residual
     }
   })
-  const written = descendantCount(scratch, scratchPage)
-  const expected = descendantCount(graph, page)
-  if (written !== expected)
-    throw new Error(`Page "${page.name}" kept ${written} of its ${expected} layers`)
-  let saved = lines
-  if (!addProps(lines, printing.tagEnds, props)) {
-    for (const [id, json] of props) {
-      const element = projector.elements.get(id)
-      if (element) element.attrs[ATTR.props] = json
-    }
-    saved = printPage(page, layers, { kept: projector.kept, tagEnds: new Map() })
+  const count = descendantCount(scratch, scratchPage)
+  if (addProps(lines, tagEnds, props)) return { lines, count }
+  for (const [id, json] of props) {
+    const element = projector.elements.get(id)
+    if (element) element.attrs[ATTR.props] = json
   }
-  return (graph.fonts.size > 0 ? withFonts(saved) : saved).join('\n')
+  return { lines: print(new Map()), count }
 }
