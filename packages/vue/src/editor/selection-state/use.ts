@@ -4,12 +4,14 @@ import {
   canCreateSlot as canBecomeSlot,
   readIcon,
   slotOwner,
-  slotPropertyId
+  slotPropertyId,
+  type SceneNode
 } from '@kalka/scene-graph'
 
 import { useEditor } from '#vue/editor/context'
 import { useSelectedNodeState } from '#vue/editor/selection-state/nodes'
 import { useSceneComputed } from '#vue/internal/scene-computed/use'
+import { everySelected, firstTwoSelected, someSelected } from '#vue/internal/selected-layers'
 
 /**
  * What the current editor has selected, for components to render from without reading the graph:
@@ -35,7 +37,7 @@ export function useSelectionState() {
     isComponent: computed(() => selectedNodeType.value === 'COMPONENT'),
     isGroup: computed(() => selectedNodeType.value === 'GROUP'),
     /** Enables Detach icon. */
-    isIcon: useSceneComputed(() => editor.getSelectedNodes().some((layer) => readIcon(layer))),
+    isIcon: useSceneComputed(() => someSelected(editor, (layer) => Boolean(readIcon(layer)))),
     canCreateComponentSet: useSceneComputed(() => {
       const ids = [...selectedIds.value]
       return ids.length > 1 && ids.every((id) => editor.graph.getNode(id)?.type === 'COMPONENT')
@@ -43,13 +45,11 @@ export function useSelectionState() {
     // Inside a main component, one frame turns into a slot itself; several siblings get a new slot
     // around them.
     canCreateSlot: useSceneComputed(() => {
-      const layers = editor.getSelectedNodes()
-      const first = layers.at(0)
-      const fits = layers.every(
-        (layer) => layer.parentId === first?.parentId && !slotPropertyId(layer)
-      )
-      if (!first || !fits) return false
-      const isFrameReady = layers.length === 1 && canBecomeSlot(editor.graph, first)
+      const [first, second] = firstTwoSelected(editor)
+      const fits = (layer: Readonly<SceneNode>) =>
+        layer.parentId === first?.parentId && !slotPropertyId(layer)
+      if (!first || !everySelected(editor, fits)) return false
+      const isFrameReady = !second && canBecomeSlot(editor.graph, first)
       return isFrameReady || slotOwner(editor.graph, first) !== undefined
     })
   }

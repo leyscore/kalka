@@ -84,6 +84,7 @@
 - Selecting everything on a page and moving it follows the pointer in files of tens of thousands of layers: the screens are taken to their new place as they are, and a whole page moves as one picture instead of being gone through layer by layer. Letting go of them, and undoing the move, takes a fraction of the time.
 - Dragging a layer on a page of a hundred thousand no longer starts with a stutter: finding where it can be dropped, and naming the pictures of the screens, are prepared in short steps while nothing else goes on.
 - A page whose screens hold a hundred thousand layers no longer runs out of memory while its pictures are made.
+- Selecting thousands of layers, letting go of them after a move and undoing it takes about a third of the time: the panels went through copies of the whole selection several times at each change.
 - A very large document that was only opened no longer stops for a second or two about half a minute later: a version of it was written although nothing had changed.
 - Working on a very large document no longer stops for half a second or more now and then after an edit, while Kalka keeps a draft of it.
 - A page written as HTML keeps the background of its `body` or `html` on the canvas at rest, in Preview, in PNG and JPG exports and in the pictures agents look at. It was left transparent.
