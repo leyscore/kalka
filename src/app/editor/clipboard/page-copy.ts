@@ -6,6 +6,15 @@ import { LAYER_MARK } from '@kalka/scene-graph'
  * `.card { … }` would change it. Each element they would style says those properties too.
  */
 
+/** The copy to use in such a page, beside one with the rules of its own site. */
+const IN_PAGE_COPY = /<template data-kalka-in-page>([\s\S]*?)<\/template>/
+
+/** The copy as its site wrote it, and the one for a page with rules of its own, if it has one. */
+export function splitInPageCopy(html: string): { html: string; inPage?: string } {
+  const [, inPage] = IN_PAGE_COPY.exec(html) ?? []
+  return inPage === undefined ? { html } : { html: html.replace(IN_PAGE_COPY, ''), inPage }
+}
+
 /** The address the copy comes from, on its root. */
 const COPY = '[data-kalka-source]:not(style)'
 

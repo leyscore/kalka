@@ -11,6 +11,7 @@ import {
 } from './external-html'
 import { registerPastedFonts } from './fonts'
 import { snapshotOf } from './last-copy'
+import { splitInPageCopy } from './page-copy'
 
 type PasteOptions = NonNullable<Parameters<Editor['pasteFromHTML']>[2]>
 
@@ -31,9 +32,11 @@ export async function pasteClipboardHTML(
     return
   }
   // A page copied at several widths pastes as an artboard with a breakpoint for each.
-  const { html: widest, breakpoints } = splitSnapshotBreakpoints(html)
+  const { html: written, inPage } = splitInPageCopy(html)
+  const { html: widest, breakpoints } = splitSnapshotBreakpoints(written)
   const isPlaced = pointer !== undefined || options.replaceSelection
-  if (!isPlaced && breakpoints.length === 0 && (await pasteInPageCode(editor, widest))) return
+  if (!isPlaced && breakpoints.length === 0 && (await pasteInPageCode(editor, inPage ?? widest)))
+    return
   // A page goes beside the others, not in the one the last paste selected.
   if (isWholePage(widest) && !options.replaceSelection) editor.clearSelection()
   // The page's own fonts, when the copy carries them, draw its text on the canvas.

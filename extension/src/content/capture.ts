@@ -163,7 +163,7 @@ export const PROPERTIES = [
 ] as const
 
 /** Inherited properties: written only where they change from the parent. */
-const INHERITED = new Set<string>([
+export const INHERITED = new Set<string>([
   'color',
   'font-family',
   'font-size',
@@ -207,7 +207,7 @@ function drawsLine(value: string): boolean {
 }
 
 // A `<source>` only offers its parent files to choose from: the copy keeps the one chosen.
-const DROPPED_TAGS = new Set([
+export const DROPPED_TAGS = new Set([
   'SCRIPT',
   'NOSCRIPT',
   'STYLE',
@@ -430,7 +430,7 @@ export function pseudoText(content: string): string | null {
   return contentText(content)
 }
 
-function absolute(url: string): string {
+export function absolute(url: string): string {
   try {
     return new URL(url, document.baseURI).href
   } catch {
@@ -530,16 +530,15 @@ function pseudo(
   return span
 }
 
+const PLACEHOLDER_STYLE =
+  'display: flex; align-items: center; justify-content: center; background-color: #E4E6EE; color: #4A4F63; font-size: 12px'
+
 /** A stand-in that keeps the place and size of a part that cannot come along. */
 function placeholder(source: Element, label: string, walk: Walk): Element {
   const box = source.getBoundingClientRect()
   const div = document.createElement('div')
   div.textContent = label
-  applyStyle(
-    div,
-    `width: ${box.width}px; height: ${box.height}px; display: flex; align-items: center; justify-content: center; background-color: #E4E6EE; color: #4A4F63; font-size: 12px`,
-    walk
-  )
+  applyStyle(div, `width: ${box.width}px; height: ${box.height}px; ${PLACEHOLDER_STYLE}`, walk)
   walk.replaced++
   walk.layers++
   return div
@@ -569,6 +568,44 @@ function copyReplaced(
 }
 
 /**
+ * What stands for a part that cannot come along with its own markup, at the size it has on the
+ * page; null for the others.
+ */
+export function copyReplacement(source: Element, shots?: Shots): Element | null {
+  const isMedia =
+    source instanceof HTMLIFrameElement ||
+    source instanceof HTMLVideoElement ||
+    source instanceof HTMLCanvasElement
+  if (!isMedia) return null
+  const { width, height } = getComputedStyle(source)
+  const size = `width: ${width}; height: ${height}`
+  const picture = pictureOf(source, shots)
+  if (picture) {
+    const image = document.createElement('img')
+    image.src = picture
+    image.style.cssText = `${size}; object-fit: ${getComputedStyle(source).objectFit}`
+    image.className = source.className
+    return image
+  }
+  const div = document.createElement('div')
+  div.className = source.className
+  div.textContent = source instanceof HTMLIFrameElement ? absolute(source.src) : 'Video'
+  div.style.cssText = `${size}; ${PLACEHOLDER_STYLE}`
+  return div
+}
+
+/** The picture a video or a canvas shows; null where there is none, or the page may not read it. */
+function pictureOf(source: Element, shots?: Shots): string | null {
+  if (source instanceof HTMLVideoElement) return source.poster ? absolute(source.poster) : null
+  if (!(source instanceof HTMLCanvasElement)) return null
+  try {
+    return shots?.canvases.get(source) ?? source.toDataURL('image/png')
+  } catch {
+    return null
+  }
+}
+
+/**
  * What only means something on the page: names for its styles and scripts, which may also hold
  * what the site keeps about the visit, and the focus a field would take in the copy.
  */
@@ -590,7 +627,8 @@ function copyAttributes(copy: Element, source: Element, walk: Walk): void {
     copy.href = source.href
   }
   if (copy instanceof HTMLInputElement && source instanceof HTMLInputElement) {
-    copy.setAttribute('value', source.value)
+    if (source.type === 'password') copy.removeAttribute('value')
+    else copy.setAttribute('value', source.value)
   }
   // A layer keeps the page's name for it: Kalka names layers after their classes.
   if (walk.format === 'kalka' && source.classList.length > 0) {
@@ -678,7 +716,7 @@ export function svgReferences(markup: string): string[] {
  * `<use href="#icon">` from a sprite the page keeps in another `<svg>`, or a gradient or clip
  * defined there. Without them, the copy draws nothing where the page drew the icon.
  */
-function bringReferences(copy: Element): void {
+export function bringReferences(copy: Element): void {
   const defs = document.createElementNS(SVG_NAMESPACE, 'defs')
   const pending = svgReferences(copy.outerHTML)
   const brought = new Set<string>()
@@ -940,7 +978,7 @@ export function webFontLink(href: string | null): string | null {
  * the web font stylesheets whose rules the page cannot read, such as Google Fonts': without them
  * Kalka measures the text in a fallback font and wraps it where the page does not.
  */
-function fontFaces(used: Set<string>): { faces: string[]; links: string[] } {
+export function fontFaces(used: Set<string>): { faces: string[]; links: string[] } {
   // A stack may spell a family unlike its rule does: CSS matches them whatever the case.
   const families = new Set([...used].map((family) => family.toLowerCase()))
   const faces = new Set<string>()

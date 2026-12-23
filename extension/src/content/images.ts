@@ -9,10 +9,12 @@ const MAX_IMAGE_BYTES = 4_000_000
 const MAX_TOTAL_CHARACTERS = 24_000_000
 
 /**
- * Where a copy links an image: an `<img>`'s source, and a `url()` in an element's style (a
- * background, a mask), whose quotes the serializer wrote as `&quot;`.
+ * Where a copy links an image: an `<img>`'s source, a `url()` in an element's style (a background,
+ * a mask), whose quotes the serializer wrote as `&quot;`, and one in a style sheet. The rule of a
+ * font is passed over: its file is no image.
  */
-const IMAGE_SOURCE = /(<img\b[^>]*?\ssrc="|url\(&quot;)(https?:(?:(?!&quot;)[^"])+)/g
+const IMAGE_SOURCE =
+  /@font-face\s*\{[^}]*\}|(<img\b[^>]*?\ssrc="|url\(&quot;|url\(")(https?:(?:(?!&quot;)[^"])+)/g
 
 /** An attribute value as the serializer escaped it, back to the URL it names. */
 function unescapeAttribute(value: string): string {
@@ -29,7 +31,7 @@ export async function inlineImages(
   load: (url: string) => Promise<string | null> = (url) => dataURL(url, MAX_IMAGE_BYTES),
   read?: ReadFiles
 ): Promise<string> {
-  const found = [...html.matchAll(IMAGE_SOURCE)].map((match) => match[2] ?? '')
+  const found = [...html.matchAll(IMAGE_SOURCE)].flatMap((match) => match[2] ?? [])
   const urls = new Set(found)
   if (urls.size === 0) return html
   // A link is looked up as the copy writes it, and fetched as the address it names.
@@ -49,7 +51,8 @@ export async function inlineImages(
     budget -= size
     inlined.add(url)
   }
-  return html.replace(IMAGE_SOURCE, (match, start: string, url: string) => {
+  return html.replace(IMAGE_SOURCE, (match, start?: string, url?: string) => {
+    if (url === undefined) return match
     const data = inlined.has(url) ? files.get(url) : undefined
     return data ? `${start}${data}` : match
   })
