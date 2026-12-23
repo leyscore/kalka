@@ -29,9 +29,10 @@ import { eraseTyped, wordsPlace, writeTyped, type WordsPlace } from './typed'
 import { isHiddenElement, showElement } from './visibility'
 import { writeWords } from './words'
 
-/** What the journal hears of a document's edits. */
-type JournalContext = Pick<EditorContext, 'graph'> & {
-  undo: Pick<EditorContext['undo'], 'isReplaying'>
+/** The document whose edits a journal writes, and what tells undo from them. */
+interface EditedDocument {
+  graph: SceneGraph
+  undo: { readonly isReplaying: boolean }
 }
 
 const PLACED = ['x', 'y', 'width', 'height'] as const
@@ -59,10 +60,10 @@ export function createWrittenCodeJournal() {
   /** The elements layers had before the edit being made. */
   const elements = new Map<string, number | null>()
   let stopObserving: (() => void) | null = null
-  let context: JournalContext | null = null
+  let context: EditedDocument | null = null
 
   /** Whether a change of layers is an edit, rather than undo or layout measuring what it gave. */
-  function isEdit({ graph, undo }: JournalContext): boolean {
+  function isEdit({ graph, undo }: EditedDocument): boolean {
     return (
       !undo.isReplaying &&
       !graph.isApplyingLayout &&
@@ -334,12 +335,26 @@ export function createWrittenCodeJournal() {
     if (!moved.has(layer.id)) moved.set(layer.id, leaving.get(layer.id) ?? { layer, parent })
   }
 
+  /** An artboard put in a page with code is part of that code, and has none of its own. */
+  function joinPage(artboard: SceneNode): void {
+    const graph = context?.graph
+    if (!graph || !artboard.written) return
+    if (!before.has(artboard.id)) before.set(artboard.id, artboard.written)
+    graph.updateNode(artboard.id, { written: null })
+    for (const { node } of [{ node: artboard }, ...graph.flattenTree(artboard.id)])
+      if (node.writtenElement !== null) setElement(node.id, null)
+  }
+
   function onMoved(id: string, from: string | null): void {
     if (!context || !isEdit(context)) return
     const { graph } = context
     const node = graph.getNode(id)
     const parent = node?.parentId ? graph.getNode(node.parentId) : undefined
-    if (!node || !parent || node.written) return
+    if (!node || !parent) return
+    if (node.written) {
+      if (!writtenArtboard(graph, parent)) return
+      joinPage(node)
+    }
     const oldParent = from ? graph.getNode(from) : undefined
     const [previousId, artboardId] = [oldParent, parent].map(
       (layer) => layer && writtenArtboard(graph, layer)?.id
@@ -517,4 +532,12 @@ export function createWrittenCodeJournal() {
   }
 
   return { onRecord, bind, follow, flush: writeRestructured }
+}
+
+/**
+ * Has the edits a script or a tool makes to a document outside the app go into the code of its
+ * pages, as an editor's do. They are there once the current task has run its microtasks.
+ */
+export function keepCodeInStep(graph: SceneGraph): void {
+  createWrittenCodeJournal().follow(graph)
 }

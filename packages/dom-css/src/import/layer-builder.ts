@@ -37,6 +37,7 @@ import {
   textBounds,
   textElementBox
 } from './text-box'
+import { sizeUnmeasured } from './unmeasured'
 
 /** An element on its way to being a layer, with its style merged and where its parent puts it. */
 interface Pending {
@@ -268,7 +269,8 @@ export class LayerBuilder {
   }
 
   /** A frame with the look, size and place of an element, and nothing in it yet. */
-  #frame(parentId: string, { element, style, placement }: Pending): Readonly<SceneNode> {
+  #frame(parentId: string, pending: Pending): Readonly<SceneNode> {
+    const { element, style, placement } = pending
     const graph = this.#graph
     const shader = shaderSettings(element.attrs)
     const layer = graph.createNode('FRAME', parentId, {
@@ -285,7 +287,10 @@ export class LayerBuilder {
       if (draft.shader) draft.fills = draft.fills.filter(({ type }) => !type.startsWith('GRADIENT'))
       if (!keepsAutoLayout(draft, element)) draft.layoutMode = 'NONE'
       const box = element.layoutBox
-      if (!box) return
+      if (!box) {
+        sizeUnmeasured(draft, pending, graph.getNode(parentId))
+        return
+      }
       // Computed sizes leave out padding and borders, unless the page asks for `border-box`.
       draft.width = Math.max(box.width, SMALLEST)
       draft.height = Math.max(box.height, SMALLEST)

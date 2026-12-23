@@ -16,6 +16,15 @@ export function createCopiedTree(
   return layer.id
 }
 
+function withoutElements(tree: ClipboardNodeTree): ClipboardNodeTree {
+  return { ...tree, writtenElement: null, children: tree.children?.map(withoutElements) }
+}
+
+/** A copy to put inside another layer, where only an artboard has code: its layers alone. */
+export function withoutOwnCode(tree: ClipboardNodeTree): ClipboardNodeTree {
+  return tree.written ? { ...withoutElements(tree), written: null } : tree
+}
+
 /**
  * The copies that follow a copy of what they showed. A layer inside an instance shows one of the
  * instance's component, so it follows only where the instance does: copied along with some layers

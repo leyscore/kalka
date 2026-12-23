@@ -1,4 +1,4 @@
-import { isEmptyObject } from 'es-toolkit'
+import { isEmptyObject, pick } from 'es-toolkit'
 import * as v from 'valibot'
 
 import type { RenderResult } from '@kalka/design-jsx'
@@ -27,6 +27,7 @@ import {
   type RenderPlacement
 } from '#core/design-jsx/placement'
 import { declarationChanges } from '#core/editor/css-writes'
+import type { FigmaAPI } from '#core/figma-api'
 import { prepareSlotInsert } from '#core/figma-api/slots'
 import { computeAllLayouts } from '#core/layout'
 import { loadNewFaces } from '#core/text/prepare'
@@ -40,7 +41,12 @@ import { codePlace, writeCode } from '#core/tools/html/code'
 import { recordDesignStyle, styleComment } from '#core/tools/html/design-style'
 import { addDrawing } from '#core/tools/html/drawing'
 import { ESCAPED_HTML_NOTE, unescapedHTML } from '#core/tools/html/escaped'
-import { instancePlaceholders, swapInstancePlaceholders } from '#core/tools/html/instances'
+import {
+  instancePlaceholders,
+  isOnlyInstance,
+  swapInstancePlaceholders,
+  type InstancePlaceholders
+} from '#core/tools/html/instances'
 import {
   asOnePage,
   BARE_PAGE_CSS,
@@ -212,18 +218,25 @@ async function writeInCode(
 
 /** {@link writeInCode} and what the tool then answers; null when it wrote nothing. */
 async function inPageCode(
-  graph: SceneGraph,
-  html: string,
+  figma: FigmaAPI,
+  { html, asked, missing }: InstancePlaceholders,
   placement: RenderPlacement,
   read: { html: string; variables: CSSDeclarations }
 ) {
-  const layers = await writeInCode(graph, html, placement)
-  if (!layers) return null
+  const { graph } = figma
+  const written = await writeInCode(graph, html, placement)
+  if (!written) return null
+  const swapped = await swapInstancePlaceholders(
+    figma,
+    written.map(({ id }) => id),
+    asked
+  )
+  const layers = written.flatMap(({ id }) => graph.getNode(swapped.get(id) ?? id) ?? [])
   const ignored = await registerClasses(graph, read.html, layers, read.variables)
   computeAllLayouts(graph, placement.pageId)
   return {
     layers: listed(graph, layers),
-    ...writingNotes(ignored, false, [])
+    ...writingNotes(ignored, false, missing)
   }
 }
 
@@ -289,21 +302,18 @@ export const writeHTML = defineTool({
     const inherited = variablesInScope(graph, placement.parentId)
     let width = windowWidth(graph, placement.parentId)
     const onPage = placement.parentId === placement.pageId
-    const placesInstances = placeholders.html !== written.html
-    const inCode = placesInstances
-      ? null
-      : await inPageCode(graph, written.html, placement, {
-          html,
-          variables: { ...inherited, ...page.variables }
-        })
+    const inCode = await inPageCode(figma, placeholders, placement, {
+      html,
+      variables: { ...inherited, ...page.variables }
+    })
     if (inCode) return { ...inCode, ...writingNotes({}, written.decoded, []) }
     // Classes written earlier style this HTML as they will on the canvas; its own rules win.
     const pageSheet = frameSheet(graph, placement.parentId)
     const own = await ownClasses(graph, placement.parentId, pageSheet, html)
     const classes = await documentClassSheets(graph, own)
     const code =
-      onPage && !placesInstances
-        ? await keptCode(graph, written.html, classes.written + classes.edited)
+      onPage && !isOnlyInstance(placeholders)
+        ? await keptCode(graph, placeholders.html, classes.written + classes.edited)
         : null
     const pageCSS = code ? WRITTEN_PAGE_CSS : ''
     const sheet = `<style>${pageCSS}${classes.written}${pageSheet}${rootRule(inherited)}${classes.edited}</style>`
@@ -341,7 +351,7 @@ export const writeHTML = defineTool({
     nameTexts(imported, roots, code)
     for (const [hash, bytes] of imported.images) graph.images.set(hash, bytes)
     prepareSlotInsert(graph, placement.parentId)
-    const results: RenderResult[] = roots.map((root, index) => {
+    const drawn = roots.map((root, index) => {
       const created = copySubtree(imported, root, graph, placement.parentId)
       if (code) graph.updateNode(created.id, { written: code })
       if (wrapped) graph.updateNode(created.id, { name: 'Page' })
@@ -352,13 +362,13 @@ export const writeHTML = defineTool({
         const { x, y } = placesItself(created, args) ? created : placement
         graph.updateNode(created.id, { x: x ?? created.x, y: y ?? created.y })
       }
-      return { id: created.id, name: created.name, type: created.type, childIds: created.childIds }
+      return created.id
     })
-    swapInstancePlaceholders(
-      graph,
-      results.map((result) => result.id),
-      placeholders.components
-    )
+    const swapped = await swapInstancePlaceholders(figma, drawn, placeholders.asked)
+    const results: RenderResult[] = drawn.flatMap((id) => {
+      const layer = graph.getNode(swapped.get(id) ?? id)
+      return layer ? pick(layer, ['id', 'name', 'type', 'childIds']) : []
+    })
     finishRenderPlacement(graph, results, placement)
     const ignored = await registerClasses(
       graph,

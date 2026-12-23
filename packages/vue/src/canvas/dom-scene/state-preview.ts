@@ -2,6 +2,7 @@ import { groupBy, uniq } from 'es-toolkit'
 import { onScopeDispose, watch, type Ref } from 'vue'
 
 import { fontManager } from '@kalka/core/text'
+import { writtenPageSize } from '@kalka/dom-css/export'
 import {
   editWritten,
   writtenWindowHeight,
@@ -14,7 +15,7 @@ import {
 import { clipEnd, playClips } from './clips'
 import { addEveryArtboardFont, offerArtboardFonts } from './fonts'
 import { createArtboardFrame } from './frame'
-import { rewriteSheets, writtenPage, writtenPageSize } from './written'
+import { rewriteSheets, writtenPage } from './written'
 
 /** A page to show in one of its states or playing, which the canvas never shows by itself. */
 export interface PreviewedState {

@@ -1,8 +1,13 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 
 import { openTerminal } from '#cli-tests/helpers/terminal'
+import * as v from 'valibot'
 
 setDefaultTimeout(60_000)
+
+const WrittenLayers = v.object({
+  layers: v.array(v.object({ id: v.string(), children: v.array(v.object({ id: v.string() })) }))
+})
 
 const kalka = openTerminal()
 
@@ -31,6 +36,30 @@ describe('kalka tool', () => {
       pages: expect.arrayContaining([expect.objectContaining(page)])
     })
     expect(JSON.stringify(await list(file))).not.toContain('From CLI')
+  })
+
+  test('writes what it and a script change into the code of a page', async () => {
+    const file = await kalka.document('page.kalka')
+    const save = async (...args: string[]) => {
+      const { stdout, exitCode } = await kalka.run([...args, '--write', '--json'])
+      expect(exitCode).toBe(0)
+      return JSON.parse(stdout)
+    }
+    const call = (name: string, args: Record<string, unknown>) =>
+      save('tool', 'call', name, file, '--args', JSON.stringify(args))
+    const html = '<main style="padding: 8px"><p class="lead">Bread</p></main>'
+    const written = v.parse(WrittenLayers, await call('write_html', { html }))
+    const [{ id, children }] = written.layers
+    await call('set_text', { id: children[0].id, text: 'Rye' })
+    await save(
+      'eval',
+      file,
+      '--code',
+      `figma.getNodeById('${children[0].id}').opacity = 0.5; return 1`
+    )
+    expect(await call('get_html', { id })).toMatchObject({
+      html: expect.stringMatching(/<p [^>]*class="lead"[^>]*opacity: ?0\.5[^>]*>Rye<\/p>/)
+    })
   })
 
   test.each([
