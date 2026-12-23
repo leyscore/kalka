@@ -43,6 +43,34 @@ test('Home shows the recent files from every place, the last one first', async (
   await expect(home.getByRole('button', { name: 'Open the sample file' })).toBeVisible()
 })
 
+test('in the list, a file is one line with its menu inside it', async ({ page }) => {
+  await page.goto('/?recent-files')
+  const home = page.getByTestId('recent-files-home')
+  await home.getByRole('button', { name: 'List view' }).click()
+
+  const rows = home.locator('[data-slot="document-entry"]')
+  await expect(rows).toHaveCount(3)
+  const [landing, pricing] = [
+    rows.filter({ hasText: 'Landing' }),
+    rows.filter({ hasText: 'Pricing' })
+  ]
+  const menu = landing.getByRole('button', { name: 'Actions for Landing' })
+  const [row, dots] = [await landing.boundingBox(), await menu.boundingBox()]
+  if (!row || !dots) throw new Error('The row and its menu are not drawn')
+  expect(row.height).toBeLessThan(48)
+  expect(row.x + row.width - (dots.x + dots.width)).toBeGreaterThanOrEqual(4)
+
+  // A file without a menu keeps its date in the same column.
+  const end = async (entry: typeof landing) => {
+    const box = await entry.locator('[data-slot="metadata"]').boundingBox()
+    return box && Math.round(box.x + box.width)
+  }
+  expect(await end(pricing)).toBe(await end(landing))
+
+  await menu.click()
+  await expect(page.getByRole('menuitem', { name: 'Duplicate', exact: true })).toBeVisible()
+})
+
 test('each place in the sidebar lists its files at its own address', async ({ page }) => {
   await page.goto('/?recent-files')
   const home = page.getByTestId('recent-files-home')
