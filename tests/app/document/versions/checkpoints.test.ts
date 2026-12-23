@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto'
 import { describe, expect, test } from 'bun:test'
 
 import { chatDocumentId } from '@/app/ai/chat/history/document'
+import { holdsEdits } from '@/app/document/versions/checkpoints/edits'
 import { listCheckpoints, MAX_PER_DOCUMENT } from '@/app/document/versions/checkpoints/store'
 import { captureCheckpoint, restoreCheckpoint } from '@/app/document/versions/checkpoints/use'
 import type { EditorStore } from '@/app/editor/session'
@@ -45,6 +46,20 @@ describe('the version history of a file Git does not keep', () => {
     if (!before) throw new Error('No version kept before restoring')
     await restoreCheckpoint(store, before, 'Before restoring again')
     expect(names(store, page.id)).toEqual(['Pricing card', 'Title'])
+  })
+
+  test('opening a document is not an edit to keep a version of, and an edit is', () => {
+    const { store } = document()
+    expect(store.hasUnsavedChanges()).toBe(true)
+    const opening = store.preparationController.begin({ kind: 'document-open', subject: 'Big' })
+    expect(holdsEdits(store)).toBe(false)
+    opening.complete()
+    expect(holdsEdits(store)).toBe(true)
+
+    // The fonts are fetched again while the person goes on editing.
+    const fonts = store.preparationController.begin({ kind: 'font-retry' })
+    expect(holdsEdits(store)).toBe(true)
+    fonts.complete()
   })
 
   test(`a document keeps its latest ${MAX_PER_DOCUMENT} versions`, async () => {
