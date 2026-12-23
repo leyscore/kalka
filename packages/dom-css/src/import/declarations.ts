@@ -4,7 +4,7 @@ import type { DesignStyleDeclaration } from '../types'
  * Splits CSS text at a separator outside quotes, parentheses, and comments, where CSS itself
  * splits it: `;` between declarations, the first `:` of one.
  */
-function splitTopLevel(text: string, separator: string, limit = Infinity): string[] {
+export function splitTopLevel(text: string, separator: string, limit = Infinity): string[] {
   const parts: string[] = []
   let depth = 0
   let quote: string | null = null
@@ -28,7 +28,7 @@ function splitTopLevel(text: string, separator: string, limit = Infinity): strin
   return parts
 }
 
-function stripComments(text: string): string {
+export function stripComments(text: string): string {
   return text.replaceAll(/\/\*[\s\S]*?\*\//g, '')
 }
 

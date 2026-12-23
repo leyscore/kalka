@@ -1,5 +1,4 @@
 import {
-  BARE_BODY_CSS,
   embedSheet,
   FRAME_CSS,
   imageDataURL,
@@ -11,6 +10,7 @@ import {
   type PageArtboard
 } from '@kalka/dom-css/export'
 import {
+  WRITTEN_BARE_BODY_CSS,
   WRITTEN_ELEMENT_ATTR,
   WRITTEN_PAGE_CSS,
   writtenMarkup,
@@ -60,7 +60,7 @@ export function projectCode(
     html: offlineCSS(resolveHTMLImageReferences(graph, markup, { shown: true })),
     written: {
       css: FRAME_CSS + STILL_CSS + WRITTEN_PAGE_CSS + embedSheet(embeds),
-      bareCSS: artboard.writtenElement === null ? null : BARE_BODY_CSS,
+      bareCSS: artboard.writtenElement === null ? null : WRITTEN_BARE_BODY_CSS,
       readingCSS: UNTRANSFORMED_CSS,
       elementAttr: WRITTEN_ELEMENT_ATTR,
       layers: [...layersByElement(graph, artboard)],

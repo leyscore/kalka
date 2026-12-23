@@ -1,5 +1,5 @@
 import type { PageRules } from '@kalka/dom-css/import'
-import type { CSSDeclarations, SceneGraph } from '@kalka/scene-graph'
+import { writtenRootCSS, type CSSDeclarations, type SceneGraph } from '@kalka/scene-graph'
 
 /**
  * What written HTML's style sheets say of the page around it: its custom properties, which the
@@ -51,8 +51,11 @@ export function variablesInScope(graph: SceneGraph, id: string): CSSDeclarations
  * The page the HTML is measured in keeps no box of its own: the frame written for the page holds
  * what its `body` paints and lays out, or nothing does. What text inherits from it stays.
  */
-export const BARE_BOX_CSS =
+const BARE_BOX_CSS =
   'html,body{display:block!important;width:auto!important;max-width:none!important;height:auto!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important}'
+
+/** The same for a page whose code is kept, read in a `<div>` as the canvas shows it in its body. */
+export const KEPT_PAGE_CSS = `${BARE_BOX_CSS}${writtenRootCSS('body>div')}`
 
 /** The same for a page whose code is not kept: nothing would hold the root's font size for it. */
 export const BARE_PAGE_CSS = `${BARE_BOX_CSS}html{font-size:16px!important}`

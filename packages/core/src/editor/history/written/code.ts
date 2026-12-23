@@ -26,6 +26,7 @@ import { heldPlace } from './drawing/text'
 import { inlineStyleOf, roomAround, styleable } from './element'
 import { writeStructure, type LayerBefore, type StructureChanges } from './structure'
 import { eraseTyped, wordsPlace, writeTyped, type WordsPlace } from './typed'
+import { isHiddenElement, showElement } from './visibility'
 import { writeWords } from './words'
 
 /** The document whose edits a journal writes, and what tells undo from them. */
@@ -226,6 +227,8 @@ export function createWrittenCodeJournal() {
       const dressed = styles.length > 0 || !isEqual(from.styleRuns, node.styleRuns)
       if (dressed) element = styleable(source, element)
       const room = roomAround(graph, artboard, node)
+      const isHidden = isHiddenElement(source, element)
+      if (isHidden) showElement(source, element, true)
       for (const [name, value] of styles) {
         source.edit({ op: 'style', id: element, name, value })
         // A button painted anew still changes under the pointer.
@@ -240,6 +243,8 @@ export function createWrittenCodeJournal() {
           ...room
         })
       if (node.type === 'TEXT') writeWords(source, element, from, node)
+      const hides = from.visible === node.visible ? isHidden : !node.visible
+      if (hides && id !== artboard.id) element = showElement(source, element, false)
     })
     if (element !== node.writtenElement) setElement(id, element)
     setCode(artboard, written)
@@ -489,6 +494,24 @@ export function createWrittenCodeJournal() {
     }
   }
 
+  /** Follows the layers of a graph that has no editor, until the function it returns is called. */
+  function follow(graph: SceneGraph): () => void {
+    context = { graph, undo: { isReplaying: false } }
+    observe()
+    const { emitter } = graph
+    const stops = [
+      emitter.on('node:previewUpdated', onPreviewed),
+      emitter.on('node:updated', onUpdated),
+      emitter.on('node:deleted', onDeleted),
+      emitter.on('node:reparented', onMoved),
+      emitter.on('node:reordered', (id, _parentId, _index, from) => onMoved(id, from))
+    ]
+    return () => {
+      for (const stop of stops) stop()
+      stopObserving?.()
+    }
+  }
+
   function bind(ctx: EditorContext): void {
     context = ctx
     observe()
@@ -508,20 +531,7 @@ export function createWrittenCodeJournal() {
     })
   }
 
-  /** The same without an editor, for a document that has no undo steps. */
-  function follow(graph: SceneGraph): void {
-    context = { graph, undo: { isReplaying: false } }
-    observe()
-    graph.onNodeEvents({
-      previewUpdated: onPreviewed,
-      updated: onUpdated,
-      deleted: onDeleted,
-      reparented: onMoved,
-      reordered: (id, _parentId, _index, from) => onMoved(id, from)
-    })
-  }
-
-  return { onRecord, bind, follow }
+  return { onRecord, bind, follow, flush: writeRestructured }
 }
 
 /**

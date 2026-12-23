@@ -25,7 +25,7 @@ export const UNSAFE_OR_HIDDEN_TAGS: ReadonlySet<string> = new Set([
 
 const URL_ATTRIBUTES = new Set(['action', 'formaction', 'href', 'poster', 'src', 'xlink:href'])
 const SCRIPT_URL =
-  /^(?:javascript|vbscript):|^data:(?!image\/(?:png|jpe?g|gif|webp|avif|svg\+xml)[;,])/i
+  /^(?:javascript|vbscript):|^data:(?!(?:image\/(?:png|jpe?g|gif|webp|avif|svg\+xml)|video\/(?:mp4|webm|ogg))[;,])/i
 
 /** How much of a URL {@link SCRIPT_URL} reads: its scheme and a data URL's type. */
 const URL_HEAD = 64

@@ -88,6 +88,11 @@ export interface HTMLRule {
   /** For an `@media` about the width of the window, the widths it applies at, in pixels. */
   min?: number | null
   max?: number | null
+  /**
+   * Which of its selectors are not understood, so {@link HTMLSource.styles} leaves out what they
+   * style; absent for a rule that styles no element, such as `@font-face`.
+   */
+  unread?: string[]
 }
 
 export interface HTMLDeclaration {
@@ -277,8 +282,18 @@ export class HTMLSource {
 
   /** The rules for an element's states, narrow windows and pseudo-elements; the last one wins. */
   states(id: number): HTMLState[] {
+    return this.toldRules(id, false)
+  }
+
+  /** Every rule of the page for an element, those at rest among its states; the last one wins. */
+  styles(id: number): HTMLState[] {
+    return this.toldRules(id, true)
+  }
+
+  private toldRules(id: number, rest: boolean): HTMLState[] {
     const { engine, handle } = this
-    return JSON.parse(decoder.decode(takeResult(engine, engine.engine_source_states(handle, id))))
+    const answer = takeResult(engine, engine.engine_source_states(handle, id, Number(rest)))
+    return JSON.parse(decoder.decode(answer))
   }
 
   /**

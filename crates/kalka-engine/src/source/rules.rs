@@ -109,7 +109,8 @@ impl Source {
     }
 
     /// The rules as JSON: `[{ selector, around, declarations: [{ name, value, important }] }]`,
-    /// an `@media` about the width of the window with the widths it applies at, `min` and `max`.
+    /// an `@media` about the width of the window with the widths it applies at, `min` and `max`,
+    /// and one that styles elements with the selectors not understood, if any, as `unread`.
     pub fn rules(&self) -> String {
         let text = |range: &Range<usize>| &self.text[range.clone()];
         let mut json = Json::new();
@@ -123,6 +124,13 @@ impl Source {
             }
             json.end_array();
             rule.write_declarations(&self.text, &mut json);
+            if let Some(unread) = self.unread(&rule) {
+                json.key("unread").begin_array();
+                for selector in unread {
+                    json.string(selector);
+                }
+                json.end_array();
+            }
             if let Media::Widths(widths) = self.media_of(&rule.prelude) {
                 json.key("min").number_or_null(widths.min);
                 json.key("max").number_or_null(widths.max);
