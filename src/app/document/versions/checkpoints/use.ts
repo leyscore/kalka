@@ -19,6 +19,7 @@ import {
   type CheckpointKind,
   type CheckpointMeta
 } from './store'
+import { pagesInFile, rememberUnread, unreadIn } from './unread-pages'
 
 /**
  * Version history for a document Git does not keep, as Figma keeps one for every file: while it
@@ -71,6 +72,9 @@ export async function captureCheckpoint(
   kind: CheckpointKind,
   label: string | null = null
 ): Promise<CheckpointMeta> {
+  const { graph } = store
+  // Taken before the writing, so that a page opened meanwhile counts as opened.
+  const unread = pagesInFile(graph)
   const bytes = await writeVersion(store, kind === 'auto')
   const meta: CheckpointMeta = {
     id: randomHex(16),
@@ -82,6 +86,7 @@ export async function captureCheckpoint(
     byteLength: bytes.byteLength
   }
   await writeCheckpoint(meta, bytes)
+  rememberUnread(graph, meta.id, unread)
   written.value++
   return meta
 }
@@ -105,7 +110,7 @@ export async function restoreCheckpoint(
 ): Promise<void> {
   const incoming = await readCheckpointGraph(checkpoint)
   await captureCheckpoint(store, 'restore', before)
-  replaceDocumentContent(store.graph, incoming)
+  replaceDocumentContent(store.graph, incoming, unreadIn(store.graph, checkpoint.id))
   store.refreshVariables({ variables: store.graph.variables.keys() })
   const pages = store.graph.getPages()
   const first = pages.at(0)

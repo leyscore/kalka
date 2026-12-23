@@ -227,8 +227,12 @@ export interface PageWidths {
   max: number | null
 }
 
+const widthsOf = new WeakMap<WrittenHTML, PageWidths[]>()
+
 /** The window widths a page has rules for, each once, in the order they are written. */
 export function pageWidths(written: WrittenHTML): PageWidths[] {
+  const known = widthsOf.get(written)
+  if (known) return known
   const widths = new Map<string, PageWidths>()
   for (const { selector, min = null, max = null } of writtenSource(written)?.rules() ?? []) {
     if (min === null && max === null) continue
@@ -236,5 +240,14 @@ export function pageWidths(written: WrittenHTML): PageWidths[] {
     const key = query.replaceAll(/\s+/g, '')
     if (!widths.has(key)) widths.set(key, { query, min, max })
   }
-  return [...widths.values()]
+  const found = [...widths.values()]
+  widthsOf.set(written, found)
+  return found
+}
+
+/** Whether some rule for the window's width applies in a window of one width and not the other. */
+export function changesBetween(written: WrittenHTML, from: number, to: number): boolean {
+  const applies = (media: PageWidths, width: number) =>
+    mayShowAtRest({ media: [{ text: '', ...media }], states: [], pseudo: null }, width)
+  return pageWidths(written).some((media) => applies(media, from) !== applies(media, to))
 }

@@ -48,8 +48,8 @@ export const SLICE_MS = 8
 /**
  * Drives the projector's artboard tiers from the canvas: the view each frame, whether it rests,
  * and the work that waits for the view to rest, in short slices: laying out artboards that
- * sleep and were never laid out, and taking their snapshots and thumbnails, those on screen
- * first.
+ * sleep and were never laid out, indexing where the page's layers are, and taking the artboards'
+ * snapshots and thumbnails, those on screen first.
  */
 export class ArtboardTierWork {
   private movedAt = Number.NEGATIVE_INFINITY
@@ -76,9 +76,13 @@ export class ArtboardTierWork {
      * desktop captures in another window among them, would be taken again for each character
      * and thrown away at the next.
      */
-    private readonly editing: Pick<EditorState, 'transforming' | 'editingTextId'> = {
+    private readonly editing: Pick<
+      EditorState,
+      'transforming' | 'editingTextId' | 'currentPageId'
+    > = {
       transforming: false,
-      editingTextId: null
+      editingTextId: null,
+      currentPageId: ''
     }
   ) {}
 
@@ -181,7 +185,14 @@ export class ArtboardTierWork {
   }
 
   private get hasIdleWork(): boolean {
-    return this.projector.nextUnmeasured() !== null || this.projector.needsCapture
+    return this.projector.nextUnmeasured() !== null || this.unindexed || this.projector.needsCapture
+  }
+
+  /** Whether the page on screen still has layers to index before the pointer looks them up. */
+  private get unindexed(): boolean {
+    const page = this.editing.currentPageId
+    const graph = this.getGraph()
+    return graph.hasNode(page) && !graph.layerIndex.isReady(page)
   }
 
   private scheduleIdle(): void {
@@ -233,6 +244,10 @@ export class ArtboardTierWork {
         const graph = this.getGraph()
         graph.applyDerivedLayoutDuring(() => computeLayout(graph, unmeasured))
         this.projector.markMeasured(unmeasured)
+        continue
+      }
+      if (this.unindexed) {
+        this.getGraph().layerIndex.prepare(this.editing.currentPageId)
         continue
       }
       if (!this.projector.needsCapture) break

@@ -173,6 +173,12 @@ const nextTask = () =>
 const KEYED_AT_ONCE = 2000
 
 /**
+ * Layers read and written out in one task. An artboard of a thousand took 65 ms in one go, which
+ * dropped the first frames of a drag that began while the page took its thumbnails.
+ */
+const READ_IN_A_TASK = 100
+
+/**
  * What a layer holds that the page never draws from: the file's own record of it, kept to write
  * the file back, and glyph outlines the file drew its text with. Together they were most of a
  * megabyte an artboard, hashed for each one a document opened.
@@ -197,16 +203,22 @@ export async function thumbnailKey(
   const ids = [nodeId, ...graph.idsInside(nodeId)]
   const head = `${THUMBNAIL_FORMAT}\n${context}\n`
   const digests: string[] = []
-  for (let start = 0; start < ids.length; start += KEYED_AT_ONCE) {
+  let layers: string[] = []
+  for (let start = 0; start < ids.length; start += READ_IN_A_TASK) {
     // A layer read stays in memory until the task that read it ends.
     if (start > 0) await nextTask()
-    const nodes = ids.slice(start, start + KEYED_AT_ONCE).flatMap((id) => {
+    for (const id of ids.slice(start, start + READ_IN_A_TASK)) {
       const node = graph.getNode(id)
+      if (!node) continue
       // Where an artboard lies on the page changes nothing it draws.
-      if (id === nodeId) return node ? [omit(node, [...UNDRAWN, 'x', 'y'])] : []
-      return node ? [omit(node, UNDRAWN)] : []
-    })
-    digests.push(await sha256(head + JSON.stringify(nodes)))
+      const undrawn = id === nodeId ? [...UNDRAWN, 'x' as const, 'y' as const] : UNDRAWN
+      layers.push(JSON.stringify(omit(node, undrawn)))
+    }
+    const read = start + READ_IN_A_TASK
+    if (read % KEYED_AT_ONCE === 0 || read >= ids.length) {
+      digests.push(await sha256(`${head}[${layers.join(',')}]`))
+      layers = []
+    }
   }
   return digests.length > 1 ? sha256(head + digests.join('\n')) : digests[0]
 }

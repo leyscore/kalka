@@ -194,6 +194,25 @@ describe('layer index', () => {
     expectSameAnswers(graph, random, other.id, 30, 0)
   })
 
+  test('a page indexed ahead has nothing left to index when a point is looked up', () => {
+    const { graph } = buildDocument(5)
+    const page = graph.getPages()[0].id
+    expect(graph.layerIndex.isReady(page)).toBe(true)
+    graph.layerIndex.minLayers = 0
+    graph.layerIndex.buildStep = 40
+    expect(graph.layerIndex.isReady(page)).toBe(false)
+    let steps = 0
+    while (!graph.layerIndex.isReady(page) && steps < 100) {
+      graph.layerIndex.prepare(page)
+      steps++
+    }
+    expect(steps).toBeGreaterThan(1)
+    expect(steps).toBeLessThan(100)
+    expect(graph.layerIndex.around(page, 10, 10, 0)).toBeDefined()
+    graph.layerIndex.reset()
+    expect(graph.layerIndex.isReady(page)).toBe(false)
+  })
+
   test('a new size moves the layers inside only when the container is rotated or flipped', () => {
     const graph = new SceneGraph()
     const [page] = graph.getPages()

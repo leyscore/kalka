@@ -7,6 +7,7 @@ import { createEditorStore } from '@/app/editor/session'
 import { presenceOf } from '@/app/presence/registry'
 
 import { createMemoryRooms } from '#tests/helpers/collab/memory-transport'
+import { layersByPage, openSiteOnFirstPage, SITE_LAYERS } from '#tests/helpers/fig/site'
 
 const cleanUp: (() => void)[] = []
 afterEach(() => {
@@ -66,6 +67,16 @@ describe('a shared document', () => {
     expect(guest.store.graph.rootId).toBe(host.store.graph.rootId)
     expect(guest.has('card')).toBe(true)
     expect(guest.store.state.documentName).toBe('Shop')
+  })
+
+  test('arrives with the pages its .fig has and nobody opened yet', async () => {
+    const { share, join, settle } = network()
+    const site = await openSiteOnFirstPage()
+    share('a', 'Site', ({ store }) => store.replaceGraph(site))
+    const guest = join('a')
+    await settle()
+    await settle()
+    expect(layersByPage(guest.store.graph)).toEqual(SITE_LAYERS)
   })
 
   test('is drawn in by both, even a file opened in the tab since', async () => {
