@@ -4,6 +4,8 @@ import * as v from 'valibot'
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 import { changedLayerFields, diffVariables } from '@kalka/scene-graph/diff'
 
+import { isReaderPagePending } from '#core/kiwi/fig/session/document-state'
+
 import { PROJECT_FILE, STYLES_FILE, TOKENS_CSS_FILE, TOKENS_FILE } from './constants'
 import { readKalkaFolder, type KalkaFile } from './folder'
 import { parseProject, type Project } from './project'
@@ -102,6 +104,8 @@ export function keepUnchangedKalkaFiles(
     const previousFiles = new Map(previousProject.pages.map((page) => [page.id, page.file]))
     for (const page of writtenProject.pages) {
       if (previousFiles.get(page.id) !== page.file) continue
+      // Still in the file the document was opened from: here it is empty, and the write is not.
+      if (isReaderPagePending(graph, page.id)) continue
       if (hasOlderBlurs(previousProject, previous.get(page.file))) continue
       const a = before.getNode(page.id)
       const b = graph.getNode(page.id)
