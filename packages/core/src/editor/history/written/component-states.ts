@@ -44,11 +44,14 @@ function* pairs(
   for (const [at, id] of layer.childIds.entries()) {
     const child = graph.getNode(id)
     const same = graph.getNode(origin.childIds[at])
-    if (child && same && child.type === same.type) yield* pairs(graph, child, same)
+    if (same && child?.type === same.type) yield* pairs(graph, child, same)
   }
 }
 
 const VARIABLE = /var\(\s*(--[\w-]+)\s*(?:,((?:[^()]|\([^()]*\))*))?\)/g
+
+/** How many variables deep a value is looked for. */
+const MOST_VARIABLES = 8
 
 /** The code of a component, as it says how its elements look at rest. */
 class ComponentCode {
@@ -82,17 +85,20 @@ class ComponentCode {
   }
 
   /** A value with the component's own variables in it replaced; undefined when one is unknown. */
-  resolved(element: number, value: string): string | undefined {
-    let known = true
-    let text = value
+  resolved(element: number, value: string, depth = 0): string | undefined {
+    if (!value.includes('var(')) return value
     // Variables are said with others; one said with itself never ends.
-    for (let depth = 0; depth < 8 && known && text.includes('var('); depth++)
-      text = text.replace(VARIABLE, (_whole, name: string, other?: string) => {
-        const said = this.variable(element, name) ?? other?.trim()
-        known &&= said !== undefined
-        return said ?? ''
-      })
-    return known && !text.includes('var(') ? text : undefined
+    if (depth === MOST_VARIABLES) return undefined
+    const unknown: string[] = []
+    const text = value.replace(VARIABLE, (_whole, name: string, other?: string) => {
+      const said = this.variable(element, name) ?? other?.trim()
+      if (said === undefined) unknown.push(name)
+      return said ?? ''
+    })
+    // One written in a way this does not read is as good as unknown.
+    return unknown.length > 0 || text === value
+      ? undefined
+      : this.resolved(element, text, depth + 1)
   }
 }
 
@@ -167,11 +173,11 @@ export class ComponentStates {
       .getChildren(from.layer.id)
       .some((child) => child.writtenElement === null)
     return elementStates(from).flatMap((said) => {
-      const [state, ...more] = said.states
+      const state = said.states.at(0)
       const of = state && elements.get(state.element)
       const media = mediaOf(said)
       const shows = said.media.length > 0 && mayShowAtRest(said, this.artboard.width)
-      const isLeftOut = more.length > 0 || (state && of === undefined) || media === undefined
+      const isLeftOut = said.states.length > 1 || (state && of === undefined) || media === undefined
       if (isLeftOut || shows || (said.pseudo && drawsPseudo)) return []
       const values = said.values.flatMap(({ name, value }) => {
         const text = name.startsWith('--') ? undefined : origin.resolved(from.element, value)

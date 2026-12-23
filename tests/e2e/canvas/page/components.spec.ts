@@ -115,7 +115,7 @@ test('a page that uses a component keeps its code, with the component in it', as
 test('an instance in a page looks under the pointer as its component does', async ({ page }) => {
   await writePage(
     page,
-    `<style>:root { --hot: rgb(200, 0, 0) }
+    `<style>:root { --hot: #C80000 }
 .card { display: inline-flex; padding: 12px; background: white; transition: background .2s }
 .card:hover { background: var(--hot) } .card:hover span { color: blue }
 .card::before { content: "→" } .card:hover::before { color: red }
