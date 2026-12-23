@@ -35,6 +35,9 @@ export const notificationMessageDefaults = {
   autosaveFailed: params(
     'Could not autosave “{name}”: {error}. Your latest changes are not in the file yet.'
   ),
+  documentTooLarge: params(
+    '“{name}” is too large to be written whole. Keep it in the .fig file it was opened from, where saving works.'
+  ),
   folderHoldsOtherFiles: params(
     '“{name}” already holds other files. Save the document under a new folder name.'
   ),

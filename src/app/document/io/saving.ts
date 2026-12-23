@@ -1,4 +1,5 @@
 import type { Editor } from '@kalka/core/editor'
+import { DocumentTooLargeError } from '@kalka/core/io/formats/fig'
 import { figmaLosses } from '@kalka/fig'
 
 import { createAutosave } from '@/app/document/autosave'
@@ -171,6 +172,9 @@ export function createDocumentSaving({ editor, state, watcher, onChangedOutside 
     try {
       moveTo(next, documentName)
       saved = await saveFigFile()
+    } catch (error) {
+      if (!(error instanceof DocumentTooLargeError)) throw error
+      toast.error(notificationMessages.get().documentTooLarge({ name: before.documentName }))
     } finally {
       moving = false
       if (!saved) moveTo(before.place, before.documentName)
