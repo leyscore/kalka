@@ -1,6 +1,6 @@
 # Kalka
 
-Kalka: a design editor whose canvas is real HTML and CSS. Vue 3 app; each artboard is a sandboxed iframe the browser lays out and paints; an SVG overlay draws the editor's feedback. The browser is also the only layout engine, off screen too. CanvasKit (Skia WASM) remains for raster export, thumbnails and boolean geometry. Electron desktop app, also runs in the browser. Bun workspace monorepo. Forked from OpenPencil.
+Kalka: a design editor whose canvas is real HTML and CSS. Vue 3 app; each artboard is a sandboxed iframe the browser lays out and paints; an SVG overlay draws the editor's feedback. The browser is also the only layout engine, off screen too. CanvasKit (Skia WASM) remains for raster export, thumbnails and boolean geometry. Electron desktop app, also runs in the browser. Bun workspace monorepo.
 
 Every folder in the map below may have a guide of its own. **Before you change a file, read this page and the guide of its folder.** Paths are given from the root of the repository. How to set up, commit and open a pull request is in `CONTRIBUTING.md`.
 
