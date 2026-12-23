@@ -4,8 +4,8 @@ import { SceneGraph } from '@kalka/scene-graph'
 const PAGES = ['Home', 'Pricing', 'About']
 
 /** What each page of the site holds, by name. */
-export const SITE_LAYERS = Object.fromEntries(
-  PAGES.map((name) => [name, [`${name} card`, `${name} title`]] as const)
+export const SITE_LAYERS: Record<string, string[]> = Object.fromEntries(
+  PAGES.map((name) => [name, [`${name} card`, `${name} title`]])
 )
 
 /** A `.fig` of three pages as the app opens it: the first is loaded, the others still in the file. */
