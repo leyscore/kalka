@@ -57,7 +57,10 @@ function withVariables(value: string, valueOf: (name: string) => string): string
  * without the page's code, has nothing around it that defines them. One the page does not define
  * stays, for the document's own variable of that name to set, as in the Fresh library.
  */
-export function fillVariables({ inlineStyle }: DesignElement, computed: CSSStyleDeclaration): void {
+export function fillVariables(
+  { inlineStyle }: Pick<DesignElement, 'inlineStyle'>,
+  computed: Pick<CSSStyleDeclaration, 'getPropertyValue'>
+): void {
   if (!inlineStyle) return
   for (const [property, value] of Object.entries(inlineStyle))
     inlineStyle[property] = withVariables(value, (name) => computed.getPropertyValue(name))

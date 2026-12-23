@@ -1,16 +1,13 @@
 import { expect, test } from 'bun:test'
 
 import { fillVariables } from '#dom-css/runtime/measure/settle'
-import type { DesignElement } from '#dom-css/types'
 
 /** What `written` becomes in a page that sets --amber and --line. */
 function filled(written: string) {
   const set: Record<string, string> = { '--amber': ' #e3a154', '--line': 'rgb(42, 42, 46)' }
-  const element = { inlineStyle: { background: written } } as unknown as DesignElement
-  fillVariables(element, {
-    getPropertyValue: (name: string) => set[name] ?? ''
-  } as CSSStyleDeclaration)
-  return element.inlineStyle?.background
+  const inlineStyle: Record<string, string> = { background: written }
+  fillVariables({ inlineStyle }, { getPropertyValue: (name) => set[name] ?? '' })
+  return inlineStyle.background
 }
 
 test('fills in the variables that the page sets', () => {
