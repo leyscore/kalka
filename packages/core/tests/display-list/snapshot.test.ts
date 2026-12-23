@@ -4,7 +4,7 @@ import { captured, type TestBox } from '#core-tests/display-list/capture'
 
 import { OWN_BACKGROUND_ATTR } from '@kalka/scene-graph'
 
-import { displayListFromSnapshot, type DisplayOp } from '#core/display-list'
+import { displayListFromSnapshot, type DisplayOp, type DisplayRect } from '#core/display-list'
 
 const PAGE: TestBox[] = [
   { name: 'HTML', parent: -1, bounds: [0, 0, 200, 100] },
@@ -254,7 +254,7 @@ describe('displayListFromSnapshot', () => {
 describe('the background of a page drawn from its code', () => {
   const RED = 'rgb(255, 0, 0)'
   const BLUE = 'rgb(0, 0, 255)'
-  const PAGE_RECT = [0, 0, 200, 100]
+  const PAGE_RECT: DisplayRect = [0, 0, 200, 100]
 
   function pageOf(
     html: TestBox['styles'],
