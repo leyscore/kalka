@@ -37,7 +37,8 @@ const CARD = `(() => { const s = window.kalka.getStore(), g = s.graph, top = ${T
   const nested = inside > 200, id = nested ? g.getNode(top).childIds[0] : top, n = g.getNode(id), p = g.getAbsolutePosition(id), r = (${BOX}).getBoundingClientRect()
   s.state.zoom = nested ? 1 : .25; s.state.panX = r.width / 2 - (p.x + n.width / 2) * s.state.zoom; s.state.panY = r.height / 2 - (p.y + n.height / 2) * s.state.zoom; s.requestRepaint(); return id })()`
 const AT = (id) => `(() => { const s = window.kalka.getStore(), g = s.graph, n = g.getNode(${JSON.stringify(id)}), p = g.getAbsolutePosition(n.id), r = (${BOX}).getBoundingClientRect(), { panX, panY, zoom } = s.state
-  return { id: n.id, x: r.x + (p.x + n.width * .5) * zoom + panX, y: r.y + (p.y + n.height * .5) * zoom + panY, cornerX: r.x + (p.x + n.width) * zoom + panX, cornerY: r.y + (p.y + n.height) * zoom + panY, cx: r.x + r.width / 2, cy: r.y + r.height / 2 } })()`
+  const kid = n.parentId === s.state.currentPageId ? n.childIds.map((i) => g.getNode(i)).find((c) => c?.visible) : null, hx = kid ? kid.x + kid.width / 2 : n.width * .5, hy = kid ? kid.y + kid.height / 2 : n.height * .5
+  return { id: n.id, x: r.x + (p.x + hx) * zoom + panX, y: r.y + (p.y + hy) * zoom + panY, cornerX: r.x + (p.x + n.width) * zoom + panX, cornerY: r.y + (p.y + n.height) * zoom + panY, cx: r.x + r.width / 2, cy: r.y + r.height / 2 } })()`
 const SHAPE = (id) => `(() => { const n = window.kalka.getStore().graph.getNode(${JSON.stringify(id)}); return [n.x, n.y, n.width, n.height].join() })()`
 
 async function measure(page, browser, refresh, name, gesture) {
@@ -119,7 +120,7 @@ for (const fig of positionals.map((p) => resolve(p))) for (let round = 1; round 
   if (!existsSync(fig)) throw new Error(`Introuvable : ${fig}`)
   const name = basename(fig)
   try {
-    const run = await attempt(fig, join(profiles, name), join(out, `${name}-${round}.png`)); report.runs.push({ name, round, ...run })
+    const run = await attempt(fig, join(profiles, `${name}-${round}`), join(out, `${name}-${round}.png`)); report.runs.push({ name, round, ...run })
     console.log(`\n${name}, passage ${round}, ${run.calques} calques, écran ${run.ecran}, ${run.refresh} ms par image, ${run.gpu?.carte ?? ''}`)
     for (const r of run.rows) console.log(`${r.geste} : ${r.fps} images/s, ${r.perdues} % perdues, médiane ${r.mediane}, p95 ${r.p95}, max ${r.max} ms${r.relachement ? `, relâchement ${r.relachement} ms` : ''}${r.fait === false ? ' [GESTE SANS EFFET]' : ''}${r.porte === false ? ' [page non portée]' : ''}`)
   } catch (error) { report.runs.push({ name, round, erreur: String(error) }); console.log(`${name} ${round} : ÉCHEC ${error}`) }
