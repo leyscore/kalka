@@ -78,6 +78,7 @@
 
 ### Fixed
 
+- A page written as HTML whose rules are in cascade layers, as Tailwind 4 writes them, keeps the layout of its outermost element: a `main` laid out as a row no longer comes out as a column.
 - A `.fig` of several pages saved as `.kalka`, duplicated, kept as a version or shared live before all its pages were opened keeps what they hold: those never opened were written empty. The `.fig` itself was never changed.
 - Moving over, dragging in and panning a file of tens of thousands of layers stays smooth: the pointer finds its layers without a pause, and every screen becomes a picture once the whole page is in view.
 - With several layers selected, a press on one of them moves them all. Near the unseen handles of one, which on small layers was everywhere, it resized that one alone.
