@@ -12,7 +12,9 @@ export const chatProfileTheme = tv({
     // In a narrow composer the name stays, since it says what answers; the creature and the arrow give way.
     triggerName: 'min-w-0 truncate text-xs font-medium text-surface',
     triggerMeta: 'hidden min-w-0 truncate text-xs text-muted @[14rem]:inline',
-    triggerChevron: 'hidden size-2.5 shrink-0 @[10rem]:block'
+    triggerChevron: 'hidden size-2.5 shrink-0 @[10rem]:block',
+    /** At the end of the menu's last line: the way to set models up. */
+    manage: 'ml-auto min-w-0 text-xs text-muted'
   }
 })
 
@@ -45,9 +47,8 @@ export const chatModelMenuTheme = tv({
     effort:
       'flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 outline-none select-none data-[highlighted]:bg-hover',
     footer:
-      'flex shrink-0 items-center justify-between gap-3 border-t border-hairline py-1 pr-1 pl-3',
+      'flex shrink-0 items-center justify-between gap-3 min-h-9 border-t border-hairline py-1 pr-1 pl-3 max-[30rem]:has-[>span:only-child]:hidden',
     keys: 'flex gap-3 text-xs whitespace-nowrap text-muted max-[30rem]:hidden',
-    key: 'font-sans text-surface',
-    manage: 'ml-auto min-w-0 text-xs text-muted'
+    key: 'font-sans text-surface'
   }
 })

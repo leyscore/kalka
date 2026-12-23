@@ -52,7 +52,7 @@ test('the number of agents at once and their model are kept', async ({ settings 
   const count = settings.choice('Agents at the same time')
   await settings.open('Agent')
   await expect(count).toHaveText('3')
-  await expect(settings.choice('Added agents')).toHaveText('Same as the agent')
+  await expect(settings.button('Added agents, Same as the agent')).toBeVisible()
 
   await settings.pick(count, '5')
   await settings.comeBack('Agent')

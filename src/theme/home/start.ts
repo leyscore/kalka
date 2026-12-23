@@ -8,7 +8,7 @@ export const homeHero = {
   root: 'relative flex shrink-0 grow scroll-mt-14 flex-col items-center justify-center gap-5 px-1 py-10 text-center text-surface sm:px-4',
   title:
     'font-display text-[clamp(26px,3.2vw,34px)] leading-tight font-semibold tracking-[-0.03em] text-balance',
-  prompt: 'w-full max-w-[640px]',
+  prompt: 'w-full max-w-[760px]',
   /** A list page's files, centered in that panel as the team pages are, at Home's width. */
   listContent: 'mx-auto w-full max-w-[1040px]',
   /** The files, under the start block on Home or filling the page of a list. */
@@ -69,10 +69,10 @@ export const sizeChip = tv({
 })
 
 /** The sizes in columns, narrower than the request over them. */
-export const homeSizes = 'grid w-full max-w-[600px] grid-cols-2 gap-2 sm:grid-cols-3'
+export const homeSizes = 'grid w-full max-w-[720px] grid-cols-2 gap-2 sm:grid-cols-3'
 
 /** The ways to bring something in, as quiet text buttons on two centered lines. */
-export const homeActions = 'flex max-w-[660px] flex-wrap items-center justify-center gap-x-1'
+export const homeActions = 'flex max-w-[760px] flex-wrap items-center justify-center gap-x-1'
 export const homeAction =
   'inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg px-2.5 text-sm font-medium text-label transition-colors outline-none hover:bg-hover hover:text-surface focus-visible:ring-2 focus-visible:ring-panel-focus'
 

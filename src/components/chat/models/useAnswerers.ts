@@ -1,8 +1,8 @@
-import { compact, partition } from 'es-toolkit/array'
+import { partition } from 'es-toolkit/array'
 import { computed } from 'vue'
 
-import { ACP_AGENTS, AI_PROVIDERS, type ACPAgentID } from '@kalka/core/constants'
-import { fuzzySearch, useAIMessages } from '@kalka/vue'
+import { ACP_AGENTS, type ACPAgentID } from '@kalka/core/constants'
+import { useAIMessages } from '@kalka/vue'
 
 import { AGENT_DEFAULT, chosenOption } from '@/app/ai/acp/offer'
 import { agentOffers } from '@/app/ai/chat/agent-offers'
@@ -16,18 +16,11 @@ import {
   type AIModelProfile,
   type AIModelProfileId
 } from '@/app/ai/models'
-import { groupInOrder } from '@/components/ui/select/options'
+
+import { modelLine, type ModelLine } from './lines'
 
 /** One line of the menu: a model, and what runs it. */
-export interface Answerer {
-  key: string
-  group: string
-  name: string
-  about: string
-  provider: string
-  /** How much it reads at once, when the agent says. */
-  context?: string
-  sees: boolean
+export interface Answerer extends ModelLine {
   profileId: AIModelProfileId
   /** The model to give a coding agent that lets one be chosen. */
   model?: { agent: ACPAgentID; value: string }
@@ -39,31 +32,15 @@ export function codingAgent(profile: AIModelProfile | null): ACPAgentID | null {
   return ACP_AGENTS.find(({ id }) => `acp:${id}` === providerID)?.id ?? null
 }
 
-/** The model a profile runs on and who provides it, by the names the catalog gives them. */
-function source(profile: AIModelProfile, providerID: string): string {
-  const provider = AI_PROVIDERS.find(({ id }) => id === providerID)
-  const model = profile.customModelID || profile.modelID
-  const known = provider?.models.find(({ id }) => id === model)
-  return compact([known?.name || model, provider?.name ?? providerID]).join(', ')
-}
-
 /** Who can answer in this conversation, down to the model, and who does. */
 export function useAnswerers() {
   const t = useAIMessages()
   const { agentChoices } = useAIChat()
 
-  function lineOf(profile: AIModelProfile, group: string): Answerer {
-    const provider = modelConnection(profile.connectionId)?.providerID ?? ''
-    return {
-      key: profile.id,
-      group,
-      name: profile.name,
-      about: source(profile, provider),
-      provider,
-      sees: profile.capabilities.includes('vision'),
-      profileId: profile.id
-    }
-  }
+  const lineOf = (profile: AIModelProfile, group: string): Answerer => ({
+    ...modelLine(profile, group),
+    profileId: profile.id
+  })
 
   /** A connected agent: its models once it has said which, or the agent alone. */
   function agentLines(profile: AIModelProfile): Answerer[] {
@@ -115,17 +92,11 @@ export function useAnswerers() {
     answerers,
     current,
     currentName,
-    /** The lines a search leaves, under who runs them. */
-    groupsFor(query: string): [string, Answerer[]][] {
-      const term = query.trim()
-      const found = term
-        ? fuzzySearch(answerers.value, ['name', 'about', 'group'], term)
-        : answerers.value
-      return groupInOrder(found)
-    },
-    choose({ model, profileId }: Answerer): void {
-      if (model) agentChoices.choose(model.agent, { model: model.value })
-      setModelRoleAssignment('design', profileId)
+    choose(key: string): void {
+      const line = answerers.value.find((known) => known.key === key)
+      if (!line) return
+      if (line.model) agentChoices.choose(line.model.agent, { model: line.model.value })
+      setModelRoleAssignment('design', line.profileId)
     }
   }
 }
