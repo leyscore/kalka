@@ -31,6 +31,7 @@ import { isLeftOut, OpenedOnCanvas } from './opened'
 import { setArtboardOutlines } from './outlines'
 import type { ArtboardOverview } from './overview'
 import { PatternUsers } from './patterns'
+import { readShifts } from './shifts'
 import { ArtboardSlot } from './slot'
 import { ArtboardSlots, type ArtboardSlotsHost, type ProjectorView } from './slots'
 import type { ThumbnailCache } from './thumbnails'
@@ -790,6 +791,14 @@ export class DomSceneProjector {
       setClosedBoxes(this.graph, artboardId, closed)
       return readDrawn()
     })
+  }
+
+  /** How far an artboard draws its layers from their places, once those are read. */
+  shiftsIn(artboardId: string): Map<string, Vector> {
+    const root = this.elements.get(artboardId)
+    if (!root) return new Map()
+    const written = this.artboards.get(artboardId)?.written
+    return readShifts(root, written?.html, (id) => this.graph.getNode(id))
   }
 
   /** A layer's element, or that of its closest drawn parent when it has none now. */

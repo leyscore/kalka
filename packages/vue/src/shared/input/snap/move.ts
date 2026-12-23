@@ -1,10 +1,6 @@
 import type { Editor } from '@kalka/core/editor'
-import {
-  getAxisAlignedBoundsThrough,
-  getNodeLocalMatrix,
-  getParentWorldMatrix
-} from '@kalka/scene-graph/coordinate'
-import Matrix from '@kalka/scene-graph/matrix'
+import { drawnLayers } from '@kalka/scene-graph'
+import { getAxisAlignedWorldBounds } from '@kalka/scene-graph/coordinate'
 import type { Rect, Vector } from '@kalka/scene-graph/primitives'
 
 import { resolveObjectPixelSnap, worldDeltaToParentLocal } from '#vue/shared/input/snap'
@@ -14,13 +10,15 @@ import type { DragMove } from '#vue/shared/input/types'
 /** The box on the canvas around the dragged layers, `delta` away from where they were pressed. */
 function movedBounds(drag: DragMove, delta: Vector, editor: Editor): Rect | null {
   const { graph } = editor
+  const drawn = drawnLayers(graph)
   const box = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity }
   for (const [id, pressed] of drag.originals) {
     const node = graph.getNode(id)
     if (!node) continue
-    const parent = getParentWorldMatrix(graph.getNode(node.parentId ?? ''), graph)
-    const toCanvas = Matrix.multiply(parent, getNodeLocalMatrix(node, pressed))
-    const { x, y, width, height } = getAxisAlignedBoundsThrough(toCanvas, node)
+    const { x, y, width, height } = getAxisAlignedWorldBounds(
+      { ...node, x: pressed.x, y: pressed.y },
+      drawn
+    )
     box.left = Math.min(box.left, x + delta.x)
     box.top = Math.min(box.top, y + delta.y)
     box.right = Math.max(box.right, x + delta.x + width)

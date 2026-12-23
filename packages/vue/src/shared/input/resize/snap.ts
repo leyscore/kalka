@@ -1,5 +1,5 @@
 import type { Editor } from '@kalka/core/editor'
-import type { SceneNode } from '@kalka/scene-graph'
+import { drawnLayers, type SceneNode } from '@kalka/scene-graph'
 import { getAxisAlignedWorldBounds, getWorldMatrix } from '@kalka/scene-graph/coordinate'
 import type { Rect } from '@kalka/scene-graph/primitives'
 
@@ -51,7 +51,7 @@ export function snapMovingEdges(
   }
 
   const edges = movedEdges(handle)
-  const bounds = getAxisAlignedWorldBounds({ ...node, ...rect }, editor.graph)
+  const bounds = getAxisAlignedWorldBounds({ ...node, ...rect }, drawnLayers(editor.graph))
   const moving = new Set([nodeId])
   const parentId = node.parentId ?? state.currentPageId
   const { layers, lines } = surroundingsOf(drag, parentId, editor, moving)

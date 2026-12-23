@@ -1,6 +1,7 @@
 import type { Editor } from '@kalka/core/editor'
 import { computeAccurateBounds, regenerateFillGeometry } from '@kalka/core/vector'
 import {
+  drawnLayers,
   cloneVectorNetwork,
   slotScope,
   transformVectorNetwork,
@@ -21,7 +22,10 @@ function original(editor: Editor, node: VectorLayer) {
   return {
     origNetwork: cloneVectorNetwork(vectorNetwork),
     origBounds: { x, y, width, height },
-    origAbsNetwork: transformVectorNetwork(getWorldMatrix(node, editor.graph), vectorNetwork)
+    origAbsNetwork: transformVectorNetwork(
+      getWorldMatrix(node, drawnLayers(editor.graph)),
+      vectorNetwork
+    )
   }
 }
 
@@ -73,7 +77,7 @@ export function createVectorEditLifecycle(editor: Editor, state: VectorEditState
   function commitNodeEditChanges(session: NodeEditState) {
     const node = editor.graph.getNode(session.nodeId)
     if (node?.type !== 'VECTOR' || vectorNetworksEqual(session, session.origAbsNetwork)) return
-    const toLayer = Matrix.invert(getWorldMatrix(node, editor.graph))
+    const toLayer = Matrix.invert(getWorldMatrix(node, drawnLayers(editor.graph)))
     if (!toLayer) return
     const changes = fitted(node, transformVectorNetwork(toLayer, session))
     editor.updateNodeWithUndo(node.id, changes, 'Edit vector')

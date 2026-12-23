@@ -1,7 +1,13 @@
 import { SpatialIndex } from '@kalka/engine'
 
 import type { SceneGraph, SceneNode } from './'
-import { getAxisAlignedBoundsThrough, getNodeLocalMatrix, getWorldMatrix } from './coordinate'
+import {
+  getAxisAlignedBoundsThrough,
+  getNodeLocalMatrix,
+  getWorldMatrix,
+  type LayerReader
+} from './coordinate'
+import { drawnLayers } from './drawn-shifts'
 import Matrix, { type Mat3 } from './matrix'
 
 /**
@@ -166,6 +172,10 @@ export class LayerIndex {
     return { layers, moving: this.moving }
   }
 
+  private get drawn(): LayerReader {
+    return drawnLayers(this.graph)
+  }
+
   private ensureTree(): SpatialIndex | null {
     if (this.tree === undefined) this.tree = SpatialIndex.create() ?? null
     return this.tree
@@ -194,7 +204,7 @@ export class LayerIndex {
   private indexStep(tree: SpatialIndex, page: SceneNode): boolean {
     if (this.building?.pageId !== page.id) {
       // Another page's build starts over when it is looked at again.
-      const world = getWorldMatrix(page, this.graph)
+      const world = getWorldMatrix(page, this.drawn)
       const pending = page.childIds.map((id) => ({ id, parentWorld: world })).reverse()
       this.building = { pageId: page.id, pending }
     }
@@ -243,7 +253,7 @@ export class LayerIndex {
       return
     }
     const parent = node.parentId ? this.graph.getNode(node.parentId) : undefined
-    const parentWorld = parent ? getWorldMatrix(parent, this.graph) : Matrix.identity()
+    const parentWorld = parent ? getWorldMatrix(parent, this.drawn) : Matrix.identity()
     this.writeTrees([{ id, parentWorld }], batch, seen, Number.POSITIVE_INFINITY)
   }
 
@@ -257,7 +267,7 @@ export class LayerIndex {
     }
     seen.add(id)
     const parent = node.parentId ? this.graph.getNode(node.parentId) : undefined
-    this.writeBox(node, parent ? getWorldMatrix(parent, this.graph) : Matrix.identity(), batch)
+    this.writeBox(node, parent ? getWorldMatrix(parent, this.drawn) : Matrix.identity(), batch)
   }
 
   /**
@@ -270,29 +280,37 @@ export class LayerIndex {
     seen: Set<string> | null,
     budget: number
   ): void {
+    const { drawn } = this
     for (let written = 0; written < budget; written++) {
       const next = pending.pop()
       if (!next) return
       const node = this.graph.getNode(next.id)
       if (!node || seen?.has(node.id)) continue
       seen?.add(node.id)
-      const world = this.writeBox(node, next.parentWorld, batch)
+      const world = this.writeBox(node, next.parentWorld, batch, drawn)
       for (let index = node.childIds.length - 1; index >= 0; index--)
         pending.push({ id: node.childIds[index], parentWorld: world })
     }
   }
 
   /** Writes the node's box; returns its world matrix. */
-  private writeBox(node: SceneNode, parentWorld: Mat3, batch: Batch): Mat3 {
+  private writeBox(
+    node: SceneNode,
+    parentWorld: Mat3,
+    batch: Batch,
+    { shiftOf }: LayerReader = this.drawn
+  ): Mat3 {
     const slot = this.slotOf(node.id)
+    const shift = shiftOf?.(node.id)
+    const place = shift ? { x: node.x + shift.x, y: node.y + shift.y } : node
     if (!node.rotation && !node.flipX && !node.flipY && isTranslation(parentWorld)) {
       // Most layers: a translation of their parent, so the box needs no matrix of its own.
-      const x = parentWorld[2] + node.x
-      const y = parentWorld[5] + node.y
+      const x = parentWorld[2] + place.x
+      const y = parentWorld[5] + place.y
       batch.push(slot, x - EDGE, y - EDGE, x + node.width + EDGE, y + node.height + EDGE)
       return node.childIds.length > 0 ? Matrix.translated(x, y) : parentWorld
     }
-    const world = Matrix.multiply(parentWorld, getNodeLocalMatrix(node))
+    const world = Matrix.multiply(parentWorld, getNodeLocalMatrix(node, place))
     const box = getAxisAlignedBoundsThrough(world, node)
     batch.push(
       slot,

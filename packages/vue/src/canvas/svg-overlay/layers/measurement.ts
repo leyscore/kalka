@@ -1,6 +1,6 @@
 import { computeMeasurementSegments, type MeasurementSegment } from '@kalka/core/canvas'
 import { viewportMatrix, type ViewportTransform } from '@kalka/core/geometry'
-import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
+import { drawnLayers, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
 import { getAxisAlignedWorldBounds, getWorldMatrix } from '@kalka/scene-graph/coordinate'
 import { computeBounds } from '@kalka/scene-graph/geometry'
 import Matrix from '@kalka/scene-graph/matrix'
@@ -72,7 +72,7 @@ export function measurementSegmentShapes(
 function selectedBounds(graph: SceneGraph, selectedIds: ReadonlySet<string>): Rect | null {
   const boxes = [...selectedIds].flatMap((id) => {
     const node = graph.getNode(id)
-    return node ? [getAxisAlignedWorldBounds(node, graph)] : []
+    return node ? [getAxisAlignedWorldBounds(node, drawnLayers(graph))] : []
   })
   return boxes.length > 0 ? computeBounds(boxes) : null
 }
@@ -81,7 +81,7 @@ function selectedBounds(graph: SceneGraph, selectedIds: ReadonlySet<string>): Re
 function targetOutline(context: OverlayContext, target: SceneNode): OverlayShape {
   const matrix = Matrix.multiply(
     viewportMatrix(context.view),
-    getWorldMatrix(target, context.graph)
+    getWorldMatrix(target, drawnLayers(context.graph))
   )
   const { width: w, height: h } = target
   return {
@@ -104,7 +104,10 @@ export function measurementsLayer(context: OverlayContext): OverlayShape[] {
   const target = graph.getNode(targetId)
   const from = selectedBounds(graph, selectedIds)
   if (!target || !from) return []
-  const segments = computeMeasurementSegments(from, getAxisAlignedWorldBounds(target, graph))
+  const segments = computeMeasurementSegments(
+    from,
+    getAxisAlignedWorldBounds(target, drawnLayers(graph))
+  )
   return [
     targetOutline(context, target),
     ...segments.flatMap((segment) =>

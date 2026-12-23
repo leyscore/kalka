@@ -73,6 +73,7 @@
 
 ### Fixed
 
+- An element its page draws away from its place, such as a dialog centered with `transform: translate(-50%, -50%)`, is selected, outlined, measured and dragged where it shows on the canvas. Its position and its code stay as written.
 - A page written as HTML hides the layers you hide, no longer takes the dark colors of your computer's theme on the canvas, shows to its end when it starts with a heading, and is as wide in Present as on the canvas when it is one element.
 - HTML that is pasted, opened from a file or a link, or brought in from Claude Design keeps the code it was written with, as pages an agent writes do.
 - A page that uses components of the library keeps its own code around them.
