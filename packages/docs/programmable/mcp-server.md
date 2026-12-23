@@ -144,7 +144,7 @@ For example, `{ "style": { "property": "background-color", "value": "#2F5BEA" },
 
 ## Figma-named tools {#figma-named-tools}
 
-Three read tools share their names, arguments, and meaning with the tools of Figma's Dev Mode MCP server, so prompts and agent skills written for Figma work against Kalka. Each also takes Figma's `fileKey`, `clientLanguages`, and `clientFrameworks` and ignores them: Kalka reads the open document. Node IDs are Kalka IDs such as `0:12`; the `0-12` form that Figma links use is accepted too. The [`use_figma`](#use-figma) write tool does the same for Plugin API scripts.
+Three read tools share their names, arguments, and meaning with the tools of Figma's Dev Mode MCP server, so prompts and agent skills written for Figma work against Kalka. Each also takes Figma's `fileKey`, `clientLanguages`, and `clientFrameworks` and ignores them: Kalka reads the open document. Node IDs are Kalka IDs such as `0:12`; the `0-12` form that Figma links use is accepted too. The [`use_figma`](#use-figma) write tool does the same for Plugin API scripts, where Kalka may run them.
 
 | Tool                   | Arguments                                                                                                                                                         | Returns                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -156,7 +156,9 @@ Library variables and styles are found once the document holds them, as it does 
 
 ### Writing with `use_figma` {#use-figma}
 
-`use_figma` runs Figma Plugin API JavaScript on the open document, as the tool of the same name on Figma's remote MCP server does, so scripts and skills written for it (such as Figma's `figma-use`) run locally. It is on by default, so agents and skills written for Figma work without setup. Like `eval` it runs code in the app with the document's full access, scoped to the open document; turn it off in Settings → MCP if you don't want agents to run scripts.
+`use_figma` runs Figma Plugin API JavaScript on the open document, as the tool of the same name on Figma's remote MCP server does, so scripts and skills written for it (such as Figma's `figma-use`) run locally. Like `eval` it runs code in the app with the document's full access, scoped to the open document.
+
+The installed desktop app offers neither `use_figma` nor `eval`, to the agents you connect or to its own chat: its security policy forbids running code from text, and no setting changes that. Agents draw there with [`write_html`, `render` and the other tools](../reference/mcp-tools). The app started from a checkout in development has `use_figma` on by default, and **Settings → MCP** turns it off. To run a Plugin API script on a design file, use [`kalka eval`](/programmable/cli/scripting) with the file.
 
 | Argument                               | Meaning                                                                                                                                                                                                                                                              |
 | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -234,7 +236,7 @@ These variables change that:
 | `KALKA_MCP_DISCOVERY_PATH` | Where the file with the token is                                                                    |
 | `KALKA_MCP_AUTH_TOKEN`     | A token of your own. Set but empty, it turns the check off, for a socket you trust and nothing else |
 | `KALKA_MCP_ROOT`           | The folder file tools stay in, the current one at first                                             |
-| `KALKA_MCP_EVAL`           | `1` offers `eval`, which runs any script in the app                                                 |
+| `KALKA_MCP_EVAL`           | `1` offers `eval`, which runs any script in the app; the installed app [cannot](#use-figma)         |
 | `KALKA_MCP_CORS_ORIGIN`    | The web origins that may call, separated by commas                                                  |
 | `KALKA_MCP_SCOPE`          | `selection` to [share only the selection](#selection-scope)                                         |
 | `KALKA_MCP_TOOL_LIST`      | `full` to [list every tool](#short-tool-list)                                                       |
