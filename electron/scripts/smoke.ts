@@ -87,7 +87,19 @@ try {
     undefined,
     { timeout: TIMEOUT_MS }
   )
-  await page.screenshot({ path: join(RELEASE, 'smoke.png') })
+  // The picture is of the first screen once it can be read, not of the empty frame before it.
+  await page.waitForFunction(
+    () => {
+      const { body } = document as unknown as { body: { innerText: string } }
+      return body.innerText.trim().length > 40
+    },
+    undefined,
+    { timeout: TIMEOUT_MS }
+  )
+  await page.waitForTimeout(3000)
+  const picture = await page.screenshot({ path: join(RELEASE, 'smoke.png') })
+  const text = await page.evaluate(() => (document as unknown as { body: { innerText: string } }).body.innerText)
+  console.log(`First screen, ${picture.length} bytes: ${text.replace(/\s+/g, ' ').slice(0, 300)}`)
   const manifest: unknown = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'package.json'), 'utf8'))
   const version = typeof manifest === 'object' && manifest && 'version' in manifest ? String(manifest.version) : '?'
   console.log(`Kalka ${version} started on ${process.platform}`)
