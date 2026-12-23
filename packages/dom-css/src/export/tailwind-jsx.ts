@@ -7,12 +7,12 @@ import type { SceneGraph } from '@kalka/scene-graph'
 
 import { parseStyleDeclarations } from '../import/declarations'
 import type { DesignDocument, DesignElement, DesignNode } from '../types'
-import { styleUtilities } from './html'
 import { isFlag, joinClasses } from './markup-text'
 import { prettyCSS } from './pretty'
 import { layerProjection, type EngineDrawing } from './projection'
 import { tidyDesignDocument } from './tidy'
 import { writtenLayerDocument } from './utilities/layer'
+import { styleUtilities } from './utilities/names'
 
 export interface JSXNameOptions {
   /**
@@ -119,7 +119,10 @@ class JSXPrinter {
   #attributes(element: DesignElement): SyntaxNode[] {
     const layer = this.#layerNames ? element.sourceSceneNode : undefined
     const { class: classes, ...attrs } = element.attrs
-    const className = joinClasses(classes, styleUtilities(element, this.#themeVariables))
+    const className = joinClasses(
+      classes,
+      styleUtilities(element.inlineStyle ?? {}, this.#themeVariables).join(' ')
+    )
     const written = Object.entries(attrs)
     if (layer?.name && layer.name !== layer.type) written.unshift(['data-name', layer.name])
     if (className) written.push(['class', className])

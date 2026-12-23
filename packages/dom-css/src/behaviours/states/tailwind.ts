@@ -1,6 +1,6 @@
 import { attributeWords } from '#dom-css/export/markup-text'
+import { styleUtilities } from '#dom-css/export/utilities/names'
 import type { DesignDocument, DesignNode, DesignStyleDeclaration } from '#dom-css/types'
-import { twirl } from 'twirlwind'
 
 import { cssName, propAttribute } from './names'
 import type { StateCondition, StateElement, StateNode, StateRule, StateStyles } from './types'
@@ -50,11 +50,11 @@ function pseudoVariant(pseudo: StateRule['pseudo']): string {
 class UtilityWriter {
   readonly #root: StateElement
   readonly #groups: Map<StateElement, string>
-  readonly #theme: { variables: readonly string[] }
+  readonly #themeVariables: readonly string[]
 
   constructor({ name, root }: StateStyles, { themeVariables = [] }: StateTailwindOptions) {
     this.#root = root
-    this.#theme = { variables: themeVariables }
+    this.#themeVariables = themeVariables
     this.#groups = new Map([[root, cssName(name, 'component')]])
     this.#nameTested(root)
   }
@@ -94,9 +94,7 @@ class UtilityWriter {
   }
 
   #utilities(style: DesignStyleDeclaration): string[] {
-    const declarations = Object.keys(style).map((property) => `${property}: ${style[property]}`)
-    if (declarations.length === 0) return []
-    return attributeWords(twirl(declarations.join('; '), { theme: this.#theme }))
+    return styleUtilities(style, this.#themeVariables)
   }
 }
 
