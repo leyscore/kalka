@@ -111,6 +111,7 @@
 - Undoing right after the arrow keys moved a layer undoes that move. It undid the step before it, which could take away the page just drawn.
 - With pages drawn from their own HTML: resizing a page or painting a card keeps its other colors, grouped layers stay in their place, and a layer its page lays out stays on its element when the arrow keys push it. A new width for a page is the only thing that changes in its code, a card of a grid moves with the pointer or the arrow keys without the others, and grouping a few cards moves none of them.
 - Screens an agent draws together keep the places it gives them on a page that already has some, instead of landing on top of each other, and pages that several agents draw at the same moment go side by side.
+- Whisper and Parakeet dictate on Macs from macOS 13.3 on. They started only on the version of macOS that packaged the app.
 - Dictation uses the speech model built into macOS 26 again: the app was packaged without the tool that reaches it, and fell back to another model without a word.
 - An icon swapped in an instance follows its component again once the swap is undone, and redo swaps it again.
 - A reply the connection cut in the middle says Cut off under it, also once the conversation is reopened, and the message names the connection instead of the provider settings.
