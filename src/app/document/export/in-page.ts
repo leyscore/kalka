@@ -54,7 +54,7 @@ function pageImage(page: Document, width: number, height: number): string | null
   if (!view || page.querySelector('iframe')) return null
   const { fontSize } = view.getComputedStyle(root)
   for (const style of page.querySelectorAll('style')) {
-    style.textContent = style.textContent.replace(/:root(?![\w-])/g, ':is(:root,html)')
+    style.innerHTML = style.innerHTML.replace(/:root(?![\w-])/g, ':is(:root,html)')
   }
   // Without scripts, as an image is drawn, a page shows what it keeps for browsers that have none.
   for (const element of page.querySelectorAll('meta,noscript')) element.remove()
