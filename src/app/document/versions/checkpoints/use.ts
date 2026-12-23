@@ -12,13 +12,8 @@ import { createEditorStore } from '@/app/editor/session/create'
 import { closeTab, createTab, getTabForStore, switchTab } from '@/app/tabs'
 
 import { CheckpointInterruptedError, writeVersion } from './between-frames'
-import {
-  listCheckpoints,
-  readCheckpoint,
-  writeCheckpoint,
-  type CheckpointKind,
-  type CheckpointMeta
-} from './store'
+import { readCheckpointGraph } from './read'
+import { listCheckpoints, writeCheckpoint, type CheckpointKind, type CheckpointMeta } from './store'
 import { pagesInFile, rememberUnread, unreadIn } from './unread-pages'
 
 /**
@@ -95,14 +90,6 @@ export async function captureCheckpoint(
   rememberUnread(graph, meta.id, unread)
   written.value++
   return meta
-}
-
-/** A version kept on this device, read as a document. */
-export async function readCheckpointGraph(checkpoint: CheckpointMeta) {
-  const bytes = await readCheckpoint(checkpoint.id)
-  if (!bytes) throw new Error('This version is no longer on this device.')
-  const { readKalkaArchive } = await import('@kalka/core/io/formats/kalka')
-  return readKalkaArchive(bytes)
 }
 
 /**

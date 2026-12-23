@@ -11,12 +11,12 @@ import {
 } from '@/app/collab/server/versions'
 import type { EditorStore } from '@/app/editor/active-store'
 
+import { readCheckpointGraph } from './checkpoints/read'
 import type { CheckpointKind } from './checkpoints/store'
 import {
   captureCheckpoint,
   openVersionPreview,
   previewCheckpoint,
-  readCheckpointGraph,
   restoreCheckpoint,
   useCheckpoints
 } from './checkpoints/use'
