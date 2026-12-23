@@ -16,8 +16,8 @@ Layers to web code, and web code to layers. The folders follow the direction:
 
 Rules:
 
-- Depend only on `@kalka/scene-graph` and `@kalka/emit`. Engine services such as web-font resolution come in as options; Core registers the HTML and Tailwind JSX formats (`packages/core/AGENTS.md`).
+- `@kalka/scene-graph` and `@kalka/emit` are the only packages it may import. Whatever needs an engine, such as finding a web font, is an option the caller fills in. The HTML and Tailwind JSX formats are registered by Core (`packages/core/AGENTS.md`).
 - The app loads `./export` in the browser. Import `node:*` and the CSS reader for Node inside the function that needs them, never at the top of a file.
-- Build generated code as syntax trees with `@kalka/emit` (`es` for TypeScript modules, `jsx` for JSX, `vue` for single-file components), not string fragments.
+- Code is generated as a syntax tree, never by joining strings. `@kalka/emit` has `es` for TypeScript modules, `jsx` for JSX and `vue` for single-file components.
 - Layer fields map to CSS through the table in `@kalka/scene-graph/css-model` (`packages/scene-graph/AGENTS.md`); this package adds only what the DOM itself says, such as an `<img>`'s source (`src/import/image.ts`).
 - What is imported may come from anyone. Test Base64 with `isValid` of `js-base64` before decoding it.

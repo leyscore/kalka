@@ -4,42 +4,20 @@ import { twirl } from 'twirlwind'
 
 import { plain } from './browser'
 import type { Said } from './longhands'
+import { asWritten, bracketed, correctedUtility } from './names'
 
 /**
  * Properties whose utility sets more than they do, or merges with others in a way CSS does not:
  * `text-sm` has a line height, and `rotate-3` is not what `transform` sets.
  */
 const AS_WRITTEN =
-  /^(?:transform|clip-path|shape-.*|transition.*|animation.*|(?:backdrop-)?filter|scale|rotate|translate|border-(?:top|right|bottom|left)-style|text-decoration.*|line-clamp|-webkit-.*|will-change|mask.*|grid|grid-template|background|font|border|border-(?:top|right|bottom|left)|outline|columns|border-spacing|--.*)$/
+  /^(?:transform|clip-path|shape-.*|transition.*|animation.*|(?:backdrop-)?filter|scale|rotate|text-decoration.*|line-clamp|-webkit-.*|will-change|mask.*|grid|grid-template|background|font|border|border-(?:top|right|bottom|left)|outline|columns|--.*)$/
 
 /** What has a utility of its own for `normal`. */
 const NORMAL = /^font-(?:style|weight)$/
 
 /** Values that no named utility stands for in every project. */
 const KEYWORD = /^(?:inherit|initial|unset|revert|revert-layer)$/i
-
-/** An address with no space and no quote in it, which would end the class it is in. */
-function address(url: string): string {
-  const inside = /^url\(\s*(["']?)([\s\S]*)\1\s*\)$/i.exec(url)?.[2] ?? ''
-  const plainURL = inside.replaceAll(' ', '%20').replaceAll('"', '%22').replaceAll("'", '%27')
-  return `url('${plainURL}')`
-}
-
-/** A value as it goes in square brackets, where a space is `_`. */
-function bracketed(value: string): string {
-  // Addresses keep their underscores, which Tailwind leaves alone in `url()`.
-  return value
-    .split(/(url\((?:"[^"]*"|'[^']*'|[^)]*)\))/i)
-    .map((piece, at) => {
-      if (at % 2 === 1) return address(piece)
-      // A class with double quotes in it can go in no attribute as it is.
-      const quoted = piece.includes("'") ? piece : piece.replaceAll('"', "'")
-      return quoted.replaceAll('_', '\\_').replaceAll(/\s+/g, '_')
-    })
-    .join('')
-}
-
-const asWritten = (property: string, value: string) => `[${property}:${bracketed(value)}]`
 
 const NAMED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   'text-decoration-line': {
@@ -90,6 +68,8 @@ function utilities(property: string, value: string): string[] {
   if (Object.hasOwn(ANY, property)) return [ANY[property](value)]
   if (AS_WRITTEN.test(property) || (value === 'normal' && !NORMAL.test(property)))
     return [asWritten(property, value)]
+  const corrected = correctedUtility(property, value)
+  if (corrected) return [corrected]
   const said = attributeWords(twirl(`${property}: ${value}`)).map((utility) =>
     utility
       .replace(/-\[(?:#fff(?:fff)?|white)\]$/i, '-white')
