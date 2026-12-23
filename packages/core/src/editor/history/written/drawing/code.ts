@@ -1,9 +1,14 @@
-import type { HTMLElementNode, HTMLSource } from '@kalka/engine'
+import type { HTMLElementNode, HTMLRoom, HTMLSource } from '@kalka/engine'
+import { getAxisAlignedBoundsThrough } from '@kalka/scene-graph/coordinate'
+import { Extent } from '@kalka/scene-graph/geometry'
 import Matrix, { type Mat3 } from '@kalka/scene-graph/matrix'
-import type { Rect, Size } from '@kalka/scene-graph/primitives'
+import { parseSVGPath } from '@kalka/scene-graph/parse-path'
+import type { Rect, Size, Vector } from '@kalka/scene-graph/primitives'
 
+import { isShape, outlineOf } from '#core/icons/svg/outline'
 import { renderSVGNode, svg } from '#core/io/formats/svg/node'
 import { round } from '#core/io/formats/svg/paths'
+import { computeAccurateBounds } from '#core/vector/segment'
 import {
   fittedViewport,
   nestedViewport,
@@ -12,8 +17,10 @@ import {
   type SVGViewport
 } from '#core/vector/vectorize/svg/transform'
 
+import { isPlacedBy, originIn, placedByStyle, PLACING, translationIn, type SaidPlace } from './css'
+
 /** A place in an SVG whose own coordinates are its parent's. */
-const UNPLACED: SVGViewport = {
+export const UNPLACED: SVGViewport = {
   shown: { x: 0, y: 0, width: 1, height: 1 },
   scale: { x: 1, y: 1 },
   margin: { x: 0, y: 0 }
@@ -39,25 +46,29 @@ function declarationsIn(style: string | undefined): Map<string, string> {
   )
 }
 
-/**
- * Whether a selector can be about an element. Only the last part of it is looked at, so one that
- * asks for more around the element counts too.
- */
-function mayMatch(selector: string, { name, attributes = {} }: HTMLElementNode): boolean {
-  const last =
-    selector
-      .trim()
-      .split(/[\s>+~]+/)
-      .at(-1) ?? ''
-  const tag = /^[\w-]+/.exec(last)?.[0]
-  if (tag && tag.toLowerCase() !== name?.toLowerCase()) return false
-  const { class: names = '' } = attributes
-  const classes = new Set(names.split(/\s+/))
-  const simple = last.replaceAll(/\([^)]*\)?|\[[^\]]*\]?/g, '')
-  return Array.from(simple.matchAll(/([.#])([\w-]+)/g)).every(([, kind, word]) =>
-    kind === '.' ? classes.has(word) : attributes.id === word
-  )
-}
+/** What is asked of the style of a shape: where it is, and how it is painted. */
+const STYLED = [
+  ...PLACING,
+  'fill',
+  'fill-opacity',
+  'stroke',
+  'stroke-opacity',
+  'stroke-width',
+  'stroke-linecap',
+  'stroke-linejoin',
+  'stroke-dasharray',
+  'stop-color',
+  'stop-opacity',
+  'opacity',
+  'display',
+  'font-size',
+  'font-family',
+  'font-weight',
+  'font-style',
+  'letter-spacing',
+  'text-decoration',
+  'text-anchor'
+]
 
 /** An SVG in the code of a page: its elements, and where each one's own coordinates land. */
 export class DrawingCode {
@@ -70,11 +81,14 @@ export class DrawingCode {
   readonly scale: number
   /** What the `<use>`s around the layer being written draw, each with that `<use>`. */
   private copied: ReadonlyMap<number, number> = new Map()
+  /** What the page's rules and `style` attributes say of each element, once asked. */
+  private styles: Map<number, Map<string, string>> | undefined
 
   constructor(
     private readonly source: HTMLSource,
     readonly svg: number,
-    size: Size
+    size: Size,
+    private readonly room: HTMLRoom
   ) {
     for (const element of source.elements(svg)) this.elements.set(element.id, element)
     this.borrow()
@@ -93,7 +107,7 @@ export class DrawingCode {
     for (let element = pending.pop(); element; element = pending.pop()) {
       const reference = referenceOf(element)
       if (reference === null || this.named(reference)) continue
-      page ??= this.source.elements(this.source.outline()[0]?.id ?? this.svg)
+      page ??= this.source.elements(this.page)
       const target = page.find(({ attributes }) => attributes?.id === reference)
       for (const other of target ? this.source.elements(target.id) : []) {
         this.elements.set(other.id, other)
@@ -148,6 +162,16 @@ export class DrawingCode {
     return this.attribute(id, name) !== undefined || this.inline(id).has(name)
   }
 
+  /** What an element takes for an inherited property, and which one says it, itself or around it. */
+  said(id: number, name: string): { value: string; by: number } | null {
+    for (let at: number | null | undefined = id; at !== null && at !== undefined;) {
+      const value = this.styled(at)?.get(name) ?? this.attribute(at, name)
+      if (value !== undefined) return { value, by: at }
+      at = at === this.svg ? undefined : this.elements.get(at)?.parent
+    }
+    return null
+  }
+
   inline(id: number): Map<string, string> {
     return declarationsIn(this.attribute(id, 'style'))
   }
@@ -174,10 +198,86 @@ export class DrawingCode {
     return nestedViewport((name) => this.attribute(parent, name), this.sizeAround(parent)).size
   }
 
-  /** What the `transform` attribute of an element does in its parent's coordinates. */
+  /** What a style says of an element, by property. */
+  styled(id: number): ReadonlyMap<string, string> | undefined {
+    this.styles ??= this.source.atRest(this.page, STYLED, this.room)
+    return this.styles.get(id)
+  }
+
+  /** The id of the whole page. */
+  get page(): number {
+    return this.source.outline()[0]?.id ?? this.svg
+  }
+
+  /** What places an element over its `transform` attribute; the origin counts for that one too. */
+  saidPlace(id: number): SaidPlace {
+    const styled = this.styled(id)
+    return (name) =>
+      styled?.get(name) ?? (name.startsWith('transform-') ? this.attribute(id, name) : undefined)
+  }
+
+  /** Whether a style moves, turns or resizes an element. */
+  isPlacedByStyle(id: number): boolean {
+    return isPlacedBy(this.saidPlace(id))
+  }
+
+  /** The point an element is turned about; null where it cannot be told. */
+  origin(id: number): Vector | null {
+    const say = this.saidPlace(id)
+    const said = say('transform-origin')
+    if (said === undefined && say('transform-box') === undefined) return { x: 0, y: 0 }
+    const box = this.referenceBox(id)
+    return box && originIn(said, box)
+  }
+
+  /** The box that shares in a style of an element are of: that of the SVG unless it says so. */
+  private referenceBox(id: number): Rect | null {
+    const said = this.saidPlace(id)('transform-box') ?? 'view-box'
+    if (said === 'view-box') return { x: 0, y: 0, ...this.sizeAround(id) }
+    return said === 'fill-box' || said === 'content-box' ? this.bounds(id) : null
+  }
+
+  private boxOfShares(id: number): Rect {
+    return this.referenceBox(id) ?? { x: 0, y: 0, width: Number.NaN, height: Number.NaN }
+  }
+
+  /** How far the `translate` of a style moves an element. */
+  translation(id: number): Vector {
+    return translationIn(this.saidPlace(id)('translate'), this.boxOfShares(id))
+  }
+
+  /** The box around what an element draws, in its own coordinates; null for one with a text. */
+  bounds(id: number): Rect | null {
+    const tag = this.tag(id) ?? ''
+    if (isShape(tag)) {
+      const data = outlineOf(tag, { getAttribute: (name) => this.attribute(id, name) ?? null })
+      return data === null ? null : computeAccurateBounds(parseSVGPath(data, 'NONZERO'))
+    }
+    if (tag !== 'g' && tag !== 'a') return null
+    const extent = new Extent()
+    for (const child of this.children(id)) {
+      const box = this.bounds(child.id)
+      if (!box) return null
+      const { x, y, width, height } = getAxisAlignedBoundsThrough(
+        Matrix.multiply(this.ownMatrix(child.id), Matrix.translated(box.x, box.y)),
+        box
+      )
+      extent.addPoint(x, y)
+      extent.addPoint(x + width, y + height)
+    }
+    return extent.isEmpty ? null : extent.toRect()
+  }
+
+  /** What places an element does in its parent's coordinates: its attribute, and its style. */
   ownMatrix(id: number): Mat3 {
     const transform = this.attribute(id, 'transform')
-    return transform ? svgMatrix(transform, UNPLACED) : Matrix.identity()
+    const written = transform ? svgMatrix(transform, UNPLACED) : Matrix.identity()
+    const say = this.saidPlace(id)
+    const isTurnedAbout = transform !== undefined && say('transform-origin') !== undefined
+    if (!isPlacedBy(say) && !isTurnedAbout) return written
+    // One turned about a point that cannot be told still turns what is in it.
+    const origin = this.origin(id) ?? { x: 0, y: 0 }
+    return placedByStyle(say, written, origin, this.boxOfShares(id)) ?? written
   }
 
   /** From the coordinates in which an element is placed to those of the SVG's layer. */
@@ -228,22 +328,15 @@ export class DrawingCode {
     source.edit({ op: 'replace', id, html })
   }
 
-  /** Writes a property in the `style` of an element. */
+  /** Writes a property in the `style` of an element, over what the page's rules say. */
   style(id: number, name: string, value: string | null): void {
-    this.source.edit({ op: 'style', id, name, value })
-  }
-
-  /** Whether a style sheet of the page says `name` of an element, and so wins over an attribute. */
-  private isStyled(id: number, name: string): boolean {
-    const element = this.elements.get(id)
-    if (!element) return false
-    return this.source
-      .rules()
-      .some(
-        ({ selector, declarations }) =>
-          declarations.some((declaration) => declaration.name === name) &&
-          selector.split(',').some((part) => mayMatch(part, element))
-      )
+    const said = this.styled(id)
+    if (this.source.edit({ op: 'style', id, name, value })) return
+    if (value !== null) this.source.edit({ op: 'outrank', id, name, ...this.room })
+    const element = this.source.element(id)
+    if (element && this.elements.has(id)) this.elements.set(id, element)
+    if (value === null) this.styles = undefined
+    else this.styles?.set(id, new Map([...(said ?? []), [name, value]]))
   }
 
   /** Writes a presentation attribute, or in the `style` where that is what counts. */
@@ -251,7 +344,7 @@ export class DrawingCode {
     // CSS asks for a unit where an attribute takes a plain number.
     const isLength = name === 'font-size' || name === 'letter-spacing'
     const css = value !== null && isLength ? `${value}px` : value
-    if (this.inline(id).has(name) || this.isStyled(id, name)) this.style(id, name, css)
+    if (this.styled(id)?.has(name)) this.style(id, name, css)
     else this.write(id, name, value)
   }
 }

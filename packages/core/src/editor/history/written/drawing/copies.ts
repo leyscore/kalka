@@ -6,6 +6,8 @@ import {
   type SceneGraph,
   type SceneNode
 } from '@kalka/scene-graph'
+import Matrix from '@kalka/scene-graph/matrix'
+import type { Vector } from '@kalka/scene-graph/primitives'
 
 import type { DrawingBefore } from './index'
 import { isRedrawn } from './outline'
@@ -43,6 +45,11 @@ function growthOf(from: SceneNode, to: SceneNode): number {
       : Math.max(to.width, to.height) / Math.max(from.width, from.height)
   return Number.isFinite(growth) && growth > 0 ? growth : 1
 }
+
+const middleOf = ({ x, y, width, height }: SceneNode): Vector => ({
+  x: x + width / 2,
+  y: y + height / 2
+})
 
 interface Following {
   graph: SceneGraph
@@ -104,10 +111,19 @@ function follow(
   if (isShaped) {
     const [from, to] = [before.layers.get(now.parentId ?? ''), parentOf(now)]
     const isGroupMoved = isInUse(now) && from && to
-    const moved = (axis: 'x' | 'y') =>
-      now[axis] - was[axis] + (isGroupMoved ? to[axis] - from[axis] : 0)
-    patch.x = copy.x + moved('x') * growth
-    patch.y = copy.y + moved('y') * growth
+    const shift = isGroupMoved ? { x: to.x - from.x, y: to.y - from.y } : { x: 0, y: 0 }
+    const [start, end] = [middleOf(was), middleOf(now)]
+    // The `<use>` of the copy can turn what it draws, and so which way an edit moves it.
+    const turn = Matrix.rotated(((copy.rotation - was.rotation) * Math.PI) / 180)
+    const move = Matrix.mapPoint(turn, {
+      x: (end.x - start.x + shift.x) * growth,
+      y: (end.y - start.y + shift.y) * growth
+    })
+    const middle = middleOf(copy)
+    const { width = copy.width, height = copy.height } = patch
+    patch.x = middle.x + move.x - width / 2
+    patch.y = middle.y + move.y - height / 2
+    if (now.rotation !== was.rotation) patch.rotation = copy.rotation + now.rotation - was.rotation
   }
   const isSame = (Object.keys(patch) as (keyof SceneNode)[]).every((field) =>
     isEqual(patch[field], copy[field])

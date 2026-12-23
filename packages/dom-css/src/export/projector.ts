@@ -9,7 +9,7 @@ import { withFontFallbacks } from './font-fallbacks'
 import { hairlineStyle } from './hairlines'
 import { layerStyle, withoutBoxPaint } from './layer-style'
 import { maskStyle } from './masks'
-import { croppedImageStyle, patternBackground, tiledImageStyle } from './patterns'
+import { paintLayers } from './paint-layers'
 import type { ProjectionOptions } from './projection'
 import { asAutoLayoutSizes, asSavedSizes, flowPlacement } from './sizing'
 import {
@@ -18,7 +18,8 @@ import {
   nestedTag,
   photoDescription,
   VECTOR_SHAPES,
-  withBlockDisplay
+  withBlockDisplay,
+  defaultTagForNode
 } from './tags'
 import { textRunChildren } from './text-runs'
 
@@ -152,7 +153,7 @@ export class LayerProjector {
       attrs['data-paper-shader'] = ''
       attrs['data-kalka-shader'] = JSON.stringify(layer.shader)
     }
-    const fill = layer.fills.at(0)
+    const fill = defaultTagForNode(layer) === 'img' ? layer.fills.at(0) : undefined
     const hash = fill && drawsImage(fill) ? fill.imageHash : undefined
     const image = hash ? this.#graph.images.get(hash) : undefined
     if (image) attrs.src = imageDataURL(image)
@@ -198,13 +199,7 @@ export class LayerProjector {
     const { derivedSizes, tiles = true, vectorElement } = this.#options
     const sized = asAutoLayoutSizes(graph, derivedSizes ? asSavedSizes(layer) : layer)
     const style = withBlockDisplay(tagName, layerStyle(sized, { parent, css }))
-    if (tiles)
-      Object.assign(
-        style,
-        patternBackground(graph, layer, vectorElement),
-        tiledImageStyle(graph, layer),
-        croppedImageStyle(graph, layer)
-      )
+    if (tiles) Object.assign(style, paintLayers(graph, layer, { css, style, vectorElement }))
     // Absolute layers are placed from the nearest positioned box, which has to be their parent.
     // They also paint over anything not positioned, so next to one, all layers are.
     if (this.#traitsIn(layer).absolute || this.#traitsIn(parent).absolute)

@@ -85,7 +85,7 @@ Ten styles. Read each entry and apply the selection rules at the bottom. Load th
 ## Selection rules
 
 1. **Choose by subject fit, not by safety.** Ask which style the subject's own world already speaks. A bakery speaks Warm Organic, an observability tool speaks Dark Precision, a robotics firm speaks Blueprint, a design school speaks Bauhaus, a modular furniture maker speaks De Stijl.
-2. **Swiss Grid is not a default.** Use it only when the subject itself is systematic: transit, typography, rationalist architecture, data publications, design studios. In the last run it was picked 6 times out of 10 and the pages came out ruled everywhere. If you are choosing it because it feels safe, choose again.
+2. **Swiss Grid is not a default.** Use it only when the subject itself is systematic: transit, typography, rationalist architecture, data publications, design studios. On any other subject it rules the page everywhere and says nothing about it. If you are choosing it because it feels safe, choose again.
 3. **"Avoid for" rules a style out.** If the subject is on a style's avoid list, that style is off the table, whatever the audience or tone; soften a fitting style instead (a friendlier palette, rounder shapes). A teen bank or a renters' insurance is still a money product.
 4. **When two styles fit, take the less common one** in this order of commonness, most common first: Dark Precision, Swiss Grid, Corporate Trust, Bento, Editorial, Warm Organic, Cinematic, Blueprint, Bauhaus, De Stijl.
 5. **Bento is a section, not a page.** You may use it once inside another style. Record both: `style: Dark Precision + Bento section`.

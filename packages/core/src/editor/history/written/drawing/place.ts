@@ -5,6 +5,8 @@ import Matrix, { type Mat3 } from '@kalka/scene-graph/matrix'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
 import type { DrawingCode } from './code'
+import type { DrawingTarget } from './paint'
+import { fixedPaints, resizePaints } from './servers'
 
 const ALMOST = 1e-4
 
@@ -162,21 +164,56 @@ function reshape(code: DrawingCode, id: number, local: Mat3): boolean {
   }
 }
 
-/** Whether a style moves or animates an element, over which its `transform` attribute says nothing. */
-const isTransformedByCSS = (code: DrawingCode, id: number) => code.inline(id).has('transform')
+/**
+ * Writes in the style of an element, which wins over its `transform` attribute, what takes it from
+ * the matrix it has to another.
+ */
+function writeStyledPlace(code: DrawingCode, id: number, from: Mat3, to: Mat3): void {
+  const undo = Matrix.invert(from)
+  if (!undo) return
+  const change = Matrix.multiply(to, undo)
+  const origin = code.origin(id)
+  const say = code.saidPlace(id)
+  const move = (x: number, y: number) => {
+    const [left, top] = [code.round(x), code.round(y)]
+    if (left !== 0 || top !== 0) code.style(id, 'translate', `${left}px ${top}px`)
+    else if (say('translate') !== undefined) code.style(id, 'translate', 'none')
+  }
+  if (isTranslation(change) || !origin) {
+    const { x, y } = code.translation(id)
+    move(x + change[2], y + change[5])
+    return
+  }
+  const [xx, yx, x, xy, yy, y] = to
+  const exact = (value: number) => Math.round(value * 1e5) / 1e5
+  const degrees = Math.round(((Math.atan2(xy, xx) * 180) / Math.PI) * 100) / 100
+  const turned = isRigid(to)
+    ? Matrix.rotated((degrees * Math.PI) / 180)
+    : [exact(xx), exact(yx), 0, exact(xy), exact(yy), 0, 0, 0, 1]
+  const [a, c, , b, d] = turned
+  code.style(
+    id,
+    'transform',
+    isRigid(to) ? `rotate(${degrees}deg)` : `matrix(${a}, ${b}, ${c}, ${d}, 0, 0)`
+  )
+  for (const name of ['rotate', 'scale'] as const)
+    if (say(name) !== undefined) code.style(id, name, 'none')
+  if (code.attribute(id, 'transform') !== undefined) code.write(id, 'transform', null)
+  const lands = Matrix.mapPoint(turned, origin)
+  move(x - origin.x + lands.x, y - origin.y + lands.y)
+}
 
 /** Writes an element so that its own coordinates land where `to` puts them in its parent's. */
-export function writePlace(code: DrawingCode, id: number, to: Mat3): void {
+export function writePlace(target: DrawingTarget, id: number, to: Mat3): void {
+  const { code } = target
   const from = code.ownMatrix(id)
   if (isSamePlace(from, to)) return
   const undo = Matrix.invert(from)
   if (!undo) return
-  if (isTransformedByCSS(code, id)) {
-    const [, , x, , , y] = Matrix.multiply(to, undo)
-    const [left = 0, top = 0] = (code.inline(id).get('translate') ?? '')
-      .split(/\s+/)
-      .map((length) => Number.parseFloat(length) || 0)
-    code.style(id, 'translate', `${code.round(left + x)}px ${code.round(top + y)}px`)
+  const isMove = isTranslation(Matrix.multiply(to, undo))
+  const isStyled = code.isPlacedByStyle(id)
+  if (isStyled && isMove) {
+    writeStyledPlace(code, id, from, to)
     return
   }
   const local = Matrix.multiply(undo, to)
@@ -184,7 +221,22 @@ export function writePlace(code: DrawingCode, id: number, to: Mat3): void {
   // A shape turned about its middle moves with it, so its own numbers stay as they are.
   // Clips and masks go where the `transform` of what they cut takes it, and not with its numbers.
   const isCut = ['clip-path', 'mask'].some((name) => code.says(id, name))
-  if (!isTurned && !isCut && isUpright(local) && reshape(code, id, local)) return
+  // So does a paint that stays where it is in the coordinates of the shape.
+  const fixed = fixedPaints(target, id)
+  const isHeld = isCut || (fixed.length > 0 && isTranslation(local))
+  if (!isTurned && !isHeld && isUpright(local) && reshape(code, id, local)) {
+    resizePaints(target, id, fixed, local)
+    // One turned about its own middle has that somewhere else now.
+    const now = code.ownMatrix(id)
+    if (!isSamePlace(now, from)) writeStyledPlace(code, id, now, from)
+    return
+  }
+  const origin = code.origin(id)
+  const isAboutCorner = origin !== null && near(origin.x) && near(origin.y)
+  if (isStyled || (!isMove && !isAboutCorner)) {
+    writeStyledPlace(code, id, from, to)
+    return
+  }
   const was = code.attribute(id, 'transform') ?? ''
   code.write(id, 'transform', transformText(code, was, from, to))
 }
