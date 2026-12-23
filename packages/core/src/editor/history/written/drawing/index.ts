@@ -1,4 +1,4 @@
-import { isEqualWith, pick } from 'es-toolkit'
+import { isEqual, isEqualWith, omit, pick } from 'es-toolkit'
 
 import type { HTMLSource } from '@kalka/engine'
 import {
@@ -54,6 +54,29 @@ export function drawingBefore(
   const layers = new Map<string, SceneNode>([[root.id, coded(root)]])
   for (const { node } of graph.flattenTree(root.id)) layers.set(node.id, coded(node))
   return { written, layers }
+}
+
+/** Fields no code of an SVG says: which variable a value comes from, and what a file held. */
+const UNWRITTEN = ['boundVariables', 'source'] as const
+
+/**
+ * Whether an SVG still is as its code has it, as when only a variable was bound to one of its
+ * colors: finding nothing to write takes two readings of the whole page.
+ */
+export function isAsWritten(
+  graph: SceneGraph,
+  root: SceneNode,
+  { layers }: DrawingBefore,
+  added: AddedLayers
+): boolean {
+  const now = [root, ...graph.flattenTree(root.id).map(({ node }) => node)]
+  return (
+    now.length === layers.size &&
+    now.every((node) => {
+      const was = layers.get(node.id)
+      return was && !added.has(node.id) && isEqual(omit(was, UNWRITTEN), omit(node, UNWRITTEN))
+    })
+  )
 }
 
 /**
