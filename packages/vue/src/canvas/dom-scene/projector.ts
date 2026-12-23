@@ -184,9 +184,7 @@ export class DomSceneProjector {
 
   get needsFlush(): boolean {
     // A switch to an empty page changes nothing else, yet must clear the previous page's artboards.
-    return (
-      this.pageDirty || this.dirty.size > 0 || this.moved.size > 0 || this.projectionChanged()
-    )
+    return this.pageDirty || this.dirty.size > 0 || this.moved.size > 0 || this.projectionChanged()
   }
 
   /** The fallback families as text was last projected with them. */
