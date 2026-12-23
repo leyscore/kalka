@@ -9,6 +9,7 @@ import {
 } from './coordinate'
 import { drawnLayers } from './drawn-shifts'
 import Matrix, { type Mat3 } from './matrix'
+import type { NodeFields } from './packed/layer'
 
 /**
  * Below this many layers in the document, walking the layers under a point is as fast as asking
@@ -20,7 +21,7 @@ export const SPATIAL_INDEX_MIN_LAYERS = 4000
  * Layers a lookup writes at most while the index of a page is being built, so the first lookups
  * on a large page do not stall a frame; hit tests walk the page until the index is complete.
  */
-const BUILD_STEP = 3000
+const BUILD_STEP = 1500
 
 /** Boxes grow by this much, so a point on an edge the walk counts is never left out. */
 const EDGE = 1e-6
@@ -58,7 +59,27 @@ class Batch {
   }
 }
 
-type IndexedGraph = Pick<SceneGraph, 'getNode' | 'closest' | 'rootId' | 'nodeCount'>
+type IndexedGraph = Pick<
+  SceneGraph,
+  'getNode' | 'readNodeFields' | 'closest' | 'rootId' | 'nodeCount'
+>
+
+/** What a layer's box comes from. */
+const BOX_FIELDS = [
+  'type',
+  'x',
+  'y',
+  'width',
+  'height',
+  'rotation',
+  'flipX',
+  'flipY',
+  'childIds'
+] as const
+type BoxLayer = NodeFields<(typeof BOX_FIELDS)[number]>
+
+/** How many layers `writeTrees` reads at once: far fewer reads, and few past its budget. */
+const READ_AT_ONCE = 200
 
 /** What a hit test needs to look at around a point. */
 export interface LayersAround {
@@ -271,8 +292,9 @@ export class LayerIndex {
   }
 
   /**
-   * Writes the boxes of the pending layers and of every layer inside them, depth first, until
-   * `budget` boxes are written; what is left stays in `pending`.
+   * Writes the boxes of the pending layers and of every layer inside them, until `budget` boxes
+   * or a few more are written; what is left stays in `pending`. A large document's layers are
+   * read in groups, as making an object of each one takes several times longer.
    */
   private writeTrees(
     pending: Pending[],
@@ -281,21 +303,24 @@ export class LayerIndex {
     budget: number
   ): void {
     const { drawn } = this
-    for (let written = 0; written < budget; written++) {
-      const next = pending.pop()
-      if (!next) return
-      const node = this.graph.getNode(next.id)
-      if (!node || seen?.has(node.id)) continue
-      seen?.add(node.id)
-      const world = this.writeBox(node, next.parentWorld, batch, drawn)
-      for (let index = node.childIds.length - 1; index >= 0; index--)
-        pending.push({ id: node.childIds[index], parentWorld: world })
+    for (let written = 0; written < budget && pending.length > 0;) {
+      const parents = new Map<string, Mat3>()
+      for (const { id, parentWorld } of pending.splice(-READ_AT_ONCE))
+        if (!seen?.has(id)) parents.set(id, parentWorld)
+      for (const layer of this.graph.readNodeFields(parents.keys(), BOX_FIELDS)) {
+        const parentWorld = parents.get(layer.id)
+        if (!parentWorld) continue
+        seen?.add(layer.id)
+        written++
+        const world = this.writeBox(layer, parentWorld, batch, drawn)
+        for (const id of layer.childIds) pending.push({ id, parentWorld: world })
+      }
     }
   }
 
   /** Writes the node's box; returns its world matrix. */
   private writeBox(
-    node: SceneNode,
+    node: BoxLayer,
     parentWorld: Mat3,
     batch: Batch,
     { shiftOf }: LayerReader = this.drawn

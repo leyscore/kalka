@@ -450,7 +450,14 @@ export class ArtboardSlots {
     view: ProjectorView,
     budget: { sleeps: number }
   ): boolean {
-    if (this.sleepsOnThumbnail(slot, target, view, budget)) return true
+    if (slot.live && target === 'pictured' && this.sleepsOnThumbnail(slot, view)) {
+      if (budget.sleeps <= 0) return false
+      budget.sleeps--
+      this.host.sleep(slot)
+      slot.tier = 'pictured'
+      slot.applyVisibility()
+      return true
+    }
     // A live artboard is pictured once its snapshot is taken, which puts it to sleep; on screen
     // meanwhile, it paints.
     if (slot.live && target === 'pictured') {
@@ -486,21 +493,10 @@ export class ArtboardSlots {
     return true
   }
 
-  /** Puts a live artboard to be pictured to sleep at once when its thumbnail pictures it as well. */
-  private sleepsOnThumbnail(
-    slot: ArtboardSlot,
-    target: ArtboardTier,
-    view: ProjectorView,
-    budget: { sleeps: number }
-  ): boolean {
-    if (!slot.live || target !== 'pictured' || !view.resting || budget.sleeps <= 0) return false
-    if (slot.stale || this.host.holdsLock(slot.id)) return false
-    if (!this.thumbnailSuffices(slot, view, 'pictured')) return false
-    budget.sleeps--
-    this.host.sleep(slot)
-    slot.tier = 'pictured'
-    slot.applyVisibility()
-    return true
+  /** Whether a live artboard to be pictured can sleep now, its thumbnail picturing it as well. */
+  private sleepsOnThumbnail(slot: ArtboardSlot, view: ProjectorView): boolean {
+    if (!view.resting || slot.stale || this.host.holdsLock(slot.id)) return false
+    return this.thumbnailSuffices(slot, view, 'pictured')
   }
 
   /**
