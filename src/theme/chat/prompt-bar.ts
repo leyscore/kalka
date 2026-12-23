@@ -70,7 +70,7 @@ export const selectionBarTheme = tv({
     askIcon:
       'flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-accent text-white group-hover:bg-accent/90',
     actions:
-      'flex items-center gap-0.5 data-[under=true]:mt-1 data-[under=true]:border-t data-[under=true]:border-hairline data-[under=true]:pt-1',
+      'flex flex-wrap items-center gap-0.5 data-[under=true]:mt-1 data-[under=true]:border-t data-[under=true]:border-hairline data-[under=true]:pt-1',
     choice: 'flex-col items-start justify-start gap-0 py-1.5',
     choiceName: 'font-medium',
     choiceHint: 'text-2xs text-muted',

@@ -42,12 +42,34 @@ function readPaste(event: ClipboardEvent) {
 }
 type Pasted = ReturnType<typeof readPaste>
 
+/** Elements a piece of a page has and plain words never do. */
+const PAGE_PARTS =
+  /<(?:img|picture|svg|video|button|input|form|nav|main|section|header|footer|figure)[\s/>]/i
+
 /**
  * HTML to paste as layers when the clipboard has no HTML of its own: source copied as text, such
  * as a component from a code editor, or what was last copied in Kalka.
  */
 function otherHTML({ text }: Pasted): string | null {
   return isHTMLSource(text) ? text : lastCopiedHTML()
+}
+
+/**
+ * Whether a paste is for the canvas even while an empty field has the keyboard: layers, a picture,
+ * or a piece of a page. Words stay in the field, also when the app they come from wraps them in
+ * HTML, as mail and note apps do.
+ */
+export function isCanvasPaste(event: ClipboardEvent): boolean {
+  const { images, html, text } = readPaste(event)
+  if (images.length > 0 || isDesignClipboardHTML(html)) return true
+  return isSVGMarkup(text) || isHTMLSource(text) || PAGE_PARTS.test(html)
+}
+
+/** Pastes on the canvas what a paste brings, wherever the keyboard was. */
+export function pasteOnCanvas(store: EditorStore, event: ClipboardEvent): void {
+  event.preventDefault()
+  event.stopPropagation()
+  paste(store, readPaste(event))
 }
 
 function saysNothingToPaste() {

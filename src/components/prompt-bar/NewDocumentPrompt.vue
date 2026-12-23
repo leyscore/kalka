@@ -10,6 +10,7 @@ import { useEditorStore } from '@/app/editor/active-store'
 import { tourStop } from '@/app/onboarding/tour'
 import { presenceOf } from '@/app/presence/registry'
 import { aiHidden } from '@/app/settings/preferences/store'
+import { isCanvasPaste, pasteOnCanvas } from '@/app/shell/keyboard/clipboard'
 import { promptBarTheme } from '@/theme/chat/prompt-bar'
 
 import type { PromptBarHandle } from './handle'
@@ -63,10 +64,18 @@ watch(
   },
   { immediate: true }
 )
+
+/**
+ * The field took the keyboard by itself, so layers pasted in a new file still go to the canvas, as
+ * long as nothing typed would be lost with the field.
+ */
+function onPaste(event: ClipboardEvent) {
+  if (!bar.value?.draft() && isCanvasPaste(event)) pasteOnCanvas(store, event)
+}
 </script>
 
 <template>
-  <div v-if="visible" :class="ui.start()" data-slot="new-document-prompt">
+  <div v-if="visible" :class="ui.start()" data-slot="new-document-prompt" @paste.capture="onPaste">
     <h2 :class="ui.startTitle()">{{ ai.startPromptTitle }}</h2>
     <div :class="ui.startBar()">
       <PromptBar

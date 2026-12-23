@@ -23,6 +23,7 @@ const styles = askButton()
   <Tip :side="popoverSide" :label="`${comments.askAgent} (${KEY})`">
     <ToolbarButton
       data-test-id="toolbar-ask-ai"
+      :aria-label="tools.askAI"
       :class="styles.root()"
       @click="promptAtSelection()"
     >

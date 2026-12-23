@@ -18,7 +18,8 @@ export const toolbarDock = tv({
       'data-dragging:z-40 data-dragging:transition-none',
       'motion-safe:transition-[top,left,right,bottom,translate] motion-safe:duration-200 motion-safe:ease-out'
     ],
-    bar: 'group/toolbar flex items-center gap-0.5 rounded-xl border border-glass-strong-border bg-glass-strong p-[5px] shadow-(--toolbar-shadow) backdrop-blur-[24px] data-[orientation=vertical]:flex-col',
+    // On a canvas too narrow for every tool the bar folds onto more rows, so none is out of reach.
+    bar: 'group/toolbar flex w-max max-w-[calc(100cqw-1rem)] flex-wrap items-center justify-center gap-0.5 rounded-xl border border-glass-strong-border bg-glass-strong p-[5px] shadow-(--toolbar-shadow) backdrop-blur-[24px] data-[orientation=vertical]:flex-col data-[orientation=vertical]:flex-nowrap',
     grip: [
       'flex h-9 w-3.5 shrink-0 cursor-grab touch-none items-center justify-center rounded-md border-none bg-transparent text-faint outline-none hover:text-surface focus-visible:ring-1 focus-visible:ring-panel-focus active:cursor-grabbing',
       'group-data-[orientation=vertical]/toolbar:h-3.5 group-data-[orientation=vertical]/toolbar:w-9'
@@ -38,7 +39,10 @@ export const toolbarDock = tv({
   }
 })
 
-/** The agent's button at the end of the bar: named, with its key; an icon alone when vertical. */
+/**
+ * The agent's button at the end of the bar: named, with its key; an icon alone when the bar is
+ * vertical or the canvas narrow.
+ */
 export const askButton = tv({
   slots: {
     root: [
@@ -46,12 +50,14 @@ export const askButton = tv({
       'bg-surface/[0.07] text-xs font-medium text-surface shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--color-surface)_10%,transparent)]',
       'transition-[background-color,scale] duration-150 outline-none hover:bg-surface/[0.12]',
       'focus-visible:ring-1 focus-visible:ring-panel-focus active:scale-[0.96] motion-reduce:active:scale-100',
-      'group-data-[orientation=vertical]/toolbar:mt-0.5 group-data-[orientation=vertical]/toolbar:ml-0 group-data-[orientation=vertical]/toolbar:w-8 group-data-[orientation=vertical]/toolbar:justify-center group-data-[orientation=vertical]/toolbar:px-0'
+      'group-data-[orientation=vertical]/toolbar:mt-0.5 group-data-[orientation=vertical]/toolbar:ml-0 group-data-[orientation=vertical]/toolbar:w-8 group-data-[orientation=vertical]/toolbar:justify-center group-data-[orientation=vertical]/toolbar:px-0',
+      '@max-xl/canvas:w-8 @max-xl/canvas:justify-center @max-xl/canvas:px-0'
     ],
     icon: 'size-3.5 text-surface',
-    label: 'whitespace-nowrap group-data-[orientation=vertical]/toolbar:hidden',
+    label:
+      'whitespace-nowrap @max-xl/canvas:hidden group-data-[orientation=vertical]/toolbar:hidden',
     key: [
-      'flex h-5 min-w-5 items-center justify-center rounded-[5px] px-1 group-data-[orientation=vertical]/toolbar:hidden',
+      'flex h-5 min-w-5 items-center justify-center rounded-[5px] px-1 @max-xl/canvas:hidden group-data-[orientation=vertical]/toolbar:hidden',
       'bg-surface/[0.08] font-mono text-3xs font-normal text-muted transition-colors group-hover/ask:text-surface'
     ]
   }
