@@ -74,6 +74,8 @@ export interface NewHTMLState {
   /** A pseudo-class without its colon. */
   state?: string
   pseudo?: 'before' | 'after'
+  /** The element whose state it is, when it is one around the element styled or before it. */
+  of?: number
 }
 
 /** A rule of a page's `<style>`, as written. */
