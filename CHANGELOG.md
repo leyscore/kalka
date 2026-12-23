@@ -90,6 +90,7 @@
 - With several layers selected, a press on one of them moves them all. Near the unseen handles of one, which on small layers was everywhere, it resized that one alone.
 - Selecting everything on a page and moving it follows the pointer in files of tens of thousands of layers: the screens are taken to their new place as they are, and a whole page moves as one picture instead of being gone through layer by layer. Letting go of them, and undoing the move, takes a fraction of the time.
 - Dragging a layer on a page of a hundred thousand no longer starts with a stutter: finding where it can be dropped, and naming the pictures of the screens, are prepared in short steps while nothing else goes on.
+- Zooming in on a page of large screens that hold turned or blended shapes stays fluid: on 77 screens and 36,000 layers, 57 to 60 images a second in our test, against 15 before. A large screen is drawn sharp as soon as the zoom stops.
 - Panning a page of thousands of screens seen from far drops fewer frames, most of all once every screen has its picture: each is drawn from a copy about its size on screen, and nothing looks for background work while the view moves.
 - A page whose screens hold a hundred thousand layers no longer runs out of memory while its pictures are made.
 - The copy kept in case of a crash, automatic saving and automatic versions no longer stop or slow a drag, a scroll or a zoom: they wait for its end.
