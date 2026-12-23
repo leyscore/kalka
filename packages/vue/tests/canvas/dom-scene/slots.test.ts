@@ -5,6 +5,7 @@ import { SceneGraph } from '@kalka/scene-graph'
 
 import { ArtboardSlot } from '#vue/canvas/dom-scene/slot'
 import { ArtboardSlots, type ArtboardSlotsHost } from '#vue/canvas/dom-scene/slots'
+import type { DisplayListSource } from '#vue/canvas/dom-scene/thumbnails'
 
 const LIST: DisplayList = {
   version: DISPLAY_LIST_VERSION,
@@ -21,7 +22,7 @@ const WORLD = Reflect.get<object, string>({ world: {} }, 'world') as HTMLElement
 
 function hostWith(
   own: Partial<Pick<ArtboardSlotsHost, 'changed' | 'sleep'>> & {
-    draw?: ArtboardSlotsHost['thumbnails']['lists']['draw']
+    draw?: DisplayListSource['draw']
   }
 ): ArtboardSlotsHost {
   const graph = new SceneGraph()
