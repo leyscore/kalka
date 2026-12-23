@@ -9,7 +9,7 @@ import {
   escapeAttribute,
   sceneNodeToDesignDocument
 } from '@kalka/dom-css/export'
-import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
+import { OWN_BACKGROUND_ATTR, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
 import { stillClips } from './clips'
 import { artboardOrigin, type ArtboardFontFace, type ArtboardInk } from './frame'
@@ -51,6 +51,7 @@ function writtenDocument(
   if (!written) return null
   stillClips(written.page, graph)
   const root = written.page.documentElement
+  root.setAttribute(OWN_BACKGROUND_ATTR, '')
   root.style.padding = `${ink.top}px ${ink.right}px ${ink.bottom}px ${ink.left}px`
   const html = root.outerHTML
   const head = `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${ARTBOARD_CSP}"><style>${usedFontCSS(html, fonts)}</style>`

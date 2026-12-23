@@ -14,6 +14,7 @@ import {
   type SceneNode
 } from '@kalka/scene-graph'
 
+import { withEveryPage } from '#core/io/every-page'
 import { withPagesClosed } from '#core/io/pages-closed'
 
 import { imageFilePath, imageHashFromPath, imageSourceResolver } from './assets'
@@ -129,11 +130,6 @@ function settings(graph: SceneGraph): NonNullable<Project['settings']> {
   return saved
 }
 
-/**
- * The document as a Kalka folder: a page of HTML per page, `styles.css`, the variables as W3C
- * design tokens and the CSS variables they make, the images, the fonts it carries with their
- * licences, and `project.json` tying them together. Files come sorted by path, and saving an unchanged document writes the same bytes.
- */
 /** How a document is written when the caller shares its thread with a person at work. */
 export interface KalkaWriteOptions {
   /**
@@ -143,6 +139,12 @@ export interface KalkaWriteOptions {
    */
   pause?: () => Promise<void>
 }
+
+/** Lets the objects of the layers read so far go, which stay until a task ends. */
+const nextTask = () =>
+  new Promise<void>((resolve) => {
+    setTimeout(resolve, 0)
+  })
 
 async function pageHTML(
   graph: SceneGraph,
@@ -159,11 +161,16 @@ async function pageHTML(
   }
 }
 
+/**
+ * The document as a Kalka folder: a page of HTML per page, `styles.css`, the variables as W3C
+ * design tokens and the CSS variables they make, the images, the fonts it carries with their
+ * licences, and `project.json` tying them together. Files come sorted by path, and saving an unchanged document writes the same bytes.
+ */
 export async function writeKalkaFolder(
   source: SceneGraph,
   options: KalkaWriteOptions = {}
 ): Promise<KalkaFile[]> {
-  const graph = withPagesClosed(source)
+  const graph = withPagesClosed(await withEveryPage(source), source)
   const files: KalkaFile[] = []
   const text = (path: string, content: string) =>
     files.push({ path, content: encoder.encode(content) })
@@ -171,11 +178,13 @@ export async function writeKalkaFolder(
   const context = pageWriteContext(graph)
   const pages = graph.getPages(true)
   const paths = pageFiles(pages)
-  const html: string[] = []
-  for (const page of pages) html.push(await pageHTML(graph, page, context, options.pause))
+  for (const [index, page] of pages.entries()) {
+    text(paths[index], await pageHTML(graph, page, context, options.pause))
+    // Only in a copy: someone could edit the document itself meanwhile.
+    if (graph !== source) await nextTask()
+  }
   await options.pause?.()
   const savedPages: SavedPage[] = pages.map((page, index) => {
-    text(paths[index], html[index])
     const artboards = [...artboardPositions(graph, page)].map(([id, { x, y }]) => ({ id, x, y }))
     const saved: SavedPage = { id: page.id, name: page.name, file: paths[index] }
     if (page.internalOnly) saved.internal = true

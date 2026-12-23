@@ -11,6 +11,7 @@ import type { NodeChange } from '@kalka/kiwi/fig/codec'
 import { guidToString, stringToGuid } from '@kalka/kiwi/fig/guid'
 import {
   INTERNAL_PAGE_NAME,
+  KALKA_PLUGIN_DATA,
   ownsSlotContent,
   readBehaviour,
   renameBehaviourProperties,
@@ -204,8 +205,10 @@ export class FigRecordWriter {
   private renamedBehaviours(): Map<string, PluginDataEntry[]> {
     const properties = this.ids.componentProperties
     const renamed = new Map<string, PluginDataEntry[]>()
-    for (const node of this.graph.nodesSetting('pluginData')) {
-      const behaviour = readBehaviour(node)
+    // Most layers of a file made in Kalka have plugin data, few of them a behaviour.
+    for (const id of this.graph.nodeIdsHolding('pluginData', KALKA_PLUGIN_DATA.behaviour.key)) {
+      const node = this.graph.getNode(id)
+      const behaviour = node && readBehaviour(node)
       if (!behaviour) continue
       const written = renameBehaviourProperties(behaviour, (id) => {
         const guid = properties.get(id)

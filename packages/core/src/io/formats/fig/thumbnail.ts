@@ -75,6 +75,10 @@ function thumbnailSubject(graph: SceneGraph, pageId: string | undefined): Subjec
   return cover ? { pageId: cover } : null
 }
 
+/** Whether anything here draws thumbnails. Without a window, CanvasKit is loaded for it. */
+const hasEngine = ({ rasterize, renderer, renderHeadlessThumbnail }: FigThumbnailOptions) =>
+  !!rasterize || !!renderer || (!!renderHeadlessThumbnail && !IS_BROWSER && !IS_TAURI)
+
 /** Draws a file's thumbnail with the first engine that can; a blank pixel when none does. */
 export async function figThumbnail(
   graph: SceneGraph,
@@ -82,7 +86,8 @@ export async function figThumbnail(
 ): Promise<FigThumbnail> {
   const subject = thumbnailSubject(graph, options.pageId)
   const background = getPageColor(subject ? graph.getNode(subject.pageId) : undefined)
-  const frame = subject && thumbnailFrame({ graph, ...subject }, SQUARE)
+  // Measuring a page reads every layer on it, which a draft no engine draws can do without.
+  const frame = subject && hasEngine(options) && thumbnailFrame({ graph, ...subject }, SQUARE)
   const png = frame && (await draw(graph, subject, frame, options))
   if (!png)
     return {
@@ -121,7 +126,7 @@ async function draw(
     }
   }
   if (renderer) return renderThumbnail(renderer, { graph, pageId, nodeIds }, SQUARE)
-  // Without a window, CanvasKit is loaded for this alone. It draws whole pages only.
+  // CanvasKit loaded for this alone draws whole pages only.
   if (!renderHeadlessThumbnail || nodeIds || IS_BROWSER || IS_TAURI) return null
   const { headlessRenderThumbnail } = await import('#core/io/formats/raster')
   return headlessRenderThumbnail({ graph, pageId }, SQUARE)

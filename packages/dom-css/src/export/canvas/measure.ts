@@ -47,10 +47,23 @@ export function measureLayerBoxes(
       )
     )
   }
+  /** An artboard that is a whole page goes past its body, to the edge of the body's margins. */
+  const pageBox = (body: Element) => {
+    const { left, top, width, height } = body.getBoundingClientRect()
+    const style = body.ownerDocument.defaultView?.getComputedStyle(body)
+    const margin = (side: string) =>
+      Number.parseFloat(style?.getPropertyValue(`margin-${side}`) ?? '') || 0
+    return new DOMRect(
+      left - margin('left'),
+      top - margin('top'),
+      width + margin('left') + margin('right'),
+      height + margin('top') + margin('bottom')
+    )
+  }
   const rectOf = (element: Element) => {
     let rect = rects.get(element)
     if (!rect) {
-      rect = element.getBoundingClientRect()
+      rect = element.localName === 'body' ? pageBox(element) : element.getBoundingClientRect()
       rects.set(element, rect)
     }
     return rect

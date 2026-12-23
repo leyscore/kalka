@@ -21,6 +21,7 @@ import {
   reportedBridgeCommand
 } from './mcp/clients'
 import { setRecentFiles } from './menu'
+import { isAdaptedAgent, newerAgentProgram } from './own-agent'
 import { registerPageFont, snapshotHTMLPage, type HTMLSnapshotRequest } from './page-snapshot'
 import { takePendingOpen, takePendingRooms, takePendingServers } from './pending'
 import { renderHTMLPage, type RenderHTMLRequest } from './raster'
@@ -87,10 +88,10 @@ async function which(command: string, path: string): Promise<string | null> {
   return null
 }
 
-/** A companion package's version: the first line of `--version`, if it is semver. */
-function companionVersion(executable: string, path: string): Promise<string | null> {
+/** The first line a program answers to `--version`, or null when it fails to. */
+function versionLine(executable: string, args: string[], path: string): Promise<string | null> {
   // An npm shim on Windows is a .cmd file, which Node only starts through cmd.exe.
-  const line = cliCommandLine(executable, ['--version', '--help'])
+  const line = cliCommandLine(executable, args)
   if (!line) return Promise.resolve(null)
   return new Promise((resolve) => {
     execFile(
@@ -103,12 +104,16 @@ function companionVersion(executable: string, path: string): Promise<string | nu
         env: withPath(process.env, path)
       },
       (error, stdout) => {
-        if (error) return resolve(null)
-        const first = stdout.split('\n')[0]?.trim() ?? ''
-        resolve(/^\d+\.\d+\.\d+(?:[-+].*)?$/.test(first) ? first : null)
+        resolve(error ? null : (stdout.split('\n')[0]?.trim() ?? ''))
       }
     )
   })
+}
+
+/** A companion package's version, if it is semver. */
+async function companionVersion(executable: string, path: string): Promise<string | null> {
+  const line = await versionLine(executable, ['--version', '--help'], path)
+  return line && /^\d+\.\d+\.\d+(?:[-+].*)?$/.test(line) ? line : null
 }
 
 /** Path segments of `suffix` end `candidate`, ignoring case where the file system does. */
@@ -222,6 +227,14 @@ const commands: Record<string, (args: never, context: CallContext) => unknown> =
     // The app starts its own MCP server; agents reach it over HTTP, with nothing to install.
     const bundledMCP = (await bundledMCPScript(BUNDLED_MCP_HTTP)) !== null
     return { executables, versions, searchPath: path, bundledMCP }
+  },
+  async newer_agent_program({ agent }: { agent: unknown }) {
+    if (!isAdaptedAgent(agent)) return {}
+    const path = await searchPath()
+    return newerAgentProgram(agent, {
+      find: (command) => which(command, path),
+      versionOf: (program) => versionLine(program, ['--version'], path)
+    })
   },
   mcp_clients: () => listMCPClients(),
   async mcp_bridge_command() {

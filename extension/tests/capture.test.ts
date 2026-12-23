@@ -76,3 +76,122 @@ describe.skipIf(browser === null)('copying a page', () => {
     expect(html).toMatch(/<button[^>]*style="[^"]*font-size: 40px/)
   })
 })
+
+/** What `read` sees of the page's `#root`, and of its copy alone on an empty page. */
+async function besideCopy<T>(body: string, head: string, read: (root: HTMLElement) => T) {
+  if (!browser) throw new Error('No browser')
+  const page = await fixturePage(browser, script, body, head)
+  const original = await page.locator('#root').evaluate(read)
+  const html = await page.evaluate<string>(
+    "window.captureElement(document.getElementById('root'), 'kalka').html"
+  )
+  await page.setContent(`<!doctype html><body style="margin:0">${html}</body>`)
+  const copy = await page.locator('[data-kalka-source]').evaluate(read)
+  await page.close()
+  return { original, copy }
+}
+
+/** The size of the root and the place in it of each element inside. */
+const boxes = (root: HTMLElement) => {
+  const { left, top, width, height } = root.getBoundingClientRect()
+  const inside = [...root.querySelectorAll('*')].map((element) => {
+    const box = element.getBoundingClientRect()
+    return [box.left - left, box.top - top, box.width, box.height].map(Math.round)
+  })
+  return [[Math.round(width), Math.round(height)], ...inside]
+}
+
+describe.skipIf(browser === null)('a copy beside the page it comes from', () => {
+  const same: [name: string, body: string, css: string][] = [
+    [
+      'a box limited in width, its padding outside that width',
+      '<main id="root"><p>One</p></main>',
+      '#root{max-width:500px;height:90px;padding:20px}'
+    ],
+    [
+      'a field that counts its padding in its width',
+      '<form id="root"><input placeholder="Search"></form>',
+      '*{box-sizing:border-box}input{width:300px;height:40px;padding:8px 50px 8px 12px}'
+    ],
+    [
+      'buttons in a line of text',
+      '<p id="root">import <button>one</button> and <button>two</button> from here</p>',
+      'button{display:inline;padding:0;border:0;font:inherit}'
+    ],
+    [
+      'a button with words and an element side by side',
+      '<div id="root"><button>Save <b>all</b> files</button></div>',
+      'button{width:240px;height:44px}'
+    ],
+    [
+      'text cut after two lines',
+      '<div id="root"><p>One two three four five six seven eight nine ten eleven twelve</p></div>',
+      'p{width:120px;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}'
+    ],
+    [
+      'text in columns, floats and a table with single borders',
+      '<div id="root"><div class="c">One two three four five six seven</div><i>Left</i><p>Beside</p><table><tr><td>A</td><td>B</td></tr></table></div>',
+      '#root{width:300px}.c{columns:2}i{float:left;width:80px;height:60px}table{border-collapse:collapse}td{border:4px solid}'
+    ],
+    [
+      'what follows a box of no height with something in it',
+      '<div id="root"><div class="none"><p>Over</p></div><p>Under</p></div>',
+      '.none{height:0}'
+    ],
+    [
+      'a paragraph whose margins do not follow its text',
+      '<div id="root"><p>One</p><p>Two</p></div>',
+      'p{font-size:30px;margin:16px 0}'
+    ]
+  ]
+  test.each(same)('keeps the place of %s', async (_name, body, css) => {
+    const { original, copy } = await besideCopy(body, `<style>${css}</style>`, boxes)
+    expect(copy).toEqual(original)
+  })
+
+  test('keeps a gradient in the letters, shadows and outlines', async () => {
+    const { original, copy } = await besideCopy(
+      '<div id="root"><h1>Title</h1></div>',
+      `<style>h1{background:linear-gradient(red,blue);background-clip:text;-webkit-text-fill-color:transparent;
+      text-shadow:0 2px 2px red;outline:3px solid green}</style>`,
+      (root) => {
+        const style = getComputedStyle(root.querySelector('h1') ?? root)
+        return ['background-clip', '-webkit-text-fill-color', 'text-shadow', 'outline'].map(
+          (property) => style.getPropertyValue(property)
+        )
+      }
+    )
+    expect(copy).toEqual(original)
+  })
+
+  test('keeps a scrollbar as thin as the page has it, or hidden', async () => {
+    const { copy } = await besideCopy(
+      '<div id="root"><div class="thin">One</div><div class="none">Two</div></div>',
+      `<style>div div{overflow-x:auto}.thin{scrollbar-width:thin;scrollbar-color:red blue}
+      .none::-webkit-scrollbar{display:none}</style>`,
+      (root) =>
+        [...root.children].map((child) => {
+          const { scrollbarWidth, scrollbarColor } = getComputedStyle(child)
+          return [scrollbarWidth, scrollbarColor]
+        })
+    )
+    expect(copy).toEqual([
+      ['thin', 'rgb(255, 0, 0) rgb(0, 0, 255)'],
+      ['none', 'auto']
+    ])
+  })
+
+  test('leaves on the page what the site keeps for its scripts', async () => {
+    const html = await copyOf('<p id="root" data-session="secret" title="Kept">One</p>')
+    expect(html).not.toContain('secret')
+    expect(html).toContain('title="Kept"')
+  })
+
+  test('leaves out what changes nothing', async () => {
+    const html = await copyOf(
+      '<div id="root" style="display:flex"><section style="position:relative;border:0 solid red">One</section></div>'
+    )
+    const [, section = ''] = /<section style="([^"]*)"/.exec(html) ?? []
+    expect(section).toBe('display: block; position: relative')
+  })
+})

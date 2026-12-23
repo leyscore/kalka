@@ -22,6 +22,13 @@ export interface WrittenHTML {
 /** The attribute that carries an element's id from the code to what a browser makes of it. */
 export const WRITTEN_ELEMENT_ATTR = 'data-kalka-element'
 
+/**
+ * On the `html` of a page drawn from its code: the background of its `html` or `body` is part of
+ * the design. Any other page has one only because browsers do, and pictures leave it out. The
+ * desktop app's image export reads it too (`electron/src/handlers/raster.ts`).
+ */
+export const OWN_BACKGROUND_ATTR = 'data-kalka-own-background'
+
 /** The attribute that carries a layer's id in the HTML agents read and write back. */
 export const LAYER_MARK = 'data-kalka-node-id'
 
@@ -73,16 +80,42 @@ export function editWritten(
   change: (source: HTMLSource) => void
 ): WrittenHTML {
   const source = HTMLSource.create(written.html, written.ids)
+  return source ? changedBy(source, written, change) : written
+}
+
+/**
+ * {@link editWritten} for code that the edited one takes the place of: it goes on with what was
+ * read of it, where reading a large page again for each of a thousand edits takes a minute. The
+ * code from before is read again if someone asks for it.
+ */
+export function continueWritten(
+  written: WrittenHTML,
+  change: (source: HTMLSource) => void
+): WrittenHTML {
+  const source = writtenSource(written)
   if (!source) return written
-  change(source)
+  sources.delete(written)
+  return changedBy(source, written, change)
+}
+
+/** The code a source now holds; `written` itself when that is what it says. */
+function codeOf(source: HTMLSource, written: WrittenHTML): WrittenHTML {
   const html = source.text
-  if (html === written.html) {
-    source.dispose()
-    return written
-  }
+  if (html === written.html) return written
   const { ids } = source
-  const edited: WrittenHTML = ids ? { html, ids } : { html }
-  sources.set(edited, source)
+  return ids ? { html, ids } : { html }
+}
+
+function changedBy(
+  source: HTMLSource,
+  written: WrittenHTML,
+  change: (source: HTMLSource) => void
+): WrittenHTML {
+  const { edits } = source
+  change(source)
+  const edited = source.edits === edits ? written : codeOf(source, written)
+  if (edited !== written || !sources.has(written)) sources.set(edited, source)
+  else source.dispose()
   return edited
 }
 
@@ -141,18 +174,29 @@ export class PreviewedLayers {
 }
 
 /**
+ * What Kalka says for a page goes in a cascade layer that comes before the page's own: a rule
+ * outside any layer would win over all those a page puts in layers, as Tailwind's are.
+ */
+const beforePage = (css: string) => `@layer kalka-page{${css}}`
+
+/**
  * What a page kept as it was written starts from besides the browser's own styles, wherever it is
  * drawn: text that names no font is in the canvas's, and no margin goes around the page. Any rule
  * of the page wins over these.
  */
-export const WRITTEN_PAGE_CSS = `:where(html){font-family:${DEFAULT_FONT_FAMILY},system-ui,sans-serif}:where(body){margin:0;display:flow-root}`
+export const WRITTEN_PAGE_CSS = beforePage(
+  `:where(html){font-family:${DEFAULT_FONT_FAMILY},system-ui,sans-serif}:where(body){margin:0;display:flow-root}`
+)
 
 /**
  * Has one element drawn alone, a child of `parent`, keep in its box the margin of what comes first
- * in it, as the page around it did. A `display` of its own wins over this.
+ * in it, as the page around it did. A `display` of its own wins over this, {@link WRITTEN_PAGE_CSS}
+ * having come first.
  */
 export const writtenRootCSS = (parent: string): string =>
-  `:where(${parent})>:where(main,div,section,article,aside,header,footer,nav,form,figure,blockquote,ul,ol){display:flow-root}`
+  beforePage(
+    `:where(${parent})>:where(main,div,section,article,aside,header,footer,nav,form,figure,blockquote,ul,ol){display:flow-root}`
+  )
 
 /**
  * An artboard that is one element of its page leaves out the box of the `body` around it, and the

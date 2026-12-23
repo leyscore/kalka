@@ -14,6 +14,7 @@
   "pngClipboardUnavailable": "L’export PNG vers le presse-papiers n’est pas disponible dans ce navigateur.",
   "openFileFailed": "Impossible d’ouvrir « {name} » : {error}",
   "autosaveFailed": "Impossible d’enregistrer automatiquement « {name} » : {error}. Vos dernières modifications ne sont pas encore dans le fichier.",
+  "documentTooLarge": "« {name} » est trop volumineux pour être réécrit en entier. Gardez-le dans le fichier .fig d’où il vient : l’enregistrement y fonctionne.",
   "folderHoldsOtherFiles": "« {name} » contient déjà d’autres fichiers. Enregistrez le document sous un nouveau nom de dossier.",
   "importedDOMCSS": "Document DOM/CSS importé.",
   "importDOMCSSFailed": "Impossible d’importer le DOM/CSS : {error}",

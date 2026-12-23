@@ -152,9 +152,12 @@ function shapeText(
   }
 }
 
+const SHAPED_FIELDS = ['text', 'derivedTextGlyphs'] as const
+
 /** Whether a text has no saved glyphs yet, which a file written now would lack. */
 function hasUnshapedText(graph: SceneGraph): boolean {
-  for (const { text, derivedTextGlyphs } of graph.nodesOfType('TEXT'))
+  const ids = graph.idsOfType([...graph.nodeIds()], 'TEXT')
+  for (const { text, derivedTextGlyphs } of graph.readNodeFields(ids, SHAPED_FIELDS))
     if (text !== '' && !derivedTextGlyphs?.length) return true
   return false
 }

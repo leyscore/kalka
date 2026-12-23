@@ -116,3 +116,21 @@ test('finding nodes by type or by field gives the same nodes, packed or not', as
   expect(graph.nodesNamed('Alone').map((node) => node.id)).toEqual([plain])
   expect(graph.nodeIdsHolding('htmlClasses', 'alone')).toEqual([plain])
 })
+
+test('the ids inside a layer come in the order of the tree, packed or not', async () => {
+  const { graph, page, frame, text } = build()
+  const badge = graph.createNode('FRAME', frame, { name: 'Badge' }).id
+  const count = graph.createNode('TEXT', badge, { name: 'Count', text: '3' }).id
+  const footer = graph.createNode('FRAME', page, { name: 'Footer' }).id
+  const inOrder = [frame, text, badge, count, footer]
+  expect(graph.idsInside(page)).toEqual(inOrder)
+
+  packAll(graph)
+  await collect()
+  expect(graph.idsInside(page)).toEqual(inOrder)
+  expect(graph.idsInside(badge)).toEqual([count])
+  expect(graph.idsInside(count)).toEqual([])
+  expect(graph.idsInside('gone')).toEqual([])
+  expect(graph.countDescendants(page)).toBe(inOrder.length)
+  expect(graph.countDescendants(badge)).toBe(1)
+})

@@ -437,3 +437,13 @@ test('an instance of a component inside a deleted one keeps its layers', async (
   const [shownInside] = opened.getChildren(placed?.id ?? '')
   expect(opened.getChildren(shownInside.id)).toHaveLength(1)
 })
+
+test('a component that lost its last layer is saved empty, inside other instances too', async () => {
+  const { editor, graph, button, first } = cards()
+  editor.select([...button.childIds])
+  editor.deleteSelected()
+  await Bun.sleep(0)
+  const before = shown(graph)
+  expect(look(graph, first.id).children.at(-1)).toMatchObject({ type: 'INSTANCE', children: [] })
+  expect(shown(await reopen(graph))).toEqual(before)
+})

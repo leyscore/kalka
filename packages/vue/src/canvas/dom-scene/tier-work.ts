@@ -1,8 +1,9 @@
-import type { EditorState } from '@kalka/core/editor'
+import type { CarriedLayers, EditorState } from '@kalka/core/editor'
 import type { ViewportTransform } from '@kalka/core/geometry'
 import { computeLayout } from '@kalka/core/layout'
 import type { SceneGraph } from '@kalka/scene-graph'
 
+import { CarriedBox } from './carried-box'
 import type { DomSceneProjector } from './projector'
 
 /** How long the view must stay still before artboards wake and sleep, and snapshots are taken. */
@@ -47,8 +48,8 @@ export const SLICE_MS = 8
 /**
  * Drives the projector's artboard tiers from the canvas: the view each frame, whether it rests,
  * and the work that waits for the view to rest, in short slices: laying out artboards that
- * sleep and were never laid out, and taking their snapshots and thumbnails, those on screen
- * first.
+ * sleep and were never laid out, indexing where the page's layers are, and taking the artboards'
+ * snapshots and thumbnails, those on screen first.
  */
 export class ArtboardTierWork {
   private movedAt = Number.NEGATIVE_INFINITY
@@ -63,6 +64,7 @@ export class ArtboardTierWork {
   private layerZoom = 0
   /** The zoom of the view last followed. */
   private lastZoom = 0
+  private readonly carriedBox = new CarriedBox()
 
   constructor(
     private readonly projector: TierProjector,
@@ -74,9 +76,13 @@ export class ArtboardTierWork {
      * desktop captures in another window among them, would be taken again for each character
      * and thrown away at the next.
      */
-    private readonly editing: Pick<EditorState, 'transforming' | 'editingTextId'> = {
+    private readonly editing: Pick<
+      EditorState,
+      'transforming' | 'editingTextId' | 'currentPageId'
+    > = {
       transforming: false,
-      editingTextId: null
+      editingTextId: null,
+      currentPageId: ''
     }
   ) {}
 
@@ -108,7 +114,8 @@ export class ArtboardTierWork {
    * Moves the projector's world to the view and gives it the view, before it flushes, so new
    * artboards start at their tier.
    */
-  follow(view: ViewportTransform): void {
+  follow(view: ViewportTransform, carried: CarriedLayers | null = null): void {
+    this.carriedBox.sync(this.projector.world, carried, this.getGraph(), view.zoom)
     const transform = `translate(${view.panX}px, ${view.panY}px) scale(${view.zoom})`
     const world = this.projector.world.style
     if (transform !== this.transform) {
@@ -178,7 +185,14 @@ export class ArtboardTierWork {
   }
 
   private get hasIdleWork(): boolean {
-    return this.projector.nextUnmeasured() !== null || this.projector.needsCapture
+    return this.projector.nextUnmeasured() !== null || this.unindexed || this.projector.needsCapture
+  }
+
+  /** Whether the page on screen still has layers to index before the pointer looks them up. */
+  private get unindexed(): boolean {
+    const page = this.editing.currentPageId
+    const graph = this.getGraph()
+    return graph.hasNode(page) && !graph.layerIndex.isReady(page)
   }
 
   private scheduleIdle(): void {
@@ -230,6 +244,10 @@ export class ArtboardTierWork {
         const graph = this.getGraph()
         graph.applyDerivedLayoutDuring(() => computeLayout(graph, unmeasured))
         this.projector.markMeasured(unmeasured)
+        continue
+      }
+      if (this.unindexed) {
+        this.getGraph().layerIndex.prepare(this.editing.currentPageId)
         continue
       }
       if (!this.projector.needsCapture) break

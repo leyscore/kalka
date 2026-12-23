@@ -13,28 +13,39 @@ import { computed, ref } from 'vue'
 import { useAIMessages } from '@kalka/vue'
 
 import ProviderLogo from '@/components/settings/provider/ProviderLogo.vue'
+import { groupInOrder, searchOptions } from '@/components/ui/select/options'
 import { slotClasses } from '@/components/ui/styles'
 import { chatModelMenuTheme } from '@/theme/chat/profile'
 
-import { useAnswerers } from './useAnswerers'
+import type { ModelLine } from './lines'
 
-/** The models that can answer, by who runs them, with a search over them. */
+/** Models by who runs them, with a search over them. */
+const { chosen, label, lines } = defineProps<{
+  label: string
+  lines: ModelLine[]
+  /** The key of the line in use. */
+  chosen?: string
+}>()
+/** Sent with the key of each line picked, the one in use included. */
+const emit = defineEmits<{ choose: [key: string] }>()
 const t = useAIMessages()
 const classes = slotClasses(chatModelMenuTheme())
-const { choose, current, groupsFor } = useAnswerers()
 const query = ref('')
-const groups = computed(() => groupsFor(query.value))
+const groups = computed(() =>
+  groupInOrder(searchOptions(lines, ['name', 'about', 'group'], query.value))
+)
 
-function pick(key: AcceptableValue) {
-  const picked = groups.value.flatMap(([, lines]) => lines).find((line) => line.key === key)
-  if (picked) choose(picked)
+/** The list lets go of the line in use when it is picked again: it stays the one. */
+function pick(key: AcceptableValue | undefined) {
+  const picked = key ?? chosen
+  if (typeof picked === 'string') emit('choose', picked)
 }
 </script>
 
 <template>
   <ListboxRoot
     highlight-on-hover
-    :model-value="current?.key"
+    :model-value="chosen"
     :class="classes.models"
     @update:model-value="pick"
   >
@@ -48,12 +59,18 @@ function pick(key: AcceptableValue) {
         :class="classes.input"
       />
     </div>
-    <ListboxContent :aria-label="t.selectDesignModel" :class="classes.list">
+    <ListboxContent :aria-label="label" :class="classes.list">
       <p v-if="groups.length === 0" :class="classes.empty">{{ t.noModelFound }}</p>
-      <ListboxGroup v-for="[group, lines] in groups" :key="group">
-        <ListboxGroupLabel :class="classes.heading">{{ group }}</ListboxGroupLabel>
-        <ListboxItem v-for="line in lines" :key="line.key" :value="line.key" :class="classes.model">
-          <ProviderLogo :provider="line.provider" :class="classes.logo" />
+      <ListboxGroup v-for="[group, members] in groups" :key="group">
+        <ListboxGroupLabel v-if="group" :class="classes.heading">{{ group }}</ListboxGroupLabel>
+        <ListboxItem
+          v-for="line in members"
+          :key="line.key"
+          :value="line.key"
+          :class="classes.model"
+        >
+          <ProviderLogo v-if="line.provider" :provider="line.provider" :class="classes.logo" />
+          <span v-else :class="classes.logo" aria-hidden="true" />
           <span :class="classes.words">
             <span :class="classes.name">{{ line.name }}</span>
             <span v-if="line.about" :class="classes.about">{{ line.about }}</span>
@@ -64,7 +81,7 @@ function pick(key: AcceptableValue) {
           </span>
           <icon-hugeicons-check
             :class="classes.check"
-            :data-chosen="line.key === current?.key"
+            :data-chosen="line.key === chosen"
             aria-hidden="true"
           />
         </ListboxItem>

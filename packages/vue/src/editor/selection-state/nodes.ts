@@ -16,6 +16,7 @@ import type { Editor } from '@kalka/core/editor'
 import type { SceneNode } from '@kalka/scene-graph'
 
 import { useEditor } from '#vue/editor/context'
+import { selectedLayers } from '#vue/internal/selected-layers'
 import { useRetainedActivity } from '#vue/lifecycle/retention/context'
 
 /** Copies of the selected layers, updated field by field as the layers change. */
@@ -40,15 +41,43 @@ const SELECTION_EVENTS = [
   'node:reordered'
 ] as const
 
+const isPlain = (value: object) => Object.getPrototypeOf(value) === Object.prototype
+
+/**
+ * Whether two values of a field read the same. Fields hold plain values, lists and records, gone
+ * through here: `isEqual` looks for every other kind first, which took most of the time of
+ * comparing thousands of selected layers.
+ */
+function isSameValue(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false
+  if (Array.isArray(a) && Array.isArray(b))
+    return a.length === b.length && a.every((item, index) => isSameValue(item, b[index]))
+  if (!isPlain(a) || !isPlain(b)) return isEqual(a, b)
+  const keys = Object.keys(a)
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every(
+      (key) => Object.hasOwn(b, key) && isSameValue(Reflect.get(a, key), Reflect.get(b, key))
+    )
+  )
+}
+
 /** Brings fields of a copy up to its layer, touching only those that differ. */
 function syncFields(copy: SceneNode, layer: SceneNode, fields: Iterable<string>) {
+  // Compared off the raw copy: only a field that changes has to reach what renders it.
+  const held = toRaw(copy)
   for (const field of fields) {
     const value: unknown = Reflect.get(layer, field)
     if (!Object.hasOwn(layer, field)) Reflect.deleteProperty(copy, field)
-    else if (!isEqual(Reflect.get(copy, field), value))
+    else if (!isSameValue(Reflect.get(held, field), value))
       Reflect.set(copy, field, structuredClone(value))
   }
 }
+
+/** The fields a copy still has and its layer no longer does. */
+const goneFields = (copy: SceneNode, layer: SceneNode) =>
+  Object.keys(toRaw(copy)).filter((field) => !Object.hasOwn(layer, field))
 
 /**
  * Copies of the selected layers for components to render: the graph itself never becomes
@@ -64,7 +93,9 @@ export function createSelectedNodeState(editor: Editor, active?: Activity): Sele
     void [generation.value, editor.state.currentPageId]
     return editor.getSelectedNodes().map((layer) => shallowReactive(structuredClone(layer)))
   })
-  const copies = computed(() => new Map(nodes.value.map((copy) => [copy.id, copy])))
+  // Read off the raw copies: following the id of each made every field that changes on one of them
+  // go through them all.
+  const copies = computed(() => new Map(nodes.value.map((copy) => [toRaw(copy).id, copy])))
   const copyAgain = () => {
     generation.value++
   }
@@ -88,12 +119,14 @@ export function createSelectedNodeState(editor: Editor, active?: Activity): Sele
   }
 
   function syncAll() {
-    const layers = nodes.value.map(({ id }) => copyOf(id) && editor.graph.getNode(id))
-    const isSame = layers.every(Boolean) && layers.length === editor.getSelectedNodes().length
+    const layers = Array.from(selectedLayers(editor))
+    const isSame = layers.length === nodes.value.length && layers.every(({ id }) => copyOf(id))
     if (!isSame) return copyAgain()
-    for (const [index, copy] of nodes.value.entries()) {
-      const layer = layers[index]
-      if (layer) syncFields(copy, layer, new Set([...Object.keys(layer), ...Object.keys(copy)]))
+    for (const layer of layers) {
+      const copy = copyOf(layer.id)
+      if (!copy) continue
+      syncFields(copy, layer, Object.keys(layer))
+      syncFields(copy, layer, goneFields(copy, layer))
     }
   }
 

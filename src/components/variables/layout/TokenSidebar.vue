@@ -8,6 +8,7 @@ import EmptyIcon from '~icons/hugeicons/folder-01'
 import type { VariableCollection } from '@kalka/scene-graph'
 import { useI18n } from '@kalka/vue'
 
+import ShellSidebarToggle from '@/components/shell/ShellSidebarToggle.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import { slotClasses } from '@/components/ui/styles'
 import TokenSidebarItem from '@/components/variables/layout/TokenSidebarItem.vue'
@@ -17,13 +18,15 @@ import { tokensSidebar } from '@/theme/tokens/panel'
 
 /**
  * Where a wide panel is navigated: the document's collections, with the groups of the open one
- * under it. In a page it starts with the way back to the design.
+ * under it. In a page it starts with the way back to the design, and
+ * what folds it.
  */
 const { page } = defineProps<{ page: boolean }>()
 const emit = defineEmits<{ close: []; import: [] }>()
 
 const { variables: messages } = useI18n()
-const { editor, collections, collectionId, filter, addCollection, close } = useTokensPanel()
+const { editor, collections, collectionId, filter, sidebarFolded, addCollection, close } =
+  useTokensPanel()
 const { group, tree } = filter
 const classes = slotClasses(tv(tokensSidebar)())
 
@@ -43,13 +46,21 @@ function openCollection(id: string) {
 
 <template>
   <nav :class="classes.root" :aria-label="messages.collections" data-test-id="tokens-sidebar">
-    <TokenSidebarItem
-      v-if="page"
-      :label="messages.backToDesign"
-      :icon="BackIcon"
-      data-test-id="variables-page-back"
-      @click="emit('close')"
-    />
+    <div v-if="page" :class="classes.header">
+      <div class="min-w-0 flex-1">
+        <TokenSidebarItem
+          :label="messages.backToDesign"
+          :icon="BackIcon"
+          data-test-id="variables-page-back"
+          @click="emit('close')"
+        />
+      </div>
+      <ShellSidebarToggle
+        :collapsed="false"
+        data-test-id="variables-sidebar-toggle"
+        @toggle="sidebarFolded = true"
+      />
+    </div>
     <div :class="classes.heading">
       <h3>{{ messages.collections }}</h3>
       <IconButton

@@ -109,6 +109,9 @@ export class GhostLayer {
         this.ghosts.delete(key)
       }
       for (const preview of shown) this.draw(preview)
+      this.projector.setPreviewOrder(
+        Math.min(...shown.map((preview) => this.projector.stackOrderAt(this.pageIndex(preview))))
+      )
     }
     this.hideReplaced()
   }
@@ -122,6 +125,7 @@ export class GhostLayer {
 
   destroy(): void {
     if (this.hidden.size > 0) this.projector.setReplaced(new Set())
+    this.projector.setPreviewOrder(Infinity)
     this.hidden = new Set()
     for (const ghost of this.ghosts.values()) ghost.container.remove()
     this.ghosts.clear()

@@ -66,7 +66,6 @@ function add({ width, name }: BreakpointPreset & { name: string }) {
 // The chip of the screen on show slides to the next one, as the tools' pill does.
 const root = useTemplateRef<HTMLElement>('root')
 useGlide(root, {
-  items: 'button[data-screen]',
   active: 'button[aria-pressed="true"]',
   pillClass: glidePills.segment
 })

@@ -5,6 +5,8 @@ import { reparentDroppedNodes } from '#vue/shared/input/drop-target'
 import type { DragMove } from '#vue/shared/input/types'
 
 function hasMoved(d: DragMove, editor: Editor): boolean {
+  // The graph still has carried layers where they were pressed.
+  if (d.carries) return d.offset.x !== 0 || d.offset.y !== 0
   return [...d.originals].some(([id, { x, y }]) => {
     const node = editor.graph.getNode(id)
     return node !== undefined && (node.x !== x || node.y !== y)
@@ -43,8 +45,10 @@ function leavesItsFlow(d: DragMove, id: string, editor: Editor): boolean {
 /** Writes the previewed positions for real, over the ones the layers were pressed at. */
 function writePositions(d: DragMove, editor: Editor) {
   const { graph } = editor
-  for (const [id, { x, y, style }] of d.originals)
-    graph.updateNodePreview(id, { x, y, ...(style && { style: { ...style } }) })
+  if (!d.carries) {
+    for (const [id, { x, y, style }] of d.originals)
+      graph.updateNodePreview(id, { x, y, ...(style && { style: { ...style } }) })
+  }
   for (const [id, { x, y }] of d.originals) {
     const position = { x: x + d.offset.x, y: y + d.offset.y }
     // `updateNode` on the editor also runs layout, which would put a leaving layer back in line.

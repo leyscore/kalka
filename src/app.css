@@ -501,6 +501,16 @@
   -webkit-app-region: no-drag;
 }
 
+/*
+ * Menus and list boxes, whatever opens them: the item under the pointer or the keyboard lights up
+ * in place. In the base layer, so an item with a background of its own keeps it.
+ */
+@layer base {
+  :is([role='menu'], [role='listbox']) :is([role^='menuitem'], [role='option'])[data-highlighted] {
+    background-color: var(--menu-hover-bg);
+  }
+}
+
 /* A glide pill sits under the items of its container, above the container's background. */
 [data-glide] {
   isolation: isolate;

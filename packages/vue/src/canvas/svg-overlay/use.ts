@@ -19,6 +19,7 @@ import type { Editor, EditorState } from '@kalka/core/editor'
 import type { Color } from '@kalka/scene-graph'
 import type { Rect } from '@kalka/scene-graph/primitives'
 
+import { carriedOn, carriedView } from '#vue/canvas/carried-view'
 import { createFrameRequest } from '#vue/canvas/frame-request'
 import { composeOverlay } from '#vue/canvas/svg-overlay/compose'
 import type { AgentWorkMark } from '#vue/canvas/svg-overlay/layers/agent-work'
@@ -88,8 +89,11 @@ export function useSVGOverlay(
     return options.getAgentWork?.(pageId) ?? NO_AGENT_WORK
   }
 
-  const markedIds = ({ selectedIds }: EditorState): ReadonlySet<string> =>
-    options.showSelection?.() === false ? NOTHING_SELECTED : selectedIds
+  /** The selection to mark; the scene draws the box of one that a drag carries. */
+  function markedIds(state: EditorState): ReadonlySet<string> {
+    const isMarked = options.showSelection?.() !== false && !carriedOn(state, editor)
+    return isMarked ? state.selectedIds : NOTHING_SELECTED
+  }
 
   /** Draws one requested frame; true while flashes or AI marks animate and need the next. */
   function tick(): boolean {
@@ -104,14 +108,14 @@ export function useSVGOverlay(
     const showRulers = options.showRulers?.() ?? false
     const obstacles = options.getOverlayObstacles?.() ?? []
     const canvasColor = canvasColorOf(state)
-    const width = element.clientWidth
-    const height = element.clientHeight
+    const { clientWidth: width, clientHeight: height } = element
     const key = [
       state.renderVersion,
       state.sceneVersion,
       state.panX,
       state.panY,
       state.zoom,
+      editor.state.carried,
       state.currentPageId,
       markedIds(state),
       state.hoveredNodeId,
@@ -136,6 +140,7 @@ export function useSVGOverlay(
     const composed = composeOverlay({
       graph: editor.graph,
       view: { panX: state.panX, panY: state.panY, zoom: state.zoom },
+      layersView: carriedView(state, editor),
       overlays,
       selectedIds: overlays.playing ? NOTHING_SELECTED : markedIds(state),
       measureText,
@@ -180,6 +185,7 @@ export function useSVGOverlay(
         state.panX,
         state.panY,
         state.zoom,
+        editor.state.carried,
         state.currentPageId,
         markedIds(state),
         state.hoveredNodeId,

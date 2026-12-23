@@ -32,6 +32,7 @@ export const promptBarTheme = tv({
       'flex min-w-0 items-center gap-1.5 px-2 pb-0.5 text-2xs text-muted data-[kind=problem]:text-surface',
     noticeIcon: 'size-3.5 shrink-0 text-link data-[kind=problem]:text-warning-text',
     noticeText: 'min-w-0 flex-1',
+    actionIcon: 'size-3.5',
     dictate:
       'data-[dictation=listening]:bg-success/15 data-[dictation=listening]:text-success data-[dictation=preparing]:animate-pulse data-[dictation=transcribing]:animate-pulse data-[dictation=transcribing]:text-primary',
     send: 'size-7 rounded-lg bg-accent text-white hover:bg-accent/90 hover:text-white disabled:opacity-40',
@@ -45,13 +46,25 @@ export const promptBarTheme = tv({
       'motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 motion-safe:duration-150'
     ],
     layer: 'pointer-events-none absolute inset-0 z-20 overflow-hidden',
-    // On a new, empty document: centred on the canvas, a little larger.
+    // On a new, empty document: centred on the canvas, and larger.
     start:
-      'pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 px-6',
-    startTitle: 'text-lg font-semibold text-surface',
-    startBar: 'w-full max-w-xl animate-in fade-in-0 zoom-in-95 duration-200',
+      'pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-5 px-6',
+    startTitle: 'text-center text-2xl font-semibold text-surface',
+    startBar: 'w-full max-w-2xl animate-in fade-in-0 zoom-in-95 duration-200',
     startBlank:
-      'pointer-events-auto rounded-md px-2 py-1 text-2xs text-muted hover:bg-hover hover:text-surface'
+      'pointer-events-auto rounded-lg px-3 py-1.5 text-sm text-muted hover:bg-hover hover:text-surface'
+  },
+  variants: {
+    /** On a new, empty document, where the field is all there is to look at. */
+    large: {
+      true: {
+        root: 'gap-2 p-2.5',
+        field: 'min-h-14 text-md',
+        actionIcon: 'size-4',
+        dictate: 'size-9',
+        send: 'size-9'
+      }
+    }
   }
 })
 
@@ -70,7 +83,7 @@ export const selectionBarTheme = tv({
     askIcon:
       'flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-accent text-white group-hover:bg-accent/90',
     actions:
-      'flex items-center gap-0.5 data-[under=true]:mt-1 data-[under=true]:border-t data-[under=true]:border-hairline data-[under=true]:pt-1',
+      'flex flex-wrap items-center gap-0.5 data-[under=true]:mt-1 data-[under=true]:border-t data-[under=true]:border-hairline data-[under=true]:pt-1',
     choice: 'flex-col items-start justify-start gap-0 py-1.5',
     choiceName: 'font-medium',
     choiceHint: 'text-2xs text-muted',

@@ -113,6 +113,61 @@ test('a design started from scratch opens on a field that asks what to make', as
   await expect(chat.userMessage()).toContainText('A pricing page')
 })
 
+test('layers and pieces of a page pasted in a new design go to the canvas, and words to the field', async ({
+  configuredChat: chat
+}) => {
+  const page = chat.page
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  const start = page.locator('[data-slot="new-document-prompt"]')
+  const field = start.locator('[data-slot="prompt-bar-input"]')
+  const names = () =>
+    page.evaluate(() => {
+      const store = window.kalka?.getStore?.()
+      const layers = store?.graph.getChildren(store.state.currentPageId) ?? []
+      return layers.map(({ name }) => name)
+    })
+  const newDesign = async () => {
+    await page.getByTestId('tabbar-new').click()
+    await expect(field).toBeFocused()
+  }
+  const copy = (formats: Record<string, string>) =>
+    page.evaluate(async (texts) => {
+      const blobs = Object.entries(texts).map(([type, text]) => [type, new Blob([text], { type })])
+      await navigator.clipboard.write([new ClipboardItem(Object.fromEntries(blobs))])
+    }, formats)
+
+  await selectCard(page)
+  await showLayers(page)
+  await copy({ 'text/plain': 'nothing copied yet' })
+  await page.keyboard.press('ControlOrMeta+c')
+  await expect
+    .poll(() => page.evaluate(async () => (await navigator.clipboard.read())[0].types))
+    .toContain('text/html')
+  await newDesign()
+  await page.keyboard.press('ControlOrMeta+v')
+  await expect.poll(names).toEqual(['Pricing card'])
+  await expect(start).toHaveCount(0)
+
+  await copy({
+    'text/html': '<section style="padding:16px;background:#2f5bea"><h1>Hello</h1></section>',
+    'text/plain': 'Hello'
+  })
+  await newDesign()
+  await page.keyboard.press('ControlOrMeta+v')
+  await expect.poll(async () => (await names()).length).toBe(1)
+
+  await copy({ 'text/html': '<p><b>A pricing page</b></p>', 'text/plain': 'A pricing page' })
+  await newDesign()
+  await page.keyboard.press('ControlOrMeta+v')
+  await expect(field).toHaveValue('A pricing page')
+
+  // What is typed is never lost to a paste.
+  await copy({ 'text/plain': '<div style="width:80px;height:40px">Hi</div>' })
+  await page.keyboard.press('ControlOrMeta+v')
+  await expect(field).toHaveValue(/^A pricing page<div/)
+  expect(await names()).toEqual([])
+})
+
 test('the empty canvas choice puts the field away for that document', async ({
   configuredChat: chat
 }) => {

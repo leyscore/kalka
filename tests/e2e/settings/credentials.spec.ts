@@ -147,6 +147,27 @@ test('models are kept with the tasks they were given', async ({ page, settings }
   }
 })
 
+test('the agent that designs is chosen in the menu of the chat, with how hard it thinks', async ({
+  page,
+  settings
+}) => {
+  const design = page.getByTestId('settings-model-assignment-design')
+  const menu = page.getByTestId('settings-model-menu')
+  await settings.open('Models')
+  await settings.draftModel({ name: 'Second model', provider: 'OpenRouter' })
+  await settings.button('Save model').click()
+
+  await design.click()
+  await menu.getByRole('textbox', { name: 'Search models…' }).fill('second')
+  await expect(menu.getByRole('option', { name: /Second model/ })).toHaveCount(1)
+  await menu.getByRole('option', { name: /Second model/ }).click()
+  await menu.getByRole('option', { name: 'High', exact: true }).click()
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+  await expect(design).toContainText('Second model')
+  await expect(design).toContainText('High')
+})
+
 test('a key is remembered until it is cleared and keys stop being remembered', async ({
   page,
   settings

@@ -2,6 +2,7 @@ import { resolvePasteTarget, type Editor } from '@kalka/core/editor'
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
 import { isDesignClipboardHTML } from './html'
+import { copyAsItWas } from './page-copy'
 
 /** A whole page lays out at a desktop window's width, as its author mostly designed it. */
 const PAGE_VIEWPORT_WIDTH = 1440
@@ -61,8 +62,11 @@ export async function layersOfExternalHTML(
 ): Promise<PastedLayers | null> {
   const { readWrittenImport } = await import('@kalka/core/tools')
   const isPage = isWholePage(html)
+  const [, copiedWidth] = /<[a-z][^>]*\sdata-kalka-width="(\d+)"/i.exec(html) ?? []
   const reading = await readWrittenImport(document, isPage ? html : copiedPart(html), {
-    pageWidth: isPage ? PAGE_VIEWPORT_WIDTH : undefined
+    pageWidth: isPage ? PAGE_VIEWPORT_WIDTH : undefined,
+    // Rules for other widths are read as on the site.
+    windowWidth: copiedWidth ? Number(copiedWidth) : undefined
   })
   if (!reading) return null
   const { graph, root } = reading
@@ -79,9 +83,14 @@ export async function pasteInPageCode(editor: Editor, html: string): Promise<boo
   const { currentPageId } = state
   const parentId = resolvePasteTarget(editor)
   if (isWholePage(html) || parentId === currentPageId) return false
-  const { insertWritten } = await import('@kalka/core/tools')
+  const { codeLayer, insertWritten, layerCode } = await import('@kalka/core/tools')
+  const page = codeLayer(graph, parentId)?.artboard.id
+  const place = page === undefined ? null : codeLayer(graph, page)
+  const code = place && layerCode(graph, place)?.html
+  const part = copiedPart(html)
+  const own = code ? copyAsItWas(part, code, parentId) : part
   const finish = editor.captureDocumentChange(currentPageId)
-  const made = await insertWritten(graph, parentId, copiedPart(html)).catch((error: unknown) => {
+  const made = await insertWritten(graph, parentId, own).catch((error: unknown) => {
     finish()
     throw error
   })

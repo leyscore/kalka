@@ -18,6 +18,7 @@ import type { ExternalTextEditor } from './text/external'
 export type {
   EditorSharedState,
   EditorState,
+  CarriedLayers,
   EditorViewState,
   ShapeBuilderOverlay,
   WidthEditOverlay,

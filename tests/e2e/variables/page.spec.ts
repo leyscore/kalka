@@ -39,6 +39,21 @@ test('the page opens on the list, and shows its CSS when asked', async () => {
     await expect(desk.stylesheet).toContainText(line)
 })
 
+test('the sidebar folds from its top right, and opens again from the bar', async () => {
+  await openBrand()
+  const { page } = editor
+  const sidebar = page.getByTestId('tokens-sidebar')
+  const fold = page.getByTestId('variables-sidebar-toggle')
+  const [frame, button] = [await boxOf(sidebar), await boxOf(fold)]
+  expect(frame.x + frame.width - button.x - button.width).toBeLessThan(20)
+  expect(frame.x + frame.width).toBeGreaterThan(button.x + button.width)
+
+  await fold.click()
+  await expect(sidebar).toBeHidden()
+  await fold.click()
+  await expect(sidebar).toBeVisible()
+})
+
 test('search finds variables by name, by CSS name and by value', async () => {
   await openBrand()
   for (const [words, found] of [

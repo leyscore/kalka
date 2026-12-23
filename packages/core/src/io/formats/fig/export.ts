@@ -18,6 +18,7 @@ import { fractionalPosition } from '@kalka/scene-graph/order-keys'
 
 import { withFigExportRuntime } from '#core/canvas/text/shape'
 import { IS_TAURI } from '#core/constants/environment'
+import { withEveryPage } from '#core/io/every-page'
 import { packFigArchive } from '#core/io/formats/fig/compress'
 import { figFileContents, type FigFileExtrasOptions } from '#core/io/formats/fig/contents'
 import {
@@ -28,12 +29,6 @@ import { archiveImagesNamedForFigma, writePatchedFigFile } from '#core/io/format
 import { FigRecordWriter, type FigCanvas, type FigRecord } from '#core/io/formats/fig/record-writer'
 import { variableRecords } from '#core/io/formats/fig/variables'
 import { withPagesClosed } from '#core/io/pages-closed'
-import { cloneSceneGraphForFigExport } from '#core/kiwi/fig/parse/transfer'
-import {
-  hasPendingReaderPages,
-  populateFigInternalPages,
-  populateReaderExport
-} from '#core/kiwi/fig/session/document-state'
 import { originalFigArchive } from '#core/kiwi/fig/session/original-archive'
 
 export type { FigFileExtrasOptions }
@@ -70,7 +65,7 @@ async function writeWholeFile(
   options: FigFileExtrasOptions
 ): Promise<Uint8Array> {
   await initCodec()
-  const graph = withDeletedComponents(withPagesClosed(withEveryPage(source), source))
+  const graph = withDeletedComponents(withPagesClosed(await withEveryPage(source), source))
   const writer = await FigRecordWriter.create(graph, runtime)
   const nodeChanges = wholeFileRecords(writer)
   const imageNames = nameImagesForFigma(nodeChanges, graph.images)
@@ -91,18 +86,6 @@ async function writeWholeFile(
     writtenPages: writer.writtenPages()
   }
   return IS_TAURI ? packWithTauri(archive) : packFigArchive(archive)
-}
-
-/**
- * The document with all of its pages. Those still in the file it was opened from are read into a
- * copy, so that saving does not load them into the editor; without any, no copy is needed.
- */
-function withEveryPage(source: SceneGraph): SceneGraph {
-  populateFigInternalPages(source)
-  if (!hasPendingReaderPages(source)) return source
-  const whole = cloneSceneGraphForFigExport(source)
-  populateReaderExport(source, whole)
-  return whole
 }
 
 /**

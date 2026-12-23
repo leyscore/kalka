@@ -32,6 +32,7 @@ export type {
 export type { ArtboardOverview } from '#vue/canvas/dom-scene/overview'
 export { DomSceneProjector } from '#vue/canvas/dom-scene/projector'
 export { readClipFrames } from '#vue/canvas/dom-scene/clips'
+export { drawnFaces } from '#vue/canvas/dom-scene/drawn-faces'
 export { rasterDocument, type RasterDocument } from '#vue/canvas/dom-scene/raster'
 export { useStatePreview, type PreviewedState } from '#vue/canvas/dom-scene/state-preview'
 export type { DomScenePreview } from '#vue/canvas/dom-scene/ghosts'

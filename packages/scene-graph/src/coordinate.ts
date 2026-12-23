@@ -15,11 +15,17 @@ function parentOf(node: SceneNode, graph: LayerReader): SceneNode | undefined {
   return node.parentId ? graph.getNode(node.parentId) : undefined
 }
 
+/** What {@link getNodeLocalMatrix} reads of a layer. */
+type PlacedNode = Pick<
+  SceneNode,
+  'type' | 'x' | 'y' | 'width' | 'height' | 'rotation' | 'flipX' | 'flipY'
+>
+
 /**
  * Maps a layer's own axes into its parent's: turned about its origin, mirrored within its box, then
  * moved to `position`. A renderer that places the layer itself passes a zero position.
  */
-export function getNodeLocalMatrix(node: SceneNode, position: Vector = node): Mat3 {
+export function getNodeLocalMatrix(node: PlacedNode, position: Vector = node): Mat3 {
   const { width, height, rotation, flipX, flipY } = node
   const mirrorX = flipX ? -1 : 1
   const mirrorY = flipY ? -1 : 1

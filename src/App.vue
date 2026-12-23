@@ -24,7 +24,6 @@ import { reducedEffects, watchRenderingCapability } from '@/app/shell/effects'
 import { latch } from '@/app/shell/latch'
 import { watchWorkflowLanding } from '@/app/shell/left-panel/landing'
 import { animationsEnabled, pageMotion } from '@/app/shell/motion'
-import { installMenuGlide } from '@/app/shell/motion/menu-glide'
 import { watchShellPlace } from '@/app/shell/place'
 import { useAppTheme } from '@/app/shell/theme'
 import { toast } from '@/app/shell/ui'
@@ -104,7 +103,6 @@ useEventListener(window, 'pagehide', () => void prepareForReload())
 
 onMounted(() => {
   // The menus' highlight is drawn in the page, which is there from now on.
-  stops.push(installMenuGlide())
   toast.setupGlobalErrorHandler()
   scheduleStartupUpdateCheck(updates)
   void startStorageSync()

@@ -15,6 +15,7 @@ import { MIXED } from '#vue/controls/node-props/helpers'
 import { useUndoBatch } from '#vue/controls/undo-batch/use'
 import { useEditor } from '#vue/editor/context'
 import { useSceneComputed } from '#vue/internal/scene-computed/use'
+import { selectedLayers } from '#vue/internal/selected-layers'
 import { singleSelection } from '#vue/internal/single-selection'
 import { useRetainedActivity } from '#vue/lifecycle/retention/context'
 
@@ -74,8 +75,10 @@ export function useComponentProperties(targets?: () => SceneNode[]) {
   )
 
   const instances = useSceneComputed(() => {
-    const layers = targets ? targets() : editor.getSelectedNodes()
-    return layers.filter(({ type }) => type === 'INSTANCE')
+    if (targets) return targets().filter(({ type }) => type === 'INSTANCE')
+    return Array.from(selectedLayers(editor)).flatMap((layer) =>
+      layer.type === 'INSTANCE' ? [{ ...layer }] : []
+    )
   })
   /** None as soon as something else is selected too. Slots have rows of their own. */
   const definitions = useSceneComputed(() => {

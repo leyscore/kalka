@@ -174,6 +174,22 @@ export function openRoomSession({
     variables.share()
     writeRoomName(meta, store.state.documentName)
     refreshDocument()
+    void shareOtherPages()
+  }
+
+  /**
+   * Loads the pages still in the `.fig` the document was opened from, which the room receives as
+   * they come: the others have no file to read them from, and would find them empty.
+   */
+  async function shareOtherPages() {
+    try {
+      for (const { id } of store.graph.getPages()) {
+        if (disposed) return
+        await store.loadPageNodes(id)
+      }
+    } catch (error) {
+      console.warn('[Collab] Could not load the pages of the shared document', error)
+    }
   }
 
   if (serverRoom) {

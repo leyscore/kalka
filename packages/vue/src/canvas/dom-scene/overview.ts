@@ -5,7 +5,7 @@ export interface OverviewArtboard {
   box: Rect | null
   /** Counts the changes to its layers, which a thumbnail follows. */
   content: number
-  thumbnail: { content: number; bitmap: CanvasImageSource } | null
+  thumbnail: { content: number; canvas: CanvasImageSource } | null
 }
 
 /** One picture of every artboard of a page. */
@@ -30,14 +30,14 @@ export function composeOverview(
   artboards: Iterable<OverviewArtboard>,
   maxPixels: number
 ): OverviewPicture | null {
-  const drawn: { box: Rect; bitmap: CanvasImageSource }[] = []
+  const drawn: { box: Rect; picture: CanvasImageSource }[] = []
   let left = Infinity
   let top = Infinity
   let right = -Infinity
   let bottom = -Infinity
   for (const { box, content, thumbnail } of artboards) {
     if (!box || thumbnail?.content !== content) return null
-    drawn.push({ box, bitmap: thumbnail.bitmap })
+    drawn.push({ box, picture: thumbnail.canvas })
     left = Math.min(left, box.x)
     top = Math.min(top, box.y)
     right = Math.max(right, box.x + box.width)
@@ -54,9 +54,9 @@ export function composeOverview(
   const context = canvas.getContext('2d')
   if (!context) return null
   context.imageSmoothingQuality = 'high'
-  for (const { box, bitmap } of drawn) {
+  for (const { box, picture } of drawn) {
     context.drawImage(
-      bitmap,
+      picture,
       (box.x - left) * scale,
       (box.y - top) * scale,
       box.width * scale,

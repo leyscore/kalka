@@ -71,9 +71,12 @@ function* pageTexts(
   graph: SceneGraph,
   rootIds: readonly string[]
 ): Generator<[id: string, NodeFaces]> {
-  for (const rootId of rootIds)
-    for (const { node } of graph.flattenTree(rootId))
-      if (node.type === 'TEXT') yield [node.id, nodeFaces(node, graph.interVersion)]
+  const plain: PlainFaces = new Map()
+  for (const rootId of rootIds) {
+    const texts = graph.idsOfType(graph.idsInside(rootId), 'TEXT')
+    for (const node of graph.readNodeFields(texts, FACE_FIELDS))
+      yield [node.id, readFaces(node, graph.interVersion, plain)]
+  }
 }
 
 /** How a face is drawn: with itself, another style of its family, or Inter. */

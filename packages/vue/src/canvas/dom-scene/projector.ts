@@ -24,7 +24,12 @@ import { blendModeToCSS } from '@kalka/scene-graph/css-model'
 import { buildNode, isElementNode, patchAttributes, setAttribute } from './build'
 import { deviceScale, HAIRLINE_SCALE, setDeviceScale } from './device-scale'
 import { addEveryArtboardFont, offerArtboardFont, offerArtboardFonts } from './fonts'
-import { placeArtboardFrame, setArtboardTokens, type ArtboardFontFace } from './frame'
+import {
+  artboardOrigin,
+  placeArtboardFrame,
+  setArtboardTokens,
+  type ArtboardFontFace
+} from './frame'
 import { maskedParentsAround } from './masks'
 import { measureScopes } from './measure-scope'
 import { isLeftOut, OpenedOnCanvas } from './opened'
@@ -34,6 +39,7 @@ import { PatternUsers } from './patterns'
 import { readShifts } from './shifts'
 import { ArtboardSlot } from './slot'
 import { ArtboardSlots, type ArtboardSlotsHost, type ProjectorView } from './slots'
+import { RestingSurface } from './surface'
 import type { ThumbnailCache } from './thumbnails'
 import { isLive, type ArtboardTier } from './tiers'
 import { showWrittenPage, untransformed, writtenDrawing } from './written'
@@ -71,7 +77,15 @@ function artboardStackOrder(index: number): number {
   return 2 * index + 2
 }
 
-export interface DomSceneProjectorOptions {
+/** How the artboards nobody works in are pictured. */
+export interface RestingPictureOptions {
+  /** Where artboard thumbnails are kept between sessions, so a page opened again shows at once. */
+  thumbnails?: ThumbnailCache
+  /** Draws the artboards that rest on one canvas rather than each in its own element. On trial. */
+  oneSurface?: boolean
+}
+
+export interface DomSceneProjectorOptions extends RestingPictureOptions {
   getGraph: () => SceneGraph
   /** The layer whose children are drawn, the current page. */
   getPageId: () => string
@@ -109,8 +123,6 @@ export interface DomSceneProjectorOptions {
    * stay live where they would be pictured, so a gesture on them draws as it goes.
    */
   activeLayers?: () => Iterable<string>
-  /** Where artboard thumbnails are kept between sessions, so a page opened again shows at once. */
-  thumbnails?: ThumbnailCache
 }
 
 /**
@@ -144,8 +156,12 @@ function placeInWorld(world: HTMLElement, element: HTMLElement, before: ChildNod
 export class DomSceneProjector {
   readonly world: HTMLElement
   private readonly artboards: ArtboardSlots
+  private readonly surface: RestingSurface | null
+  private view: ProjectorView | null = null
   private readonly elements = new Map<string, Element>()
   private readonly dirty = new Set<string>()
+  /** Artboards that only changed place: nothing they draw did, nor how their layers lie. */
+  private readonly moved = new Set<string>()
   /** What each text element was last built from, so unchanged text is left alone. */
   private readonly textContent = new WeakMap<Element, string>()
   /** Layers edited in place, such as text under the in-page editor, with their artboards. */
@@ -169,6 +185,9 @@ export class DomSceneProjector {
     this.world.style.cssText = 'position:absolute;left:0;top:0;transform-origin:0 0'
     host.append(this.world)
     this.artboards = new ArtboardSlots(this.slotsHost())
+    this.surface = options.oneSurface
+      ? new RestingSurface(this.world, () => this.options.onTiersChanged?.())
+      : null
   }
 
   get graph(): SceneGraph {
@@ -177,7 +196,7 @@ export class DomSceneProjector {
 
   get needsFlush(): boolean {
     // A switch to an empty page changes nothing else, yet must clear the previous page's artboards.
-    return this.pageDirty || this.dirty.size > 0 || this.projectionChanged()
+    return this.pageDirty || this.dirty.size > 0 || this.moved.size > 0 || this.projectionChanged()
   }
 
   /** The fallback families as text was last projected with them. */
@@ -217,6 +236,7 @@ export class DomSceneProjector {
    * held live, as a canvas that is not on screen yet lays out the page it will show.
    */
   setView(view: ProjectorView): void {
+    this.view = view
     this.artboards.setView(view)
     // Once the view rests: a new scale restyles every artboard, too much for each frame of a zoom.
     const scale = deviceScale(view.zoom, view.pixelRatio)
@@ -265,10 +285,18 @@ export class DomSceneProjector {
 
   /**
    * Moves artboards to the tiers the view asks for. Painting stops and starts at once; waking
-   * and sleeping wait for the view to rest, a few artboards a frame. True while some are left.
+   * and sleeping wait for the view to rest, a few artboards a frame. Then draws those that rest,
+   * where one surface draws them. True while some are left.
    */
   applyTiers(): boolean {
-    return this.artboards.apply()
+    const left = this.artboards.apply()
+    if (this.view) this.surface?.draw(this.artboards.values(), this.view)
+    return left
+  }
+
+  /** The lowest place in the stacking order a preview draws at, from {@link stackOrderAt}. */
+  setPreviewOrder(order: number): void {
+    this.surface?.coverFrom(order)
   }
 
   /** Whether a snapshot is due: an artboard that sleeps in the far tier shows an old one or none. */
@@ -468,6 +496,7 @@ export class DomSceneProjector {
     this.gesture.clear()
     this.opened.clear()
     this.dirty.clear()
+    this.moved.clear()
     this.pageDirty = true
   }
 
@@ -491,10 +520,14 @@ export class DomSceneProjector {
   }
 
   nodeUpdated(id: string, changes: Partial<SceneNode>): void {
-    this.dirty.add(id)
     const node = this.graph.getNode(id)
-    if (!node) return
     const keys = Object.keys(changes) as (keyof SceneNode)[]
+    if (node && this.onlyMoves(node, keys)) {
+      this.moved.add(id)
+      return
+    }
+    this.dirty.add(id)
+    if (!node) return
     if (keys.some((key) => CHILD_STYLE_KEYS.has(key))) {
       for (const childId of node.childIds) this.dirty.add(childId)
     }
@@ -511,6 +544,17 @@ export class DomSceneProjector {
       if (keys.some((key) => PARENT_STYLE_KEYS.has(key))) this.dirty.add(node.parentId)
       if (node.parentId === pageId) this.pageDirty = true
     }
+  }
+
+  /**
+   * Whether a change only takes a live or pictured artboard elsewhere on the page. Everything it
+   * holds goes along, so its elements stand, and so do its boxes and its picture: moving a page
+   * of artboards costs what it has artboards, not what they hold.
+   */
+  private onlyMoves(node: SceneNode, keys: readonly (keyof SceneNode)[]): boolean {
+    if (node.parentId !== this.currentPageId() || node.isMask) return false
+    if (keys.length === 0 || !keys.every((key) => key === 'x' || key === 'y')) return false
+    return Boolean(this.artboards.get(node.id)?.box) && !this.maskParents.has(node.parentId)
   }
 
   structureChanged(...parentIds: (string | null | undefined)[]): void {
@@ -559,8 +603,18 @@ export class DomSceneProjector {
       this.pageDirty = false
       this.reconcileArtboards(touched)
     }
+    this.moveArtboards()
     if (this.dirty.size > 0) this.patchDirty(touched)
     if (touched.size > 0) this.options.onPatched?.(touched)
+  }
+
+  /** Takes the artboards that only moved to their place, with all they hold and draw. */
+  private moveArtboards(): void {
+    for (const id of this.moved) {
+      const node = this.graph.getNode(id)
+      if (node) this.artboards.get(id)?.moveTo(artboardOrigin(this.graph, node))
+    }
+    this.moved.clear()
   }
 
   /** Patches the dirty layers of live artboards; those of sleeping ones only date their stand-ins. */
@@ -829,6 +883,7 @@ export class DomSceneProjector {
     this.artboards.park()
     this.destroyed = true
     this.reset()
+    this.surface?.destroy()
     this.world.remove()
   }
 
@@ -878,7 +933,7 @@ export class DomSceneProjector {
         if (expected !== element) placeInWorld(this.world, element, expected)
         previous = element
       }
-      slot.setOrder(String(artboardStackOrder(index)))
+      slot.setOrder(artboardStackOrder(index))
     }
   }
 
@@ -887,7 +942,7 @@ export class DomSceneProjector {
    * otherwise a placeholder until it comes near.
    */
   private createArtboard(node: SceneNode): ArtboardSlot {
-    const slot = new ArtboardSlot(node.id, this.world, 'dormant')
+    const slot = new ArtboardSlot(node.id, this.world, 'dormant', this.surface)
     slot.replaced = this.artboards.replaced.has(node.id)
     this.artboards.set(slot)
     this.placeArtboard(node, slot)
