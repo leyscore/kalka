@@ -709,3 +709,34 @@ fn a_rule_changes_in_place_and_a_new_one_goes_after_it() {
     );
     assert_eq!(source.text(), text);
 }
+
+#[test]
+fn an_element_styled_in_place_is_what_reading_the_page_again_gives() {
+    let page = PAGE
+        .replace("<ul>", "<ul title='é' style=\"color: red; margin: 0\">")
+        .replace("<li>One", "<li style=top:0>One");
+    let mut source = Source::new(page);
+    let ids: Vec<u32> = source.nodes().iter().map(|node| node.id).collect();
+    let steps = [
+        ("ul", 0, "color", Some("blue")),
+        ("ul", 0, "background", Some("url(\"a&b.png\")")),
+        ("ul", 0, "margin", None),
+        ("li", 0, "left", Some("4px")),
+        ("li", 1, "width", Some("10px")),
+        ("li", 1, "width", None),
+        ("input", 0, "width", Some("50%")),
+        ("path", 0, "fill", Some("red")),
+        ("td", 0, "color", Some("red")),
+        ("a", 0, "color", Some("red")),
+        ("ul", 0, "color", None),
+        ("ul", 0, "background", None),
+    ];
+    for (name, nth, property, value) in steps {
+        let id = id_of(&source, name, nth);
+        source.set_style(id, property, value).expect(name);
+        let mut again = Source::new(source.text());
+        assert!(again.restore_ids(&ids));
+        assert_eq!(source.nodes(), again.nodes(), "{name} {property}");
+    }
+    assert!(!source.text().contains("<ul title='é' style"));
+}

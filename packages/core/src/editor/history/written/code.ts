@@ -1,6 +1,7 @@
 import { isEqual, pick } from 'es-toolkit'
 
 import {
+  continueWritten,
   editWritten,
   isReadingWritten,
   PreviewedLayers,
@@ -19,7 +20,13 @@ import type { EditorContext } from '#core/editor/types'
 
 import { elementStyles } from './cells'
 import { closedByMove, disclosureChange, writeOpen } from './closed'
-import { drawingBefore, writeDrawing, type AddedLayers, type DrawingBefore } from './drawing'
+import {
+  drawingBefore,
+  isAsWritten,
+  writeDrawing,
+  type AddedLayers,
+  type DrawingBefore
+} from './drawing'
 import { followCopies } from './drawing/copies'
 import { fitDrawing } from './drawing/fit'
 import { heldPlace } from './drawing/text'
@@ -221,7 +228,7 @@ export function createWrittenCodeJournal() {
     const from = codedLayer(node, previous)
     if (isDisclosed) from.visible = node.visible
     let element = node.writtenElement
-    const written = editWritten(artboard.written, (source) => {
+    const written = continueWritten(artboard.written, (source) => {
       const moved = from.x !== node.x || from.y !== node.y
       const inline = moved ? inlineStyleOf(source, element) : ''
       const edits = pageStyleEdits(from, node, parent, inline)
@@ -394,7 +401,8 @@ export function createWrittenCodeJournal() {
       const artboard = root && writtenArtboard(graph, root)
       const svg = root?.writtenElement ?? null
       if (!root || !artboard?.written || svg === null) continue
-      const written = editWritten(artboard.written, (source) =>
+      if (isAsWritten(graph, root, drawn, added)) continue
+      const written = continueWritten(artboard.written, (source) =>
         writeDrawing(graph, root, drawn, added, { source, svg })
       )
       setCode(artboard, written)
@@ -430,7 +438,7 @@ export function createWrittenCodeJournal() {
           changes.moved.set(layer.id, { ...was, layer: { ...was.layer, visible: shown.visible } })
       }
       let given: ReadonlyMap<string, number | null> = new Map()
-      const written = editWritten(artboard.written, (source) => {
+      const written = continueWritten(artboard.written, (source) => {
         given = writeStructure(graph, source, artboard, changes, added)
       })
       for (const [layerId, element] of given) setElement(layerId, element)

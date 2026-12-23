@@ -20,6 +20,13 @@ pub enum Refusal {
     Misread,
 }
 
+/// Elements whose attributes a browser compares or carries to others as it reads a page: those it
+/// opens again around what follows one left open, and those a page says once.
+const REPEATED: &[&str] = &[
+    "a", "b", "big", "body", "code", "em", "font", "html", "i", "nobr", "s", "small", "strike",
+    "strong", "tt", "u",
+];
+
 /// Characters to replace.
 pub(super) struct Splice {
     pub range: Range<usize>,
@@ -115,9 +122,61 @@ impl Source {
                 Splice::insert(at, with)
             }
         };
+        if name.eq_ignore_ascii_case("style") && self.is_restyled_in_place(index, value) {
+            self.restyle(index, splice, value);
+            return Ok(());
+        }
         self.change(splice, &[], |next| {
             next.attribute(id, name).as_deref() == value
         })
+    }
+
+    /// Whether giving an element this `style` attribute changes nothing else a browser reads, so
+    /// a large page need not be read again for it.
+    fn is_restyled_in_place(&self, index: usize, style: Option<&str>) -> bool {
+        let NodeKind::Element { name, .. } = &self.nodes[index].kind else {
+            return false;
+        };
+        !REPEATED.contains(&name.as_str())
+            && style.is_none_or(|style| !style.contains(|character: char| character.is_control()))
+    }
+
+    /// Makes a change in the start tag of an element that only its `style` attribute comes of.
+    fn restyle(&mut self, index: usize, splice: Splice, style: Option<&str>) {
+        let Splice { range, with } = splice;
+        let moved = |at: usize| {
+            if at >= range.end {
+                at - range.len() + with.len()
+            } else {
+                at
+            }
+        };
+        let shift = |range: &mut Option<Range<usize>>| {
+            if let Some(range) = range {
+                *range = moved(range.start)..moved(range.end);
+            }
+        };
+        for node in &mut self.nodes {
+            shift(&mut node.range);
+            if let NodeKind::Element { open, close, .. } = &mut node.kind {
+                shift(open);
+                shift(close);
+            }
+        }
+        if let NodeKind::Element { attributes, .. } = &mut self.nodes[index].kind {
+            let said = attributes
+                .iter()
+                .position(|(name, _)| name.eq_ignore_ascii_case("style"));
+            match (said, style) {
+                (Some(at), Some(style)) => attributes[at].1 = style.to_string(),
+                (Some(at), None) => {
+                    attributes.remove(at);
+                }
+                (None, Some(style)) => attributes.push(("style".into(), style.to_string())),
+                (None, None) => {}
+            }
+        }
+        self.text.replace_range(range.clone(), &with);
     }
 
     /// An attribute as the browser reads it.
@@ -253,6 +312,10 @@ impl Source {
                     range: start + splice.range.start..start + splice.range.end,
                     with: splice.with,
                 };
+                if self.is_restyled_in_place(index, Some(&after)) {
+                    self.restyle(index, splice, Some(&after));
+                    return Ok(());
+                }
                 return self.change(splice, &[], |next| {
                     next.attribute(id, "style").as_deref() == Some(&*after)
                 });

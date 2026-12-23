@@ -19,6 +19,7 @@ import { readHiddenSheets } from './hidden-sheets'
 import { inlineImages } from './images'
 import { Panel, type PanelLayout } from './panel'
 import { takeShots, type Shoot, type Shots } from './shots'
+import { captureSource } from './source'
 import { STYLES } from './styles'
 
 const KALKA_BLUE = '#2F5BEA'
@@ -44,6 +45,14 @@ function swatches(colors: [string, string][]): HTMLElement {
     block.append(row)
   }
   return block
+}
+
+/** How long the page is given to see that the pointer left it. */
+const POINTER_LEAVES_MS = 250
+
+/** The copy Kalka takes instead for a page whose own rules would change the site's. */
+function inPageCopy(html: string): string {
+  return `<template data-kalka-in-page>${html}</template>`
 }
 
 /** What a copy writes to the clipboard, in each format a target can read. */
@@ -380,7 +389,7 @@ export class Inspector {
     await readHiddenSheets(this.widths.read)
     const emulate = this.widths.emulate
     if (format !== 'kalka' || !emulate || this.breakpoints.length === 0)
-      return { capture: captureElement(element, format, { shots }), widths: [] }
+      return { capture: await this.captureAsWritten(element, format, shots), widths: [] }
     // The inspector stays out of sight while the page is shown at other widths.
     this.host.style.visibility = 'hidden'
     try {
@@ -391,6 +400,31 @@ export class Inspector {
     } finally {
       this.host.style.visibility = ''
       this.draw()
+    }
+  }
+
+  /**
+   * The element with its site's own HTML and CSS. Where those cannot give what the page shows, and
+   * for a paste in a page with rules of its own, the styles the browser computed.
+   */
+  private async captureAsWritten(
+    element: Element,
+    format: CaptureFormat,
+    shots?: Shots
+  ): Promise<Capture> {
+    // The inspector is between the pointer and the page, which then shows nothing as hovered.
+    this.host.style.pointerEvents = 'auto'
+    try {
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, POINTER_LEAVES_MS)
+      })
+      const computed = captureElement(element, format, { shots })
+      const source = await captureSource(element, shots)
+      if (!source) return computed
+      if (format === 'html') return source
+      return { ...source, html: `${source.html}\n${inPageCopy(computed.html)}` }
+    } finally {
+      this.host.style.pointerEvents = 'none'
     }
   }
 

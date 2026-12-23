@@ -41,3 +41,39 @@ test('a Kalka Snapshot copy pasted in a page looks as it did on its site', async
   await expect(frame.locator('main > p')).toHaveCSS('font-size', '40px')
   await expect(page.getByRole('treeitem', { name: 'card' })).toBeVisible()
 })
+
+/** As Kalka Snapshot writes it with the site's own CSS, and the copy for a page beside it. */
+const SITE_COPY = `<style>.card { padding: 1rem }
+.card a:hover { color: blue }
+@media (max-width: 500px) { .card { padding: 0 } }</style>
+<section class="card" data-kalka-source="https://example.com/" data-kalka-width="1300" style="box-sizing:border-box;width:1300px;margin:0"><a href="#">Go</a></section>
+<template data-kalka-in-page>${COPY}</template>`
+
+test('a copy with the CSS of its site keeps its hovers and its width', async ({ page }) => {
+  const canvas = await openEditor(page)
+  await paste(page, SITE_COPY)
+  const frame = page.frameLocator('iframe[data-kalka-artboard]')
+  await expect(frame.locator('.card')).toHaveCSS('padding', '16px')
+  await expect(frame.locator('.card')).toHaveCSS('width', '1300px')
+  await canvas.waitForRender()
+  const code = await page.evaluate(() => {
+    const { graph } = window.kalka?.getStore?.() ?? {}
+    return [...(graph?.getAllNodes() ?? [])]
+      .flatMap(({ written }) => written?.html ?? [])
+      .join('\n')
+  })
+  expect(code).toContain('.card a:hover')
+  expect(code).not.toContain('<template')
+})
+
+test('a copy with the CSS of its site leaves the page it goes in as it was', async ({ page }) => {
+  const canvas = await openEditor(page)
+  await paste(page, PAGE)
+  const frame = page.frameLocator('iframe[data-kalka-artboard]')
+  await expect(frame.locator('main')).toBeVisible()
+  await canvas.waitForRender()
+  await paste(page, SITE_COPY)
+  await expect(frame.locator('main section p')).toHaveCSS('font-size', '16px')
+  await expect(frame.locator('main > p')).toHaveCSS('font-size', '40px')
+  await expect(frame.getByText('Go')).toHaveCount(0)
+})

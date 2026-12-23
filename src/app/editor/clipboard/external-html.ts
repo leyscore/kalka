@@ -62,8 +62,11 @@ export async function layersOfExternalHTML(
 ): Promise<PastedLayers | null> {
   const { readWrittenImport } = await import('@kalka/core/tools')
   const isPage = isWholePage(html)
+  const [, copiedWidth] = /<[a-z][^>]*\sdata-kalka-width="(\d+)"/i.exec(html) ?? []
   const reading = await readWrittenImport(document, isPage ? html : copiedPart(html), {
-    pageWidth: isPage ? PAGE_VIEWPORT_WIDTH : undefined
+    pageWidth: isPage ? PAGE_VIEWPORT_WIDTH : undefined,
+    // Rules for other widths are read as on the site.
+    windowWidth: copiedWidth ? Number(copiedWidth) : undefined
   })
   if (!reading) return null
   const { graph, root } = reading
