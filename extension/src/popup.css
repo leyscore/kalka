@@ -1,85 +1,95 @@
+/* The colors, text sizes and corners of the app (`src/app.css`), light or dark as the computer is. */
+@font-face {
+  font-family: Geist;
+  src: url('fonts/geist.woff2') format('woff2');
+  font-weight: 100 900;
+}
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('fonts/geist-mono.woff2') format('woff2');
+  font-weight: 100 900;
+}
 :root {
   color-scheme: light dark;
-  --text: #141414;
-  --sub: #4a4f63;
-  --faint: #6b7086;
-  --card: #ffffff;
-  --field: #f1f2f6;
-  --line: rgba(20, 20, 40, 0.07);
-  --blue: #2f5bea;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #ededf0;
-    --sub: #c9c9d1;
-    --faint: #8b8b95;
-    --card: #1c1c1f;
-    --field: #26262b;
-    --line: rgba(255, 255, 255, 0.08);
-  }
+  --panel: light-dark(#f5f5f3, #212123);
+  --line: light-dark(rgb(30 30 28 / 0.11), rgb(255 255 255 / 0.085));
+  --field: light-dark(rgb(30 30 28 / 0.065), rgb(255 255 255 / 0.075));
+  --pill: light-dark(#ffffff, rgb(255 255 255 / 0.12));
+  --text: light-dark(#1b1b1d, #ededf0);
+  --muted: light-dark(#5d5d62, #adadb4);
+  --accent: #2f5bea;
+  --focus: light-dark(#2f5bea, #4b74f0);
 }
 * {
   box-sizing: border-box;
 }
 body {
   margin: 0;
-  background: var(--card);
+  background: var(--panel);
   color: var(--text);
   font:
-    13px Geist,
-    ui-sans-serif,
+    13px/18px Geist,
+    'Helvetica Neue',
     system-ui,
-    -apple-system,
     sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
 .pop {
-  width: 340px;
+  width: 320px;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 16px;
+  padding: 14px;
 }
 .head {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 .head img {
-  border-radius: 8px;
+  border-radius: 6px;
 }
 .head b {
   font-size: 15px;
   font-weight: 600;
 }
 .big {
-  height: 44px;
+  height: 36px;
   border: 0;
-  border-radius: 11px;
-  background: var(--blue);
+  border-radius: 8px;
+  background: var(--accent);
   color: #ffffff;
-  font: 600 14px inherit;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   cursor: pointer;
+  transition: background-color 0.15s;
 }
 .big:hover {
-  background: #1236b8;
+  background: #2a52d3;
 }
 .big:focus-visible,
-.seg input:focus-visible + span {
-  outline: 2px solid #9db7f5;
+.seg input:focus-visible + span,
+.soon:focus-visible {
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 .k {
-  padding: 2px 6px;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.18);
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: rgb(255 255 255 / 0.18);
   font:
-    11px ui-monospace,
-    'Geist Mono',
+    400 11px 'Geist Mono',
+    ui-monospace,
     monospace;
+  word-spacing: -0.25em;
 }
 .group {
   margin: 0;
@@ -87,21 +97,15 @@ body {
   border: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
 }
 .lbl {
-  padding: 0;
-  color: var(--faint);
-  font:
-    500 11px ui-monospace,
-    'Geist Mono',
-    monospace;
-  letter-spacing: 0.06em;
+  padding: 0 0 6px;
+  font-weight: 600;
 }
 .seg {
   display: flex;
-  padding: 3px;
-  border-radius: 10px;
+  padding: 2px;
+  border-radius: 8px;
   background: var(--field);
 }
 .seg label {
@@ -118,33 +122,26 @@ body {
 .seg span {
   display: grid;
   place-items: center;
-  height: 30px;
-  border-radius: 8px;
-  color: var(--sub);
-  font-size: 12px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--muted);
 }
 .seg input:checked + span {
-  background: var(--card);
+  background: var(--pill);
   color: var(--text);
   font-weight: 500;
-  box-shadow: 0 1px 2px rgba(20, 20, 40, 0.12);
+  box-shadow: 0 1px 2px rgb(20 20 20 / 0.08);
 }
-.hint {
-  margin: 0;
-  color: var(--sub);
-  font-size: 12px;
-  line-height: 1.45;
-}
+.hint,
 .error {
   margin: 0;
-  color: #b91c1c;
   font-size: 12px;
-  line-height: 1.45;
 }
-@media (prefers-color-scheme: dark) {
-  .error {
-    color: #f87171;
-  }
+.hint {
+  color: var(--muted);
+}
+.error {
+  color: light-dark(#b91c1c, #fa8585);
 }
 .foot {
   display: flex;
@@ -152,11 +149,14 @@ body {
   gap: 8px;
   padding-top: 12px;
   border-top: 1px solid var(--line);
-  color: var(--sub);
+  color: var(--muted);
   font-size: 12px;
 }
 .soon {
-  text-decoration: none;
   margin-left: auto;
-  color: var(--faint);
+  color: var(--text);
+  text-decoration: none;
+}
+.soon:hover {
+  text-decoration: underline;
 }
