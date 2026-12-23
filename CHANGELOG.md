@@ -253,6 +253,7 @@
 - Make design system no longer freezes the app for a minute on a large page imported by link: its code is read once for the whole change, not again for each layer.
 - Kalka Snapshot and Open from a URL bring over more of what a page looks like: a gradient inside letters no longer comes in as a filled block, a button in a line of text no longer breaks the line, fields, boxes limited in width and paragraphs keep their size, and text shadows, outlines, columns, floats, tables with single borders and text cut after some lines come along. The copy is also shorter, and leaves out the attributes a site keeps for its scripts.
 - A Kalka Snapshot copy pasted in a page that has its own style sheets keeps the look of its site, instead of taking the page's margins, type or a class of the same name.
+- In the web version, and as WebP everywhere, an image exported from a page written as HTML looks as it does on the canvas: titles keep their font and weight, and stay where they are.
 
 ### Performance
 
