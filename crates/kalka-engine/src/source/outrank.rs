@@ -218,6 +218,9 @@ impl Source {
                 }
             }
         }
+        if hidden.is_empty() && !is_hidden {
+            return Ok(());
+        }
         // Marks change no rule's place.
         let mut next = self.clone();
         for (place, name) in hidden {

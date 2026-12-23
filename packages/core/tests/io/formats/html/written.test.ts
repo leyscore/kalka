@@ -5,7 +5,7 @@ import { expectDefined } from '#core-tests/helpers/assert'
 import { FigmaAPI } from '@kalka/core/figma-api'
 import { renderNodesToHTML } from '@kalka/core/io'
 import { ALL_TOOLS } from '@kalka/core/tools'
-import { SceneGraph } from '@kalka/scene-graph'
+import { SceneGraph, WRITTEN_PAGE_CSS } from '@kalka/scene-graph'
 
 const PIXEL =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
@@ -38,7 +38,7 @@ describe('exporting a page kept as it was written', () => {
     const { graph, id } = await written(page)
     const { html } = await renderNodesToHTML(graph, [id], { html: 'standalone' })
     const [before, after] = page.split(`<head>\n${STYLE}`)
-    expect(html).toStartWith(`${before}<head>\n<style>:where(html)`)
+    expect(html).toStartWith(`${before}<head>\n<style>${WRITTEN_PAGE_CSS}`)
     expect(html).toEndWith(`${STYLE}${after}`)
   })
 

@@ -78,6 +78,7 @@
 
 ### Fixed
 
+- A page written as HTML whose rules are in cascade layers, as Tailwind 4 writes them, keeps the layout of its outermost element: a `main` laid out as a row no longer comes out as a column.
 - Kalka no longer closes about a minute after an edit in a very large `.fig` with pages you never opened: an automatic version of it loaded them all. It now leaves them in the file, and loads them when the version is opened, compared or restored.
 - A `.fig` of several pages saved as `.kalka`, duplicated, kept as a version or shared live before all its pages were opened keeps what they hold: those never opened were written empty. The `.fig` itself was never changed.
 - Moving over, dragging in and panning a file of tens of thousands of layers stays smooth: the pointer finds its layers without a pause, and every screen becomes a picture once the whole page is in view.
@@ -248,6 +249,8 @@
 - A page written or pasted as HTML keeps its body around its one element when the body has a size, a margin, a padding or a layout of its own, or when CSS moves the element: a card centered on a colored screen came in as the card alone, a quarter of it in view.
 - A page whose body has a margin is as wide as its window, with the margin around it, instead of shrinking until nothing was left.
 - A page written as HTML keeps its rules for a phone once you let go of it at that width. Its frame grew to show what the wider layout had sticking out, so the page took itself for a wide one again. The drag writes only the side you dragged in the page's code: the pictures in it no longer get a fixed width, nor lose their background. Undo gives the page its width back.
+- Update class and Reset to class work on a page written as HTML: the class is changed in the page's own style sheet, for every element that has it. The buttons did nothing there, and said nothing.
+- Make design system no longer freezes the app for a minute on a large page imported by link: its code is read once for the whole change, not again for each layer.
 - Kalka Snapshot and Open from a URL bring over more of what a page looks like: a gradient inside letters no longer comes in as a filled block, a button in a line of text no longer breaks the line, fields, boxes limited in width and paragraphs keep their size, and text shadows, outlines, columns, floats, tables with single borders and text cut after some lines come along. The copy is also shorter, and leaves out the attributes a site keeps for its scripts.
 - A Kalka Snapshot copy pasted in a page that has its own style sheets keeps the look of its site, instead of taking the page's margins, type or a class of the same name.
 - In the web version, and as WebP everywhere, an image exported from a page written as HTML looks as it does on the canvas: titles keep their font and weight, and stay where they are.
