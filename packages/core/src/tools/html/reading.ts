@@ -12,7 +12,7 @@ import {
 } from '@kalka/scene-graph'
 
 import { addDrawing } from '#core/tools/html/drawing'
-import { asOnePage, KEPT_PAGE_CSS, styleSheets } from '#core/tools/html/page-css'
+import { asOnePage, KEPT_PAGE_CSS, needsBody, styleSheets } from '#core/tools/html/page-css'
 import { copySubtree } from '#core/tools/html/subtree'
 import { nameTexts } from '#core/tools/html/texts'
 
@@ -27,11 +27,12 @@ const TREE_FIELDS = ['id', 'parentId', 'childIds'] as const
 
 /**
  * Reads the code of an artboard, which is one element of it or the page around several, as it is
- * read when it is first written; null for an empty page.
+ * read when it is first written; null for an empty page. Code read for the first time does not
+ * say yet which of the two it is.
  */
 export async function readCode(
   graph: SceneGraph,
-  { width, isElement }: { width: number; isElement: boolean },
+  { width, isElement }: { width: number; isElement?: boolean },
   code: WrittenHTML
 ): Promise<CodeReading | null> {
   const [{ htmlToSceneGraph }, { parsePageRules }, { resolveHTMLImageReferences }] =
@@ -52,9 +53,12 @@ export async function readCode(
     })
     return { read, roots: read.getPages().flatMap((page) => read.getChildren(page.id)) }
   }
-  const whole = () => asOnePage(markup, parsePageRules(styleSheets(markup)), width)
-  let page = await importHTML(isElement ? markup : whole())
-  if (page.roots.length > 1) page = await importHTML(whole())
+  const rules = parsePageRules(styleSheets(markup))
+  const whole = () => asOnePage(markup, rules, width)
+  let page = await importHTML(isElement === false ? whole() : markup)
+  const [first] = page.roots
+  if (page.roots.length > 1 || (isElement === undefined && first && needsBody(rules, first)))
+    page = await importHTML(whole())
   const root = page.roots.at(0)
   if (!root) return null
   nameTexts(page.read, [root], code)

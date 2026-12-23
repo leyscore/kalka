@@ -51,6 +51,7 @@ import {
   asOnePage,
   BARE_PAGE_CSS,
   KEPT_PAGE_CSS,
+  needsBody,
   pageBackground,
   rootRule,
   styleSheets,
@@ -340,7 +341,11 @@ export const writeHTML = defineTool({
       ({ imported, roots } = await importHTML(markup()))
     if (roots.length === 0) return { error: 'The HTML has no visible elements' }
     const asWide = code !== null && roots[0].width === width
-    const wrapped = onPage && (roots.length > 1 || (asWide && paintsInTheDark(html, page)))
+    const wrapped =
+      onPage &&
+      (roots.length > 1 ||
+        (code !== null && needsBody(page, roots[0])) ||
+        (asWide && paintsInTheDark(html, page)))
     if (wrapped)
       ({ imported, roots } = await importHTML(asOnePage(markup(), page, HTML_PAGE_WIDTH)))
     else if (onPage && roots[0].width !== width && WINDOW_CSS.test(html)) {
