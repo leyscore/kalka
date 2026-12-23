@@ -22,6 +22,13 @@ export interface WrittenHTML {
 /** The attribute that carries an element's id from the code to what a browser makes of it. */
 export const WRITTEN_ELEMENT_ATTR = 'data-kalka-element'
 
+/**
+ * On the `html` of a page drawn from its code: the background of its `html` or `body` is part of
+ * the design. Any other page has one only because browsers do, and pictures leave it out. The
+ * desktop app's image export reads it too (`electron/src/handlers/raster.ts`).
+ */
+export const OWN_BACKGROUND_ATTR = 'data-kalka-own-background'
+
 /** The attribute that carries a layer's id in the HTML agents read and write back. */
 export const LAYER_MARK = 'data-kalka-node-id'
 
