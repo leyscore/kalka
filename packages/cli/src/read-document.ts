@@ -1,3 +1,4 @@
+import { keepCodeInStep } from '@kalka/core/editor'
 import { executeRPCCommand } from '@kalka/core/rpc'
 import { ALL_TOOLS, finishesScreen, showFinishedScreen } from '@kalka/core/tools'
 import type { SceneGraph } from '@kalka/scene-graph'
@@ -48,6 +49,7 @@ export async function runTool<Result = unknown>(
   const tool = ALL_TOOLS.find((candidate) => candidate.name === name)
   if (!tool) throw new Error(`Unknown tool: ${name}`)
   const graph = await openDocument(file)
+  keepCodeInStep(graph)
   await measureTextHeadlessly()
   const figma = await createHeadlessFigma(graph)
   const result = await tool.execute(figma, args)
