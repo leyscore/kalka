@@ -13,10 +13,6 @@ interface Stack {
 
 /** Three plain artboards that overlap, seen from far enough that a picture draws each. */
 async function openStack(page: Page): Promise<Stack> {
-  await page.addInitScript(() =>
-    // oxlint-disable-next-line kalka/no-direct-storage-access -- Turns the surface on before the app loads.
-    localStorage.setItem('kalka:one-surface', 'on')
-  )
   await page.goto('/?test')
   await new CanvasHelper(page).waitForInit()
   const stack = await page.evaluate(() => {

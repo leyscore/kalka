@@ -15,6 +15,14 @@ export function elementLabel(element: Element): string {
   return `${element.tagName.toLowerCase()}${classes.join('')}`
 }
 
+/** The closest element around one that has a box of its own, up to the page's body. */
+export function parentBox(element: Element): Element | null {
+  let up = element === document.body ? null : element.parentElement
+  while (up && up !== document.body && getComputedStyle(up).display === 'contents')
+    up = up.parentElement
+  return up
+}
+
 function px(value: string): string {
   return value.endsWith('px') ? String(Math.round(Number.parseFloat(value) * 10) / 10) : value
 }

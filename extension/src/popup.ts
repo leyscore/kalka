@@ -1,8 +1,10 @@
 // The toolbar popup: starts the inspector in the current tab and keeps the copy format.
+import { KEYS } from './keys'
+
 const FORMAT_KEY = 'copyFormat'
 const HINTS = {
-  kalka: 'Select an element, then ⌘C. Paste it into any Kalka file with ⌘V.',
-  html: 'Select an element, then ⌘C. Paste HTML and CSS into any editor, Kalka included.'
+  kalka: `Select an element, then ${KEYS.copy}. Paste it into any Kalka file with ${KEYS.paste}.`,
+  html: `Select an element, then ${KEYS.copy}. Paste HTML and CSS into any editor, Kalka included.`
 } as const
 
 type Format = keyof typeof HINTS
@@ -14,6 +16,8 @@ function isFormat(value: unknown): value is Format {
 const inspect = document.getElementById('inspect')
 const error = document.getElementById('error')
 const hint = document.getElementById('hint')
+const key = document.getElementById('key')
+if (key) key.textContent = KEYS.inspect
 const radios = [...document.querySelectorAll<HTMLInputElement>('input[name="format"]')]
 
 function showFormat(format: Format): void {

@@ -77,3 +77,30 @@ test('a copy with the CSS of its site leaves the page it goes in as it was', asy
   await expect(frame.locator('main > p')).toHaveCSS('font-size', '40px')
   await expect(frame.getByText('Go')).toHaveCount(0)
 })
+
+/** As Kalka Snapshot writes the whole page of a site. */
+const WHOLE_PAGE = `<!doctype html>
+<html>
+<head>
+<style>body { margin: 0; background: black } header a:hover { color: blue }
+header { width: 100vw } @media (max-width: 1250px) { header { padding: 7px } }</style>
+</head>
+<body class="home" data-kalka-source="https://example.com/" data-kalka-width="1200" style="line-height: normal"><header><a href="#">Top</a></header><main>One</main></body>
+</html>`
+
+test('a copy of a whole page is an artboard as wide as its window was', async ({ page }) => {
+  const canvas = await openEditor(page)
+  await paste(page, WHOLE_PAGE)
+  const frame = page.frameLocator('iframe[data-kalka-artboard]')
+  await expect(frame.getByText('Top')).toBeVisible()
+  await canvas.waitForRender()
+  await expect(frame.locator('header')).toHaveCSS('width', '1200px')
+  await expect(frame.locator('header')).toHaveCSS('padding', '7px')
+  const pages = await page.evaluate(() => {
+    const { graph } = window.kalka?.getStore?.() ?? {}
+    return [...(graph?.getAllNodes() ?? [])]
+      .filter(({ written }) => written)
+      .map(({ width, written }) => ({ width, hovers: written?.html.includes('a:hover') }))
+  })
+  expect(pages).toEqual([{ width: 1200, hovers: true }])
+})

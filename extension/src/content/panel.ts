@@ -1,6 +1,6 @@
 // The inspector's panel: a header to drag it or dock it along the right edge, and a body that
 // shows the hovered element or, while nothing is hovered, a summary of the page.
-import { icon, make } from './dom'
+import { icon, logo, make } from './dom'
 import { readOverview, type Overview } from './overview'
 
 /** The gap the floating panel keeps from the window's edges. */
@@ -81,7 +81,7 @@ export class Panel {
     close.title = 'Quit (Esc)'
     close.append(icon('M18 6 6 18', 'M6 6l12 12'))
     close.addEventListener('click', () => this.actions.close())
-    top.append(grip, title, this.dock, close)
+    top.append(grip, logo(), title, this.dock, close)
     this.element.append(top, this.body)
 
     // Dragging the top of the floating panel moves it; the buttons there keep their clicks.
@@ -122,7 +122,7 @@ export class Panel {
     if (docked || this.layout.left === undefined || this.layout.top === undefined) {
       Object.assign(this.element.style, { left: '', top: '', right: '', maxHeight: '' })
     } else {
-      const width = this.element.offsetWidth || 300
+      const width = this.element.offsetWidth || 280
       const left = Math.min(Math.max(EDGE, this.layout.left), window.innerWidth - width - EDGE)
       const top = Math.min(Math.max(EDGE, this.layout.top), window.innerHeight - 60)
       Object.assign(this.element.style, {
@@ -158,14 +158,13 @@ export class Panel {
       ['Text', body]
     ]
     const type = make('div', 'sec')
-    type.append(make('h3', '', 'TYPEFACES'))
+    type.append(make('h3', '', 'Typefaces'))
     for (const [role, family] of fonts) {
       if (!family) continue
       const row = this.copyable(role, family, family)
       // The name in its own typeface, the way the page draws it.
       const name = row.lastElementChild
       if (name instanceof HTMLElement) {
-        name.className = 'face'
         name.style.fontFamily = `"${family.replace(/"/g, '')}", ui-sans-serif, system-ui, sans-serif`
       }
       type.append(row)
@@ -174,7 +173,7 @@ export class Panel {
 
     if (colors.length > 0) {
       const palette = make('div', 'sec')
-      palette.append(make('h3', '', 'COLORS'))
+      palette.append(make('h3', '', 'Colors'))
       const grid = make('div', 'palette')
       for (const color of colors) {
         const chip = make('button', 'chip-color')
@@ -191,7 +190,9 @@ export class Panel {
 
     if (images.length > 0) {
       const gallery = make('div', 'sec')
-      gallery.append(make('h3', '', `IMAGES (${images.length})`))
+      const heading = make('h3', '', 'Images')
+      heading.append(make('small', '', String(images.length)))
+      gallery.append(heading)
       const grid = make('div', 'gallery')
       for (const address of images) {
         // Opens the image at full size in a new tab, where Chrome can save it.
