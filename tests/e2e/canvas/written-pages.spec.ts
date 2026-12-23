@@ -512,6 +512,67 @@ test('the arrow keys move a card its page lays out, and the others stay', async 
   canvas.assertNoErrors()
 })
 
+test('a page dragged to the width of a phone keeps the rules of one once let go', async ({
+  page
+}) => {
+  const canvas = await writePage(
+    page,
+    `<style>
+      main { width: 1200px } .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px }
+      svg { width: 100%; height: 200px; background: #eee }
+      @media (max-width: 640px) { main { width: 390px } .grid { grid-template-columns: 1fr } }
+    </style>
+    <main><div class="grid"><div><svg></svg></div><div><svg></svg></div><div><svg></svg></div></div></main>`
+  )
+  await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
+  await page.evaluate(() => {
+    const store = window.kalka?.getStore?.()
+    const [artboard] = store?.graph.getChildren(store.state.currentPageId) ?? []
+    if (!store || !artboard) return
+    store.select([artboard.id])
+    store.zoomToFit()
+  })
+  await canvas.waitForRender()
+  const frame = page.locator('iframe[data-kalka-artboard]')
+  const box = await frame.boundingBox()
+  if (!box) throw new Error('The page is not drawn')
+  const zoom = box.width / 1200
+  const y = box.y + box.height / 2
+  await page.mouse.move(box.x + box.width, y)
+  await page.mouse.down()
+  for (const width of [900, 640, 390]) await page.mouse.move(box.x + width * zoom, y, { steps: 5 })
+  await page.mouse.up()
+
+  const seen = () =>
+    frame.evaluate((element: HTMLIFrameElement) => {
+      const view = element.contentWindow
+      const grid = element.contentDocument?.querySelector('.grid')
+      const columns = view && grid && view.getComputedStyle(grid).gridTemplateColumns
+      const store = window.kalka?.getStore?.()
+      const [artboard] = store?.graph.getChildren(store.state.currentPageId) ?? []
+      return { window: view?.innerWidth, columns: columns?.split(' ').length, artboard }
+    })
+  await canvas.waitForRender()
+  await expect.poll(async () => (await seen()).columns).toBe(1)
+  await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
+  const { window, artboard } = await seen()
+  expect(artboard?.width).toBeCloseTo(390, -1)
+  expect(window).toBe(Math.round(artboard?.width ?? 0))
+  // Only the width dragged is written: what is in the page is still laid out by it.
+  const dragged = await code(page)
+  expect(dragged?.match(/style="[^"]*"/g)).toHaveLength(1)
+  expect(dragged).toMatch(/<main style="width: [\d.]+px; box-sizing: border-box;">/)
+  await expect.poll(() => drawn(page, 'svg', 'background-color')).toBe('rgb(238, 238, 238)')
+  await page.evaluate(() => window.kalka?.getStore?.().undo.undo())
+  expect(await code(page)).not.toContain('style="')
+  await expect.poll(async () => (await seen()).columns).toBe(3)
+  await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
+  await page.evaluate(() => window.kalka?.getStore?.().undo.redo())
+  expect(await code(page)).toBe(dragged)
+  await expect.poll(async () => (await seen()).columns).toBe(1)
+  canvas.assertNoErrors()
+})
+
 /** The middle of the element that says `text`, on the screen. */
 async function onScreen(page: Page, text: string) {
   const frame = await page.locator('iframe[data-kalka-artboard]').boundingBox()

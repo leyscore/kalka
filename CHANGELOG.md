@@ -236,6 +236,7 @@
 - Opus 5.6 and Sonnet 5.6, used with your own key, answer when thinking is off: they always think, so they now think as little as they can instead of refusing the message.
 - A page written or pasted as HTML keeps its body around its one element when the body has a size, a margin, a padding or a layout of its own, or when CSS moves the element: a card centered on a colored screen came in as the card alone, a quarter of it in view.
 - A page whose body has a margin is as wide as its window, with the margin around it, instead of shrinking until nothing was left.
+- A page written as HTML keeps its rules for a phone once you let go of it at that width. Its frame grew to show what the wider layout had sticking out, so the page took itself for a wide one again. The drag writes only the side you dragged in the page's code: the pictures in it no longer get a fixed width, nor lose their background. Undo gives the page its width back.
 
 ### Performance
 
