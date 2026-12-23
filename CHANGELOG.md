@@ -32,6 +32,9 @@
 ### Changed
 
 - The models of Claude Code and Codex in Kalka follow the ones on your computer: when yours is newer than the copy Kalka's connection came with, Kalka runs yours, so a new model shows in the menu once your agent is up to date. Kalka installs nothing for it.
+- The models of Claude Code in Kalka follow the Claude Code on your computer: when it is newer than the one Kalka's connection came with, Kalka runs yours, so a new model shows in the menu once Claude Code has updated itself. Kalka installs nothing for it.
+- Settings › Models chooses each model in the menu of the chat: a search, the models by who runs them and, for the agent that designs, how hard it thinks, in one row instead of three.
+- The field that asks the agent for a design on Home is wider, and so are the sizes under it.
 - What the pointer is on in the toolbar, menus, lists, tabs and side panels lights up in place, at once: the highlight that slid from one item to the next is gone.
 - The question a new, empty file opens on is larger: its title, its field and its buttons.
 - The button that folds the sidebar is at its top right, facing the logo, on Home, in Settings and on the page of variables. Folded, it stays at the top to open the sidebar again.
@@ -237,6 +240,7 @@
 - Opus 5.6 and Sonnet 5.6, used with your own key, answer when thinking is off: they always think, so they now think as little as they can instead of refusing the message.
 - A page written or pasted as HTML keeps its body around its one element when the body has a size, a margin, a padding or a layout of its own, or when CSS moves the element: a card centered on a colored screen came in as the card alone, a quarter of it in view.
 - A page whose body has a margin is as wide as its window, with the margin around it, instead of shrinking until nothing was left.
+- A page written as HTML keeps its rules for a phone once you let go of it at that width. Its frame grew to show what the wider layout had sticking out, so the page took itself for a wide one again. The drag writes only the side you dragged in the page's code: the pictures in it no longer get a fixed width, nor lose their background. Undo gives the page its width back.
 
 ### Performance
 

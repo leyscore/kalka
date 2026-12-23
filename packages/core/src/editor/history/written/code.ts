@@ -59,6 +59,8 @@ export function createWrittenCodeJournal() {
   const copied = new Set<string>()
   /** The elements layers had before the edit being made. */
   const elements = new Map<string, number | null>()
+  /** Whether the edit being made brought layers in, took some out or moved some elsewhere. */
+  let isRestructuring = false
   let stopObserving: (() => void) | null = null
   let context: EditedDocument | null = null
 
@@ -263,6 +265,7 @@ export function createWrittenCodeJournal() {
   }
 
   function changesOf(artboardId: string): StructureChanges {
+    isRestructuring = true
     let changes = restructured.get(artboardId)
     if (!changes) {
       changes = { gone: new Set(), arrived: new Set(), moved: new Map() }
@@ -317,6 +320,7 @@ export function createWrittenCodeJournal() {
     const words = typed.get(id)
     typed.delete(id)
     if (words) {
+      isRestructuring = true
       const artboard = context.graph.getNode(words.place.artboard.id)
       if (artboard?.written)
         setCode(
@@ -339,6 +343,7 @@ export function createWrittenCodeJournal() {
   function joinPage(artboard: SceneNode): void {
     const graph = context?.graph
     if (!graph || !artboard.written) return
+    isRestructuring = true
     if (!before.has(artboard.id)) before.set(artboard.id, artboard.written)
     graph.updateNode(artboard.id, { written: null })
     for (const { node } of [{ node: artboard }, ...graph.flattenTree(artboard.id)])
@@ -440,6 +445,7 @@ export function createWrittenCodeJournal() {
     leaving.clear()
     typed.clear()
     followers.clear()
+    isRestructuring = false
   }
 
   function observe(): void {
@@ -471,26 +477,28 @@ export function createWrittenCodeJournal() {
       const after = node && pick(node, Object.keys(was) as (keyof SceneNode)[])
       return after ? [{ id, was, after }] : []
     })
+    const keepsLayers = !isRestructuring
     forgetEdit()
-    const restore = (side: 'code' | 'edited') => {
+    const restoreCode = (side: 'code' | 'edited') => {
       for (const layer of layers)
         context?.graph.updateNode(layer.id, {
           writtenElement: side === 'code' ? layer.element : layer.edited
         })
+      for (const code of codes) context?.graph.updateNode(code.id, { written: code[side] })
+    }
+    const replay = (step: () => void, side: 'code' | 'edited') => {
+      // A step lays the page out, which has to be the page as it will be: the other one would
+      // give its layers its own sizes. One that brings layers back needs them before their code.
+      if (keepsLayers) restoreCode(side)
+      step()
       for (const { id, was, after } of followed)
         context?.graph.updateNode(id, side === 'code' ? was : after)
-      for (const code of codes) context?.graph.updateNode(code.id, { written: code[side] })
+      restoreCode(side)
     }
     return {
       ...entry,
-      forward: () => {
-        entry.forward()
-        restore('edited')
-      },
-      inverse: () => {
-        entry.inverse()
-        restore('code')
-      }
+      forward: () => replay(entry.forward, 'edited'),
+      inverse: () => replay(entry.inverse, 'code')
     }
   }
 

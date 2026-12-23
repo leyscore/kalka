@@ -1,5 +1,7 @@
 import { tv } from 'tailwind-variants'
 
+import { panelFieldBase } from '../panel/field'
+
 /** The ways to an AI in Settings › Models: those set up, and those that can be. */
 export const modelConnection = tv({
   slots: {
@@ -58,3 +60,17 @@ export const modelDrillIn = {
   base: 'transition-opacity duration-150 inert:opacity-0 motion-reduce:transition-none',
   detail: 'bg-transparent'
 }
+
+/** The field that opens the menu of models: the model's mark, its name and how hard it thinks. */
+export const modelPickerTheme = tv({
+  slots: {
+    trigger: [
+      panelFieldBase,
+      'flex w-full cursor-pointer items-center gap-2 pr-2 pl-2.5 text-xs data-[state=open]:bg-panel-field-hover sm:w-auto sm:max-w-72'
+    ],
+    logo: 'size-3.5 shrink-0 text-muted',
+    name: 'min-w-0 truncate font-medium',
+    detail: 'shrink-0 text-muted',
+    arrow: 'ml-auto size-3 shrink-0 text-muted'
+  }
+})

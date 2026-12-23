@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph, type Stroke } from '@kalka/scene-graph'
 
-import { artboardInk, artboardOrigin } from '#vue/canvas/dom-scene/frame'
+import { artboardFrameBox, artboardInk, artboardOrigin } from '#vue/canvas/dom-scene/frame'
 
 const stroke = (weight: number, align: Stroke['align']): Stroke => ({
   type: 'SOLID',
@@ -95,5 +95,28 @@ describe('artboard ink', () => {
 
     graph.updateNode(frame.id, { clipsContent: false })
     expect(artboardInk(graph, graph.getNode(frame.id) ?? frame).right).toBe(80)
+  })
+})
+
+describe('the frame of a page drawn from its code', () => {
+  /** How wide the frame is of a page 390 wide, with a layer that sticks out by 700. */
+  function widthFor(css: string) {
+    const { graph, pageId } = graphWithPage()
+    const html = `<style>${css}</style><main><p>Text</p></main>`
+    const page = graph.createNode('FRAME', pageId, { width: 390, height: 800, written: { html } })
+    graph.updateNode(page.id, { clipsContent: false })
+    graph.createNode('RECTANGLE', page.id, { x: 0, y: 0, width: 1090, height: 900 })
+    return artboardFrameBox(graph, graph.getNode(page.id) ?? page)
+  }
+
+  test('reaches for what sticks out when the page looks the same in a wider window', () => {
+    expect(widthFor('p { color: red }').width).toBe(1090)
+    expect(widthFor('@media (max-width: 300px) { p { color: red } }').width).toBe(1090)
+  })
+
+  test('stays as wide as the page when its CSS would change in a wider window', () => {
+    const phone = widthFor('@media (max-width: 640px) { p { color: red } }')
+    expect(phone).toMatchObject({ x: 0, width: 390, height: 900 })
+    expect(widthFor('p { width: 50vw }').width).toBe(390)
   })
 })
