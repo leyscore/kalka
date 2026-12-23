@@ -77,10 +77,24 @@ describe('the edges of the selected layer', () => {
     expect(handleAt('locked', 25, 100)).toBeUndefined()
   })
 
-  test('are left alone when several layers are selected', () => {
+  test('are left alone when several layers are selected, but under the handles of their box', () => {
     const s = setStage({ a: ['FRAME', [0, 0, 100, 100]], b: ['FRAME', [104, 0, 100, 100]] })
     s.select('a', 'b')
     expect(tryStartResize(102, 25, s.editor)).toBeNull()
-    expect(tryStartResize(100, 50, s.editor)).toMatchObject({ handle: 'e' })
+    expect(tryStartResize(100, 50, s.editor)).toBeNull()
+    expect(tryStartResize(0, 50, s.editor)).toMatchObject({ nodeId: s.id('a'), handle: 'w' })
+    expect(tryStartResize(204, 100, s.editor)).toMatchObject({ nodeId: s.id('b'), handle: 'se' })
+  })
+
+  test('leave a page of screens to move together when each shows a few pixels wide', () => {
+    const screens = Array.from({ length: 5 }, (_, index): [string, Sketch] => [
+      `screen ${index}`,
+      ['FRAME', [index * 1500, 0, 1440, 900]]
+    ])
+    const s = setStage(Object.fromEntries(screens))
+    s.editor.state.zoom = 0.008
+    s.select(...screens.map(([name]) => name))
+    expect(tryStartResize(2200, 450, s.editor)).toBeNull()
+    expect(tryStartResize(4900, 450, s.editor)).toBeNull()
   })
 })

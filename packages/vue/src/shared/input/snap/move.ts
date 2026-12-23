@@ -7,8 +7,10 @@ import { resolveObjectPixelSnap, worldDeltaToParentLocal } from '#vue/shared/inp
 import { surroundingsOf } from '#vue/shared/input/snap/surroundings'
 import type { DragMove } from '#vue/shared/input/types'
 
-/** The box on the canvas around the dragged layers, `delta` away from where they were pressed. */
-function movedBounds(drag: DragMove, delta: Vector, editor: Editor): Rect | null {
+/** The box around the layers of each drag at its press; their sizes stay while it goes on. */
+const pressedBoxes = new WeakMap<DragMove, { count: number; box: Rect | null }>()
+
+function pressedBounds(drag: DragMove, editor: Editor): Rect | null {
   const { graph } = editor
   const drawn = drawnLayers(graph)
   const box = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity }
@@ -19,13 +21,25 @@ function movedBounds(drag: DragMove, delta: Vector, editor: Editor): Rect | null
       { ...node, x: pressed.x, y: pressed.y },
       drawn
     )
-    box.left = Math.min(box.left, x + delta.x)
-    box.top = Math.min(box.top, y + delta.y)
-    box.right = Math.max(box.right, x + delta.x + width)
-    box.bottom = Math.max(box.bottom, y + delta.y + height)
+    box.left = Math.min(box.left, x)
+    box.top = Math.min(box.top, y)
+    box.right = Math.max(box.right, x + width)
+    box.bottom = Math.max(box.bottom, y + height)
   }
   if (box.left > box.right) return null
   return { x: box.left, y: box.top, width: box.right - box.left, height: box.bottom - box.top }
+}
+
+/** The box on the canvas around the dragged layers, `delta` away from where they were pressed. */
+function movedBounds(drag: DragMove, delta: Vector, editor: Editor): Rect | null {
+  const count = drag.originals.size
+  let pressed = pressedBoxes.get(drag)
+  if (pressed?.count !== count) {
+    pressed = { count, box: pressedBounds(drag, editor) }
+    pressedBoxes.set(drag, pressed)
+  }
+  const { box } = pressed
+  return box && { ...box, x: box.x + delta.x, y: box.y + delta.y }
 }
 
 function dragParentId(drag: DragMove, editor: Editor): string {

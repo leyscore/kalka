@@ -64,7 +64,9 @@ export function createSelectedNodeState(editor: Editor, active?: Activity): Sele
     void [generation.value, editor.state.currentPageId]
     return editor.getSelectedNodes().map((layer) => shallowReactive(structuredClone(layer)))
   })
-  const copies = computed(() => new Map(nodes.value.map((copy) => [copy.id, copy])))
+  // Read off the raw copies: following the id of each made every field that changes on one of them
+  // go through them all.
+  const copies = computed(() => new Map(nodes.value.map((copy) => [toRaw(copy).id, copy])))
   const copyAgain = () => {
     generation.value++
   }
