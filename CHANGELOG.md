@@ -31,6 +31,8 @@
 
 ### Changed
 
+- A page of thousands of artboards stays fluid seen as a whole: with 2,200 artboards on screen, over 100,000 layers, moving them all or scrolling runs at 50 to 60 images a second on a MacBook with an M4, against 9 to 12 before.
+- Kalka Snapshot copies the HTML and CSS of a site as it wrote them, instead of the values the browser worked out: hovers, sizes for each screen, variables and animations come along, and the code of the page reads like the site's. Tablet and Phone take them too, each at its own width.
 - Kalka Snapshot copies the HTML and CSS of a site as it wrote them, instead of the values the browser worked out: hovers, sizes for each screen, variables and animations come along, and the code of the page reads like the site's. Tablet and Phone take them too, each at its own width, and so does a whole page: Parent now goes up to the page's body, header and footer included.
 - Kalka Snapshot looks like the app: the same panels, fields, typeface and icons, light or dark as your computer is, and its shortcuts are written the way your keyboard has them.
 - The models of Claude Code and Codex in Kalka follow the ones on your computer: when yours is newer than the copy Kalka's connection came with, Kalka runs yours, so a new model shows in the menu once your agent is up to date. Kalka installs nothing for it.
