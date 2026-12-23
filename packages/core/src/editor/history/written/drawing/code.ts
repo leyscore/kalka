@@ -81,8 +81,14 @@ export class DrawingCode {
   readonly scale: number
   /** What the `<use>`s around the layer being written draw, each with that `<use>`. */
   private copied: ReadonlyMap<number, number> = new Map()
-  /** What the page's rules and `style` attributes say of each element, once asked. */
-  private styles: Map<number, Map<string, string>> | undefined
+  /** The elements the SVG holds itself, not those it draws out of others. */
+  private readonly own: ReadonlySet<number>
+  /**
+   * What the page's rules and `style` attributes say of each element, once asked, by the element
+   * all of them are in: the SVG, or the page for what it draws out of others. A whole page with
+   * many rules takes long to tell.
+   */
+  private readonly styles = new Map<number, Map<number, Map<string, string>>>()
 
   constructor(
     private readonly source: HTMLSource,
@@ -91,6 +97,7 @@ export class DrawingCode {
     private readonly room: HTMLRoom
   ) {
     for (const element of source.elements(svg)) this.elements.set(element.id, element)
+    this.own = new Set(this.elements.keys())
     this.borrow()
     const { width, height } = size
     this.space = viewBoxOf((name) => this.attribute(svg, name)) ?? { x: 0, y: 0, width, height }
@@ -200,8 +207,17 @@ export class DrawingCode {
 
   /** What a style says of an element, by property. */
   styled(id: number): ReadonlyMap<string, string> | undefined {
-    this.styles ??= this.source.atRest(this.page, STYLED, this.room)
-    return this.styles.get(id)
+    return this.stylesAround(id).get(id)
+  }
+
+  private stylesAround(id: number): Map<number, Map<string, string>> {
+    const around = this.own.has(id) ? this.svg : this.page
+    let styles = this.styles.get(around)
+    if (!styles) {
+      styles = this.source.atRest(around, STYLED, this.room)
+      this.styles.set(around, styles)
+    }
+    return styles
   }
 
   /** The id of the whole page. */
@@ -330,13 +346,13 @@ export class DrawingCode {
 
   /** Writes a property in the `style` of an element, over what the page's rules say. */
   style(id: number, name: string, value: string | null): void {
-    const said = this.styled(id)
+    const styles = this.stylesAround(id)
     if (this.source.edit({ op: 'style', id, name, value })) return
     if (value !== null) this.source.edit({ op: 'outrank', id, name, ...this.room })
     const element = this.source.element(id)
     if (element && this.elements.has(id)) this.elements.set(id, element)
-    if (value === null) this.styles = undefined
-    else this.styles?.set(id, new Map([...(said ?? []), [name, value]]))
+    if (value === null) this.styles.clear()
+    else styles.set(id, new Map([...(styles.get(id) ?? []), [name, value]]))
   }
 
   /** Writes a presentation attribute, or in the `style` where that is what counts. */

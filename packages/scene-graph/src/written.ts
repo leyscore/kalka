@@ -80,16 +80,42 @@ export function editWritten(
   change: (source: HTMLSource) => void
 ): WrittenHTML {
   const source = HTMLSource.create(written.html, written.ids)
+  return source ? changedBy(source, written, change) : written
+}
+
+/**
+ * {@link editWritten} for code that the edited one takes the place of: it goes on with what was
+ * read of it, where reading a large page again for each of a thousand edits takes a minute. The
+ * code from before is read again if someone asks for it.
+ */
+export function continueWritten(
+  written: WrittenHTML,
+  change: (source: HTMLSource) => void
+): WrittenHTML {
+  const source = writtenSource(written)
   if (!source) return written
-  change(source)
+  sources.delete(written)
+  return changedBy(source, written, change)
+}
+
+/** The code a source now holds; `written` itself when that is what it says. */
+function codeOf(source: HTMLSource, written: WrittenHTML): WrittenHTML {
   const html = source.text
-  if (html === written.html) {
-    source.dispose()
-    return written
-  }
+  if (html === written.html) return written
   const { ids } = source
-  const edited: WrittenHTML = ids ? { html, ids } : { html }
-  sources.set(edited, source)
+  return ids ? { html, ids } : { html }
+}
+
+function changedBy(
+  source: HTMLSource,
+  written: WrittenHTML,
+  change: (source: HTMLSource) => void
+): WrittenHTML {
+  const { edits } = source
+  change(source)
+  const edited = source.edits === edits ? written : codeOf(source, written)
+  if (edited !== written || !sources.has(written)) sources.set(edited, source)
+  else source.dispose()
   return edited
 }
 
