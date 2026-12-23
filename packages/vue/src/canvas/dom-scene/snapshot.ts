@@ -9,6 +9,7 @@ import type { Size } from '@kalka/scene-graph/primitives'
 
 import { buildNode, patchAttributes } from './build'
 import { stillClips } from './clips'
+import { drawnFaces } from './drawn-faces'
 import { artboardFrameBox, type ArtboardFontFace, type ArtboardFrameBox } from './frame'
 import { fontFaceCSS } from './raster'
 import { SNAPSHOT_MAX_PIXELS } from './tiers'
@@ -90,8 +91,7 @@ function writtenHTML(
   })
   const markup = html.outerHTML
   const faces = page.createElement('style')
-  faces.textContent = fonts
-    .filter((face) => markup.includes(face.family))
+  faces.textContent = drawnFaces(markup, fonts)
     .map((face) => embedded.ruleFor(face))
     .join('')
   page.head.append(faces)
@@ -165,7 +165,7 @@ export function snapshotImage(
   )
   body.append(built)
   const markup = new XMLSerializer().serializeToString(body)
-  const used = source.fonts.filter((face) => markup.includes(face.family))
+  const used = drawnFaces(markup, source.fonts)
   style.textContent = ARTBOARD_CSS + used.map((face) => fonts.ruleFor(face)).join('')
   head.append(style)
   html.append(head, body)
