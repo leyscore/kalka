@@ -74,7 +74,7 @@ function layersOf(
 
 /** Whether a value is what an element has without it, by Tailwind's base styles or by CSS. */
 function isGiven(base: ReadonlyMap<string, string>, name: string, value: string): boolean {
-  const given = base.get(name) ?? INITIAL[name]
+  const given = base.get(name) ?? (name in INITIAL ? INITIAL[name] : undefined)
   return given !== undefined && plain(given) === plain(value)
 }
 

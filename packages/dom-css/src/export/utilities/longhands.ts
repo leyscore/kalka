@@ -85,16 +85,12 @@ function lineOf(words: readonly string[]): { width: string; style: string; color
   if (words.length > 3) return null
   if (words.length === 1 && EVERYWHERE.test(words[0]))
     return { width: words[0], style: words[0], color: words[0] }
-  let [width, style, color]: (string | undefined)[] = []
-  const rest: string[] = []
-  for (const word of words) {
-    if (LINE_STYLES.has(word.toLowerCase())) style = word
-    else if (WIDTH.test(word)) width = word
-    else rest.push(word)
-  }
+  const isStyle = (word: string) => LINE_STYLES.has(word.toLowerCase())
+  const style = words.findLast(isStyle)
+  const width = words.findLast((word) => !isStyle(word) && WIDTH.test(word))
+  const rest = words.filter((word) => !isStyle(word) && !WIDTH.test(word))
   if (rest.length > 1 || (isOpen(rest) && (width === undefined || style === undefined))) return null
-  ;[color] = rest
-  return { width: width ?? 'medium', style: style ?? 'none', color: color ?? 'currentcolor' }
+  return { width: width ?? 'medium', style: style ?? 'none', color: rest.at(0) ?? 'currentcolor' }
 }
 
 const line =
@@ -195,7 +191,7 @@ function flex(words: string[]): Said[] | null {
   const numbers = words.filter((word) => /^[.\d]+$/.test(word))
   const basis = words.find((word) => !/^[.\d]+$/.test(word))
   // `flex: 1 1 0` has a third number, which is the basis.
-  return as(numbers[0] ?? '1', numbers[1] ?? '1', basis ?? numbers[2] ?? '0%')
+  return as(numbers.at(0) ?? '1', numbers.at(1) ?? '1', basis ?? numbers.at(2) ?? '0%')
 }
 
 function textDecoration(words: string[]): Said[] | null {

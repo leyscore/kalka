@@ -58,8 +58,8 @@ function below(width: number): number {
 function widthParts(asked: string): Part[] | null {
   const found = WIDTHS.exec(asked)
   if (!found) return null
-  const [, side, width = found[4], operator, , more] = found
-  const least = side?.toLowerCase() === 'min' || operator === '>='
+  const [, , width = found[4], operator, , more] = found
+  const least = found.at(1)?.toLowerCase() === 'min' || operator === '>='
   const pixels = operator === '<' || least ? Number(width) : below(Number(width))
   const part: Part = least
     ? [`min-[${pixels}px]`, placeOf('min', pixels)]

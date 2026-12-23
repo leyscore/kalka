@@ -52,8 +52,9 @@ type Declaration = StyleRule['declarations'][number]
 function inlineDeclarations(style: string | undefined): Declaration[] {
   if (!style) return []
   return splitTopLevel(stripComments(style), ';').flatMap((said) => {
-    const [name, written] = splitTopLevel(said, ':', 2)
-    if (written === undefined || name.trim() === '') return []
+    const parts = splitTopLevel(said, ':', 2)
+    const [name, written] = parts
+    if (parts.length < 2 || name.trim() === '') return []
     const value = written.replace(/!\s*important\s*$/i, '')
     return [{ name: name.trim(), value: value.trim(), important: value !== written }]
   })

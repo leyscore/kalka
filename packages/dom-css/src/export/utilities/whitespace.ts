@@ -34,7 +34,7 @@ export function withDrawnSpaces(
   if (isKept) return [...children]
   return children.flatMap((node, at): DesignNode[] => {
     if (node.type !== 'text') return [node]
-    const [before, after] = [children[at - 1], children[at + 1]]
+    const [before, after] = [at > 0 ? children[at - 1] : undefined, children.at(at + 1)]
     let text = node.text.replaceAll(/[ \t\r\n\f]+/g, ' ')
     const opens = before ? !isInLine(before, blocks) : isBlock
     const closes = after ? !isInLine(after, blocks) : isBlock

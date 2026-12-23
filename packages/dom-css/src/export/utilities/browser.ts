@@ -226,7 +226,7 @@ export function browserStyles({
 }: BrowserElement): Map<string, string> {
   const own =
     tag === 'input'
-      ? inputStyles(attributes.type?.toLowerCase() ?? 'text')
+      ? inputStyles('type' in attributes ? attributes.type.toLowerCase() : 'text')
       : forTag(BROWSER, tag === 'a' && !('href' in attributes) ? '' : tag)
   const styles = new Map([...baseStyles(tag), ...told(own, isTurned)])
   if ('popover' in attributes) for (const said of told(POPOVER)) styles.set(...said)

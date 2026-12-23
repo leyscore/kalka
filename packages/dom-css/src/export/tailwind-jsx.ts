@@ -1,4 +1,5 @@
 import { compact } from 'es-toolkit/array'
+import { omit } from 'es-toolkit/object'
 import { camelCase } from 'es-toolkit/string'
 
 import { es, jsx, type SyntaxNode } from '@kalka/emit'
@@ -94,8 +95,8 @@ function withStartingValues(node: DesignNode): DesignNode {
   let value: string | undefined
   const unselected = (option: DesignNode): DesignNode => {
     if (option.type === 'text') return option
-    const { selected, ...attrs } = option.attrs
-    if (selected !== undefined) value = attrs.value ?? wordsIn(option).trim()
+    const attrs = omit(option.attrs, ['selected'])
+    if ('selected' in option.attrs) value = 'value' in attrs ? attrs.value : wordsIn(option).trim()
     return { ...option, attrs, children: option.children.map(unselected) }
   }
   const options = children.map(unselected)
