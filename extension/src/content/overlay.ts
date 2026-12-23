@@ -15,9 +15,8 @@ import { captureElement, type Capture, type CaptureFormat } from './capture'
 import type { ReadFiles } from './data-url'
 import { describe, elementLabel, parentBox } from './describe'
 import { icon, ICONS, make } from './dom'
-import { inlineFonts } from './fonts'
+import { withFiles } from './files'
 import { readHiddenSheets } from './hidden-sheets'
-import { inlineImages } from './images'
 import { addOwnFonts, type OwnFonts } from './own-fonts'
 import { Panel, type PanelLayout } from './panel'
 import { section, swatches } from './rows'
@@ -452,8 +451,7 @@ export class Inspector {
     this.showToast(`Capturing ${elementLabel(element)}…`, 0)
     const { capture, widths } = await withoutScrollbar(() => this.captureFor(element, format))
     // Kalka shows only the images a copy carries; other editors load the links themselves.
-    const fonts = await inlineFonts(capture.html, this.widths.read)
-    const html = format === 'kalka' ? await inlineImages(fonts, undefined, this.widths.read) : fonts
+    const html = await withFiles(capture.html, this.widths.read, format === 'kalka')
     await writeClipboard({ html, text: html })
     const what = [
       `${capture.layers} layer${capture.layers === 1 ? '' : 's'}`,
