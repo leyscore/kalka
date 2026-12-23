@@ -56,6 +56,15 @@ describe('HTMLSource', () => {
     expect(source.states(id)).toHaveLength(1)
   })
 
+  test('tells what an element is styled by, and the rules that no element shows', () => {
+    const source = read('<style>a { top: 0 } a::selection { color: red }</style><a>x</a>')
+    const id = idOf(source, 'a')
+    expect(source.styles(id).flatMap((state) => state.declarations)).toEqual([
+      { name: 'top', value: '0', important: false }
+    ])
+    expect(source.rules().flatMap((rule) => rule.unread ?? [])).toHaveLength(1)
+  })
+
   test('tells what wins for the elements in another while nothing is done to them', () => {
     const css = 'b { top: 0 } .on { top: 1px !important } b:hover { top: 2px }'
     const source = read(`<style>${css}</style><p><b class="on" style="top: 3px">x</b><b>y</b></p>`)
@@ -71,11 +80,13 @@ describe('HTMLSource', () => {
     expect(source.rules()).toEqual([
       {
         selector: '.card',
+        unread: [],
         around: [],
         declarations: [{ name: 'color', value: 'var(--ink)', important: false }]
       },
       {
         selector: '.card:hover',
+        unread: [],
         around: [],
         declarations: [{ name: 'opacity', value: '.8', important: false }]
       }

@@ -804,12 +804,12 @@ pub unsafe extern "C" fn engine_source_rest(handle: u32, ptr: *const u8, len: us
     )
 }
 
-/// `Source::states`, as JSON.
+/// `Source::states`, as JSON; `rest` is 1 for the rules at rest too.
 #[no_mangle]
-pub extern "C" fn engine_source_states(handle: u32, id: u32) -> u32 {
+pub extern "C" fn engine_source_states(handle: u32, id: u32, rest: u32) -> u32 {
     finish(with_source(handle, |source| {
         source
-            .states(id)
+            .states(id, rest == 1)
             .map(String::into_bytes)
             .ok_or_else(|| format!("The page has no element {id}"))
     }))

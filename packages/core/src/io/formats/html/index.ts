@@ -1,9 +1,10 @@
-import { omit } from 'es-toolkit'
+import { compact, omit } from 'es-toolkit'
 
 import {
   exportHTMLBundle,
   layerProjection,
   withResponsiveStyles,
+  writtenLayerDocument,
   type DesignDocument,
   type ProjectionOptions,
   type WebFontFaceResolver
@@ -48,6 +49,18 @@ function writtenCode(
   const artboard = nodeIds.length === 1 ? graph.getNode(nodeIds[0]) : undefined
   const code = artboard && sourceIds ? markedPage(graph, artboard) : artboard?.written?.html
   return code === undefined ? undefined : resolveHTMLImageReferences(graph, code)
+}
+
+/** The code of the exported layers with utilities for its rules, when all of them have code. */
+function writtenUtilities(
+  graph: SceneGraph,
+  nodeIds: readonly string[],
+  { style, sourceIds }: HTMLExportOptions
+): DesignDocument | undefined {
+  if (style !== 'tailwind' || nodeIds.length === 0) return undefined
+  const layers = compact(nodeIds.map((id) => writtenLayerDocument(graph, id, { sourceIds })))
+  if (layers.length < nodeIds.length) return undefined
+  return { ...layers[0], children: layers.flatMap(({ children }) => children) }
 }
 
 /** What every layer of a page is written with. */
@@ -134,6 +147,7 @@ export async function renderNodesToHTML(
   }
   const drawn = pageDocument(graph, nodeIds, projection)
   const written = writtenCode(graph, nodeIds, options)
+  const utilities = writtenUtilities(graph, nodeIds, options)
   // A page's breakpoints become media rules, which only a stylesheet can hold.
   const page =
     written === undefined && html === 'standalone' && style !== 'tailwind'
@@ -157,7 +171,8 @@ export async function renderNodesToHTML(
     title: name || graph.getNode(nodeIds[0] ?? '')?.name.trim() || '',
     // Tools that map elements back to layers read every declaration on its element.
     shareStyles: !sourceIds,
-    written
+    written,
+    utilities
   })
   const entry = files.find(({ path }) => path === entrypoint)
   if (typeof entry?.content !== 'string') throw new Error('HTML export produced no page')

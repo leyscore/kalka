@@ -70,6 +70,7 @@ export {
   sceneNodesToTailwindJSX,
   sceneNodesToTailwindJSXWithLayers
 } from './tailwind-jsx'
+export { writtenLayerDocument, type WrittenLayerOptions } from './utilities/layer'
 export {
   ALL_ANIMATION_KEYFRAMES_CSS,
   animationEasing,
