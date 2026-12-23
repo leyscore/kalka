@@ -1,6 +1,8 @@
 import { isEqual, omit } from 'es-toolkit'
 
 import {
+  mayShowAtRest,
+  pageWidths,
   readingWritten,
   WRITTEN_PAGE_CSS,
   writtenMarkup,
@@ -10,7 +12,7 @@ import {
 } from '@kalka/scene-graph'
 
 import { addDrawing } from '#core/tools/html/drawing'
-import { asOnePage, BARE_BOX_CSS, styleSheets } from '#core/tools/html/page-css'
+import { asOnePage, KEPT_PAGE_CSS, styleSheets } from '#core/tools/html/page-css'
 import { copySubtree } from '#core/tools/html/subtree'
 import { nameTexts } from '#core/tools/html/texts'
 
@@ -42,7 +44,7 @@ export async function readCode(
     shown: true
   })
   const importHTML = async (html: string) => {
-    const page = `<style>${WRITTEN_PAGE_CSS}</style>${html}<style>${BARE_BOX_CSS}</style>`
+    const page = `<style>${WRITTEN_PAGE_CSS}</style>${html}<style>${KEPT_PAGE_CSS}body>div>*{margin:0!important}</style>`
     const read = await htmlToSceneGraph(page, {
       pageName: 'HTML',
       compute: { windowWidth: width, offline: true },
@@ -193,18 +195,56 @@ export async function readAgain(
   const { written } = artboard
   if (!written) return null
   if (code === written) return []
-  const shown = {
-    width: Math.max(1, Math.round(artboard.width)),
-    isElement: artboard.writtenElement !== null
-  }
-  const before = await readCode(graph, shown, written)
-  const after = await readCode(graph, shown, code)
+  const { width } = artboard
+  return readBetween(graph, artboard, { code: written, width }, { code, width })
+}
+
+/**
+ * Brings the layers of an artboard that was `from` wide to what the rules of its code for windows
+ * of its width make of them. False when none of them changes between the two: nothing has said
+ * then how the page is to fit.
+ */
+export async function readForWidth(
+  graph: SceneGraph,
+  artboard: SceneNode,
+  from: number
+): Promise<boolean> {
+  const { written, width } = artboard
+  if (!written) return false
+  const applied = (wide: number) =>
+    pageWidths(written).map((widths) =>
+      mayShowAtRest({ media: [{ text: '', ...widths }], states: [], pseudo: null }, wide)
+    )
+  if (isEqual(applied(from), applied(width))) return false
+  const now = { code: written, width }
+  const made = await readBetween(graph, artboard, { ...now, width: from }, now)
+  return made === 'outdated' ? readForWidth(graph, artboard, from) : made !== null
+}
+
+/** The code of an artboard, and how wide the artboard is. */
+interface Shown {
+  code: WrittenHTML
+  width: number
+}
+
+async function readBetween(
+  graph: SceneGraph,
+  artboard: SceneNode,
+  was: Shown,
+  now: Shown
+): Promise<SceneNode[] | 'outdated' | null> {
+  const { written } = artboard
+  const isElement = artboard.writtenElement !== null
+  const read = ({ code, width }: Shown) =>
+    readCode(graph, { width: Math.max(1, Math.round(width)), isElement }, code)
+  const before = await read(was)
+  const after = await read(now)
   if (artboard.written !== written) return 'outdated'
   if (!before || !after) return null
   const update = new LayerUpdate(graph, before, after)
   readingWritten(graph, () => {
     update.run(artboard)
-    graph.updateNode(artboard.id, { written: code })
+    graph.updateNode(artboard.id, { written: now.code })
   })
   return update.made
 }

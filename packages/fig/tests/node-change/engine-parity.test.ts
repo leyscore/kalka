@@ -924,8 +924,13 @@ describe('the engine converts records as the JavaScript conversion does', () => 
     'slots.fig',
     'variable-override-precedence.fig'
   ]) {
-    test(name, () => {
-      expect(bothMismatches(readFixtureBytes(name))).toEqual([])
-    })
+    // Four conversions of a whole file take about 5 s, bun's own limit, for the largest.
+    test(
+      name,
+      () => {
+        expect(bothMismatches(readFixtureBytes(name))).toEqual([])
+      },
+      30_000
+    )
   }
 })

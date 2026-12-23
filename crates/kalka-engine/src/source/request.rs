@@ -162,6 +162,10 @@ impl Source {
                     media: optional(request, "media")?,
                     state: optional(request, "state")?,
                     pseudo: optional(request, "pseudo")?,
+                    of: match request.get("of") {
+                        None | Some(JsonValue::Null) => None,
+                        _ => Some(index(request, "of")?),
+                    },
                 },
                 text(request, "name")?,
                 text(request, "value")?,

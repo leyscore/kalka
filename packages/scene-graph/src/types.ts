@@ -16,7 +16,8 @@ export type {
   SceneNode,
   SharedStyle,
   SharedStyleKind,
-  SharedStyleType
+  SharedStyleType,
+  Slant
 } from './model/layer'
 export type { NodeChangeObserver, SceneGraphEventHandlers, SceneGraphEvents } from './model/events'
 

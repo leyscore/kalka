@@ -2,6 +2,7 @@ import { groupBy, isEqual, omit, pick } from 'es-toolkit'
 
 import {
   fitEnclosingGroups,
+  getNodeLocalMatrix,
   scaleNodeChanges,
   type SceneGraph,
   type SceneNode
@@ -12,7 +13,7 @@ import type { Vector } from '@kalka/scene-graph/primitives'
 import type { DrawingBefore } from './index'
 import { isRedrawn } from './outline'
 
-const PLACED = ['x', 'y', 'width', 'height'] as const
+const PLACED = ['x', 'y', 'width', 'height', 'slant'] as const
 
 /** What tells a layer from the others that show the same element. */
 const OWN_FIELDS = [
@@ -46,10 +47,12 @@ function growthOf(from: SceneNode, to: SceneNode): number {
   return Number.isFinite(growth) && growth > 0 ? growth : 1
 }
 
-const middleOf = ({ x, y, width, height }: SceneNode): Vector => ({
-  x: x + width / 2,
-  y: y + height / 2
-})
+/** Where the middle of a layer is in what holds `parent`, or in its own parent without one. */
+function middleOf(layer: SceneNode, parent?: SceneNode): Vector {
+  const { width, height } = layer
+  const middle = Matrix.mapPoint(getNodeLocalMatrix(layer), { x: width / 2, y: height / 2 })
+  return parent ? Matrix.mapPoint(getNodeLocalMatrix(parent), middle) : middle
+}
 
 interface Following {
   graph: SceneGraph
@@ -111,13 +114,14 @@ function follow(
   if (isShaped) {
     const [from, to] = [before.layers.get(now.parentId ?? ''), parentOf(now)]
     const isGroupMoved = isInUse(now) && from && to
-    const shift = isGroupMoved ? { x: to.x - from.x, y: to.y - from.y } : { x: 0, y: 0 }
-    const [start, end] = [middleOf(was), middleOf(now)]
+    const start = middleOf(was, isGroupMoved ? from : undefined)
+    const end = middleOf(now, isGroupMoved ? to : undefined)
+    const turned = was.rotation + (isGroupMoved ? from.rotation : 0)
     // The `<use>` of the copy can turn what it draws, and so which way an edit moves it.
-    const turn = Matrix.rotated(((copy.rotation - was.rotation) * Math.PI) / 180)
+    const turn = Matrix.rotated(((copy.rotation - turned) * Math.PI) / 180)
     const move = Matrix.mapPoint(turn, {
-      x: (end.x - start.x + shift.x) * growth,
-      y: (end.y - start.y + shift.y) * growth
+      x: (end.x - start.x) * growth,
+      y: (end.y - start.y) * growth
     })
     const middle = middleOf(copy)
     const { width = copy.width, height = copy.height } = patch

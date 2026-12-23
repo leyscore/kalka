@@ -1,9 +1,15 @@
-import { twirl } from 'twirlwind'
-
 import type { DesignDocument, DesignElement, DesignNode } from '../types'
-import { attributeWords, escapeAttribute, escapeText, isVoidTag, joinClasses } from './markup-text'
+import {
+  attributeWords,
+  escapeAttribute,
+  escapeText,
+  isFlag,
+  isVoidTag,
+  joinClasses
+} from './markup-text'
 import { childIndent, indentsChildren } from './pretty'
 import { styleToCSS } from './sharing'
+import { styleUtilities } from './utilities/names'
 
 export interface SerializeHTMLOptions {
   /** Where an element's own style goes: its `style` attribute, or utilities in its `class`. */
@@ -14,20 +20,6 @@ export interface SerializeHTMLOptions {
   pretty?: boolean
   /** How deep the document's top elements sit when pretty, for a page that wraps them. */
   depth?: number
-}
-
-/** Attributes that say something without a value, such as `open` on a `<details>`. */
-const FLAGS = new Set(
-  attributeWords('open hidden disabled checked selected readonly required multiple inert popover')
-)
-
-/** The Tailwind utilities that draw an element's own style. */
-export function styleUtilities(
-  { inlineStyle = {} }: DesignElement,
-  themeVariables: readonly string[]
-): string {
-  const css = styleToCSS(inlineStyle)
-  return css && twirl(css, { theme: { variables: themeVariables } })
 }
 
 /** Writes nodes into one string, piece by piece, so nesting never copies what is inside again. */
@@ -45,9 +37,9 @@ class HTMLWriter {
   #attributes(element: DesignElement): Record<string, string | undefined> {
     const { attrs } = element
     if (this.#themeVariables) {
-      const utilities = styleUtilities(element, this.#themeVariables)
-      if (!utilities) return attrs
-      return { ...attrs, style: undefined, class: joinClasses(attrs.class, utilities) }
+      const utilities = styleUtilities(element.inlineStyle ?? {}, this.#themeVariables)
+      if (utilities.length === 0) return attrs
+      return { ...attrs, style: undefined, class: joinClasses(attrs.class, utilities.join(' ')) }
     }
     const css = element.inlineStyle ? styleToCSS(element.inlineStyle) : ''
     return css ? { ...attrs, style: css } : attrs
@@ -60,9 +52,15 @@ class HTMLWriter {
       if (value && name === 'class')
         for (const word of attributeWords(value)) this.classes.add(word)
       if (value) this.#out.push(' ', name, '="', escapeAttribute(value), '"')
-      else if (value === '' && FLAGS.has(name)) this.#out.push(' ', name)
+      else if (value === '' && isFlag(name)) this.#out.push(' ', name)
     }
     this.#out.push('>')
+  }
+
+  /** CSS goes in a page as it is, where `>` is no reference; it can hold no end tag. */
+  #sheet({ children }: DesignElement): void {
+    for (const child of children)
+      if (child.type === 'text') this.#out.push(child.text.replaceAll(/<\/(?=style)/gi, '<\\/'))
   }
 
   breakLine(depth: number): void {
@@ -79,10 +77,12 @@ class HTMLWriter {
     if (isVoidTag(node.tagName)) return
     const indented = depth !== undefined && indentsChildren(node)
     const inner = indented ? depth + 1 : undefined
-    for (const child of node.children) {
-      if (inner !== undefined) this.breakLine(inner)
-      this.write(child, inner)
-    }
+    if (node.tagName === 'style') this.#sheet(node)
+    else
+      for (const child of node.children) {
+        if (inner !== undefined) this.breakLine(inner)
+        this.write(child, inner)
+      }
     if (indented) this.breakLine(depth)
     this.#out.push('</', node.tagName, '>')
   }

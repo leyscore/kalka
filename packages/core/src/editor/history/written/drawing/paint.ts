@@ -1,4 +1,4 @@
-import { isEqual } from 'es-toolkit'
+import { isEqual, pick } from 'es-toolkit'
 
 import type { HTMLSource } from '@kalka/engine'
 import type { Fill, SceneGraph, SceneNode } from '@kalka/scene-graph'
@@ -34,20 +34,16 @@ function writeShare(code: DrawingCode, id: number, name: string, value: number):
   code.present(id, name, isSaid ? String(percent(value)) : null)
 }
 
-/** Adds the gradient that words of a text are filled with, and returns how a style names it. */
+/** How a style names what fills words of a text: a pattern, or a gradient that this adds. */
 export function paintWith(target: DrawingTarget, layer: SceneNode, fill: Fill): string | null {
+  if (fill.type === 'PATTERN' && fill.patternElement) return `url(#${fill.patternElement})`
   const drawing = new SVGDrawing(target.graph, () => null, { colorSpace: 'srgb' })
   const gradient = isGradientFill(fill.type) ? gradientServer(fill, layer, drawing) : null
   return gradient && addGradient(target, gradient)
 }
 
-type Gradient = Pick<Fill, 'type' | 'gradientStops' | 'gradientTransform'>
-
-const gradientIn = ({ type, gradientStops, gradientTransform }: Gradient): Gradient => ({
-  type,
-  gradientStops,
-  gradientTransform
-})
+const gradientIn = (fill: Fill) =>
+  pick(fill, ['type', 'gradientStops', 'gradientTransform', 'gradientSpread', 'gradientFocus'])
 
 /**
  * The gradient a layer is painted with as its element is: `place` is where a square of one unit
@@ -61,10 +57,12 @@ function gradientFor(
   place: Mat3 | null
 ): SVGNode | null {
   const drawing = new SVGDrawing(graph, () => null, { colorSpace: 'srgb' })
+  // Its opacity is written on the element, which has the same for any paint.
+  const paint = { ...fill, opacity: 1 }
   const { gradientTransform } = fill
   const box = code.bounds(id)
   const toLayer = place && Matrix.invert(place)
-  if (!box || !toLayer || !gradientTransform) return gradientServer(fill, layer, drawing)
+  if (!box || !toLayer || !gradientTransform) return gradientServer(paint, layer, drawing)
   const own = Matrix.multiply(toLayer, code.around(id), code.ownMatrix(id))
   // A line has no box that a gradient could take shares of.
   const isFlat = box.width === 0 || box.height === 0
@@ -75,11 +73,15 @@ function gradientFor(
   const { m00, m01, m02, m10, m11, m12 } = gradientTransform
   const [a, c, e, b, d, f] = Matrix.multiply([m00, m01, m02, m10, m11, m12, 0, 0, 1], units)
   const inOwn = { m00: a, m01: c, m02: e, m10: b, m11: d, m12: f }
-  const seen = isFilled ? fill : { ...fill, gradientTransform: inOwn }
+  const seen = isFilled ? paint : { ...paint, gradientTransform: inOwn }
   const server = gradientServer(seen, layer, drawing)
   if (!server || !isFlat) return server
   return { ...server, attrs: { ...server.attrs, gradientUnits: 'userSpaceOnUse' } }
 }
+
+/** The `<pattern>` that a fill repeats, if it repeats one. */
+const patternIn = (fill: Fill | undefined) =>
+  fill?.type === 'PATTERN' ? fill.patternElement : undefined
 
 function writeColor(
   target: DrawingTarget,
@@ -101,12 +103,18 @@ function writeColor(
       const gradient = gradientFor(target, id, layer, now, place)
       if (gradient) writeGradient(target, id, name, { was, now, gradient })
     }
+  } else if (now.type === 'PATTERN') {
+    if (!now.patternElement) return
+    if (patternIn(was) !== now.patternElement) code.present(id, name, `url(#${now.patternElement})`)
   } else if (now.type !== 'SOLID') return
   else if (was?.type !== 'SOLID' || !isEqual(was.color, now.color)) {
     code.present(id, name, colorToHex(now.color))
     opacity *= now.color.a
   }
-  if (opacity !== (was?.opacity ?? 1)) writeShare(code, id, `${name}-opacity`, opacity)
+  const share = `${name}-opacity`
+  // A paint that was hidden or missing can have left its share.
+  const isLeft = !was && code.says(id, share)
+  if (isLeft || opacity !== (was?.opacity ?? 1)) writeShare(code, id, share, opacity)
 }
 
 const CAPS: Readonly<Record<string, string>> = { ROUND: 'round', SQUARE: 'square' }

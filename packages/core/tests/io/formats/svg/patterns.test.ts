@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { paintOf, pictureOf } from '#core-tests/helpers/sketch'
 
-import { SceneGraph, type Fill } from '@kalka/scene-graph'
+import { SceneGraph, type Fill, type SceneNode } from '@kalka/scene-graph'
 
 import { renderNodesToSVG } from '#core/io/formats/svg/export'
 
@@ -65,5 +65,54 @@ describe('SVG export of tiled images', () => {
     })
     const svg = renderNodesToSVG(graph, [filled.id]) ?? ''
     expect(svg).toContain('patternUnits="userSpaceOnUse" width="40" height="20"')
+  })
+})
+
+describe('SVG export of images', () => {
+  const GIF = new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 20, 0, 10, 0])
+
+  function pictured(fields: Partial<Fill>, layer: Partial<SceneNode> = {}): string {
+    const graph = new SceneGraph()
+    graph.images.set('gif', GIF)
+    const filled = graph.createNode('RECTANGLE', graph.getPages()[0].id, {
+      width: 200,
+      height: 100,
+      fills: [pictureOf('gif', fields)],
+      ...layer
+    })
+    return renderNodesToSVG(graph, [filled.id]) ?? ''
+  }
+
+  test('keeps the opacity of an image, whole or tiled', () => {
+    expect(pictured({ opacity: 0.4 })).toMatch(/<image [^>]*opacity="0.4"/)
+    expect(pictured({ opacity: 0.4, imageScaleMode: 'TILE' })).toMatch(/<image [^>]*opacity="0.4"/)
+  })
+
+  test('counts the opacity of an image that paints a stroke once', () => {
+    const stroke = { ...pictureOf('gif', { opacity: 0.4 }), weight: 4, align: 'CENTER' as const }
+    const svg = pictured({}, { fills: [], strokes: [stroke] })
+    expect(svg).toContain('stroke-opacity="0.4"')
+    expect(svg).not.toMatch(/<image [^>]*opacity/)
+  })
+
+  test('shows the part of the image a crop keeps over the whole layer', () => {
+    // The right half and the bottom quarter of the image.
+    const imageTransform = { m00: 0.5, m01: 0, m02: 0.5, m10: 0, m11: 0.25, m12: 0.75 }
+    const svg = pictured({ imageScaleMode: 'CROP', imageTransform })
+    expect(svg).toContain('preserveAspectRatio="none"')
+    expect(svg).toContain('transform="matrix(2 0 0 4 -200 -300)"')
+  })
+
+  test('blends an image with what is under it, and not its stroke', () => {
+    const stroke = { ...paintOf({ r: 1, g: 0, b: 0, a: 1 }), weight: 4, align: 'CENTER' as const }
+    const [image, outline] =
+      pictured({ blendMode: 'MULTIPLY' }, { strokes: [stroke] }).match(
+        /<rect width="200"[^>]*>/g
+      ) ?? []
+    expect(image).toContain('style="mix-blend-mode: multiply"')
+    expect(image).not.toContain('stroke')
+    expect(outline).toContain('fill="none"')
+    expect(outline).toContain('stroke="#FF0000"')
+    expect(outline).not.toContain('mix-blend-mode')
   })
 })

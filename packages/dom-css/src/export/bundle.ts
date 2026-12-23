@@ -2,6 +2,7 @@ import type { DesignDocument } from '../types'
 import type { WebFontFaceResolver } from './page/fonts'
 import { fragmentBundle } from './page/fragment'
 import { standaloneBundle } from './page/standalone'
+import { utilityBundle } from './page/utilities'
 import { writtenBundle } from './page/written'
 
 /** How a design is written as HTML; each choice left out takes its default. */
@@ -40,9 +41,11 @@ export interface ExportHTMLBundleOptions {
   shareStyles?: boolean
   /** The code the page was written as, to export as it is rather than the document. */
   written?: string
+  /** That code with Tailwind utilities in place of its rules, for a page styled with them. */
+  utilities?: DesignDocument
 }
 
-export type ResolvedBundleOptions = Required<Omit<ExportHTMLBundleOptions, 'written'>>
+export type ResolvedBundleOptions = Required<Omit<ExportHTMLBundleOptions, 'written' | 'utilities'>>
 
 export interface ExportHTMLFile {
   path: string
@@ -67,10 +70,12 @@ export async function exportHTMLBundle(
     reset = 'inline',
     pretty = false,
     shareStyles = true,
-    written
+    written,
+    utilities
   }: ExportHTMLBundleOptions = {}
 ): Promise<ExportHTMLBundle> {
   const options = { html, style, assets, fonts, assetBasePath, title, reset, pretty, shareStyles }
+  if (utilities) return utilityBundle(utilities, document, options)
   if (written !== undefined) return writtenBundle(written, document, options)
   return html === 'standalone'
     ? standaloneBundle(document, options)

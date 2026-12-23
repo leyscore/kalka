@@ -279,7 +279,7 @@
       }
     ],
     "metrics": {
-      "output": "/tmp/open-pencil-oracles/pattern-alignment-frame",
+      "output": "/tmp/kalka-oracles/pattern-alignment-frame",
       "differentPixels": 23179,
       "differentPercent": 31.84,
       "fuzz": "2%",

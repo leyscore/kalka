@@ -27,3 +27,14 @@ export const attributeWords = (value: string | undefined): string[] =>
 /** Class lists put together as one; undefined when no class is left to write. */
 export const joinClasses = (...lists: (string | undefined)[]): string | undefined =>
   lists.flatMap(attributeWords).join(' ') || undefined
+
+/** Attributes that say something without a value, such as `open` on a `<details>`. */
+const FLAGS = new Set(
+  attributeWords(
+    'open hidden disabled checked selected readonly required multiple inert popover controls ' +
+      'autoplay loop muted playsinline autofocus novalidate formnovalidate allowfullscreen ' +
+      'reversed default itemscope download'
+  )
+)
+
+export const isFlag = (name: string): boolean => FLAGS.has(name)

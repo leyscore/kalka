@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "open-pencil-app",
+      "name": "kalka",
       "dependencies": {
         "@ai-sdk/anthropic": "^4.0.127",
         "@ai-sdk/deepseek": "^3.0.104",
@@ -554,12 +554,6 @@
         "es-toolkit": "^1.52.0",
       },
       "devDependencies": {
-        "@kalka/package-artifacts-tools": "workspace:*",
-      },
-    },
-    "tools/checks/openpencil-heritage": {
-      "name": "@kalka/openpencil-heritage-tools",
-      "dependencies": {
         "@kalka/package-artifacts-tools": "workspace:*",
       },
     },
@@ -1574,8 +1568,6 @@
     "@kalka/mcp": ["@kalka/mcp@workspace:packages/mcp"],
 
     "@kalka/navigation-benchmark-tools": ["@kalka/navigation-benchmark-tools@workspace:tools/dev/navigation-benchmark"],
-
-    "@kalka/openpencil-heritage-tools": ["@kalka/openpencil-heritage-tools@workspace:tools/checks/openpencil-heritage"],
 
     "@kalka/package-artifacts-tools": ["@kalka/package-artifacts-tools@workspace:tools/release/package-artifacts"],
 

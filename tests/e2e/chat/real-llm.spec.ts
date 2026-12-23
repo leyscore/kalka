@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 
+import { expectDefined } from '#tests/helpers/assert'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { ChatHarness } from '#tests/helpers/chat/harness'
 
@@ -7,11 +8,7 @@ import { ChatHarness } from '#tests/helpers/chat/harness'
  * The key to talk to a real model with. Asked for inside the tests, because `bun run test` also
  * loads this file, only to leave it out, on machines that have no key.
  */
-function openRouterKey(): string {
-  const apiKey = process.env.OPENROUTER_API_KEY
-  if (!apiKey) throw new Error('OPENROUTER_API_KEY is required for real LLM smoke tests')
-  return apiKey
-}
+const openRouterKey = () => expectDefined(process.env.OPENROUTER_API_KEY, 'OPENROUTER_API_KEY')
 
 test('a real model answers with a heading and code', { tag: '@real-llm' }, async ({ page }) => {
   const apiKey = openRouterKey()

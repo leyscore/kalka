@@ -8,7 +8,7 @@ import {
   selectionPath,
   viewportMatrix
 } from '@kalka/core/geometry'
-import { slotPropertyId, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
+import { slantedCorners, slotPropertyId, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
 import { computeBounds } from '@kalka/scene-graph/geometry'
 import Matrix from '@kalka/scene-graph/matrix'
 import type { Color, Rect, Vector } from '@kalka/scene-graph/primitives'
@@ -101,8 +101,14 @@ function cornerRadii(node: SceneNode): [number, number, number, number] {
   ]
 }
 
+/** What a layer draws, slanted as an SVG slants it, in its own coordinates. */
+function slanted(node: SceneNode, paint: Paint): OverlayShape {
+  return { type: 'polygon', points: slantedCorners(node).flatMap(({ x, y }) => [x, y]), ...paint }
+}
+
 /** The outline of a layer's shape in its own coordinates. */
 export function nodeShape(node: SceneNode, paint: Paint): OverlayShape {
+  if (node.slant) return slanted(node, paint)
   const { type, width, height } = node
   if (type === 'LINE') return line({ x: 0, y: 0 }, { x: width, y: height }, paint)
   if (type === 'ELLIPSE') {
@@ -239,9 +245,12 @@ function oneSelected(context: OverlayContext, node: SceneNode): OverlayShape[] {
   // Text set on a path is framed by the box its lettering fits, under its curve and band.
   const curve = selectionPath(node)
   const frame = curve?.box ?? { x: 0, y: 0, width: node.width, height: node.height }
-  const outline = curve
-    ? box(frame, { stroke: css(color, DASHED_ALPHA), strokeWidth: 1, dash: FRAME_DASH })
-    : box(frame, { stroke, strokeWidth: 1 })
+  // The handles pull a box that a slanted layer does not fill either.
+  const outline =
+    curve || node.slant
+      ? box(frame, { stroke: css(color, DASHED_ALPHA), strokeWidth: 1, dash: FRAME_DASH })
+      : box(frame, { stroke, strokeWidth: 1 })
+  const shape = node.slant ? [slanted(node, { stroke, strokeWidth: 1 })] : []
   const lettering = curve
     ? textPathSelectionShapes(node, curve, {
         color,
@@ -259,7 +268,7 @@ function oneSelected(context: OverlayContext, node: SceneNode): OverlayShape[] {
     {
       type: 'group',
       matrix: Matrix.multiply(viewportMatrix(view), geometry.worldMatrix(node)),
-      children: [...lettering, outline, ...transformHandles(frame, stalk, half, stroke)]
+      children: [...lettering, outline, ...shape, ...transformHandles(frame, stalk, half, stroke)]
     },
     {
       type: 'group',
@@ -280,7 +289,10 @@ function severalSelected(context: OverlayContext, nodes: SceneNode[]): OverlaySh
   const areComponents = nodes.every((node) => belongsToComponent(node, graph))
   return [
     ...onNodes(context, nodes, (node) => [
-      nodeBox(node, { stroke: css(outlineColor(node, graph)), strokeWidth: 1 })
+      (node.slant ? slanted : nodeBox)(node, {
+        stroke: css(outlineColor(node, graph)),
+        strokeWidth: 1
+      })
     ]),
     box(frame, { stroke: css(SELECTION_COLOR, DASHED_ALPHA), strokeWidth: 1 }),
     ...transformHandles(frame, stalk, HANDLE_REACH, css(SELECTION_COLOR)),

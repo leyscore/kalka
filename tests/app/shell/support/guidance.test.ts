@@ -115,7 +115,7 @@ describe('an app that did not start', () => {
     const mac = inDesktopApp({ os: 'macos', osVersion: '14.1' })
     const notice = bootFailureNotice(mac, new RangeError('Too deep'))
     expect(notice.heading).toBe("Kalka couldn't start")
-    expect(notice.paragraphs[1]).toContain('Safari updates')
+    expect(notice.paragraphs[1]).toContain('latest version of Kalka')
     expect(notice.details[0]).toBe('RangeError: Too deep')
     // The error once, though some engines begin its stack with it too.
     expect(notice.details.filter((line) => line.includes('Too deep'))).toHaveLength(1)

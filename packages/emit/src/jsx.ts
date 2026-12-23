@@ -16,6 +16,17 @@ export function container(expression: SyntaxNode): SyntaxNode {
   return { type: 'JSXExpressionContainer', expression }
 }
 
+/** `{`…`}`: text among children that keeps its line breaks in the source. */
+export function template(text: string): SyntaxNode {
+  const raw = text.replaceAll(/[\\`]|\$(?=\{)/g, String.raw`\$&`)
+  const quasi: SyntaxNode = {
+    type: 'TemplateElement',
+    tail: true,
+    value: { raw, cooked: text }
+  }
+  return container({ type: 'TemplateLiteral', expressions: [], quasis: [quasi] })
+}
+
 /** Text printed exactly as given, for the line breaks and indents between children. */
 export function whitespace(value: string): SyntaxNode {
   return { type: 'JSXText', raw: value, value }
@@ -43,6 +54,9 @@ export function text(value: string): SyntaxNode {
   const kept = value !== '' && !padded && !CHANGED_IN_TEXT.test(value)
   return kept ? whitespace(value) : container(literal(value))
 }
+
+/** A string between quotes as it is, for one JSX reads back unchanged though it has backslashes. */
+export const quoted = (value: string): SyntaxNode => ({ ...literal(value), raw: `"${value}"` })
 
 // --- Elements ---
 

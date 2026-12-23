@@ -31,6 +31,26 @@ export function sizeWithBorders(element: DesignElement, computed: CSSStyleDeclar
   if (element.inlineStyle) Reflect.deleteProperty(element.inlineStyle, 'box-sizing')
 }
 
+/** A `var()` with no other in its fallback, which has at most two calls inside one another. */
+const VARIABLE =
+  /var\(\s*(--[^\s,()]+)\s*(?:,((?:(?!var\()[^()]|\((?:(?!var\()[^()]|\([^()]*\))*\))*))?\)/g
+
+/**
+ * Fills in the page's variables in an element's own CSS. A layer copied out of its page, or drawn
+ * without the page's code, has nothing around it that defines them.
+ */
+export function fillVariables({ inlineStyle }: DesignElement, computed: CSSStyleDeclaration): void {
+  if (!inlineStyle) return
+  const valueOf = (written: string, name: string, fallback?: string) =>
+    computed.getPropertyValue(name).trim() || fallback?.trim() || written
+  for (const [property, value] of Object.entries(inlineStyle)) {
+    let [read, filled] = [value, value.replace(VARIABLE, valueOf)]
+    // One in the fallback of another is filled in first.
+    while (filled !== read) [read, filled] = [filled, filled.replace(VARIABLE, valueOf)]
+    inlineStyle[property] = read
+  }
+}
+
 /** Sizes in a font's characters, as the page's font made them. */
 export function resolveFontSizes(
   { inlineStyle }: DesignElement,

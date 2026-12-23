@@ -1,5 +1,5 @@
 import type { Editor } from '@kalka/core/editor'
-import { isShownOnCanvas, type SceneNode } from '@kalka/scene-graph'
+import { drawnLayers, isShownOnCanvas, type SceneNode } from '@kalka/scene-graph'
 import { getAxisAlignedWorldBounds } from '@kalka/scene-graph/coordinate'
 
 import { explicitSnapTargets } from '#vue/shared/input/explicit-snap-targets'
@@ -13,7 +13,7 @@ export interface Surroundings {
 }
 
 function snapTarget(node: SceneNode, editor: Editor): SnapTarget {
-  const { x, y, width, height } = getAxisAlignedWorldBounds(node, editor.graph)
+  const { x, y, width, height } = getAxisAlignedWorldBounds(node, drawnLayers(editor.graph))
   return { id: node.id, x, y, width, height }
 }
 

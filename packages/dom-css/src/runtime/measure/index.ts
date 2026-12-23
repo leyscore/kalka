@@ -10,7 +10,7 @@ import { addListMarkers } from './markers'
 import { readComputedStyle } from './properties'
 import { addPseudoElements } from './pseudo'
 import { activeStyleRules, ruleDeclarations } from './rules'
-import { dropAutoInsets, resolveFontSizes, sizeWithBorders } from './settle'
+import { dropAutoInsets, fillVariables, resolveFontSizes, sizeWithBorders } from './settle'
 import type { Stage } from './stage'
 
 const MARK = 'data-kalka-measure'
@@ -79,6 +79,7 @@ function readStyles(
     if (Object.keys(declared).length > 0)
       element.inlineStyle = { ...declared, ...element.inlineStyle }
   }
+  fillVariables(element, computed)
   resolveFontSizes(element, computed)
   if (computed.boxSizing === 'content-box') sizeWithBorders(element, computed)
 }

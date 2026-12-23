@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { LabelCache } from '@kalka/core/canvas'
-import { SceneGraph } from '@kalka/scene-graph'
+import { SceneGraph, type Slant } from '@kalka/scene-graph'
 
 import { composeOverlay as compose, type ComposeInput } from '#vue/canvas/svg-overlay/compose'
 import { createGridFrames } from '#vue/canvas/svg-overlay/layers/layout-grids'
@@ -82,6 +82,30 @@ describe('SVG overlay', () => {
     const [hover] = flatten(composeOverlay(context(graph, { overlays: { hoveredNodeId: dot.id } })))
     expect(hover.type).toBe('ellipse')
     expect(hover.type === 'ellipse' && hover.stroke).toBe(css({ r: 0.592, g: 0.278, b: 1, a: 1 }))
+  })
+
+  test('a slanted layer is outlined along its slant, in a dashed box when it is selected alone', () => {
+    const { graph, frame } = setup()
+    const slant: Slant = [
+      { x: 0, y: 0 },
+      { x: 0.5, y: 0 },
+      { x: 1, y: 1 },
+      { x: 0.5, y: 1 }
+    ]
+    graph.updateNode(frame.id, { slant })
+    const other = graph.createNode('RECTANGLE', frame.parentId ?? '', { width: 10, height: 10 })
+    const drawn = (patch: Partial<OverlayContext>) =>
+      flatten(composeOverlay(context(graph, patch)))
+    const slanted = { type: 'polygon', points: [0, 0, 100, 0, 200, 120, 100, 120] }
+
+    const alone = drawn({ selectedIds: new Set([frame.id]) })
+    expect(alone).toContainEqual(expect.objectContaining(slanted))
+    const box = alone.find((shape) => shape.type === 'rect' && shape.width === 200)
+    expect(box).toHaveProperty('dash')
+    expect(drawn({ selectedIds: new Set([frame.id, other.id]) })).toContainEqual(
+      expect.objectContaining(slanted)
+    )
+    expect(drawn({ overlays: { hoveredNodeId: frame.id } })[0]).toMatchObject(slanted)
   })
 
   test('marquee, snap lines and the insert indicator are in screen pixels', () => {

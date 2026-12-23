@@ -6,6 +6,7 @@ import {
   cssClassKind,
   findCSSClass,
   setCSSClass,
+  hasDarkCSS,
   WRITTEN_PAGE_CSS,
   writtenMarkup,
   type CSSDeclarations,
@@ -37,7 +38,7 @@ import {
   rememberClassCSS
 } from '#core/tools/html/class-css'
 import { codePlace, writeCode } from '#core/tools/html/code'
-import { recordDesignStyle, styleComment, type DesignStyle } from '#core/tools/html/design-style'
+import { recordDesignStyle, styleComment } from '#core/tools/html/design-style'
 import { addDrawing } from '#core/tools/html/drawing'
 import { ESCAPED_HTML_NOTE, unescapedHTML } from '#core/tools/html/escaped'
 import {
@@ -48,8 +49,8 @@ import {
 } from '#core/tools/html/instances'
 import {
   asOnePage,
-  BARE_BOX_CSS,
   BARE_PAGE_CSS,
+  KEPT_PAGE_CSS,
   pageBackground,
   rootRule,
   styleSheets,
@@ -235,12 +236,26 @@ async function inPageCode(
   computeAllLayouts(graph, placement.pageId)
   return {
     layers: listed(graph, layers),
-    ...(!isEmptyObject(ignored) && {
-      class_css_not_kept: { note: CLASS_CSS_NOTE, properties: ignored }
-    }),
-    ...(missing.length > 0 && { missing_components: missing })
+    ...writingNotes(ignored, false, missing)
   }
 }
+
+/** Whether a page has a background and dark colors, which it paints behind its one element. */
+const paintsInTheDark = (html: string, page: Parameters<typeof pageBackground>[0]): boolean =>
+  hasDarkCSS(html) && pageBackground(page) !== undefined
+
+/** What the agent is told of the HTML that did not go in as it was sent. */
+const writingNotes = (
+  ignored: Record<string, string[]>,
+  decoded: boolean,
+  missing: string[]
+): { [note: string]: unknown } => ({
+  ...(!isEmptyObject(ignored) && {
+    class_css_not_kept: { note: CLASS_CSS_NOTE, properties: ignored }
+  }),
+  ...(decoded && { note: ESCAPED_HTML_NOTE }),
+  ...(missing.length > 0 && { missing_components: missing })
+})
 
 export const writeHTML = defineTool({
   name: 'write_html',
@@ -291,7 +306,7 @@ export const writeHTML = defineTool({
       html,
       variables: { ...inherited, ...page.variables }
     })
-    if (inCode) return { ...inCode, ...(written.decoded && { note: ESCAPED_HTML_NOTE }) }
+    if (inCode) return { ...inCode, ...writingNotes({}, written.decoded, []) }
     // Classes written earlier style this HTML as they will on the canvas; its own rules win.
     const pageSheet = frameSheet(graph, placement.parentId)
     const own = await ownClasses(graph, placement.parentId, pageSheet, html)
@@ -308,7 +323,7 @@ export const writeHTML = defineTool({
       const shown = code ? writtenMarkup(code, width) : undefined
       return shown === undefined ? html : resolveHTMLImageReferences(graph, shown, { shown: true })
     }
-    const bare = code ? BARE_BOX_CSS : BARE_PAGE_CSS
+    const bare = code ? KEPT_PAGE_CSS : BARE_PAGE_CSS
     const importHTML = async (source: string) => {
       const imported = await htmlToSceneGraph(`${sheet}${source}<style>${bare}</style>`, {
         pageName: 'HTML',
@@ -324,7 +339,8 @@ export const writeHTML = defineTool({
     if (await loadNewFaces(imported, graph.interVersion))
       ({ imported, roots } = await importHTML(markup()))
     if (roots.length === 0) return { error: 'The HTML has no visible elements' }
-    const wrapped = onPage && roots.length > 1
+    const asWide = code !== null && roots[0].width === width
+    const wrapped = onPage && (roots.length > 1 || (asWide && paintsInTheDark(html, page)))
     if (wrapped)
       ({ imported, roots } = await importHTML(asOnePage(markup(), page, HTML_PAGE_WIDTH)))
     else if (onPage && roots[0].width !== width && WINDOW_CSS.test(html)) {
@@ -360,22 +376,12 @@ export const writeHTML = defineTool({
       results.flatMap((result) => graph.getNode(result.id) ?? []),
       { ...inherited, ...page.variables }
     )
-    const reply: {
-      layers: ListedLayer[]
-      class_css_not_kept?: { note: string; properties: Record<string, string[]> }
-      note?: string
-      missing_components?: string[]
-      style_recorded?: DesignStyle
-    } = { layers: listed(graph, results) }
     const style = styleComment(written.html)
-    if (style) {
-      recordDesignStyle(graph, placement.pageId, style)
-      reply.style_recorded = style
+    if (style) recordDesignStyle(graph, placement.pageId, style)
+    return {
+      layers: listed(graph, results),
+      ...(style && { style_recorded: style }),
+      ...writingNotes(ignored, written.decoded, placeholders.missing)
     }
-    if (Object.keys(ignored).length > 0)
-      reply.class_css_not_kept = { note: CLASS_CSS_NOTE, properties: ignored }
-    if (written.decoded) reply.note = ESCAPED_HTML_NOTE
-    if (placeholders.missing.length > 0) reply.missing_components = placeholders.missing
-    return reply
   }
 })

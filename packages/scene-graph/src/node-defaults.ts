@@ -222,6 +222,7 @@ export function createDefaultNode(
     htmlTag: null,
     written: null,
     writtenElement: null,
+    slant: null,
     htmlClasses: [],
     keptHTML: [],
     cssClasses: [],
