@@ -11,7 +11,11 @@ const DRAWN_UNASKED = '\u2010\u2022\u2026'
 const NUMBERS_ITEMS = /list-style|counter/i
 /** What sets text in italics: a style, or an element whose own style does. */
 const SETS_ITALICS = /italic|oblique|<(?:em|i|cite|dfn|var|address)\b/i
-const CSS_ESCAPE = /\\([\da-f]{1,6})/gi
+/** A character written by its code in hexadecimal, in a style or as an entity. */
+const HEX_CHARACTER = /(?:\\|&#x)([\da-f]{1,6})/gi
+const DECIMAL_CHARACTER = /&#(\d{1,7});?/g
+/** Characters written by name, such as `&eacute;`, past the ones every serializer writes. */
+const NAMED_CHARACTER = /&(?!(?:amp|lt|gt|quot|apos|nbsp);)[a-z][\da-z]*;/i
 
 const parsedRanges = new Map<string, CodeRange[]>()
 
@@ -33,11 +37,12 @@ function codeRanges(unicodeRange: string): CodeRange[] {
 
 /** Every character past basic Latin that `markup` may draw, whatever case or form text takes. */
 function drawnCodePoints(markup: string): Set<number> {
-  const written = new Set(markup.match(/[^\0-\x7f]/gu))
-  for (const [, code] of markup.matchAll(CSS_ESCAPE)) {
-    const point = Number.parseInt(code, 16)
-    if (point > 0x7f && point <= 0x10ffff) written.add(String.fromCodePoint(point))
+  const written = new Set(markup.match(/[\u{80}-\u{10ffff}]/gu))
+  const add = (point: number) => {
+    if (point >= 0x80 && point <= 0x10ffff) written.add(String.fromCodePoint(point))
   }
+  for (const [, code] of markup.matchAll(HEX_CHARACTER)) add(Number.parseInt(code, 16))
+  for (const [, code] of markup.matchAll(DECIMAL_CHARACTER)) add(Number.parseInt(code, 10))
   const text = [...written].join('')
   const forms = [text, text.toUpperCase(), text.toLowerCase(), DRAWN_UNASKED].join('')
   const composed = forms + forms.normalize('NFC') + forms.normalize('NFD')
@@ -65,7 +70,7 @@ function isItalic(face: ArtboardFontFace): boolean {
  */
 export function drawnFaces(markup: string, faces: readonly ArtboardFontFace[]): ArtboardFontFace[] {
   const named = faces.filter((face) => markup.includes(face.family))
-  if (NUMBERS_ITEMS.test(markup)) return named
+  if (NUMBERS_ITEMS.test(markup) || NAMED_CHARACTER.test(markup)) return named
   const italics = SETS_ITALICS.test(markup)
   const upright = new Set(named.filter((face) => !isItalic(face)).map((face) => face.family))
   const points = drawnCodePoints(markup)

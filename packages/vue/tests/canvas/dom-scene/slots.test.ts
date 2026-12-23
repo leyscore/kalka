@@ -119,8 +119,8 @@ test('zooming out to the whole page puts every artboard with a thumbnail to slee
     }
     slot.frame = frame
     slot.stale = false
-    const bitmap: ImageBitmap = { width: 384, height: 256, close: () => undefined }
-    slot.thumbnail = { content: slot.content, kept: true, scale: 0.32, bitmap }
+    const canvas = Reflect.get<object, string>({ canvas: {} }, 'canvas') as HTMLCanvasElement
+    slot.thumbnail = { content: slot.content, kept: true, scale: 0.32, canvas }
     slots.set(slot)
     return slot
   })

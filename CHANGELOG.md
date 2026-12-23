@@ -60,6 +60,7 @@
 - When an agent asks before doing something, the question sits in its conversation instead of covering the design, and says what it wants: the command, the site or the file. Tools of the MCP servers you connected ask too, unless their server says they only read.
 - The gear under the chat field is gone: the agent's settings, with the time limit, open from the menu of what it does without asking.
 - Large documents open about twice as fast and take far less memory: the layers no one is editing stay in a compact form until they are looked at. Turn it off with Compact large documents in Settings.
+- A document of thousands of screens left open keeps taking less memory: the thumbnail of each screen holds only the fonts and the photo sizes it shows, and the layers it was made from go back to their compact form right after.
 - The rest of a large page opened from a `.fig` file comes in sooner on a computer with several cores, which now read its layers side by side.
 - The guide an agent reads before it writes code from a design starts from the design's own HTML, tokens and component map, and has it compare the result with a screenshot.
 - The chat's conversations open as a list over the panel, each with a face, its title and when it last changed, instead of a small menu. Several agents at work show one under the other, each with its creature, what it is doing and whether it waits on you.

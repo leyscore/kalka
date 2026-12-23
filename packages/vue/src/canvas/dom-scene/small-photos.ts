@@ -22,7 +22,9 @@ async function reduce(bytes: Uint8Array): Promise<Uint8Array | null> {
   if (context) context.imageSmoothingQuality = 'high'
   context?.drawImage(photo, 0, 0, canvas.width, canvas.height)
   photo.close()
-  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/webp', 0.9))
+  const blob = await new Promise<Blob | null>((done) => {
+    canvas.toBlob(done, 'image/webp', 0.9)
+  })
   return blob && new Uint8Array(await blob.arrayBuffer())
 }
 
@@ -40,7 +42,7 @@ function paintedPhotos(graph: SceneGraph, artboardId: string): Set<Uint8Array> {
     const node = graph.getNode(id)
     if (!node) continue
     for (const paint of [...node.fills, ...node.strokes]) {
-      const bytes = paint?.imageHash ? graph.images.get(paint.imageHash) : undefined
+      const bytes = paint.imageHash ? graph.images.get(paint.imageHash) : undefined
       if (bytes) photos.add(bytes)
     }
     stack.push(...node.childIds)

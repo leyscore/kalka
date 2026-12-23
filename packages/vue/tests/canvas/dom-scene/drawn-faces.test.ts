@@ -67,6 +67,12 @@ describe('the faces a picture of an artboard carries', () => {
     expect(drawnFaces(text('Pricing'), [whole, latin, greek])).toEqual([whole, latin])
   })
 
+  test('read characters written by their code, and keep every file for those written by name', () => {
+    expect(drawnFaces(text('&#945; &amp;'), inter)).toContain(greek)
+    expect(drawnFaces(text('&#x3b1;'), inter)).toContain(greek)
+    expect(drawnFaces(text('&alpha;'), inter)).toEqual(inter)
+  })
+
   test('are all there when the browser numbers items itself', () => {
     const list = '<ol style="list-style:lower-greek;font-family:Inter"><li>One</li></ol>'
     expect(drawnFaces(list, inter)).toEqual(inter)
