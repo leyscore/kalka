@@ -25,6 +25,26 @@ import { textElement } from './text'
 
 const isVisible = ({ visible }: { visible: boolean }) => visible
 
+function blendStyle({ blendMode }: Pick<SceneNode, 'blendMode'> | Fill): string | undefined {
+  const mode = blendMode && cssBlendMode(blendMode)
+  return mode && `mix-blend-mode: ${mode}`
+}
+
+/**
+ * A shape with one of its fills, and with the stroke if there is one. A fill that blends is
+ * drawn apart from the stroke, which would blend with it.
+ */
+function filledShape(
+  shape: (attrs: SVGAttrs) => SVGNode[],
+  fill: string,
+  paint: Fill,
+  stroke: SVGAttrs | undefined
+): SVGNode[] {
+  const style = blendStyle(paint)
+  if (!style || !stroke) return shape({ fill, style, ...stroke })
+  return [...shape({ fill, style }), ...shape({ fill: 'none', ...stroke })]
+}
+
 // --- Outlines ---
 
 type Geometry = SceneNode['fillGeometry'][number]
@@ -51,10 +71,11 @@ function geometryElements(
   const painted = own.filter(isVisible)
   if (painted.length === 0) return [svg('path', { ...path, fill: 'none' })]
   const last = painted.length - 1
+  const shape = (own: SVGAttrs) => [svg('path', { ...path, stroke: 'none', ...own })]
   return painted.flatMap((paint, index) => {
     const fill = paintValue(paint, node, drawing)
-    if (!fill) return []
-    return [svg('path', { ...path, fill, stroke: index === last ? attrs.stroke : 'none' })]
+    const stroke = index === last && attrs.stroke ? { stroke: attrs.stroke } : undefined
+    return fill ? filledShape(shape, fill, paint, stroke) : []
   })
 }
 
@@ -163,16 +184,17 @@ function paintedOutline(node: SceneNode, paints: LayerPaints, drawing: SVGDrawin
   const strokeAttrs = paints.stroke?.attrs
   const single = { fill: fill ?? 'none', ...strokeAttrs }
   if (hasPathFills(node)) return vectorElements(node, single, drawing, fills)
+  const shape = (attrs: SVGAttrs) => outlineElements(node, attrs, drawing)
   if (fills.length > 1) {
     return fills.flatMap((paint, index) => {
       const value = paintValue(paint, node, drawing)
-      if (!value) return []
-      const attrs = index === fills.length - 1 ? { fill: value, ...strokeAttrs } : { fill: value }
-      return outlineElements(node, attrs, drawing)
+      const stroke = index === fills.length - 1 ? strokeAttrs : undefined
+      return value ? filledShape(shape, value, paint, stroke) : []
     })
   }
   const isDrawn = (fill !== null || isStroked) && node.type !== 'GROUP'
-  return isDrawn ? outlineElements(node, single, drawing) : []
+  if (!isDrawn) return []
+  return fill === null ? shape(single) : filledShape(shape, fill, fills[0], strokeAttrs)
 }
 
 /** Everything a layer draws of its own, apart from the layers in it. */
@@ -212,18 +234,13 @@ function layerTransform(node: SceneNode): string | undefined {
   return steps.length > 0 ? steps.join(' ') : undefined
 }
 
-function blendStyle({ blendMode }: SceneNode): string | undefined {
-  const mode = cssBlendMode(blendMode)
-  return mode && `mix-blend-mode: ${mode}`
-}
-
 /** What applies to a layer as a whole, its contents included. */
 function layerAttrs(node: SceneNode, drawing: SVGDrawing): SVGAttrs {
   return {
     transform: layerTransform(node),
     opacity: node.opacity < 1 ? round(node.opacity) : undefined,
     style: blendStyle(node),
-    filter: effectsFilter(node.effects, drawing)
+    filter: effectsFilter(node, drawing)
   }
 }
 
