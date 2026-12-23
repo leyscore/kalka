@@ -4,9 +4,8 @@
 // drives it through `extension/src/page/protocol.ts`. Built on its own by
 // `extension/scripts/page-capture.ts`: it is never part of the extension that ships.
 import { captureElement } from '../content/capture'
-import { inlineFonts } from '../content/fonts'
+import { withFiles } from '../content/files'
 import { readHiddenSheets } from '../content/hidden-sheets'
-import { inlineImages } from '../content/images'
 import { takeShots } from '../content/shots'
 import { clearOverlays } from './overlays'
 import { PAGE_CAPTURE_GLOBAL, type PageCaptureResult, type PageCaptureState } from './protocol'
@@ -129,7 +128,7 @@ function create(): PageCapture {
     const capture = captureElement(document.body, 'kalka', { shots })
     // The page reads its own files, and the others it is allowed to: the rest stay links, for the
     // app to read.
-    const html = await inlineImages(await inlineFonts(capture.html))
+    const html = await withFiles(capture.html)
     return { html, url: location.href, layers: capture.layers, images: capture.images }
   }
 
