@@ -1,5 +1,7 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 
+import { expectDefined } from '#core-tests/helpers/assert'
+
 import {
   exportFigFile,
   parseFigFile,
@@ -49,17 +51,13 @@ async function fixtureBytes(): Promise<Uint8Array> {
 const open = (bytes: Uint8Array) =>
   parseFigFile(bytes.slice().buffer as ArrayBuffer, { populate: 'first-page' })
 
-function pageNamed(graph: SceneGraph, name: string): SceneNode {
-  const page = graph.getPages().find((candidate) => candidate.name === name)
-  if (!page) throw new Error(`Missing page ${name}`)
-  return page
-}
+const childNamed = (graph: SceneGraph, parent: Pick<SceneNode, 'id'>, name: string): SceneNode =>
+  expectDefined(
+    graph.getChildren(parent.id).find((child) => child.name === name),
+    name
+  )
 
-function childNamed(graph: SceneGraph, parent: SceneNode, name: string): SceneNode {
-  const child = graph.getChildren(parent.id).find((candidate) => candidate.name === name)
-  if (!child) throw new Error(`Missing layer ${name}`)
-  return child
-}
+const pageNamed = (graph: SceneGraph, name: string) => childNamed(graph, { id: graph.rootId }, name)
 
 /**
  * A page's layers in order, by position and name: names alone miss a swap of the twins, and IDs

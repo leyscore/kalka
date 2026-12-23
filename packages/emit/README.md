@@ -1,6 +1,6 @@
 # @kalka/emit
 
-How Kalka's exporters emit source code. Build JavaScript, TypeScript, and JSX as ESTree nodes and print them with [esrap](https://github.com/sveltejs/esrap), instead of concatenating strings.
+The code Kalka exports is written here. An exporter makes a tree of ESTree nodes, for JavaScript, TypeScript or JSX, and [esrap](https://github.com/sveltejs/esrap) prints it, so no code is put together from strings.
 
 ```ts
 import { jsx } from '@kalka/emit'

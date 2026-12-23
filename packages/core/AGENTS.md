@@ -3,9 +3,9 @@
 What Kalka does with a document, for the app, the CLI, and the MCP server alike: editing, the Figma and Kalka APIs, tools, clipboard, files, and drawing with Skia. It builds on scene-graph, pen, kiwi, and fig. Nothing here may need Vue, the app, or a page: check that a browser global exists before using it.
 
 - Other packages import the root or a subpath from `exports` in `packages/core/package.json`. When something is missing there, export it; do not reach into `src`.
-- CanvasKit runtime loading is centralized in `@kalka/core/canvaskit`. Headless raster export may dynamically load `canvaskit-wasm/full`; elsewhere `import type` and pass CanvasKit in.
-- Drawing and input share preview-aware geometry through `@kalka/core/geometry`, built on Scene Graph matrices. Use it for world/screen transforms, inverses, bounds, and handle placement.
-- Copies of part of a document, such as previews, history snapshots, and exports, come from `extractPageContext` or `extractExportGraph` in `packages/core/src/io/subgraph.ts`, not another copier. Pass `componentSets` when instances must switch variant and `shareTables` for a read-only view rebuilt often (`packages/core/tests/io/subgraph.test.ts`).
+- Only `@kalka/core/canvaskit` loads CanvasKit at run time. Raster export without a screen may import `canvaskit-wasm/full` on demand. Everything else takes CanvasKit as an argument and names its types with `import type`.
+- What is drawn and what the pointer hits are placed by the same functions, in `@kalka/core/geometry`. They build on the matrices of the scene graph and count the preview's changes. Go through them to turn page coordinates into screen ones or back, to measure bounds and to place handles.
+- To copy part of a document for a preview, a step of history or an export, call `extractPageContext` or `extractExportGraph` (`packages/core/src/io/subgraph.ts`); do not write another copier. `componentSets` brings the variants an instance may switch to. `shareTables` suits a read-only copy that is made again and again (`packages/core/tests/io/subgraph.test.ts`).
 - Undo for structural AI and MCP edits records only what an edit touches with `captureDocumentChange`: the edit's page is copied up front, and another page or the document node the first time `SceneGraph.observeNodeChanges` reports it about to change, so code that writes into a node directly calls `willChangeNode` first. Copies share values rather than deep-copying, so values must be replaced rather than written into, apart from the child lists, source metadata, and override maps it copies (`packages/core/tests/editor/history/document-change.test.ts`).
 
 ## Layout
@@ -53,12 +53,12 @@ What Kalka does with a document, for the app, the CLI, and the MCP server alike:
 
 ## Kalka API
 
-`KalkaAPI` (`packages/core/src/kalka-api/`) is what Kalka adds to the Plugin API, exposed to scripts as the `kalka` global next to `figma`.
+A script has two globals. `figma` is Figma's Plugin API; `kalka`, the `KalkaAPI` of `packages/core/src/kalka-api/`, holds what Figma has no word for.
 
-- Keep `figma` Figma-shaped and put Kalka-only features on `kalka`, in the same style: methods and node-like handles with getters and setters, not parallel helper functions. Never add non-Figma members to `FigmaAPI` (`compatibility.ts`).
-- Script runners get both globals only through `compileScript` (`packages/core/src/tools/analyze/eval/wrap.ts`); the `eval` tool, `kalka eval`, and app automation must not build their own `AsyncFunction`.
-- Members take names, not internal ids, and write through the same scene-graph functions the editor's actions use, such as `behaviourFromSpec`; errors name what exists. Tools for the same feature wrap the `kalka` API rather than reimplementing it (`packages/core/src/tools/create/behaviours.ts`).
-- A new member updates `packages/docs/programmable/cli/scripting.md` and the agent skill in the same change; tests drive it as scripts do, through `compileScript` (`packages/core/tests/kalka-api/`).
+- A member that Figma lacks goes on `kalka`, never on `FigmaAPI` (`compatibility.ts`). Write it the way Figma would have: a method, or a handle like a node with getters and setters, not a loose helper function.
+- `compileScript` (`packages/core/src/tools/analyze/eval/wrap.ts`) is the one place that gives a script its globals. The `eval` tool, `kalka eval` and the app's automation all call it; none makes an `AsyncFunction` of its own.
+- A script says names, not internal ids, and an error lists the names there are. Writes go through the functions of the scene graph that the editor's own actions call, such as `behaviourFromSpec`. A tool for the same feature calls the `kalka` member and does not do the work a second time (`packages/core/src/tools/create/behaviours.ts`).
+- With a new member, change `packages/docs/programmable/cli/scripting.md` and the agent skill too. Its test runs a script through `compileScript`, as a person's would (`packages/core/tests/kalka-api/`).
 
 ## Renderer
 
@@ -82,7 +82,7 @@ The canvas on screen is DOM (`packages/vue/src/canvas/dom-scene`). `SkiaRenderer
 
 ### Geometry and overlays
 
-- Use `@kalka/core/geometry` for world/screen transforms, inverses, bounds, and handle placement instead of interpreting ancestor rotations or reflections independently.
+- Do not work out a parent's rotation or mirroring by hand to convert coordinates, invert them, measure bounds or place a handle: `@kalka/core/geometry` does it.
 - Label drawing and hit testing share `packages/core/src/canvas/labels/{layout,transform}.ts`, including unreflected label axes.
 - Editor chrome sized in screen pixels (outlines, borders, carets, highlights) draws in the overlay pass, never in the scene, which is cached and scaled while navigating. `kalka/no-zoom-in-scene-drawing` enforces it.
 - What is measured in screen pixels, such as an outline, divides by the zoom. The names of frames and sections keep one size at any zoom and end in an ellipsis when their layer is too narrow.

@@ -29,7 +29,7 @@ export const create = defineCommand({
 })
 
 export const jsx = defineCommand({
-  meta: { description: 'Structural diff between two nodes as design JSX' },
+  meta: { description: 'Show what differs between two layers, written as design JSX' },
   args: layerPair,
   async run({ args }) {
     const { file, from, to, json } = args

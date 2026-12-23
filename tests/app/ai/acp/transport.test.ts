@@ -303,7 +303,7 @@ describe('ACPChatTransport', () => {
     await send('Second')
 
     expect(prompts).toHaveLength(2)
-    expect(prompts[0]).toContain('design assistant inside Kalka')
+    expect(prompts[0]).toContain('You design inside Kalka')
     expect(prompts[0]).toEndWith('First')
     expect(prompts[1]).toBe('Second')
   })

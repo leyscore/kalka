@@ -36,7 +36,7 @@ export function tokenReference(path: readonly string[]): string {
  * dots go, so no name such as `..` reaches outside the export's folder.
  */
 export function fileSegment(name: string): string {
-  // eslint-disable-next-line no-control-regex -- Control characters are what file systems refuse.
+  // eslint-disable-next-line no-control-regex -- A name with a control character cannot be saved on Windows.
   const allowed = name.replace(/[/\\:*?"<>|\u0000-\u001F]/g, '-')
   return allowed.replace(/^[.\s]+/, '').trim() || 'Untitled'
 }

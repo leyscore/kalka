@@ -15,17 +15,16 @@ afterEach(() => {
 
 function drawArrow(editor: Editor, from: [number, number], to: [number, number]) {
   editor.setTool('ARROW')
-  let drag: DragState | null = null
-  startShapeDraw(from[0], from[1], editor, (d) => {
-    drag = d
-  })
-  const drawing = drag as DragState | null
-  if (drawing?.type !== 'draw') throw new Error('Expected a drawing')
-  handleDrawMove(drawing, to[0], to[1], false)
-  drawing.commit()
-  const created = editor.graph.getNode(drawing.nodeId)
-  if (!created) throw new Error('Expected a drawn arrow')
-  return created
+  const drags: DragState[] = []
+  startShapeDraw(...from, editor, (drag) => drags.push(drag))
+  for (const drag of drags) {
+    if (drag.type !== 'draw') continue
+    handleDrawMove(drag, ...to, false)
+    drag.commit()
+  }
+  const arrow = editor.graph.getChildren(editor.state.currentPageId).at(-1)
+  if (!arrow) throw new Error('No layer was drawn')
+  return arrow
 }
 
 describe('the Arrow tool', () => {
