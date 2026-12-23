@@ -191,8 +191,13 @@ function writeStops(
   const stops = source
     .elements(server.id)
     .filter(({ name, parent }) => name === 'stop' && parent === server.id)
-  const isSameLine = was?.type === now.type && isEqual(was.gradientTransform, now.gradientTransform)
+  const isSameLine =
+    was?.type === now.type &&
+    isEqual(was.gradientTransform, now.gradientTransform) &&
+    isEqual(was.gradientFocus, now.gradientFocus)
   if (!isSameLine || from.length !== to.length || stops.length !== to.length) return false
+  if (was.gradientSpread !== now.gradientSpread && now.gradientSpread)
+    code.write(server.id, 'spreadMethod', now.gradientSpread.toLowerCase())
   for (const [at, stop] of stops.entries()) writeStop(code, stop.id, from[at], to[at])
   return true
 }

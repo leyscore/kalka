@@ -2,7 +2,6 @@ import { isEqual, omit } from 'es-toolkit'
 
 import { characterStyleToCSS } from '@kalka/dom-css/export'
 import type { CharacterStyleOverride, Fill, SceneNode } from '@kalka/scene-graph'
-import { isGradientFill } from '@kalka/scene-graph/gradient'
 import Matrix from '@kalka/scene-graph/matrix'
 
 import { renderSVGNode, svg, type SVGNode } from '#core/io/formats/svg/node'
@@ -32,7 +31,7 @@ function spans(
     const runs = styleRuns.filter((run) => run.start <= start && start < run.start + run.length)
     const run: CharacterStyleOverride = Object.assign({}, ...runs.map((run) => run.style))
     const fill = run.fills?.findLast(({ visible }) => visible)
-    const said = characterStyleToCSS(fill && isGradientFill(fill.type) ? omit(run, ['fills']) : run)
+    const said = characterStyleToCSS(fill && fill.type !== 'SOLID' ? omit(run, ['fills']) : run)
     const paint = 'color' in said ? said.color : fill && paintOf(fill)
     const css = Object.entries({ ...omit(said, ['color']), ...(paint && { fill: paint }) })
       .map(([name, value]) => {

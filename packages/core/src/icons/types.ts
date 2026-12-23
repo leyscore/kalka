@@ -77,6 +77,8 @@ export interface SVGElementLayer {
   opacity: number
   /** Which element of its code it is, for an SVG of a page kept as it was written. */
   element?: number
+  /** From its own coordinates to those of the drawing, as a `transform`. */
+  transform: string | null
   tag: string
   /** The corner radius of a `<rect>` with the same one both ways, 0 for square corners. */
   radius?: number

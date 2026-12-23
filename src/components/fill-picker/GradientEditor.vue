@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import type { Fill } from '@kalka/scene-graph'
+import { computed } from 'vue'
+
+import type { Fill, GradientSpread } from '@kalka/scene-graph'
 import { colorToCSS } from '@kalka/scene-graph/color'
 import {
   GradientEditorBar,
@@ -23,6 +25,27 @@ const activeStop = defineModel<number>('activeStop', { default: 0 })
 
 const { panels, editor } = useI18n()
 const ui = gradientEditor()
+
+const spreads = computed<{ value: GradientSpread; label: string }[]>(() => [
+  { value: 'PAD', label: panels.value.gradientSpreadPad },
+  { value: 'REPEAT', label: panels.value.gradientSpreadRepeat },
+  { value: 'REFLECT', label: panels.value.gradientSpreadReflect }
+])
+
+/** Only linear and radial gradients are gradients of SVG, which alone has these settings. */
+const isNative = computed(() => fill.type === 'GRADIENT_LINEAR' || fill.type === 'GRADIENT_RADIAL')
+
+/** Where a radial gradient starts, in shares of its radius from its center. */
+const focus = computed(() => {
+  const { type, gradientFocus } = fill
+  if (type !== 'GRADIENT_RADIAL' || !gradientFocus) return []
+  const { x, y, radius } = gradientFocus
+  return [
+    { field: 'x', label: panels.value.gradientFocusX, from: 0.5, min: -99, value: x },
+    { field: 'y', label: panels.value.gradientFocusY, from: 0.5, min: -99, value: y },
+    { field: 'radius', label: panels.value.gradientFocusRadius, from: 0, min: 0, value: radius }
+  ]
+})
 
 /** A gradient keeps at least two stops. */
 const MIN_STOPS = 2
@@ -131,6 +154,30 @@ const MIN_STOPS = 2
             <icon-hugeicons-minus class="size-3" />
           </IconButton>
         </GradientEditorStop>
+      </div>
+
+      <div v-if="isNative && fill.gradientSpread" :class="ui.setting()">
+        <span :class="ui.settingLabel()">{{ panels.gradientSpread }}</span>
+        <div :class="ui.choice()" data-test-id="fill-picker-gradient-spread">
+          <AppSelect
+            :label="panels.gradientSpread"
+            :model-value="fill.gradientSpread"
+            :options="spreads"
+            @update:model-value="actions.setSpread"
+          />
+        </div>
+      </div>
+      <div v-for="{ field, label, from, min, value } in focus" :key="field" :class="ui.setting()">
+        <span :class="ui.settingLabel()">{{ label }}</span>
+        <NumberField
+          :class="ui.share()"
+          :aria-label="label"
+          :model-value="Math.round((value - from) * 200)"
+          :min
+          :max="99"
+          suffix="%"
+          @update:model-value="actions.setFocus({ [field]: from + $event / 200 })"
+        />
       </div>
 
       <ColorPickerPanel :color="activeColor" @update="actions.updateActiveColor" />

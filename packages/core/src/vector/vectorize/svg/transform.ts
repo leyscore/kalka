@@ -3,16 +3,9 @@ import svgpath from 'svgpath'
 import type { Mat3 } from '@kalka/scene-graph/matrix'
 import type { Rect, Size, Vector } from '@kalka/scene-graph/primitives'
 
-type SVGPath = ReturnType<typeof svgpath>
+import type { SVGViewport } from './viewport'
 
-/** How an SVG's own coordinates land in the box it is drawn in. */
-export interface SVGViewport {
-  /** The part of the drawing's own coordinates that is shown. */
-  shown: Rect
-  scale: Vector
-  /** The room left before it in the box. */
-  margin: Vector
-}
+type SVGPath = ReturnType<typeof svgpath>
 
 /** How much of the room left over goes before the drawing, from half an alignment: `xMid`, `YMax`. */
 function shareBefore(alignment: string): number {
