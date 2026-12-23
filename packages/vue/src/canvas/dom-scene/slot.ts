@@ -1,6 +1,7 @@
 import type { DisplayList } from '@kalka/core/display-list'
 import type { SceneNode, WrittenHTML } from '@kalka/scene-graph'
 import { colorToCSS } from '@kalka/scene-graph/color'
+import type { Vector } from '@kalka/scene-graph/primitives'
 
 import { createArtboardFrame, placeBox, type ArtboardFrameBox } from './frame'
 import { releaseCanvas, type ArtboardThumbnail } from './thumbnails'
@@ -287,6 +288,14 @@ export class ArtboardSlot {
   place(box: ArtboardFrameBox, blend: string): void {
     this.box = box
     this.blend = blend
+    this.applyStyle()
+  }
+
+  /** Takes what draws it, its size and all it reaches past the layer kept, to the layer's place. */
+  moveTo(origin: Vector): void {
+    if (!this.box) return
+    const { ink } = this.box
+    this.box = { ...this.box, x: origin.x - ink.left, y: origin.y - ink.top }
     this.applyStyle()
   }
 

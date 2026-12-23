@@ -76,6 +76,8 @@
 ### Fixed
 
 - Moving over, dragging in and panning a file of tens of thousands of layers stays smooth: the pointer finds its layers without a pause, and every screen becomes a picture once the whole page is in view.
+- Selecting everything on a page and moving it follows the pointer in files of tens of thousands of layers: the screens are taken to their new place as they are, instead of being gone through layer by layer.
+- A page whose screens hold a hundred thousand layers no longer runs out of memory while its pictures are made.
 - Working on a very large document no longer stops for half a second or more now and then after an edit, while Kalka keeps a draft of it.
 - A page written as HTML keeps the background of its `body` or `html` on the canvas at rest, in Preview, in PNG and JPG exports and in the pictures agents look at. It was left transparent.
 - Every tool of the toolbar stays in reach in a small window with both panels open: Ask AI shrinks to its icon, then the bar takes more rows. The bar under a selected screen takes a second row too, where Comment was cut off.

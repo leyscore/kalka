@@ -324,3 +324,59 @@ test('a sleeping artboard exports as it draws', async () => {
   expect(await artboardDrawing(page, board.far)).toMatchObject({ live: false })
   canvas.assertNoErrors()
 })
+
+/** Where what draws an artboard shows, from its layer's place, and whether it is what drew it. */
+function drawnFrom(page: Page, id: string) {
+  return page.evaluate((artboardId) => {
+    const store = window.kalka?.getStore?.()
+    const drawing = document.querySelector<HTMLElement>(
+      `iframe[data-kalka-artboard="${artboardId}"], [data-kalka-stand-in="${artboardId}"]`
+    )
+    if (!store || !drawing) throw new Error(`Nothing draws ${artboardId}`)
+    const position = store.graph.getAbsolutePosition(artboardId)
+    const { zoom, panX, panY } = store.state
+    const origin = drawing.parentElement?.parentElement?.getBoundingClientRect()
+    const box = drawing.getBoundingClientRect()
+    const wasThere = drawing.dataset.movedTogether === 'yes'
+    drawing.dataset.movedTogether = 'yes'
+    return {
+      x: Math.round(box.x - (origin?.x ?? 0) - (position.x * zoom + panX)),
+      y: Math.round(box.y - (origin?.y ?? 0) - (position.y * zoom + panY)),
+      wasThere
+    }
+  }, id)
+}
+
+test('artboards moved together take along what draws them, live or asleep', async () => {
+  const { page, canvas } = editor
+  const board = await createBoard(page)
+  await expect.poll(async () => (await artboardDrawing(page, board.mid)).standIn).toBe('canvas')
+  const before = await drawnFrom(page, board.near)
+  await drawnFrom(page, board.mid)
+
+  await page.evaluate(
+    (ids) => {
+      const store = window.kalka?.getStore?.()
+      if (!store) throw new Error('Kalka store not initialized')
+      for (const id of ids) {
+        const node = store.graph.getNode(id)
+        if (node) store.graph.updateNode(id, { x: node.x + 60, y: node.y + 35 })
+      }
+      store.requestRender()
+    },
+    [board.near, board.mid]
+  )
+  await expect
+    .poll(() => drawnFrom(page, board.near))
+    .toEqual({ x: before.x, y: before.y, wasThere: true })
+  expect((await drawnFrom(page, board.mid)).wasThere).toBe(true)
+  // Brought on screen, the one that slept shows at its new place.
+  await wake(page, board.mid)
+  await expect
+    .poll(async () => {
+      const { x, y } = await drawnFrom(page, board.mid)
+      return { x, y }
+    })
+    .toEqual({ x: before.x, y: before.y })
+  canvas.assertNoErrors()
+})

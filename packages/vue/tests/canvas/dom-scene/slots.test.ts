@@ -142,3 +142,14 @@ test('zooming out to the whole page puts every artboard with a thumbnail to slee
   slots.apply()
   expect(all.filter((slot) => slot.live)).toHaveLength(0)
 })
+
+test('an artboard that moves keeps its size and all it draws past its edges', () => {
+  const slot = new ArtboardSlot('a', WORLD, 'visible')
+  slot.moveTo({ x: 5, y: 5 })
+  expect(slot.box).toBeNull()
+
+  const ink = { top: 4, right: 0, bottom: 12, left: 8 }
+  slot.place({ x: -8, y: -4, width: 128, height: 96, ink }, '')
+  slot.moveTo({ x: 300, y: 40 })
+  expect(slot.box).toEqual({ x: 292, y: 36, width: 128, height: 96, ink })
+})
