@@ -76,6 +76,7 @@
 - A page written as HTML hides the layers you hide, no longer takes the dark colors of your computer's theme on the canvas, shows to its end when it starts with a heading, and is as wide in Present as on the canvas when it is one element.
 - HTML that is pasted, opened from a file or a link, or brought in from Claude Design keeps the code it was written with, as pages an agent writes do.
 - A page that uses components of the library keeps its own code around them.
+- The tablet and phone versions of a page written as HTML are as wide as they say. One whose code sets a width stayed at that width. When the page has `@media` rules for that width, they decide how it looks there.
 - An artboard dragged into a page with code becomes part of that code instead of disappearing.
 - `kalka import` and the tools `kalka` runs without the app lay a page out from its code. Boxes with no height were 100 px tall and their content overlapped.
 - `kalka eval`, `kalka tool call` and `kalka diff apply` write their edits into the code of a page, which showed the old code once saved.
