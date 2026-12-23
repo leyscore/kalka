@@ -3,7 +3,7 @@ import type { SceneNode, WrittenHTML } from '@kalka/scene-graph'
 import { colorToCSS } from '@kalka/scene-graph/color'
 
 import { createArtboardFrame, placeBox, type ArtboardFrameBox } from './frame'
-import type { ArtboardThumbnail } from './thumbnails'
+import { releaseCanvas, type ArtboardThumbnail } from './thumbnails'
 import { rank, type ArtboardTier } from './tiers'
 
 /** Marks the element standing in for an artboard that has no live iframe, by its layer id. */
@@ -214,7 +214,7 @@ export class ArtboardSlot {
   showPlaceholder(node: SceneNode): void {
     if (this.standIn) return
     if (this.thumbnail) {
-      this.insertStandIn(this.thumbnailImage(this.thumbnail), 'thumbnail')
+      this.insertStandIn(this.thumbnailStandIn(this.thumbnail), 'thumbnail')
       return
     }
     const element = this.world.ownerDocument.createElement('div')
@@ -240,10 +240,9 @@ export class ArtboardSlot {
     this.thumbnail = thumbnail
     if (!this.ready && this.standInKind !== 'snapshot' && (this.standIn || !this.frame)) {
       this.dropStandIn()
-      this.insertStandIn(this.thumbnailImage(thumbnail), 'thumbnail')
+      this.insertStandIn(this.thumbnailStandIn(thumbnail), 'thumbnail')
     }
-    // Drawn into its stand-in, so its own pixels can go.
-    if (previous && previous !== thumbnail) previous.bitmap.close()
+    if (previous && previous !== thumbnail) releaseCanvas(previous.canvas)
   }
 
   /** Device pixels per canvas unit of the picture standing in for it; null when none does. */
@@ -330,20 +329,16 @@ export class ArtboardSlot {
   destroy(): void {
     this.sleep(undefined)
     this.dropStandIn()
-    this.thumbnail?.bitmap.close()
+    if (this.thumbnail) releaseCanvas(this.thumbnail.canvas)
     this.thumbnail = null
     for (const resolve of this.waiters.splice(0)) resolve(false)
   }
 
-  /** A canvas drawing the thumbnail, stretched over the artboard's box. */
-  private thumbnailImage(thumbnail: ArtboardThumbnail): HTMLCanvasElement {
-    const canvas = this.world.ownerDocument.createElement('canvas')
+  /** The thumbnail's own canvas, stretched over the artboard's box: its pixels are held once. */
+  private thumbnailStandIn({ canvas }: ArtboardThumbnail): HTMLCanvasElement {
     canvas.setAttribute(STAND_IN_ATTR, this.id)
     canvas.setAttribute('aria-hidden', 'true')
     canvas.style.cssText = STAND_IN_STYLE
-    canvas.width = thumbnail.bitmap.width
-    canvas.height = thumbnail.bitmap.height
-    canvas.getContext('2d')?.drawImage(thumbnail.bitmap, 0, 0)
     return canvas
   }
 

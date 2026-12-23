@@ -16,8 +16,8 @@ function pictured(): ArtboardSlot {
   return slot
 }
 
-/** A bitmap of a thumbnail; only its size and close are read. */
-const bitmap: ImageBitmap = { width: 256, height: 160, close: () => undefined }
+/** The canvas of a thumbnail, which choosing a picture does not read. */
+const canvas = Reflect.get<object, string>({ canvas: {} }, 'canvas') as HTMLCanvasElement
 
 describe('picture jobs', () => {
   test('a kept thumbnail is looked for before any picture is taken', () => {
@@ -35,7 +35,7 @@ describe('picture jobs', () => {
   test('a current thumbnail stands in when zoomed out, and is drawn to keep after', () => {
     const slot = pictured()
     slot.looked = true
-    slot.thumbnail = { content: 0, kept: false, scale: 0.15, bitmap }
+    slot.thumbnail = { content: 0, kept: false, scale: 0.15, canvas }
     expect(
       pictureJob(slot, view, 0, { lookups: true, lookupsReady: true, keeps: false, lists: false })
     ).toBeNull()
@@ -59,7 +59,7 @@ describe('picture jobs', () => {
   test('an edit makes the thumbnail stale, so a new one is due', () => {
     const slot = pictured()
     slot.looked = true
-    slot.thumbnail = { content: 0, kept: true, scale: 0.15, bitmap }
+    slot.thumbnail = { content: 0, kept: true, scale: 0.15, canvas }
     slot.edited()
     expect(slot.looked).toBe(false)
     expect(
@@ -96,7 +96,7 @@ describe('picture jobs', () => {
     slot.looked = true
     slot.listed = true
     slot.key = 'k'
-    slot.thumbnail = { content: 0, kept: true, scale: 0.15, bitmap }
+    slot.thumbnail = { content: 0, kept: true, scale: 0.15, canvas }
     for (const zoom of [0.5, 0.9, 1, 1.09, 2]) {
       expect(pictureJob(slot, { ...view, zoom, pixelRatio: 2 }, 0, options)).toBeNull()
     }
@@ -112,7 +112,7 @@ describe('picture jobs', () => {
     slot.listed = true
     slot.key = 'k'
     slot.kept = true
-    slot.thumbnail = { content: 0, kept: true, scale: 0.15, bitmap }
+    slot.thumbnail = { content: 0, kept: true, scale: 0.15, canvas }
     slot.snapshot = { version: slot.version, scale: 0.4, pixels: 1 }
     const options = { lookups: true, lookupsReady: true, keeps: true, lists: true }
     const at100 = { ...view, zoom: 1 }
@@ -138,7 +138,7 @@ describe('picture jobs', () => {
 
   test('a thumbnail taken over from another canvas is checked against what the artboard draws', () => {
     const slot = pictured()
-    slot.thumbnail = { content: 0, kept: true, scale: 0.15, bitmap }
+    slot.thumbnail = { content: 0, kept: true, scale: 0.15, canvas }
     const options = { lookups: true, lookupsReady: true, keeps: true, lists: true }
     // Its own thumbnail, current: nothing to look up.
     slot.looked = true

@@ -71,8 +71,8 @@ test('an artboard whose display list cannot be drawn is not pictured in its plac
   slot.looked = true
   slot.listed = true
   slot.list = { content: slot.content, list: LIST }
-  const bitmap: ImageBitmap = { width: 384, height: 256, close: () => undefined }
-  slot.thumbnail = { content: slot.content, kept: true, scale: 0.32, bitmap }
+  const canvas = Reflect.get<object, string>({ canvas: {} }, 'canvas') as HTMLCanvasElement
+  slot.thumbnail = { content: slot.content, kept: true, scale: 0.32, canvas }
   slots.set(slot)
   // 100 % on a Retina screen, where only its list stands in for it.
   slots.setView({

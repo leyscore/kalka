@@ -29,7 +29,7 @@ class RecordingCanvas {
   }
 }
 
-const bitmap = Reflect.get({ bitmap: {} }, 'bitmap') as CanvasImageSource
+const thumbnail = Reflect.get({ canvas: {} }, 'canvas') as CanvasImageSource
 const original = Reflect.get(globalThis, 'OffscreenCanvas')
 
 beforeEach(() => {
@@ -46,12 +46,12 @@ describe('artboard overview', () => {
         {
           box: { x: 100, y: 100, width: 400, height: 200 },
           content: 0,
-          thumbnail: { content: 0, bitmap }
+          thumbnail: { content: 0, canvas: thumbnail }
         },
         {
           box: { x: 700, y: 100, width: 400, height: 400 },
           content: 2,
-          thumbnail: { content: 2, bitmap }
+          thumbnail: { content: 2, canvas: thumbnail }
         }
       ],
       100_000
@@ -71,10 +71,13 @@ describe('artboard overview', () => {
     expect(composeOverview([], 1e6)).toBeNull()
     expect(composeOverview([{ box, content: 0, thumbnail: null }], 1e6)).toBeNull()
     expect(
-      composeOverview([{ box, content: 1, thumbnail: { content: 0, bitmap } }], 1e6)
+      composeOverview([{ box, content: 1, thumbnail: { content: 0, canvas: thumbnail } }], 1e6)
     ).toBeNull()
     expect(
-      composeOverview([{ box: null, content: 0, thumbnail: { content: 0, bitmap } }], 1e6)
+      composeOverview(
+        [{ box: null, content: 0, thumbnail: { content: 0, canvas: thumbnail } }],
+        1e6
+      )
     ).toBeNull()
   })
 })
