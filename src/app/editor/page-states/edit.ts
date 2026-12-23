@@ -19,7 +19,7 @@ export interface EditedState extends StateCase {
 }
 
 /** Changes the page's code as one undo step; false when the page refuses it. */
-function edit(
+export function editPage(
   store: EditorStore,
   { artboard }: PageElement,
   label: string,
@@ -46,7 +46,7 @@ export function setPageStateValue(
   name: string,
   value: string | null
 ): Promise<boolean> {
-  return edit(
+  return editPage(
     store,
     target,
     'Change state',
@@ -60,7 +60,7 @@ export function removePageState(
   target: PageElement,
   state: EditedState
 ): Promise<boolean> {
-  return edit(
+  return editPage(
     store,
     target,
     'Remove state',
@@ -77,7 +77,7 @@ export function addPageState(
   name: string,
   value: string
 ): Promise<boolean> {
-  return edit(
+  return editPage(
     store,
     target,
     'Add state',

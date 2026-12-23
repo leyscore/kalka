@@ -198,6 +198,7 @@ export class HTMLSource {
     return source
   }
 
+  /** How many edits it has taken: the same number means the same text. */
   get edits(): number {
     return this.#edits
   }
