@@ -35,6 +35,7 @@ export interface RenderPageRequest {
 export type RenderHTMLRequest = Omit<RenderPageRequest, 'file'> & { html: string }
 
 const TRANSPARENT: PageBackground = { r: 0, g: 0, b: 0, a: 0 }
+const WHITE: PageBackground = { r: 1, g: 1, b: 1, a: 1 }
 
 let rasterSession: Electron.Session | null = null
 
@@ -50,15 +51,26 @@ function isolatedSession(): Electron.Session {
   return own
 }
 
-/**
- * The page's own background gives way, the body's included, so the color fills the image. The
- * channels are made numbers whatever arrives, so the rule can only ever set a color.
- */
-function backgroundCSS({ r, g, b, a }: PageBackground): string {
+/** A color as CSS and the DevTools protocol take it: channels from 0 to 255, alpha from 0 to 1. */
+function inBytes({ r, g, b, a }: PageBackground): PageBackground {
   const unit = (value: number) => Math.min(1, Math.max(0, Number(value) || 0))
   const channel = (value: number) => Math.round(unit(value) * 255)
-  const color = `rgb(${channel(r)} ${channel(g)} ${channel(b)} / ${unit(a)})`
-  return `html{background:${color}!important}body{background:transparent!important}`
+  return { r: channel(r), g: channel(g), b: channel(b), a: unit(a) }
+}
+
+/** `OWN_BACKGROUND_ATTR` of `@kalka/scene-graph`: a page whose background is part of the design. */
+const OWN_BACKGROUND = '[data-kalka-own-background]'
+
+/**
+ * The page's own background gives way, the body's included, so the color fills the image. That of
+ * a page drawn from its code stays: the color is behind it, painted by `capture`. The channels are
+ * made numbers whatever arrives, so the rule can only ever set a color.
+ */
+function backgroundCSS(background: PageBackground): string {
+  const { r, g, b, a } = inBytes(background)
+  const color = `rgb(${r} ${g} ${b} / ${a})`
+  const page = `html:not(${OWN_BACKGROUND})`
+  return `${page}{background:${color}!important}${page}>body{background:transparent!important}`
 }
 
 // A page drawn next to others is in a frame, with fonts of its own.
@@ -127,15 +139,22 @@ export async function withPageFile<Result>(
 /**
  * The page as an image. `capturePage` copies whatever frame was drawn last, which on a busy machine
  * is still the one from before the styles, at the page's own size. The DevTools screenshot draws a
- * new frame and waits for it.
+ * new frame and waits for it. What is behind the page is the color asked for, or nothing; a JPG
+ * has no transparency, so white.
  */
 async function capture(
   contents: Electron.WebContents,
-  { format, quality = DEFAULT_JPEG_QUALITY }: Pick<RenderPageRequest, 'format' | 'quality'>
+  {
+    format,
+    quality = DEFAULT_JPEG_QUALITY,
+    background = format === 'JPG' ? WHITE : TRANSPARENT
+  }: Pick<RenderPageRequest, 'format' | 'quality' | 'background'>
 ): Promise<Uint8Array> {
   const devtools = contents.debugger
   devtools.attach()
-  await devtools.sendCommand('Emulation.setDefaultBackgroundColorOverride', { color: TRANSPARENT })
+  await devtools.sendCommand('Emulation.setDefaultBackgroundColorOverride', {
+    color: inBytes(background)
+  })
   const { data }: { data: string } = await devtools.sendCommand(
     'Page.captureScreenshot',
     format === 'JPG' ? { format: 'jpeg', quality } : { format: 'png' }

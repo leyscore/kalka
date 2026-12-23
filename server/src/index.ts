@@ -51,6 +51,7 @@ import { dav, DAV_PREFIX, type DavHooks } from './dav'
 import { gitAccess, parseLinkTarget, validWebhook } from './git'
 import { canSendMail, sendMail, tryMail } from './mail'
 import { FONTS } from './assets/fonts'
+import { TEXTS_JS } from './console/bundle'
 import { clientPage, consolePage } from './page'
 import { agentRoute, remoteAgentsEnabled } from './agents/routes'
 import { directoryName } from './names'
@@ -1074,12 +1075,18 @@ export default {
           headers: { 'Content-Type': 'font/woff2', 'Cache-Control': 'public, max-age=31536000, immutable' }
         })
       }
+      const texts = /^\/assets\/console-([a-z]{2})\.js$/.exec(path)?.[1]
+      if (texts && Object.hasOwn(TEXTS_JS, texts)) {
+        return new Response(TEXTS_JS[texts], {
+          headers: { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' }
+        })
+      }
       if (path === '/' && request.method === 'GET') {
         return new Response(consolePage(setting(env, 'KALKA_SERVER_NAME') ?? 'Kalka'), {
           headers: {
             'Content-Type': 'text/html; charset=utf-8',
             'Content-Security-Policy':
-              "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; frame-ancestors 'none'",
+              "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; frame-ancestors 'none'",
             'Referrer-Policy': 'no-referrer'
           }
         })

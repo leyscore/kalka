@@ -5,6 +5,7 @@ import type { Rect, Vector } from '@kalka/scene-graph/primitives'
 import { createResizeSnapshot, type ResizeSnapshot } from '@kalka/scene-graph/resize'
 
 import { assertNodeEditable } from '#core/editor/capabilities'
+import { runMovedLayout } from '#core/editor/moved-layout'
 import { recordWithGroupFit } from '#core/editor/structure/group-bounds'
 import { textAutoResizeChanges } from '#core/editor/text/auto-resize'
 import type { EditorContext } from '#core/editor/types'
@@ -64,10 +65,12 @@ export function createGestureCommits(ctx: EditorContext) {
       // Lowest first, so those below a layer are back when it takes its index.
       const fromBottom = sortBy(Array.from(records), [([, { index = 0 }]) => index])
       for (const [id, { parentId, index, style, ...position }] of fromBottom) {
+        const stays = ctx.graph.getNode(id)?.parentId === parentId
         putInTree(ctx, id, { parentId, index })
         // A copy: the move's record may come from reactive state, which cannot be cloned.
         ctx.graph.updateNode(id, style ? { ...position, style: { ...style } } : position)
-        ctx.runLayoutForNode(id)
+        if (stays) runMovedLayout(ctx, id)
+        else ctx.runLayoutForNode(id)
       }
     }
     ctx.undo.push({ label: 'Move', forward: moveTo(landed), inverse: moveTo(originals) })

@@ -98,6 +98,14 @@ test('the shapes of a boolean operation follow it, in their order', () => {
   ])
 })
 
+// Figma bevels the corners of a layer whose record has no join.
+test.each(['VECTOR', 'FRAME', 'TEXT', 'INSTANCE'] as const)(
+  'a new %s says that its corners are pointed',
+  (type) => {
+    expect(recordFor(type, {}).strokeJoin).toBe('MITER')
+  }
+)
+
 // What Figma's file said is kept for fields Kalka does not know, and must not win over an edit.
 test.each<[Partial<SceneNode>, NodeChange, NodeChange]>([
   [{ cornerSmoothing: 0 }, { cornerSmoothing: 0.72 }, { cornerSmoothing: 0 }],

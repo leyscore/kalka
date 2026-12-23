@@ -78,7 +78,8 @@ export function captured(boxes: readonly TestBox[]): CapturedSnapshot {
           attributes: boxes.map((box) =>
             Object.entries(box.attributes ?? {}).flatMap(([name, value]) => [
               intern(name),
-              intern(value)
+              // Chromium gives an empty string no index.
+              value === '' ? -1 : intern(value)
             ])
           )
         },

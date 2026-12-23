@@ -1,4 +1,4 @@
-import { isSafeAttribute } from '@kalka/dom-css/export'
+import { isSafeAttribute, layersByElement } from '@kalka/dom-css/export'
 import type { HTMLSource } from '@kalka/engine'
 import {
   editWritten,
@@ -38,11 +38,7 @@ function takeOutWhatRuns(source: HTMLSource): void {
 /** The code of `artboard` with its layers marked; undefined where the engine is off. */
 export function markedPage(graph: SceneGraph, artboard: SceneNode): string | undefined {
   if (!artboard.written) return undefined
-  const layers = new Map<string, string>()
-  for (const { node } of [{ node: artboard }, ...graph.flattenTree(artboard.id)]) {
-    const own = String(node.writtenElement)
-    if (node.writtenElement !== null && !layers.has(own)) layers.set(own, node.id)
-  }
+  const layers = layersByElement(graph, artboard)
   const code = editWritten(artboard.written, (source) => {
     takeOutWhatRuns(source)
     if (artboard.writtenElement !== null) return

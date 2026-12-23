@@ -3,6 +3,7 @@ import { compact, uniq } from 'es-toolkit'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
 import { positionsOf, readLayers, recordStates } from './history/layer-states'
+import { runMovedLayout } from './moved-layout'
 import { movingLayer } from './page-elements/containers'
 import { fitEnclosingGroupsWithUndo } from './structure/group-bounds'
 import type { EditorContext } from './types'
@@ -38,7 +39,7 @@ export function createNudgeActions(ctx: EditorContext) {
   function moveOn(id: string, by: Vector) {
     for (const { x, y } of positionsOf(ctx.graph, [id]).values())
       ctx.graph.updateNode(id, { x: x + by.x, y: y + by.y })
-    ctx.runLayoutForNode(id)
+    runMovedLayout(ctx, id)
   }
 
   function nudgeSelected(dx: number, dy: number) {

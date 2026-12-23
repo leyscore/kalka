@@ -141,10 +141,8 @@ const person = computed(() => {
           <SettingsBar
             :heading="title"
             :parent="parent"
-            :collapsed="homeSidebarCollapsed"
             :can-go-back="trail.canGoBack.value"
             :can-go-forward="trail.canGoForward.value"
-            @fold="toggleHomeSidebar"
             @back="trail.goBack"
             @forward="trail.goForward"
             @open="show"
@@ -161,6 +159,7 @@ const person = computed(() => {
             :parent="parent?.value"
             :collapsed="homeSidebarCollapsed"
             @back="leave"
+            @fold="toggleHomeSidebar"
           />
         </template>
         <template #phoneTitle>

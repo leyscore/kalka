@@ -5,6 +5,7 @@ import { SceneGraph } from '@kalka/scene-graph'
 
 import { ArtboardSlot } from '#vue/canvas/dom-scene/slot'
 import { ArtboardSlots, type ArtboardSlotsHost } from '#vue/canvas/dom-scene/slots'
+import type { DisplayListSource } from '#vue/canvas/dom-scene/thumbnails'
 
 const LIST: DisplayList = {
   version: DISPLAY_LIST_VERSION,
@@ -16,22 +17,24 @@ const LIST: DisplayList = {
   unsupported: []
 }
 
-test('an artboard whose display list cannot be drawn is not pictured in its place', async () => {
+/** A page's elements, of which these tests only read what a slot writes on them. */
+const WORLD = Reflect.get<object, string>({ world: {} }, 'world') as HTMLElement
+
+function hostWith(
+  own: Partial<Pick<ArtboardSlotsHost, 'changed' | 'sleep'>> & {
+    draw?: DisplayListSource['draw']
+  }
+): ArtboardSlotsHost {
   const graph = new SceneGraph()
-  let frames = 0
-  const drawnAt: number[] = []
-  const world = Reflect.get<object, string>({ world: {} }, 'world')
-  const host: ArtboardSlotsHost = {
+  return {
     graph: () => graph,
     destroyed: () => false,
     wake: () => undefined,
-    sleep: () => undefined,
+    sleep: own.sleep ?? (() => undefined),
     holdsLock: () => false,
     activeArtboards: () => new Set(),
     reflow: () => undefined,
-    changed: () => {
-      frames++
-    },
+    changed: own.changed ?? (() => undefined),
     snapshotSource: () => {
       throw new Error('No snapshot is taken in the page')
     },
@@ -40,24 +43,36 @@ test('an artboard whose display list cannot be drawn is not pictured in its plac
       lists: {
         get: async () => null,
         capture: async () => null,
-        draw: async (_key, _list, scale) => {
-          drawnAt.push(scale)
-          return null
-        }
+        draw: own.draw ?? (async () => null)
       }
     },
     thumbnailContext: () => '',
     ownerDocument: Reflect.get<object, string>({ document: {} }, 'document') as Document
   }
-  const slots = new ArtboardSlots(host)
-  const slot = new ArtboardSlot('a', world as HTMLElement, 'visible')
+}
+
+test('an artboard whose display list cannot be drawn is not pictured in its place', async () => {
+  let frames = 0
+  const drawnAt: number[] = []
+  const slots = new ArtboardSlots(
+    hostWith({
+      changed: () => {
+        frames++
+      },
+      draw: async (_key, _list, scale) => {
+        drawnAt.push(scale)
+        return null
+      }
+    })
+  )
+  const slot = new ArtboardSlot('a', WORLD, 'visible')
   slot.box = { x: 0, y: 0, width: 1200, height: 800, ink: { top: 0, right: 0, bottom: 0, left: 0 } }
   slot.key = 'k'
   slot.looked = true
   slot.listed = true
   slot.list = { content: slot.content, list: LIST }
-  const bitmap: ImageBitmap = { width: 384, height: 256, close: () => undefined }
-  slot.thumbnail = { content: slot.content, kept: true, scale: 0.32, bitmap }
+  const canvas = Reflect.get<object, string>({ canvas: {} }, 'canvas') as HTMLCanvasElement
+  slot.thumbnail = { content: slot.content, kept: true, scale: 0.32, canvas }
   slots.set(slot)
   // 100 % on a Retina screen, where only its list stands in for it.
   slots.setView({
@@ -79,4 +94,62 @@ test('an artboard whose display list cannot be drawn is not pictured in its plac
   expect(frames).toBe(1)
   expect(slots.needsCapture).toBe(false)
   expect(slots.targetTier(slot)).toBe('visible')
+})
+
+test('zooming out to the whole page puts every artboard with a thumbnail to sleep', () => {
+  const frame = Reflect.get<object, string>(
+    { frame: { style: {}, dataset: {} } },
+    'frame'
+  ) as HTMLIFrameElement
+  const slots = new ArtboardSlots(
+    hostWith({
+      sleep: (slot) => {
+        slot.frame = null
+      }
+    })
+  )
+  const all = Array.from({ length: 6 }, (_, index) => {
+    const slot = new ArtboardSlot(`artboard-${index}`, WORLD, 'visible')
+    slot.box = {
+      x: index * 1300,
+      y: 0,
+      width: 1200,
+      height: 800,
+      ink: { top: 0, right: 0, bottom: 0, left: 0 }
+    }
+    slot.frame = frame
+    slot.stale = false
+    const canvas = Reflect.get<object, string>({ canvas: {} }, 'canvas') as HTMLCanvasElement
+    slot.thumbnail = { content: slot.content, kept: true, scale: 0.32, canvas }
+    slots.set(slot)
+    return slot
+  })
+  slots.setView({
+    panX: 0,
+    panY: 0,
+    zoom: 0.1,
+    width: 1280,
+    height: 800,
+    pixelRatio: 1,
+    resting: true
+  })
+
+  // One pass puts only a few to sleep, and asks for another as long as some are left.
+  expect(slots.apply()).toBe(true)
+  const left = all.filter((slot) => slot.live).length
+  expect(left).toBeGreaterThan(0)
+  expect(left).toBeLessThan(all.length)
+  slots.apply()
+  expect(all.filter((slot) => slot.live)).toHaveLength(0)
+})
+
+test('an artboard that moves keeps its size and all it draws past its edges', () => {
+  const slot = new ArtboardSlot('a', WORLD, 'visible')
+  slot.moveTo({ x: 5, y: 5 })
+  expect(slot.box).toBeNull()
+
+  const ink = { top: 4, right: 0, bottom: 12, left: 8 }
+  slot.place({ x: -8, y: -4, width: 128, height: 96, ink }, '')
+  slot.moveTo({ x: 300, y: 40 })
+  expect(slot.box).toEqual({ x: 292, y: 36, width: 128, height: 96, ink })
 })

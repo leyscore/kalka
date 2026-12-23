@@ -36,11 +36,12 @@ const issues = computed(() =>
     : undefined
 )
 
-// The current page's pill slides to the page chosen; a soft one follows the pointer.
+// The current page's pill slides to the page chosen.
 const scroller = useTemplateRef<HTMLElement>('scroller')
-const items = '[data-slot="page-item"]'
-useGlide(scroller, { items, active: `${items}[aria-current="page"]`, pillClass: glidePills.active })
-useGlide(scroller, { items, hover: true, pillClass: glidePills.hover })
+useGlide(scroller, {
+  active: '[data-slot="page-item"][aria-current="page"]',
+  pillClass: glidePills.active
+})
 </script>
 
 <template>

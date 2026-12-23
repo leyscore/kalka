@@ -11,6 +11,7 @@ import {
   type PictureJob
 } from './picture-jobs'
 import type { ArtboardSlot } from './slot'
+import { withSmallPhotos } from './small-photos'
 import {
   EmbeddedFonts,
   rasterizeSnapshot,
@@ -19,11 +20,15 @@ import {
   type SnapshotSource
 } from './snapshot'
 import {
+  keptThumbnail,
   keptThumbnailScale,
   LIST_PICTURE_DRAWN_PIXELS,
   LIST_PICTURE_MAX_PIXELS,
+  releaseCanvas,
   thumbnailKey,
+  thumbnailRoom,
   thumbnailScale,
+  type ArtboardThumbnail,
   type ParkedThumbnail,
   type ThumbnailCache
 } from './thumbnails'
@@ -170,7 +175,7 @@ export class ArtboardSlots {
     const parked = this.host.thumbnails?.parked
     if (!parked) return
     const graph = this.host.graph()
-    for (const left of parked.get(graph)?.values() ?? []) left.bitmap.close()
+    for (const left of parked.get(graph)?.values() ?? []) releaseCanvas(left.canvas)
     const thumbnails = new Map<string, ParkedThumbnail>()
     for (const slot of this.slots.values()) {
       const thumbnail = slot.thumbnail
@@ -180,7 +185,7 @@ export class ArtboardSlots {
         key,
         kept: thumbnail.kept,
         scale: thumbnail.scale,
-        bitmap: thumbnail.bitmap
+        canvas: thumbnail.canvas
       })
       // Its pixels are the next canvas's now.
       slot.thumbnail = null
@@ -199,7 +204,7 @@ export class ArtboardSlots {
       content: slot.content,
       kept: thumbnail.kept,
       scale: thumbnail.scale,
-      bitmap: thumbnail.bitmap
+      canvas: thumbnail.canvas
     })
   }
 
@@ -450,7 +455,14 @@ export class ArtboardSlots {
     view: ProjectorView,
     budget: { sleeps: number }
   ): boolean {
-    if (this.sleepsOnThumbnail(slot, target, view, budget)) return true
+    if (slot.live && target === 'pictured' && this.sleepsOnThumbnail(slot, view)) {
+      if (budget.sleeps <= 0) return false
+      budget.sleeps--
+      this.host.sleep(slot)
+      slot.tier = 'pictured'
+      slot.applyVisibility()
+      return true
+    }
     // A live artboard is pictured once its snapshot is taken, which puts it to sleep; on screen
     // meanwhile, it paints.
     if (slot.live && target === 'pictured') {
@@ -486,21 +498,10 @@ export class ArtboardSlots {
     return true
   }
 
-  /** Puts a live artboard to be pictured to sleep at once when its thumbnail pictures it as well. */
-  private sleepsOnThumbnail(
-    slot: ArtboardSlot,
-    target: ArtboardTier,
-    view: ProjectorView,
-    budget: { sleeps: number }
-  ): boolean {
-    if (!slot.live || target !== 'pictured' || !view.resting || budget.sleeps <= 0) return false
-    if (slot.stale || this.host.holdsLock(slot.id)) return false
-    if (!this.thumbnailSuffices(slot, view, 'pictured')) return false
-    budget.sleeps--
-    this.host.sleep(slot)
-    slot.tier = 'pictured'
-    slot.applyVisibility()
-    return true
+  /** Whether a live artboard to be pictured can sleep now, its thumbnail picturing it as well. */
+  private sleepsOnThumbnail(slot: ArtboardSlot, view: ProjectorView): boolean {
+    if (!view.resting || slot.stale || this.host.holdsLock(slot.id)) return false
+    return this.thumbnailSuffices(slot, view, 'pictured')
   }
 
   /**
@@ -617,6 +618,12 @@ export class ArtboardSlots {
     return this.thumbnailFromList(slot, key)
   }
 
+  /** Gives an artboard a thumbnail just taken, whose pixels move to the canvas that shows it. */
+  private show(slot: ArtboardSlot, taken: Omit<ArtboardThumbnail, 'canvas'>, bitmap: ImageBitmap) {
+    const room = thumbnailRoom(this.slots.size)
+    slot.setThumbnail(keptThumbnail(taken, bitmap, room, this.host.ownerDocument))
+  }
+
   /** Draws an artboard's thumbnail from its display list, shows it and keeps it for its key. */
   private async thumbnailFromList(slot: ArtboardSlot, key: string): Promise<boolean> {
     const box = slot.box
@@ -631,7 +638,7 @@ export class ArtboardSlots {
     }
     slot.kept = true
     this.host.thumbnails?.keep?.(key, bitmap)
-    slot.setThumbnail({ content, kept: true, scale, bitmap })
+    this.show(slot, { content, kept: true, scale }, bitmap)
     if (slot.live && slot.target === 'pictured') this.host.changed()
     return true
   }
@@ -682,7 +689,7 @@ export class ArtboardSlots {
       bitmap.close()
       return false
     }
-    slot.setThumbnail({ content, kept: true, scale: bitmap.width / box.width, bitmap })
+    this.show(slot, { content, kept: true, scale: bitmap.width / box.width }, bitmap)
     if (slot.live && slot.target === 'pictured') this.host.changed()
     return true
   }
@@ -698,7 +705,11 @@ export class ArtboardSlots {
     const clips = readClipFrames(source.graph, [source.graph.getNode(slot.id)])
     if (clips) await clips
     const image = snapshotImage(source, scale, this.embeddedFonts, this.host.ownerDocument)
-    return image ? rasterizeSnapshot(image) : null
+    if (!image) return null
+    // A page drawn from its code may lay a photo out at its own size, which must then stay.
+    if (slot.box && !image.window && scale <= thumbnailScale(slot.box))
+      image.svg = await withSmallPhotos(image.svg, source.graph, slot.id)
+    return rasterizeSnapshot(image)
   }
 
   private async takeSnapshot(slot: ArtboardSlot, scale: number): Promise<boolean> {
@@ -743,7 +754,7 @@ export class ArtboardSlots {
       return false
     }
     // Shown even when it changed since: an older picture beats an empty box until the next.
-    slot.setThumbnail({ content, kept: false, scale, bitmap })
+    this.show(slot, { content, kept: false, scale }, bitmap)
     // A live artboard waiting on a picture to sleep can now.
     if (slot.live && slot.target === 'pictured') this.host.changed()
     return true

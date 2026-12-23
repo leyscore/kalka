@@ -3,14 +3,15 @@ import { TabsList, TabsTrigger } from 'reka-ui'
 import { computed, useTemplateRef, type ComponentPublicInstance } from 'vue'
 
 import type { SettingsSidebarGroup } from '@/components/settings/layout/sidebar'
+import ShellSidebarToggle from '@/components/shell/ShellSidebarToggle.vue'
 import type { ShellAccount } from '@/components/shell/sidebar'
 import { useGlide } from '@/components/ui/motion/useGlide'
 import { glidePills } from '@/theme/motion/glide'
 import { shellSidebar } from '@/theme/shell/sidebar'
 
 /**
- * The sidebar of Settings, in the app's shell: the way back to what was open, the person, then the
- * sections in groups. The sections are the tabs of the page beside it, so the arrow keys move
+ * The sidebar of Settings, in the app's shell: the way back to what was open with what
+ * folds it, the person, then the sections in groups. The sections are the tabs of the page beside it, so the arrow keys move
  * between them as before.
  */
 const {
@@ -33,7 +34,7 @@ const {
   /** Icons only; the sections keep their names for assistive technology. */
   collapsed?: boolean
 }>()
-const emit = defineEmits<{ back: [] }>()
+const emit = defineEmits<{ back: []; fold: [] }>()
 
 const ui = computed(() => shellSidebar({ joined: true, collapsed }))
 const list = useTemplateRef<ComponentPublicInstance>('list')
@@ -41,13 +42,10 @@ const nav = computed(() => {
   const element: unknown = list.value?.$el
   return element instanceof HTMLElement ? element : null
 })
-const SECTION = '[data-shell-place]'
 useGlide(nav, {
-  items: SECTION,
   active: '[data-state="active"], [data-parent]',
   pillClass: glidePills.shellActive
 })
-useGlide(nav, { items: SECTION, hover: true, pillClass: glidePills.shellHover })
 
 const back = useTemplateRef<HTMLButtonElement>('back')
 /**
@@ -65,18 +63,25 @@ defineExpose({ focusActive })
 
 <template>
   <div :class="ui.root()" data-test-id="settings-sidebar">
-    <button
-      v-if="canLeave"
-      ref="back"
-      type="button"
-      :class="[ui.item(), 'hover:bg-panel-field']"
-      data-shell-place="back"
-      data-test-id="app-settings-back"
-      @click="emit('back')"
-    >
-      <icon-hugeicons-arrow-left-01 :class="ui.itemIcon()" aria-hidden="true" />
-      <span :class="ui.itemLabel()">{{ backLabel }}</span>
-    </button>
+    <div :class="ui.header()">
+      <button
+        v-if="canLeave"
+        ref="back"
+        type="button"
+        :class="[ui.item(), 'hover:bg-panel-field']"
+        data-shell-place="back"
+        data-test-id="app-settings-back"
+        @click="emit('back')"
+      >
+        <icon-hugeicons-arrow-left-01 :class="ui.itemIcon()" aria-hidden="true" />
+        <span :class="ui.itemLabel()">{{ backLabel }}</span>
+      </button>
+      <ShellSidebarToggle
+        :collapsed="collapsed"
+        data-test-id="settings-sidebar-toggle"
+        @toggle="emit('fold')"
+      />
+    </div>
 
     <div :class="ui.workspace()">
       <img v-if="profile.image" :src="profile.image" alt="" :class="ui.avatar({ image: true })" />

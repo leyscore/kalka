@@ -33,7 +33,7 @@ const items = [
 
 const { content, item: row } = useMenuUI({
   content: 'w-48 p-1.5',
-  item: 'w-full gap-2.5 rounded-lg border-none bg-transparent px-2.5 py-2 active:bg-hover'
+  item: 'w-full gap-2.5 rounded-lg border-none px-2.5 py-2 active:bg-hover'
 })
 </script>
 

@@ -11,7 +11,7 @@ export const folderPanel = tv({
     refresh: '-my-1 ms-auto size-6 rounded-md',
     note: 'px-4 pb-3 text-xs leading-relaxed text-muted',
     tree: 'flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-2',
-    row: 'flex h-7 w-full shrink-0 cursor-pointer items-center gap-1.5 rounded-md pr-2 text-left text-xs text-surface outline-none focus-visible:ring-1 focus-visible:ring-panel-focus',
+    row: 'flex h-7 w-full shrink-0 cursor-pointer items-center gap-1.5 rounded-md pr-2 text-left text-xs text-surface transition-colors outline-none not-data-active:hover:bg-hover focus-visible:ring-1 focus-visible:ring-panel-focus',
     chevron: 'size-3 shrink-0 text-muted transition-transform duration-150 data-open:rotate-90',
     icon: 'size-3.5 shrink-0',
     name: 'min-w-0 flex-1 truncate data-[change=added]:text-success data-[change=conflict]:text-error data-[change=deleted]:text-error data-[change=modified]:text-primary',

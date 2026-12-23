@@ -52,16 +52,13 @@ function tip(tool: EditorToolDef): string {
   return key ? `${nameOf.value(shown)} (${key})` : nameOf.value(shown)
 }
 
-// The active tool's accent pill slides from tool to tool, and a soft one follows the pointer.
+// The active tool's accent pill slides from tool to tool.
 const bar = useTemplateRef<{ $el: HTMLElement }>('bar')
 const barElement = computed(() => bar.value?.$el)
-const items = 'button'
 useGlide(barElement, {
-  items,
   active: 'button[aria-pressed="true"]',
   pillClass: glidePills.accent
 })
-useGlide(barElement, { items, hover: true, pillClass: glidePills.hover })
 </script>
 
 <template>

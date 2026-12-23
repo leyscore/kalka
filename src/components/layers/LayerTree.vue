@@ -13,9 +13,7 @@ import {
 import { useEditorStore } from '@/app/editor/active-store'
 import CanvasMenu from '@/components/canvas/CanvasMenu.vue'
 import { useFlip } from '@/components/ui/motion/useFlip'
-import { useGlide } from '@/components/ui/motion/useGlide'
 import { LAYER_INDENT, LAYER_ROW_HEIGHT, layerTree } from '@/theme/layers/tree'
-import { glidePills } from '@/theme/motion/glide'
 
 import { useLayerIssues } from './issues'
 import LayerItem from './LayerItem.vue'
@@ -82,8 +80,6 @@ function staysInTree({ currentTarget, relatedTarget }: FocusEvent): boolean {
 }
 
 const viewport = useTemplateRef<HTMLElement>('viewport')
-// A hover highlight glides between rows; selected rows keep their own tint above it.
-useGlide(viewport, { items: '[data-slot="row"]', hover: true, pillClass: glidePills.hover })
 // Rows slide to their new place when layers are reordered, opened or closed.
 useFlip(viewport, { items: '[data-node-id]', key: 'data-node-id' })
 </script>

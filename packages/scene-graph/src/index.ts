@@ -370,6 +370,11 @@ export class SceneGraph extends LayerMethods {
     if (this.nodes instanceof PackedNodeMap) return this.nodes.readFields(ids, fields)
     return Array.from(ids).flatMap((id) => this.nodes.get(id) ?? [])
   }
+  /** The id of every node with its `source.id`, in insertion order; makes no object of any. */
+  sourceIds(): Array<[id: string, sourceId: string | null]> {
+    if (this.nodes instanceof PackedNodeMap) return this.nodes.sourceIds()
+    return Array.from(this.nodes, ([id, node]) => [id, node.source.id])
+  }
   /** Node ids in insertion order, without copying them into an array. */
   nodeIds(): IterableIterator<string> {
     return this.nodes.keys()
@@ -436,11 +441,27 @@ export class SceneGraph extends LayerMethods {
   }
   /** Replaces every node at once, as a snapshot restore or a library revision load does. */
   replaceNodes(nodes: Map<string, SceneNode>): void {
-    if (isLockingNodeWrites()) for (const node of nodes.values()) lockNode(node, nodes.size)
+    // A packed map locks the layers it gives.
+    if (isLockingNodeWrites() && !(nodes instanceof PackedNodeMap))
+      for (const node of nodes.values()) lockNode(node, nodes.size)
     this.nodes = (this.packsIdleNodes && PackedNodeMap.create(nodes)) || nodes
     this.absPosCache.clear()
     this.layerIndex.reset()
     this.responsiveSources = undefined
+  }
+  /**
+   * Gives `copy` these nodes to change apart from this graph, for as long as `use` runs, in place
+   * of its own. A graph that packs its nodes makes objects only of those that `use` reads.
+   */
+  async lendNodes<T>(copy: SceneGraph, use: () => Promise<T>): Promise<T> {
+    const lend = (nodes: Map<string, SceneNode>) => {
+      copy.replaceNodes(nodes)
+      return use()
+    }
+    if (this.nodes instanceof PackedNodeMap) return this.nodes.lendCopy(lend)
+    const copies = new Map<string, SceneNode>()
+    for (const [id, node] of this.nodes) copies.set(id, { ...node, childIds: [...node.childIds] })
+    return lend(copies)
   }
   /**
    * From now on keeps the layers no one edits in the engine's memory, about a third of what
@@ -1047,6 +1068,31 @@ export class SceneGraph extends LayerMethods {
     ids.set(originalId, copy.id)
     for (const childId of original.childIds) this.cloneSubtree(childId, copy.id, {}, ids)
     return copy
+  }
+
+  /**
+   * The ids of the layers in one, as `flattenTree` orders them, without making their objects:
+   * those of a large page would all be in memory at once.
+   */
+  idsInside(parentId: string): string[] {
+    const childrenOf = new Map<string, string[]>()
+    for (let level = [parentId]; level.length > 0;) {
+      const read = this.readNodeFields(level, ['childIds'])
+      for (const { id, childIds } of read) childrenOf.set(id, childIds)
+      const inside = new Set(read.flatMap(({ childIds }) => childIds))
+      level = [...inside].filter((id) => !childrenOf.has(id))
+    }
+    const ids: string[] = []
+    // The next layer to list is the last one here. Each lists its children once.
+    const waiting = [parentId]
+    for (let id = waiting.pop(); id !== undefined; id = waiting.pop()) {
+      const children = childrenOf.get(id)
+      if (!children) continue
+      childrenOf.delete(id)
+      if (id !== parentId) ids.push(id)
+      waiting.push(...children.toReversed())
+    }
+    return ids
   }
 
   /**

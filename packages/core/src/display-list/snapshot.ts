@@ -1,3 +1,5 @@
+import { OWN_BACKGROUND_ATTR } from '@kalka/scene-graph'
+
 import {
   STYLE_INDEX,
   type CapturedDocument,
@@ -48,7 +50,10 @@ const DRAWN_ELSEWHERE = new Set([
   'METER'
 ])
 
-/** The page's own boxes, whose background is the page's and not the artboard's. */
+/**
+ * The page's own boxes. What they draw is the page's and not the artboard's, unless the page is
+ * the artboard's own code, marked with {@link OWN_BACKGROUND_ATTR}.
+ */
 const PAGE_BOXES = new Set(['#document', 'HTML', 'BODY'])
 
 const FITS = new Set<string>(['fill', 'contain', 'cover', 'none', 'scale-down'])
@@ -78,6 +83,10 @@ class Converter {
   private readonly images: string[] = []
   private readonly unsupported = new Set<string>()
   private readonly scopes = new Map<number, Scope[]>()
+  /** Whether the page is an artboard's own code, its `html` and `body` part of the design. */
+  private readonly ownPage: boolean
+  /** The box whose background covers the page instead of the box. */
+  private pageBackground: number | null = null
 
   constructor(
     snapshot: CapturedSnapshot,
@@ -86,6 +95,10 @@ class Converter {
     this.strings = snapshot.strings
     this.layout = page.layout
     this.nodes = page.nodes
+    this.ownPage = this.layout.nodeIndex.some(
+      (node, box) =>
+        this.nodeName(box) === 'HTML' && this.attribute(node, OWN_BACKGROUND_ATTR) !== undefined
+    )
     const boxOfNode = new Map<number, number>()
     for (const [box, node] of this.layout.nodeIndex.entries()) boxOfNode.set(node, box)
     const parentIndex = this.nodes.parentIndex ?? []
@@ -103,6 +116,10 @@ class Converter {
   }
 
   convert(options: DisplayListOptions): DisplayList {
+    const root = this.layout.bounds.at(0)
+    const width = options.width ?? root?.[2] ?? 0
+    const height = options.height ?? root?.[3] ?? 0
+    this.paintPage([0, 0, width, height])
     const items = this.itemsInPaintOrder()
     const open: Scope[] = []
     for (const item of items) {
@@ -128,11 +145,10 @@ class Converter {
       else this.paintText(item.box)
     }
     for (const _ of open) this.ops.push({ op: 'restore' })
-    const root = this.layout.bounds.at(0)
     return {
       version: DISPLAY_LIST_VERSION,
-      width: options.width ?? root?.[2] ?? 0,
-      height: options.height ?? root?.[3] ?? 0,
+      width,
+      height,
       ops: this.ops,
       fonts: this.fonts,
       images: this.images,
@@ -243,6 +259,7 @@ class Converter {
 
   /** The clip an element puts on what it holds: its padding box, when it does not overflow. */
   private clipOf(box: number): Scope | null {
+    // The window clips for them.
     if (PAGE_BOXES.has(this.nodeName(box))) return null
     const x = this.style(box, 'overflow-x')
     const y = this.style(box, 'overflow-y')
@@ -308,10 +325,46 @@ class Converter {
     if (DRAWN_ELSEWHERE.has(name)) this.unsupported.add(name.toLowerCase())
   }
 
+  /** Whether a box is the page's own and draws nothing of the design. */
+  private isBare(box: number): boolean {
+    return !this.ownPage && PAGE_BOXES.has(this.nodeName(box))
+  }
+
+  /**
+   * The background of a page drawn from its code, over all of it: as in CSS, that of its `html`,
+   * or else of its `body`, which then has none of its own.
+   */
+  private paintPage(page: DisplayRect): void {
+    if (!this.ownPage) return
+    const boxes = this.layout.nodeIndex.map((_, box) => box)
+    const html = boxes.find((box) => this.nodeName(box) === 'HTML')
+    if (html === undefined) return
+    const painted = [html, boxes.find((box) => this.nodeName(box) === 'BODY')].find(
+      (box) => box !== undefined && this.hasBackground(box)
+    )
+    if (painted === undefined) return
+    this.pageBackground = painted
+    const image = this.style(painted, 'background-image')
+    // An image is placed in the box of the `html` and repeats past it.
+    const fills = this.rect(html).every((edge, index) => Math.abs(edge - page[index]) < 0.5)
+    if (image !== '' && image !== 'none' && !fills) this.unsupported.add('background-size')
+    // Faded or turned with the page, it is no longer a plain fill behind it.
+    if (Number(this.style(html, 'opacity') || 1) < 1) this.unsupported.add('opacity')
+    this.paintBackground(painted, page, undefined, page)
+  }
+
+  private hasBackground(box: number): boolean {
+    const image = this.style(box, 'background-image')
+    return (
+      displayColor(this.style(box, 'background-color')) !== null ||
+      (image !== '' && image !== 'none')
+    )
+  }
+
   private paintBox(box: number): void {
     if (this.style(box, 'display') === 'none') return
     this.check(box)
-    if (this.style(box, 'visibility') !== 'visible' || PAGE_BOXES.has(this.nodeName(box))) return
+    if (this.style(box, 'visibility') !== 'visible' || this.isBare(box)) return
     const rect = this.rect(box)
     if (rect[2] <= 0 || rect[3] <= 0) return
     const radii = this.radii(box, rect)
@@ -321,9 +374,9 @@ class Converter {
     for (const shadow of [...(shadows ?? [])].reverse()) {
       if (!shadow.inset) this.ops.push({ op: 'shadow', rect, radii, ...shadow })
     }
-    this.paintBackground(box, rect, radii)
     const widths = this.borderWidths(box)
     const padding = outsetRect(rect, -widths[0], -widths[1], -widths[2], -widths[3])
+    if (box !== this.pageBackground) this.paintBackground(box, rect, radii, padding)
     const paddingRadii = outsetRadii(radii, -widths[0], -widths[1], -widths[2], -widths[3])
     for (const shadow of [...(shadows ?? [])].reverse()) {
       if (shadow.inset)
@@ -333,7 +386,13 @@ class Converter {
     this.paintBorder(box, rect, radii, widths, padding, paddingRadii)
   }
 
-  private paintBackground(box: number, rect: DisplayRect, radii: DisplayRadii | undefined): void {
+  /** Paints a box's background over `rect`, its images placed in `area`, the padding box. */
+  private paintBackground(
+    box: number,
+    rect: DisplayRect,
+    radii: DisplayRadii | undefined,
+    area: DisplayRect
+  ): void {
     const color = displayColor(this.style(box, 'background-color'))
     if (color) this.ops.push({ op: 'fill', rect, radii, paint: color })
     const image = this.style(box, 'background-image')
@@ -346,8 +405,6 @@ class Converter {
       this.unsupported.add('background-size')
       return
     }
-    const widths = this.borderWidths(box)
-    const area = outsetRect(rect, -widths[0], -widths[1], -widths[2], -widths[3])
     // The first layer listed lies on top.
     for (const layer of layers.reverse()) {
       const gradient = gradientOf(layer, area)
@@ -385,12 +442,16 @@ class Converter {
     const chosen = this.nodes.currentSourceURL
     const at = chosen?.index.indexOf(node) ?? -1
     if (chosen && at >= 0) return this.strings[chosen.value[at]] || null
+    return this.attribute(node, 'src') || null
+  }
+
+  private attribute(node: number, name: string): string | undefined {
     const attributes = this.nodes.attributes?.[node] ?? []
     for (let index = 0; index + 1 < attributes.length; index += 2) {
-      if (this.strings[attributes[index]] === 'src')
-        return this.strings[attributes[index + 1]] || null
+      // An empty value has no string of its own.
+      if (this.strings[attributes[index]] === name) return this.strings[attributes[index + 1]] ?? ''
     }
-    return null
+    return undefined
   }
 
   private paintBorder(
@@ -425,7 +486,7 @@ class Converter {
   }
 
   private paintOutline(box: number): void {
-    if (this.style(box, 'visibility') !== 'visible' || PAGE_BOXES.has(this.nodeName(box))) return
+    if (this.style(box, 'visibility') !== 'visible' || this.isBare(box)) return
     const style = this.style(box, 'outline-style')
     const width = pixels(this.style(box, 'outline-width')) ?? 0
     if (style === '' || style === 'none' || width <= 0) return

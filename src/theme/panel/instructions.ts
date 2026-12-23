@@ -2,8 +2,8 @@ import { tv } from 'tailwind-variants'
 
 /**
  * The instructions panel: what agents know, in three groups. Skills, then the rules they always
- * read, then the documents they are given on request. A pill glides to the open row and follows
- * the pointer, as in the page list.
+ * read, then the documents they are given on request. A pill slides to the open row, as
+ * in the page list.
  */
 export const instructionsPanel = tv({
   slots: {
@@ -13,7 +13,7 @@ export const instructionsPanel = tv({
     heading: 'flex h-8 items-center gap-1.5 px-2 text-xs font-semibold text-surface',
     count: 'font-normal text-muted tabular-nums',
     add: '-me-1 ms-auto size-6 rounded-md',
-    row: 'flex h-7 items-center gap-1 rounded-md pr-1 text-xs text-surface data-active:text-row-selected-text',
+    row: 'flex h-7 items-center gap-1 rounded-md pr-1 text-xs text-surface transition-colors not-data-active:hover:bg-hover data-active:text-row-selected-text',
     open: 'flex h-7 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md pl-2 text-left outline-none focus-visible:ring-1 focus-visible:ring-panel-focus',
     name: 'min-w-0 flex-1 truncate',
     command: 'font-mono',
