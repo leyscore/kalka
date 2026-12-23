@@ -75,9 +75,12 @@ useHomeFocus(() => field.value?.focus())
  */
 const inFront = computed(() => activeTab.value?.kind === 'home')
 const kept = ref('')
+/** The link being opened, which is used up as soon as its design covers Home. */
+let opening: string | null = null
 watch(inFront, async (shown) => {
   if (!shown) {
-    kept.value = field.value?.draft() ?? ''
+    const draft = field.value?.draft() ?? ''
+    kept.value = opening !== null && parseDocumentURL(draft)?.href === opening ? '' : draft
     return
   }
   await nextTick()
@@ -102,9 +105,17 @@ const hint = computed(() => {
 })
 
 async function openLink(url: URL, as: 'copy' | 'system'): Promise<void> {
-  await (as === 'copy' ? startFromURL(url) : startSystemFromURL(url))
-  await nextTick()
-  kept.value = ''
+  opening = url.href
+  try {
+    await (as === 'copy' ? startFromURL(url) : startSystemFromURL(url))
+    await nextTick()
+  } catch (failure) {
+    // Home may be left meanwhile; the link waits there to be tried again.
+    if (!inFront.value) kept.value ||= url.href
+    throw failure
+  } finally {
+    opening = null
+  }
 }
 
 function send(request: string, typed = request): void {

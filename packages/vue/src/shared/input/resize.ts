@@ -84,7 +84,9 @@ function placeDescendants(d: DragResize, rect: Rect, editor: Editor) {
   const { inside, before, nodeId } = d
   if (!inside || before.width <= 0 || before.height <= 0) return
   const placed = computeConstrainedResizeChanges(editor.graph, nodeId, before, rect, inside)
+  d.placed ??= new Set()
   for (const [id, changes] of placed) {
+    d.placed.add(id)
     const layer = inside.get(id)
     const reflowed =
       layer &&

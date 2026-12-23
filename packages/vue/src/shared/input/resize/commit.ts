@@ -171,11 +171,17 @@ function commitInPage(d: DragResize, resized: Partial<SceneNode>, editor: Editor
   editor.requestRepaint()
 }
 
-/** Puts the layers back as they were at the press. */
+/**
+ * Puts the layers back as they were at the press. Those that a page kept as it was written has
+ * laid out meanwhile stay where it put them: given their old boxes, they would be drawn as if a
+ * gesture held them there, and the page measured again around them without end.
+ */
 function endPreview(d: DragResize, { graph }: Editor) {
   graph.updateNodePreview(d.nodeId, boxBefore(d))
-  for (const [id, before] of d.inside ?? [])
+  for (const [id, before] of d.inside ?? []) {
+    if (graph.getNode(id)?.writtenElement != null && !d.placed?.has(id)) continue
     graph.updateNodePreview(id, { ...before, style: { ...before.style } })
+  }
 }
 
 function commitResizedLayer(d: DragResize, editor: Editor) {
