@@ -1,6 +1,7 @@
 import {
   animationKeyframesCSS,
-  BARE_BODY_CSS,
+  answerColorScheme,
+  colorSchemeCSS,
   CLIP_CSS,
   encodedImageDataURL,
   FRAME_CSS,
@@ -12,10 +13,12 @@ import {
   offlineCSS,
   STILL_CSS,
   takeOffline,
-  UNTRANSFORMED_CSS
+  UNTRANSFORMED_CSS,
+  type ColorScheme
 } from '@kalka/dom-css/export'
 import {
   WRITTEN_ELEMENT_ATTR,
+  WRITTEN_BARE_BODY_CSS,
   WRITTEN_PAGE_CSS,
   writtenMarkup,
   type SceneGraph,
@@ -122,7 +125,7 @@ export interface WrittenPage {
 export type PageShowing =
   | { in: 'frame'; plays: boolean }
   /** Playing in a document that is not its own, `rem` being the font size of its root. */
-  | { in: 'presenter'; rem: number }
+  | { in: 'presenter'; rem: number; scheme: ColorScheme }
 
 const AT_REST: PageShowing = { in: 'frame', plays: false }
 
@@ -158,9 +161,11 @@ export function writtenPage(
   }
   if (!root) return null
   fillImages(page, graph)
+  const scheme = showing.in === 'presenter' ? showing.scheme : 'light'
   for (const part of [page, ...roots]) {
     takeOffline(part)
-    rewriteSheets(part, offlineCSS)
+    answerColorScheme(part, scheme)
+    rewriteSheets(part, (css) => colorSchemeCSS(offlineCSS(css), scheme))
   }
   // A clip at rest shows its first frame, once it has it.
   for (const clip of page.querySelectorAll('video')) clip.preload = 'auto'
@@ -172,7 +177,7 @@ export function writtenPage(
   if (root !== page.body) {
     const bare = page.createElement('style')
     bare.setAttribute(PAGE_STYLE_ATTR, '')
-    bare.textContent = BARE_BODY_CSS
+    bare.textContent = WRITTEN_BARE_BODY_CSS
     page.head.append(bare)
   }
   return { page, root }

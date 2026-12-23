@@ -12,6 +12,7 @@ export type { HairlineScale } from './hairlines'
 export { canTakeHTMLTag, defaultTagForNode, imageSourceURL, tagForNode } from './tags'
 export { exportHTMLBundle } from './bundle'
 export { encodedImageDataURL, imageDataURL, mediaURL } from './data-url'
+export { answerColorScheme, colorSchemeCSS, type ColorScheme } from '../runtime/color-scheme'
 export { offlineCSS, takeOffline } from '../runtime/offline'
 export { escapeAttribute } from './markup-text'
 export { hideOpened, isElementOpen, openElement } from '../runtime/open'
@@ -37,7 +38,6 @@ export {
 } from './canvas/markup'
 export { measureLayerBoxes, type MeasuredGeometry } from './canvas/measure'
 export {
-  BARE_BODY_CSS,
   CLIP_CSS,
   createWrittenPages,
   FRAME_CSS,

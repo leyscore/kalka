@@ -149,3 +149,40 @@ test('an element written alone grows with its words, on one line', async ({ page
   await expect.poll(async () => (await size())?.width).toBeGreaterThan((before?.width ?? 0) + 100)
   expect((await size())?.height).toBe(before?.height)
 })
+
+for (const [what, html] of [
+  ['one element', '<main><h1>Bread</h1><p>Open daily</p></main>'],
+  ['several', '<h1>Bread</h1><p>Open daily</p>']
+])
+  test(`a page of ${what} that starts with a heading shows to its end`, async ({ page }) => {
+    await writePage(page, html)
+    const shown = await page.evaluate(() => {
+      const frame = document.querySelector<HTMLIFrameElement>('iframe[data-kalka-artboard]')
+      const last = frame?.contentDocument?.querySelector('p')?.getBoundingClientRect()
+      const first = frame?.contentDocument?.querySelector('h1')?.getBoundingClientRect()
+      return { top: first?.top ?? 0, bottom: last?.bottom ?? 0, height: frame?.clientHeight ?? 0 }
+    })
+    // The margin above the heading is in the page, and so are the last words.
+    expect(shown.top).toBeGreaterThan(10)
+    expect(shown.bottom).toBeLessThanOrEqual(shown.height)
+  })
+
+test('a page is drawn as in light on a machine that is dark', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await writePage(
+    page,
+    `<style>:root { color-scheme: light dark } p { color: light-dark(#010203, white) }
+    @media (prefers-color-scheme: dark) { h1 { color: white } }</style>
+    <main><h1>Bread</h1><p>Open daily</p></main>`
+  )
+  const colors = await page.evaluate(() => {
+    const doc = document.querySelector<HTMLIFrameElement>(
+      'iframe[data-kalka-artboard]'
+    )?.contentDocument
+    return ['h1', 'p'].map((tag) => {
+      const element = doc?.querySelector(tag)
+      return element && doc?.defaultView?.getComputedStyle(element).color
+    })
+  })
+  expect(colors).toEqual(['rgb(0, 0, 0)', 'rgb(1, 2, 3)'])
+})

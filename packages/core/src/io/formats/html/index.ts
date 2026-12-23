@@ -16,6 +16,7 @@ import { exportWebFontFaceAssets } from '#core/text/web-font/assets'
 import { resolveHTMLImageReferences } from '#core/tools/html/images'
 
 import { loadedFontFaceAssets, withProjectFonts } from './fonts'
+import { markedPage } from './marked'
 import { vectorElement } from './vectors'
 
 /** What places a layer inside its parent, which an exported page does not have. */
@@ -37,18 +38,16 @@ function unplaced(projected: DesignDocument): DesignDocument {
   return projected
 }
 
-/**
- * The code the one exported layer was written as, when that is the page to give: Tailwind or
- * layer ids are asked of what Kalka writes itself.
- */
+/** The code the one exported layer was written as, when that is the page to give. */
 function writtenCode(
   graph: SceneGraph,
   nodeIds: readonly string[],
   { html, style, sourceIds }: HTMLExportOptions
 ): string | undefined {
-  if (html !== 'standalone' || style === 'tailwind' || sourceIds) return undefined
-  const written = nodeIds.length === 1 ? graph.getNode(nodeIds[0])?.written : undefined
-  return written ? resolveHTMLImageReferences(graph, written.html) : undefined
+  if (html !== 'standalone' || style === 'tailwind') return undefined
+  const artboard = nodeIds.length === 1 ? graph.getNode(nodeIds[0]) : undefined
+  const code = artboard && sourceIds ? markedPage(graph, artboard) : artboard?.written?.html
+  return code === undefined ? undefined : resolveHTMLImageReferences(graph, code)
 }
 
 /** What every layer of a page is written with. */
