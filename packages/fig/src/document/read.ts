@@ -212,6 +212,8 @@ export function createArchiveDocumentReader(bytes: ArrayBuffer, pageIds?: Ids) {
     images,
     /** The fonts Kalka saved with the document. */
     fonts: readProjectFontFiles(new Map(archive.kalkaFiles)),
+    /** The code of the pages written as HTML. */
+    writtenPages: archive.writtenPages,
     /** The headers of all records, deleted ones too, which a save numbers new records after. */
     records: nodeChanges,
     /** Reads the layers that need no record but their own; the engine opens on first use. */

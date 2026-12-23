@@ -13,6 +13,12 @@ import {
 import { renamedMetaJSON } from './archive-meta'
 import { canvasWithFigmaBlurs, FIG_CANVAS_COMMENT } from './older-blurs'
 import { hasPNGSignature } from './thumbnail'
+import {
+  decodeWrittenPages,
+  encodeWrittenPages,
+  WRITTEN_PAGES_FILE,
+  type WrittenPage
+} from './written-pages'
 
 /** Where an archive keeps files of Kalka's own, such as a document's fonts; Figma ignores them. */
 export const KALKA_ARCHIVE_PREFIX = 'kalka/'
@@ -39,7 +45,12 @@ interface FigArchiveResources {
   metaJSON: string | null
 }
 
-export interface FigParseResult extends FigArchiveResources {
+/** The pages written as HTML whose code an archive has, when it still goes with its records. */
+interface KeptCode {
+  writtenPages: WrittenPage[]
+}
+
+export interface FigParseResult extends FigArchiveResources, KeptCode {
   nodeChanges: NodeChange[]
   blobs: Uint8Array[]
   figKiwiVersion: number
@@ -51,6 +62,7 @@ export interface FigParseResult extends FigArchiveResources {
 
 /** An opened `.fig` whose message is left undecoded, for a save that copies most of it. */
 export type FigArchiveParts = FigArchiveResources &
+  KeptCode &
   Omit<FigKiwiPayload, 'version'> & {
     figKiwiVersion: number
   }
@@ -68,6 +80,8 @@ export interface WriteFigArchiveInput {
   images?: FigImageEntry[]
   metaJSON: string
   thumbnailPNG: Uint8Array
+  /** The code of the pages written as HTML. */
+  writtenPages?: WrittenPage[]
 }
 
 /** The files directly or further below one of `folders`, by their path below it. */
@@ -134,6 +148,23 @@ function openFigFile(bytes: Uint8Array): {
   return { canvas: unnamedCanvas(files), resources: () => resourcesOf(files) }
 }
 
+function writtenPagesIn(
+  { kalkaFiles }: FigArchiveResources,
+  records: () => Uint8Array | undefined
+): WrittenPage[] {
+  return decodeWrittenPages(new Map(kalkaFiles).get(WRITTEN_PAGES_FILE), records)
+}
+
+/** The files an archive keeps for the code of these pages: none without any. */
+export function writtenPagesEntries(
+  records: Uint8Array,
+  pages: readonly WrittenPage[] = []
+): FigImageEntry[] {
+  if (pages.length === 0) return []
+  const name = `${KALKA_ARCHIVE_PREFIX}${WRITTEN_PAGES_FILE}`
+  return [{ name, data: encodeWrittenPages(records, pages) }]
+}
+
 /**
  * Opens a `.fig`, whether a zip or the bare canvas older files are. The types in `headers` come
  * with only the fields it lists, until `decodeWhole` is asked for the rest.
@@ -144,7 +175,9 @@ export function parseFigBuffer(
 ): FigParseResult {
   const file = openFigFile(new Uint8Array(buffer))
   const decoded = decodeFigKiwiCanvas(file.canvas, options)
-  return { ...decoded, ...file.resources() }
+  const resources = file.resources()
+  const records = () => parseFigKiwiContainer(file.canvas)?.dataRaw
+  return { ...decoded, ...resources, writtenPages: writtenPagesIn(resources, records) }
 }
 
 export function readFigArchiveParts(buffer: ArrayBuffer): FigArchiveParts {
@@ -152,7 +185,9 @@ export function readFigArchiveParts(buffer: ArrayBuffer): FigArchiveParts {
   const container = parseFigKiwiContainer(file.canvas)
   if (!container) throw new Error('Invalid fig-kiwi container')
   const { schemaDeflated, dataRaw, version: figKiwiVersion } = container
-  return { schemaDeflated, dataRaw, figKiwiVersion, ...file.resources() }
+  const resources = file.resources()
+  const writtenPages = writtenPagesIn(resources, () => dataRaw)
+  return { schemaDeflated, dataRaw, figKiwiVersion, ...resources, writtenPages }
 }
 
 /** A canvas as an archive stores it, with the comment that tells how strong its blurs are. */
@@ -194,5 +229,7 @@ export function writeFigArchive(input: WriteFigArchiveInput): Uint8Array {
     [META_NAME]: new TextEncoder().encode(input.metaJSON)
   }
   for (const { name, data } of input.images ?? []) entries[name] = stored(data)
+  for (const { name, data } of writtenPagesEntries(input.kiwiData, input.writtenPages))
+    entries[name] = data
   return zipSync(entries)
 }
