@@ -4,11 +4,11 @@ Every field to fill, in the order the dashboard asks for it. Copy each block as 
 
 ## Package
 
-Upload `extension/release/kalka-snapshot-0.2.0.zip`.
+Upload `extension/release/kalka-snapshot-0.2.1.zip`.
 
 To rebuild it: `bun run --cwd extension package`.
 
-**Publish 0.2.0 together with Kalka 0.3.0.** Its copies hold the site's own HTML and CSS, which Kalka 0.2.5 and earlier lay out less well (tablet and phone copies most of all). Submit it for review early with "Publish automatically after it has passed review" unticked, then publish it from the dashboard on the day Kalka 0.3.0 is out. An approved item waits up to 30 days; after that it goes back to a draft.
+**Publish 0.2.1 together with Kalka 0.3.0.** Its copies hold the site's own HTML and CSS, which Kalka 0.2.5 and earlier lay out less well (tablet and phone copies most of all). Submit it for review early with "Publish automatically after it has passed review" unticked, then publish it from the dashboard on the day Kalka 0.3.0 is out. An approved item waits up to 30 days; after that it goes back to a draft.
 
 ## Store listing tab
 
