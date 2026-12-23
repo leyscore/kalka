@@ -82,7 +82,7 @@ test('a copy with the CSS of its site leaves the page it goes in as it was', asy
 const WHOLE_PAGE = `<!doctype html>
 <html>
 <head>
-<style>body { margin: 0; background: rgb(1, 2, 3) } header a:hover { color: blue }
+<style>body { margin: 0; background: black } header a:hover { color: blue }
 header { width: 100vw } @media (max-width: 1250px) { header { padding: 7px } }</style>
 </head>
 <body class="home" data-kalka-source="https://example.com/" data-kalka-width="1200" style="line-height: normal"><header><a href="#">Top</a></header><main>One</main></body>
