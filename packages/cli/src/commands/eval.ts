@@ -1,5 +1,6 @@
 import { defineCommand } from 'citty'
 
+import { keepCodeInStep } from '@kalka/core/editor'
 import { FigmaAPI, flushPendingLayout } from '@kalka/core/figma-api'
 import { compileScript } from '@kalka/core/tools'
 
@@ -47,6 +48,7 @@ export default defineCommand({
     }
 
     const graph = await openDocument(file)
+    keepCodeInStep(graph)
     await measureTextHeadlessly()
     const result = await orStop(() => compileScript(code)(new FigmaAPI(graph)))
     if (result !== undefined) printResult(toData(result))

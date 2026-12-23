@@ -97,13 +97,3 @@ export async function pageFontFaces(html: string): Promise<ProjectFont[]> {
   }
   return [...byFamily.values()]
 }
-
-/** The stylesheets an HTML page links, as written in its `<link rel="stylesheet">` tags. */
-export function linkedStylesheets(html: string): string[] {
-  const parsed = new DOMParser().parseFromString(html, 'text/html')
-  return compact(
-    Array.from(parsed.querySelectorAll<HTMLLinkElement>('link[rel~="stylesheet" i][href]')).map(
-      (link) => link.getAttribute('href')
-    )
-  )
-}
