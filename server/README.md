@@ -30,7 +30,7 @@ The self-hosted server for [Kalka](https://kalka.design), the design editor whos
 2. Keep or change the names Cloudflare suggests. In **KALKA_SETUP_CODE**, type a code of your own (for example the output of `openssl rand -hex 16`) and keep it.
 3. Click **Create and deploy**. Cloudflare copies the `server/` folder into a repository of your own GitHub account, creates the server and gives it an address such as `https://kalka-server.your-name.workers.dev`.
 4. Open that address, enter the setup code, and create the first administrator.
-5. In Kalka, open **Settings › Server**, enter the address and sign in.
+5. In Kalka, open **Settings › Account**, enter the address and sign in.
 
 Every push to your copy of the repository redeploys the server. To get updates, sync your copy with this repository on GitHub.
 

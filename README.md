@@ -29,16 +29,20 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/leyscore/kalka/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/leyscore/kalka?include_prereleases&style=flat-square&labelColor=121214&color=2F5BEA&label=release"></a>
+  <a href="https://github.com/leyscore/kalka/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/leyscore/kalka?style=flat-square&labelColor=121214&color=2F5BEA&label=release"></a>
   <a href="https://github.com/leyscore/kalka/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/leyscore/kalka?style=flat-square&labelColor=121214&color=2F5BEA&logo=github"></a>
   <a href="LICENSE"><img alt="App license: MIT" src="https://img.shields.io/badge/app-MIT-2F5BEA?style=flat-square&labelColor=121214"></a>
   <a href="server/LICENSE"><img alt="Server license: AGPL-3.0" src="https://img.shields.io/badge/server-AGPL--3.0-2F5BEA?style=flat-square&labelColor=121214"></a>
   <a href="https://kalka.design/docs"><img alt="Docs in nine languages" src="https://img.shields.io/badge/docs-9%20languages-2F5BEA?style=flat-square&labelColor=121214"></a>
   <a href="https://x.com/bedleybuilds"><img alt="Follow on X" src="https://img.shields.io/badge/follow-@bedleybuilds-2F5BEA?style=flat-square&labelColor=121214&logo=x"></a>
-  <img alt="Status: beta" src="https://img.shields.io/badge/status-beta-2F5BEA?style=flat-square&labelColor=121214">
 </p>
 
-<p align="center"><img src="assets/screenshots/demo.gif" width="100%" alt="The Kalka editor: the layers panel, a canvas made of real HTML and the properties panel, editing the Learn the basics page"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/editor-dark.webp">
+    <img src="assets/readme/editor.webp" width="100%" alt="The Kalka editor: an agent named Pebble writes a furniture workshop’s home page section by section, then a word of its title and the color of its button are changed by hand">
+  </picture>
+</p>
 
 <table>
   <tr>
@@ -80,14 +84,25 @@
 
 <p align="center">Every layer is an element the browser lays out and paints,<br />so flexbox, grid, fonts, shadows and blurs look on the canvas exactly as they will in production.</p>
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/states-dark.webp">
+    <img src="assets/readme/states.webp" width="100%" alt="A button of the page selected: its real tag and class in the layers panel, its hover open on the canvas, and the hover’s background color in the Design panel">
+  </picture>
+</p>
+
 <table>
   <tr>
     <td width="50%"><strong>The layers panel is the DOM.</strong><br />A layer can be an <code>h1</code>, <code>nav</code>, <code>a</code> or <code>button</code> and carry class names; changing a class restyles every layer that has it.</td>
-    <td width="50%"><strong>Breakpoints that share layers.</strong><br />Give an artboard a tablet or phone breakpoint; what you change there is exported as <code>@media</code> rules.</td>
+    <td width="50%"><strong>Written once, kept as written.</strong><br />A page your agent writes keeps its own HTML and CSS. Moving, retyping or recoloring a layer edits that code, and that code is what you export.</td>
   </tr>
   <tr>
-    <td><strong>CSS as written.</strong><br />A layer keeps the CSS you, an import or an agent gave it, such as <code>width: 50%</code> or <code>padding: 1rem</code>.</td>
-    <td><strong>Familiar tools.</strong><br />Components and variants, variables, auto layout, live shaders, icon search and real-time collaboration.</td>
+    <td><strong>Hovers and screen sizes.</strong><br />Open a layer’s hover, focus or pressed look, or its changes on a tablet or a phone, see it on the canvas and edit it there.</td>
+    <td><strong>Real forms, tables and SVG.</strong><br />Type in a field or a cell, add a row, recolor one shape of an icon. The code stays a real form, a real table, a real SVG.</td>
+  </tr>
+  <tr>
+    <td><strong>Tools where you expect them.</strong><br />Move, frame, shapes, pen, text and comment, in the same places as in Figma.</td>
+    <td><strong>A complete editor.</strong><br />Components and variants, variables, auto layout, prototypes, live shaders, icon search and real-time collaboration.</td>
   </tr>
 </table>
 
@@ -100,14 +115,23 @@
   </picture>
 </p>
 
-<p align="center">Kalka ships its own MCP server. Your coding agent writes HTML onto the canvas as editable layers,<br />checks its work with screenshots, and reads what you changed by hand before its next edit.</p>
+<p align="center">Agents write HTML onto the canvas as layers you can edit, look at the picture of what they drew,<br />and read what you changed by hand before their next edit.</p>
 
-- **One click to connect.** Settings → MCP connects Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Codex, Gemini CLI, Antigravity, Kiro, Zed, LM Studio or opencode, or copies the configuration for any other client.
-- **Listed on Glama.** [Kalka's MCP server on Glama](https://glama.ai/mcp/servers/leyscore/kalka) lists every tool with its description and quality score.
-- **Tools agents already understand.** They start with `get_selection` or `get_page_tree`, build with `write_html`, adjust with `update_styles`, and check with `get_screenshot`.
-- **Real content, not placeholders.** The server asks agents to bring in specs, docs or data from the other servers the client has connected.
-- **Design skills built in.** Seven skills steer agents away from generic, AI-looking pages: `/direction`, `/landing-page`, `/copy`, `/critique`, `/responsive`, `/polish` and `/anti-slop`. Add your own, and give each project its rules and reference documents.
-- **An agent beside the canvas,** in Kalka's own panel: the coding agent already on your computer (Claude Code, Codex, Gemini CLI, Pi) in one click, or your own API key, including local models through LM Studio, Ollama or llama.cpp.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/team-dark.webp">
+    <img src="assets/readme/team.webp" width="100%" alt="Three agents, each with its own name and color, writing a page each of the same website on a full-screen canvas">
+  </picture>
+</p>
+
+- **An agent beside the canvas.** Use the coding agent already on your computer (Claude Code, Codex, Gemini CLI or Pi) in one click, or your own API key, including local models through Ollama or LM Studio.
+- **Several at once.** Two to six agents work in the same file, each on its own screens, with its own name, model and rights. Automatic ones start when a frame is ready, every morning or when you ask.
+- **The next step under each screen.** Select one to ask for three versions, its empty, loading or error state, realistic examples or a review.
+- **You set the limits.** Look only, ask first, auto or full access, with or without the Internet.
+- **Design skills built in.** Eight skills steer agents away from generic, AI-looking pages: `/direction`, `/design-system`, `/landing-page`, `/copy`, `/critique`, `/responsive`, `/polish` and `/anti-slop`. Add your own, and give each project its rules and reference documents.
+- **References before drawing.** Agents can look for real screens in Inspo, Mobbin or Refero, and bring in specs or data from the other MCP servers you connect.
+
+**Already have an agent?** Kalka ships its own MCP server. **Settings › MCP** connects Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Codex, Gemini CLI, Antigravity, Kiro, Zed, LM Studio or opencode, or copies the configuration for any other client. An agent looks with `get_selection` and `get_page_tree`, draws with `write_html`, adjusts with `update_styles`, and the last write returns the picture of the screen with its problems. Every tool is listed [on Glama](https://glama.ai/mcp/servers/leyscore/kalka).
 
 <br />
 
@@ -121,11 +145,11 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/readme/files-dark.webp">
-    <img src="assets/readme/files.webp" width="100%" alt="A Kalka document is a folder: HTML pages, styles.css, tokens.json and assets, next to its stylesheet">
+    <img src="assets/readme/files.webp" width="100%" alt="A Kalka document is a folder: project.json, a pages folder with website.html, styles.css, design-system with tokens.json, and assets/images, next to an excerpt of styles.css">
   </picture>
 </p>
 
-<p align="center">A Kalka document is a folder: one HTML page per page, <code>styles.css</code>, design tokens and assets.<br />Open it in a code editor, or from the Folder panel, and keep its versions with Git from the History panel.</p>
+<p align="center">A Kalka document can be a folder: an HTML file per page, <code>styles.css</code>, design tokens, images and fonts.<br />Open it in a code editor or from the Folder panel, and keep its versions with Git from the History panel.</p>
 
 <br />
 
@@ -136,8 +160,8 @@
   </picture>
 </p>
 
-- **Open what you have.** Figma `.fig` and Pencil `.pen` files, HTML pasted from a web page or a code editor, or a file from a URL. The CSS a layer keeps survives `.fig` round trips.
-- **Export what you drew.** Standalone HTML, Tailwind JSX, Storybook stories, PNG, JPG, SVG and PDF, drawn by the same browser engine as the canvas, from the app or the `kalka` command line.
+- **Open what you have.** Figma `.fig` files, saved back as `.fig`, Pencil `.pen` files, HTML pasted from a code editor, or a web page from its address.
+- **Export what you drew.** HTML with plain CSS or Tailwind, React with Tailwind, Storybook stories, PNG, JPG, WebP, SVG, PDF and PowerPoint, from the app or the `kalka` command line.
 
 <br />
 
@@ -185,7 +209,7 @@
   </tr>
 </table>
 
-<p align="center">Then open <strong>Settings › Server</strong> in Kalka. The <a href="./server/README.md">server guide</a> covers every host; plans for larger teams are on <a href="https://kalka.design/pricing">kalka.design/pricing</a>.</p>
+<p align="center">Then open <strong>Settings › Account</strong> in Kalka and enter the address of your server. The <a href="./server/README.md">server guide</a> covers every host; plans for larger teams are on <a href="https://kalka.design/pricing">kalka.design/pricing</a>.</p>
 
 <br />
 
@@ -217,6 +241,7 @@ bun run package:desktop   # DMG and ZIP on macOS, installer on Windows, AppImage
 | Layer         | Tech                                                         |
 | ------------- | ------------------------------------------------------------ |
 | Canvas        | Browser DOM and CSS; CanvasKit (Skia WASM) for raster export |
+| Engine        | Rust compiled to WebAssembly, in `packages/engine`           |
 | UI            | Vue 3, Reka UI, Tailwind CSS 4                               |
 | File formats  | Kalka folder (HTML, CSS, JSON), `.fig` (Kiwi + Zstd + ZIP)   |
 | Collaboration | Trystero (WebRTC P2P) + Yjs (CRDT)                           |
@@ -263,7 +288,7 @@ It does: what the agent writes is HTML and CSS. Kalka adds a canvas where you se
 <details>
 <summary><strong>Is my work locked in?</strong></summary>
 <br />
-No. A document is a folder of HTML, CSS and JSON on your disk, which any code editor opens and Git versions. You can also keep documents in your own S3-compatible bucket: AWS S3, Cloudflare R2, Backblaze B2 or a self-hosted MinIO.
+No. A document can be a folder of HTML, CSS and JSON on your disk, which any code editor opens and Git versions. You can also keep documents in your own S3-compatible bucket: AWS S3, Cloudflare R2, Backblaze B2 or a self-hosted MinIO.
 </details>
 
 <details>
@@ -275,7 +300,7 @@ The canvas is laid out by a real browser engine, and Electron ships the same eng
 <details>
 <summary><strong>What is not there yet?</strong></summary>
 <br />
-Builds are not signed, macOS is the most tested platform, and complex <code>.fig</code> files can still import with differences. <a href="https://github.com/leyscore/kalka/issues">Tell us what breaks.</a>
+The Windows installer is not signed, macOS is the most tested platform, and complex <code>.fig</code> files can still import with differences. <a href="https://github.com/leyscore/kalka/issues">Tell us what breaks.</a>
 </details>
 
 <br />
