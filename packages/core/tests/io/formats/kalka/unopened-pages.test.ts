@@ -92,7 +92,7 @@ describe('a .fig saved as .kalka before all of its pages were opened', () => {
     // As the folder was written before: from the layers in memory, with nothing on the others.
     const emptied = await readFigFile(await threePages())
     for (const page of emptied.getPages().slice(1))
-      for (const id of [...page.childIds]) emptied.deleteNode(id)
+      for (const id of page.childIds) emptied.deleteNode(id)
     const before = asMap(await writeKalkaFolder(emptied))
     const written = keepUnchangedKalkaFiles(graph, await writeKalkaFolder(graph), before)
     expect(layersByPage(readKalkaFolder(asMap(written)))).toEqual(WHOLE)

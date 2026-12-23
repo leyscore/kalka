@@ -22,7 +22,7 @@ describe('a version put back in a .fig whose other pages were never opened', () 
     const graph = await openSiteOnFirstPage()
     const version = readKalkaArchive(await writeKalkaArchive(graph))
     for (const page of version.getPages().slice(1))
-      for (const id of [...page.childIds]) version.deleteNode(id)
+      for (const id of page.childIds) version.deleteNode(id)
 
     replaceDocumentContent(graph, version)
     expect(layersByPage(readKalkaArchive(await writeKalkaArchive(graph)))).toEqual(SITE_LAYERS)
