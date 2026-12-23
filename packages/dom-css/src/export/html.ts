@@ -1,5 +1,3 @@
-import { twirl } from 'twirlwind'
-
 import type { DesignDocument, DesignElement, DesignNode } from '../types'
 import {
   attributeWords,
@@ -11,6 +9,7 @@ import {
 } from './markup-text'
 import { childIndent, indentsChildren } from './pretty'
 import { styleToCSS } from './sharing'
+import { styleUtilities } from './utilities/names'
 
 export interface SerializeHTMLOptions {
   /** Where an element's own style goes: its `style` attribute, or utilities in its `class`. */
@@ -21,15 +20,6 @@ export interface SerializeHTMLOptions {
   pretty?: boolean
   /** How deep the document's top elements sit when pretty, for a page that wraps them. */
   depth?: number
-}
-
-/** The Tailwind utilities that draw an element's own style. */
-export function styleUtilities(
-  { inlineStyle = {} }: DesignElement,
-  themeVariables: readonly string[]
-): string {
-  const css = styleToCSS(inlineStyle)
-  return css && twirl(css, { theme: { variables: themeVariables } })
 }
 
 /** Writes nodes into one string, piece by piece, so nesting never copies what is inside again. */
@@ -47,9 +37,9 @@ class HTMLWriter {
   #attributes(element: DesignElement): Record<string, string | undefined> {
     const { attrs } = element
     if (this.#themeVariables) {
-      const utilities = styleUtilities(element, this.#themeVariables)
-      if (!utilities) return attrs
-      return { ...attrs, style: undefined, class: joinClasses(attrs.class, utilities) }
+      const utilities = styleUtilities(element.inlineStyle ?? {}, this.#themeVariables)
+      if (utilities.length === 0) return attrs
+      return { ...attrs, style: undefined, class: joinClasses(attrs.class, utilities.join(' ')) }
     }
     const css = element.inlineStyle ? styleToCSS(element.inlineStyle) : ''
     return css ? { ...attrs, style: css } : attrs

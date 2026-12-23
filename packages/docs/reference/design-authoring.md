@@ -2,7 +2,7 @@
 
 # Kalka design authoring
 
-This reference describes scene creation, not React DOM output. Use the `render` tool for JSX strings, or import `Frame`, `Text`, and other authoring exports from `@kalka/design-jsx` and render them with `renderTree` from `@kalka/core/design-jsx` in library code. Library exports are not automatically globals in agent `eval`; use only the bindings exposed by that execution environment.
+The elements below make layers, not React DOM. Give the JSX to the `render` tool as text. In a program, import `Frame`, `Text` and the others from `@kalka/design-jsx`, then call `renderTree` from `@kalka/core/design-jsx`. A script run by `eval` does not have these exports as globals; it has only what that environment says it gives.
 
 ## Composition and layout
 

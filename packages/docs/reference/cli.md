@@ -122,7 +122,7 @@ kalka diff create [file] --from <…> --to <…> [options]
 
 ## diff jsx
 
-Structural diff between two nodes as design JSX.
+Show what differs between two layers, written as design JSX.
 
 ```sh
 kalka diff jsx [file] --from <…> --to <…> [options]

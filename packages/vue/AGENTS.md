@@ -28,8 +28,8 @@ A panel that is costly to update and answers the same change as the canvas calls
 
 ## Preview islands
 
-- Preview runs controls as real components, never as canvas simulations: `packages/vue/src/canvas/islands/` renders each top-level layer that holds an instance with a behaviour as DOM in a shadow root over the canvas, projected through `@kalka/dom-css`, and mounts each behaviour's Reka UI primitives on its layers. Typing, focus, and keyboard handling belong to the browser and Reka.
-- Islands only map layers to Reka components. Which layer is a control, part, item, trigger, panel, or input comes from `behaviourControls` and `controlRoles` in `@kalka/dom-css`, which code export shares; never derive roles in Vue (`packages/dom-css/tests/behaviours/controls.test.ts`).
+- In preview a control is the real component, not a drawing that imitates it. `packages/vue/src/canvas/islands/` takes each top-level layer that contains an instance with a behaviour, writes it as DOM with `@kalka/dom-css` in a shadow root above the canvas, and mounts the Reka UI parts of each behaviour on its layers. The browser and Reka take care of focus, typing and keys.
+- An island decides which Reka component goes on a layer, and nothing else. Whether the layer is the control, a part, an item, a trigger, a panel or an input is the answer of `behaviourControls` and `controlRoles` in `@kalka/dom-css`, the same ones code export asks. Vue never works a role out for itself (`packages/dom-css/tests/behaviours/controls.test.ts`).
 - `packages/docs/development/behaviours-and-preview.md` explains how a state becomes a page, and how to add a kind of control.
 - A control in another state shows its other variant, which Core's `resolvePlayState` draws in a copy of the document. A control keeps its element through the change, and a field its focus, because it is known by the path of its layer (`packages/core/tests/editor/play/states.test.ts`, `tests/e2e/components/behaviours.spec.ts`).
 

@@ -5,16 +5,15 @@ import { SceneGraph, withIcon } from '@kalka/scene-graph'
 import { LabelCache } from '#core/canvas/labels/cache'
 
 test('icons on the page go untitled, while frames beside them keep their names', () => {
-  const graph = new SceneGraph()
-  const pageId = graph.getPages()[0].id
-  const frame = graph.createNode('FRAME', pageId, { name: 'Card', width: 200, height: 100 })
-  const icon = graph.createNode('FRAME', pageId, { name: 'cat', x: 300, width: 24, height: 24 })
-  graph.updateNode(icon.id, { pluginData: withIcon(icon, { name: 'mdi:cat' }) })
+  const { graph, pageId, frame, cache, read } = labelledPage()
+  const titled = () => cache.getAllFrames().map(({ nodeId }) => nodeId)
+  const icon = graph.createNode('FRAME', pageId, { width: 24, height: 24 })
+  read()
+  expect(titled()).toEqual([frame.id, icon.id])
 
-  const cache = new LabelCache()
-  cache.update(graph, pageId)
-
-  expect(cache.getAllFrames().map(({ nodeId }) => nodeId)).toEqual([frame.id])
+  graph.updateNode(icon.id, { pluginData: withIcon(icon, { name: 'lucide:star' }) })
+  read()
+  expect(titled()).toEqual([frame.id])
 })
 
 test('labels are found in drawing order wherever they are nested', () => {
