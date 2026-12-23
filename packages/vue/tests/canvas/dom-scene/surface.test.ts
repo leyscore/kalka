@@ -88,7 +88,10 @@ function pictured(resting: RestingSurface, x: number) {
   const onSurface: boolean[] = []
   slot.drawOnSurface = (on) => onSurface.push(on)
   slot.box = { x, y: 0, width: 100.3, height: 100, ink: INK }
-  const source = Reflect.get<object, string>({ canvas: {} }, 'canvas') as HTMLCanvasElement
+  const source = Reflect.get<object, string>(
+    { canvas: { width: 200, height: 200 } },
+    'canvas'
+  ) as HTMLCanvasElement
   slot.picture = { source }
   return { slot, source, onSurface }
 }
