@@ -6,6 +6,7 @@ import type { SceneNode } from '@kalka/scene-graph'
 import { useEditorEvent } from '#vue/editor/events/use'
 import { useSelectionState } from '#vue/editor/selection-state/use'
 import { useSceneComputed } from '#vue/internal/scene-computed/use'
+import { everySelected, someSelected } from '#vue/internal/selected-layers'
 
 /**
  * Which commands the current selection allows, one reactive boolean each, for menus, toolbars and
@@ -17,12 +18,8 @@ export function useSelectionCapabilities() {
   const isSeveral = computed(() => selectedCount.value > 1)
 
   /** Whether there is a selection and every layer of it passes. */
-  function every(test: (node: SceneNode) => boolean) {
-    return useSceneComputed(() => {
-      const nodes = editor.getSelectedNodes()
-      return nodes.length > 0 && nodes.every(test)
-    })
-  }
+  const every = (test: (node: SceneNode) => boolean) =>
+    useSceneComputed(() => everySelected(editor, test))
   const hasOutline = (node: SceneNode) => canMakeBooleanSourceNode(node, editor.graph)
   const canFlatten = every(hasOutline)
 
@@ -97,11 +94,10 @@ export function useSelectionCapabilities() {
       () => isInstance.value && editor.canPushInstanceChanges()
     ),
     canResetAllChanges: useSceneComputed(() =>
-      editor
-        .getSelectedNodes()
-        .some(
-          ({ id, type }) => type === 'INSTANCE' && editor.getInstanceOverrideGroups(id).length > 0
-        )
+      someSelected(
+        editor,
+        ({ id, type }) => type === 'INSTANCE' && editor.getInstanceOverrideGroups(id).length > 0
+      )
     ),
 
     canUndo: inHistory(() => editor.undo.canUndo),
