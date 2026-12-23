@@ -143,6 +143,43 @@ describe.skipIf(browser === null)('copying the HTML and CSS of a site', () => {
     expect(copy?.alone).toEqual(copy?.original)
   })
 
+  test('copies the body as a page of its own, all that its window scrolls', async () => {
+    if (!browser) throw new Error('No browser')
+    const page = await fixturePage(
+      browser,
+      script,
+      `<header>Top</header><main><a href="/x">Go</a></main><footer>End</footer><p-news></p-news>
+      <script>
+        const root = document.querySelector('p-news').attachShadow({ mode: 'open' })
+        root.innerHTML = '<div style="position:absolute;width:1px;height:1px;overflow:hidden">Page</div>'
+      </script>`,
+      `<style>html,body{height:100%}body{margin:0;background:black}main{height:3000px}
+      a:hover{color:red}</style>`
+    )
+    const html = await page.evaluate<string | undefined>(
+      `window.captureSource(document.body).then((copy) => copy?.html)`
+    )
+    expect(html).toStartWith('<!doctype html>')
+    expect(html).toContain('a:hover { color:red }')
+    expect(html).toMatch(/<body [^>]*data-kalka-width="1440"/)
+    expect(html).toMatch(/<body [^>]*min-height: 30\d\dpx/)
+    expect(html).not.toContain('p-news')
+    await page.setContent(html ?? '')
+    const texts = await page.locator('body > *').allTextContents()
+    expect(texts.map((text) => text.trim())).toEqual(['Top', 'Go', 'End'])
+    await page.close()
+  })
+
+  test('has no copy of an element that a component draws', async () => {
+    const copy = await sourceOf(
+      `<div id="root"><p-card></p-card></div><script>
+        document.querySelector('p-card').attachShadow({ mode: 'open' }).innerHTML = '<p>One</p>'
+      </script>`,
+      ''
+    )
+    expect(copy).toBeNull()
+  })
+
   test('leaves on the page what the site keeps for itself', async () => {
     const copy = await sourceOf(
       `<form id="root" onsubmit="go()" data-user="me" data-theme="ink"><input type="hidden" value="token">

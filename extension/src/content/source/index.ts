@@ -52,12 +52,28 @@ function copyAttributes(copy: Element, source: Element): void {
 const isHiddenField = (element: Element) =>
   element instanceof HTMLInputElement && element.type === 'hidden'
 
+/** Whether an element, with what it holds, takes no more room than a pixel. */
+function isUnseen(element: Element): boolean {
+  const inside = [
+    ...(element.shadowRoot?.querySelectorAll('*') ?? []),
+    ...element.querySelectorAll('*')
+  ]
+  return [element, ...inside].every((each) => {
+    const { width, height } = each.getBoundingClientRect()
+    return width * height <= 1 || getComputedStyle(each).clipPath === 'inset(50%)'
+  })
+}
+
 function copyNode(source: Node, copying: Copying): Node | null {
   if (source.nodeType === Node.TEXT_NODE) return source.cloneNode()
   if (!(source instanceof Element) || DROPPED_TAGS.has(source.tagName) || isHiddenField(source))
     return null
-  // What a component draws has style sheets of its own.
-  if (source.shadowRoot) throw new Error('A component draws part of this element.')
+  if (source.shadowRoot) {
+    // Such as what reads a page's new title out to those who cannot see it.
+    if (isUnseen(source)) return null
+    // What a component draws has style sheets of its own.
+    throw new Error('A component draws part of this element.')
+  }
   const replacement = copyReplacement(source, copying.shots)
   if (replacement) {
     if (replacement instanceof HTMLImageElement) copying.images++
@@ -160,6 +176,37 @@ function styleRoot(source: Element, copy: Element, shots: Shots | undefined): vo
 }
 
 /**
+ * What the page's body says as a page of its own: the margin a browser gives it by itself, which
+ * Kalka's pages have none of, and room for all that its window scrolls.
+ */
+function styleBody(body: Element, copy: Element): void {
+  const style = getComputedStyle(body)
+  const { scrollHeight } = document.documentElement
+  const box = body.getBoundingClientRect()
+  const isCut = scrollHeight > innerHeight && box.bottom + scrollY + 1 < scrollHeight
+  const behind = rootDeclarations(body, { wholePage: false, tall: false, backdrop: null }).filter(
+    (declaration) => declaration.startsWith('background-color')
+  )
+  const own = copy.getAttribute('style')?.replace(/;\s*$/, '')
+  const said = [
+    ...(own ? [own] : []),
+    `line-height: ${rootLineHeight(body)}`,
+    ...behind,
+    ...(style.margin === '8px' ? ['margin: 8px'] : []),
+    ...(isCut ? ['height: auto', `min-height: ${scrollHeight}px`] : []),
+    ...(style.overflow === 'visible' ? [] : ['overflow: visible'])
+  ]
+  copy.setAttribute('style', said.join('; '))
+}
+
+/** The copy's code: a whole page for its body, which only a page can hold, or a part of one. */
+function code(copy: Element, sheet: string, links: readonly string[]): string {
+  const head = `${links.map((link) => `${link}\n`).join('')}<style>\n${sheet}\n</style>\n`
+  if (copy.localName !== 'body') return `${head}${copy.outerHTML}`
+  return `<!doctype html>\n<html>\n<head>\n${head}</head>\n${copy.outerHTML}\n</html>`
+}
+
+/**
  * The element with its own HTML and CSS, or null where they cannot give what the page shows: a
  * style sheet hides its rules, a component draws part of it, or its layout needs the page around it.
  */
@@ -170,12 +217,17 @@ export async function captureSource(element: Element, shots?: Shots): Promise<Ca
   try {
     const copy = copyNode(element, copying)
     if (!(copy instanceof Element)) return null
-    place.body.append(copy)
+    const isPage = element === document.body
+    if (isPage) place.body.replaceWith(copy)
+    else place.body.append(copy)
     const { copies } = copying
-    const width = Math.round(element.getBoundingClientRect().width)
+    const width = isPage
+      ? document.documentElement.clientWidth
+      : Math.round(element.getBoundingClientRect().width)
     const sheets = await pageSheets()
     const rules = sourceRules(sheets, element, copy, copies, width >= innerWidth * FILLS_WINDOW)
-    styleRoot(element, copy, shots)
+    if (isPage) styleBody(element, copy)
+    else styleRoot(element, copy, shots)
     const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
     const written = withDefaultRem(rules.css.join('\n'), rem)
     for (const each of copies.values()) {
@@ -203,7 +255,7 @@ export async function captureSource(element: Element, shots?: Shots): Promise<Ca
     bringSprites(copies)
     const sheet = [css, ...extra].join('\n').replaceAll('</', '<\\/')
     return {
-      html: `${links.map((link) => `${link}\n`).join('')}<style>\n${sheet}\n</style>\n${copy.outerHTML}`,
+      html: code(copy, sheet, links),
       layers: copies.size,
       images: copying.images,
       fonts: [...families(copies)].filter((family) => faces.some((face) => face.includes(family))),

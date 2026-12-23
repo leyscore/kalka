@@ -64,8 +64,8 @@ export async function layersOfExternalHTML(
   const isPage = isWholePage(html)
   const [, copiedWidth] = /<[a-z][^>]*\sdata-kalka-width="(\d+)"/i.exec(html) ?? []
   const reading = await readWrittenImport(document, isPage ? html : copiedPart(html), {
-    pageWidth: isPage ? PAGE_VIEWPORT_WIDTH : undefined,
     // Rules for other widths are read as on the site.
+    pageWidth: isPage ? Number(copiedWidth) || PAGE_VIEWPORT_WIDTH : undefined,
     windowWidth: copiedWidth ? Number(copiedWidth) : undefined
   })
   if (!reading) return null
