@@ -1,9 +1,12 @@
 import { watchDebounced } from '@vueuse/core'
 
+import { createGestureRest } from '@/app/runtime/gesture-rest'
 import { createLatestRunner } from '@/app/runtime/latest'
 
 /** A document saves itself this long after its last edit. */
 const QUIET_MS = 3000
+/** A save that comes due during a gesture waits for its end, this long at most. */
+const GESTURE_WAIT_MS = 5000
 
 export interface AutosaveOptions {
   /** A counter that grows with each edit, but not when layout or fonts move things. */
@@ -34,9 +37,8 @@ export function createAutosave({ revision, isDue, save, onFailure }: AutosaveOpt
     }
   }, warn)
 
-  const stopWatching = watchDebounced(revision, () => void saves.run().catch(warn), {
-    debounce: QUIET_MS
-  })
+  const atRest = createGestureRest(() => void saves.run().catch(warn), GESTURE_WAIT_MS)
+  const stopWatching = watchDebounced(revision, () => atRest.run(), { debounce: QUIET_MS })
 
   return {
     /** Saves now if there is something to save. */
@@ -45,6 +47,7 @@ export function createAutosave({ revision, isDue, save, onFailure }: AutosaveOpt
     isFailing: () => failing,
     dispose(): void {
       stopWatching()
+      atRest.cancel()
       saves.stop()
     }
   }
