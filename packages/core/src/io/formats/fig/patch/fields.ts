@@ -14,7 +14,7 @@ import { guidToString } from '@kalka/kiwi/fig/guid'
 import type { SceneGraph } from '@kalka/scene-graph'
 
 import { FigRecordWriter } from '#core/io/formats/fig/record-writer'
-import { cloneSceneGraphForFigExport } from '#core/kiwi/fig/parse/transfer'
+import { withSceneGraphCopy } from '#core/kiwi/fig/parse/transfer'
 import { archiveBaseline, type ArchiveBaseline } from '#core/kiwi/fig/session/archive-changes'
 
 /** Writes the records of these layers, as the patch writes the document's. */
@@ -27,18 +27,16 @@ export type RecordWriter = (
 const VARIABLE_TYPES = new Set(['VARIABLE', 'VARIABLE_SET'])
 
 /**
- * The document as the archive holds it, for the pages that have loaded: a copy with the layers
- * edits changed as they were, without the layers added since, and with the variables and settings
- * it opened with. It shares the rest with the document, which it does not write to.
+ * Makes a copy of the document the document as the archive holds it, for the pages that have
+ * loaded: the layers edits changed are as they were, those added since are gone, and it has the
+ * variables and settings it opened with. The rest it shares with the document stays as it is.
  */
-function archivedGraph(source: SceneGraph, baseline: ArchiveBaseline): SceneGraph {
-  const graph = cloneSceneGraphForFigExport(source)
+function restoreArchived(graph: SceneGraph, baseline: ArchiveBaseline): void {
   for (const id of baseline.created) graph.deleteNodeRaw(id)
   for (const node of baseline.before.values()) graph.setNodeRaw(structuredClone(node))
   graph.instanceIndex = new Map()
   graph.indexInstances()
   Object.assign(graph, structuredClone(baseline.settings))
-  return graph
 }
 
 /** The records the archived document writes, by GUID, for the records of these layers. */
@@ -52,16 +50,18 @@ async function baselineRecords(
 ): Promise<Map<string, NodeChange> | null> {
   const baseline = archiveBaseline(source)
   if (!baseline) return null
-  const graph = archivedGraph(source, baseline)
-  const writer = await FigRecordWriter.create(graph, runtime, { info, recordOwners })
-  // A layer loaded after an edit has no state before it to compare with, so it is written whole.
-  const ids = new Set(
-    [...guids].flatMap((guid) => {
-      const id = recordOwners.get(guid)
-      return id && graph.hasNode(id) && !baseline.loadedAfterEdits.has(id) ? [id] : []
-    })
-  )
-  const records = write(writer, ids, info)
+  const records = await withSceneGraphCopy(source, async (graph) => {
+    restoreArchived(graph, baseline)
+    const writer = await FigRecordWriter.create(graph, runtime, { info, recordOwners })
+    // A layer loaded after an edit has no state before it to compare with, so it is written whole.
+    const ids = new Set(
+      [...guids].flatMap((guid) => {
+        const id = recordOwners.get(guid)
+        return id && graph.hasNode(id) && !baseline.loadedAfterEdits.has(id) ? [id] : []
+      })
+    )
+    return write(writer, ids, info)
+  })
   if (!records) return null
   return new Map(
     records.flatMap((record) => (record.guid ? [[guidToString(record.guid), record]] : []))
