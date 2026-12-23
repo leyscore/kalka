@@ -84,6 +84,7 @@
 - Selecting everything on a page and moving it follows the pointer in files of tens of thousands of layers: the screens are taken to their new place as they are, and a whole page moves as one picture instead of being gone through layer by layer. Letting go of them, and undoing the move, takes a fraction of the time.
 - Dragging a layer on a page of a hundred thousand no longer starts with a stutter: finding where it can be dropped, and naming the pictures of the screens, are prepared in short steps while nothing else goes on.
 - A page whose screens hold a hundred thousand layers no longer runs out of memory while its pictures are made.
+- The copy kept in case of a crash, automatic saving and automatic versions no longer stop or slow a drag, a scroll or a zoom: they wait for its end.
 - Selecting thousands of layers, letting go of them after a move and undoing it takes about a third of the time: the panels went through copies of the whole selection several times at each change.
 - A very large document that was only opened no longer stops for a second or two about half a minute later: a version of it was written although nothing had changed.
 - Working on a very large document no longer stops for half a second or more now and then after an edit, while Kalka keeps a draft of it.
@@ -246,6 +247,8 @@
 - A page written or pasted as HTML keeps its body around its one element when the body has a size, a margin, a padding or a layout of its own, or when CSS moves the element: a card centered on a colored screen came in as the card alone, a quarter of it in view.
 - A page whose body has a margin is as wide as its window, with the margin around it, instead of shrinking until nothing was left.
 - A page written as HTML keeps its rules for a phone once you let go of it at that width. Its frame grew to show what the wider layout had sticking out, so the page took itself for a wide one again. The drag writes only the side you dragged in the page's code: the pictures in it no longer get a fixed width, nor lose their background. Undo gives the page its width back.
+- Kalka Snapshot and Open from a URL bring over more of what a page looks like: a gradient inside letters no longer comes in as a filled block, a button in a line of text no longer breaks the line, fields, boxes limited in width and paragraphs keep their size, and text shadows, outlines, columns, floats, tables with single borders and text cut after some lines come along. The copy is also shorter, and leaves out the attributes a site keeps for its scripts.
+- A Kalka Snapshot copy pasted in a page that has its own style sheets keeps the look of its site, instead of taking the page's margins, type or a class of the same name.
 
 ### Performance
 
