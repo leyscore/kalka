@@ -8,8 +8,12 @@ import {
   artboardMarkup,
   artboardSrcdoc,
   createPageLayout,
+  createWrittenPages,
+  giveRoom,
   measureLayerBoxes,
+  measureTextsBesideElements,
   sceneNodeToDesignDocument,
+  writtenPageSize,
   type MeasuredGeometry,
   type PageArtboard,
   type PageFontFace,
@@ -23,6 +27,7 @@ import { fontManager } from '#core/text/fonts'
 import { cssFontFamily } from '#core/text/inter'
 import { collectNodeFontFaces } from '#core/text/requirements'
 
+import { projectCode } from './code'
 import { applyMeasuredLayout, type LayoutEngine } from './engine'
 
 /** Past this much HTML or this many artboards, a layout goes to the page in several requests. */
@@ -49,7 +54,13 @@ const ResultSchema = v.array(
 )
 
 /** The page program, defined once in the page and kept there between requests. */
-const PAGE_LAYOUT = `(globalThis.__kalkaLayout ??= (${createPageLayout.toString()})(${measureLayerBoxes.toString()}))`
+const WRITTEN_PAGES = `(${createWrittenPages.toString()})(${[
+  measureLayerBoxes,
+  writtenPageSize,
+  measureTextsBesideElements,
+  giveRoom
+].join(',')})`
+const PAGE_LAYOUT = `(globalThis.__kalkaLayout ??= (${createPageLayout.toString()})(${measureLayerBoxes.toString()},${WRITTEN_PAGES}))`
 
 /**
  * A page in another process, such as the CLI's render host, reached by evaluating a script there
@@ -136,7 +147,11 @@ export class BrowserLayoutEngine implements LayoutEngine {
   readonly #sentFonts = new Map<string, ArrayBuffer>()
   #failed = false
 
-  constructor(private readonly page: LayoutPage) {}
+  /** `laysOutCode` for a page that also lays out artboards kept as their code, from that code. */
+  constructor(
+    private readonly page: LayoutPage,
+    private readonly options: { laysOutCode?: boolean } = {}
+  ) {}
 
   /** Whether the page stopped answering, so layout no longer happens. */
   get failed(): boolean {
@@ -165,7 +180,7 @@ export class BrowserLayoutEngine implements LayoutEngine {
     )
     if (pending.length === 0) return true
 
-    const projected = pending.flatMap((id) => projectArtboard(graph, id) ?? [])
+    const projected = pending.flatMap((id) => this.#project(graph, id) ?? [])
     const measured = this.#measure(graph, projected)
     if (!measured) {
       this.#failed = true
@@ -180,6 +195,15 @@ export class BrowserLayoutEngine implements LayoutEngine {
       )
     }
     return true
+  }
+
+  /** What the page lays out for an artboard; null for one it can't. */
+  #project(graph: SceneGraph, id: string): PageArtboard | null {
+    const node = graph.getNode(id)
+    if (!node) return null
+    if (!node.written) return projectArtboard(graph, node)
+    // Where a canvas draws the page, it alone lays it out: the layers keep their boxes until then.
+    return this.options.laysOutCode ? projectCode(graph, node, node.written) : null
   }
 
   /** The faces the artboards' text names whose file the page does not have yet, as loaded. */
@@ -266,10 +290,8 @@ function faceChanged(face: LaidOutFace): boolean {
 }
 
 /** An artboard as the canvas builds it, shown even when hidden. */
-function projectArtboard(graph: SceneGraph, id: string): PageArtboard | null {
-  const node = graph.getNode(id)
-  // Drawn from its code, it is laid out by the canvas alone, and keeps its layers' boxes until then.
-  if (!node || node.written) return null
+function projectArtboard(graph: SceneGraph, node: SceneNode): PageArtboard | null {
+  const { id } = node
   const projected = sceneNodeToDesignDocument(graph, id, {
     includeSourceIds: false,
     tokens: false,
