@@ -88,6 +88,16 @@ export interface StatePreviewOptions {
   onEnd: () => void
 }
 
+/** The box of a page, which goes to the edge of its body's margins. */
+function bodyWithMargins(body: HTMLElement): DOMRect {
+  const { top, height } = body.getBoundingClientRect()
+  const style = body.ownerDocument.defaultView?.getComputedStyle(body)
+  const [above, below] = [style?.marginTop, style?.marginBottom].map(
+    (margin) => Number.parseFloat(margin ?? '') || 0
+  )
+  return new DOMRect(0, top - above, body.offsetWidth, height + above + below)
+}
+
 /** Shows the page `previewed` names inside `host`, and nothing while it names none. */
 export function useStatePreview(
   host: Readonly<Ref<HTMLElement | null>>,
@@ -103,9 +113,7 @@ export function useStatePreview(
     frame.style.width = `${width}px`
     frame.style.height = `${writtenWindowHeight(width)}px`
     // What comes in from below would count in the height of a page that plays.
-    const { height } = plays
-      ? artboard
-      : writtenPageSize(doc.body, doc.body.getBoundingClientRect())
+    const { height } = plays ? artboard : writtenPageSize(doc.body, bodyWithMargins(doc.body))
     frame.style.height = `${height}px`
     onHeight(height)
   }

@@ -1,3 +1,4 @@
+import { layersByElement } from '@kalka/dom-css/export'
 import type { HTMLEditRefusal, HTMLSource } from '@kalka/engine'
 import {
   editWritten,
@@ -57,11 +58,7 @@ export function layerCode(
   const { written } = artboard
   const source = written && writtenSource(written)
   if (!source) return null
-  const layers = new Map<string, string>()
-  for (const { node } of [{ node: artboard }, ...graph.flattenTree(artboard.id)]) {
-    const own = String(node.writtenElement)
-    if (node.writtenElement !== null && !layers.has(own)) layers.set(own, node.id)
-  }
+  const layers = layersByElement(graph, artboard)
   const html = source.marked(element, LAYER_MARK).replace(MARKED, (_mark, own: string) => {
     const layer = layers.get(own)
     return layer === undefined ? '' : ` ${LAYER_MARK}="${layer}"`

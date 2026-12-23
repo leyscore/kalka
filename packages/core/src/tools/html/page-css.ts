@@ -1,5 +1,10 @@
 import type { PageRules } from '@kalka/dom-css/import'
-import { writtenRootCSS, type CSSDeclarations, type SceneGraph } from '@kalka/scene-graph'
+import {
+  writtenRootCSS,
+  type CSSDeclarations,
+  type SceneGraph,
+  type SceneNode
+} from '@kalka/scene-graph'
 
 /**
  * What written HTML's style sheets say of the page around it: its custom properties, which the
@@ -67,4 +72,36 @@ export function pageBackground({ variables, body }: PageRules): string | undefin
   return body[names[0]].replaceAll(/var\(\s*(--[\w-]+)\s*\)/g, (reference, name: string) =>
     name in variables ? variables[name] : reference
   )
+}
+
+/** Sizes of a `body` that only fill the window, as a page does without them. */
+const FILLS_WINDOW = /^(?:auto|none|100%|100[sld]?v[wh]|fit-content|min-content|max-content)$/i
+
+/** Whether a `body` rule says a size, a margin or a padding of its own, or where its content goes. */
+function placesContent(body: CSSDeclarations): boolean {
+  return Object.entries(body).some(([property, declared]) => {
+    const value = declared.replace(/!\s*important\s*$/i, '').trim()
+    if (/^(?:(?:min|max)-)?(?:width|height)$/.test(property)) return !FILLS_WINDOW.test(value)
+    if (/^(?:margin|padding)(?:-|$)/.test(property)) return /[1-9]|var\(/.test(value)
+    if (/^(?:align-items|justify-content|justify-items|place-(?:items|content))$/.test(property))
+      return /\b(?:center|end|flex-end|right|space-)/.test(value)
+    return false
+  })
+}
+
+/**
+ * Whether the one element of a page is only a part of what the page draws, so the page is the
+ * artboard: its `body` has a size, a margin or a layout of its own, or the element was moved from
+ * the page's corner. The background of a page that says no more goes on the element.
+ */
+export function needsBody({ body }: PageRules, element: SceneNode): boolean {
+  if (placesContent(body)) return true
+  const { style, maxWidth } = element
+  const isMoved =
+    ('transform' in style && /translate|matrix/.test(style.transform)) ||
+    ('translate' in style && style.translate !== 'none')
+  if (isMoved) return true
+  const hasBody = Object.keys(body).some((property) => /^(?:background|position)/.test(property))
+  const isPlaced = element.layoutPositioning === 'ABSOLUTE' && (element.x !== 0 || element.y !== 0)
+  return hasBody && (isPlaced || maxWidth !== null)
 }

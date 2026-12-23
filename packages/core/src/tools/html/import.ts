@@ -64,7 +64,7 @@ export async function readWrittenImport(
   const code = { html: (await withRemoteFiles(into, { html })).html }
   const read = () =>
     pageWidth === undefined
-      ? readCode(into, { width: windowWidth, isElement: true }, code)
+      ? readCode(into, { width: windowWidth }, code)
       : readPage(into, code, pageWidth, name)
   signal?.throwIfAborted()
   let reading = await read()

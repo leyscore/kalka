@@ -143,4 +143,74 @@ describe('PackedNodeMap', () => {
     expect(map.get('a')?.pluginData).toEqual([new Map()] as never)
     expect(map.get('b')?.name).toBe('\uD800')
   })
+
+  test('a lent copy stays as it was while the map goes on changing', async () => {
+    const map = packedMap(layer('a', { name: 'A' }), layer('b'), layer('c', { childIds: ['d'] }))
+    settleAll(map)
+    await collect()
+    expect(map.packedCount).toBe(3)
+    await map.lendCopy(async (copy) => {
+      const held = map.get('a')
+      map.wake('a')
+      writingNodes(() => held && Object.assign(held, { name: 'Renamed' }))
+      map.delete('b')
+      map.set('d', layer('d'))
+      settleAll(map)
+      await collect()
+      expect([...copy.keys()]).toEqual(['a', 'b', 'c'])
+      expect(copy.get('a')?.name).toBe('A')
+      expect(copy.get('b')).toEqual(layer('b'))
+
+      copy.delete('c')
+      copy.set('a', layer('a', { name: 'Copied' }))
+      expect(map.get('a')?.name).toBe('Renamed')
+      expect(map.get('c')?.childIds).toEqual(['d'])
+    })
+    expect([...map.keys()]).toEqual(['a', 'c', 'd'])
+    settleAll(map)
+    // The slots the map let go of meanwhile are free again.
+    expect(map.packedCount).toBe(3)
+  })
+
+  test('a lent copy has objects of its own for the layers that are not packed', async () => {
+    const map = packedMap(layer('a', { childIds: ['b'] }))
+    await map.lendCopy(async (copy) => {
+      expect(copy.get('a')).toEqual(layer('a', { childIds: ['b'] }))
+      expect(copy.get('a')).not.toBe(map.get('a'))
+      expect(copy.get('a')?.childIds).not.toBe(map.get('a')?.childIds)
+    })
+  })
+
+  test('says which record each layer was read from, packed or not', async () => {
+    const read = layer('a')
+    read.source.id = '4:2'
+    const map = packedMap(read, layer('b'))
+    const ids: Array<[string, string | null]> = [
+      ['a', '4:2'],
+      ['b', null]
+    ]
+    expect(map.sourceIds()).toEqual(ids)
+    settleAll(map)
+    await collect()
+    expect(map.sourceIds()).toEqual(ids)
+    expect(map.sourceIds()).toEqual(ids)
+    const held = map.get('b')
+    map.wake('b')
+    writingNodes(() => held && Object.assign(held, { source: { ...held.source, id: '5:1' } }))
+    settleAll(map)
+    expect(map.sourceIds()).toEqual([
+      ['a', '4:2'],
+      ['b', '5:1']
+    ])
+  })
+
+  test('finds a layer that has to stay an object', () => {
+    const picture = { data: new Uint8Array([1]), width: 1, height: 1 }
+    const text = layer('a', { visible: false })
+    Object.assign(text, { textPicture: picture })
+    const map = packedMap(text, layer('b'))
+    settleAll(map)
+    expect(map.packedCount).toBe(1)
+    expect(map.setting(['visible']).map(({ id }) => id)).toEqual(['a'])
+  })
 })
