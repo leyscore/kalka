@@ -1,3 +1,5 @@
+import { fromUint8Array } from 'js-base64'
+
 import { readFiles, type FileKind } from './read-files'
 
 // The shortcut (Alt+Shift+K by default) turns the inspector on or off in the current tab, as
@@ -150,5 +152,37 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
   const tabId = sender.tab?.id
   if (!isReadMessage(message) || tabId === undefined) return false
   void answerRead(tabId, message, reply)
+  return true
+})
+
+/** One of the extension's own files, in Base64: messages carry text only. */
+async function ownFile(path: string): Promise<string> {
+  const file = await fetch(chrome.runtime.getURL(path))
+  return fromUint8Array(new Uint8Array(await file.arrayBuffer()))
+}
+
+/** The typefaces of the inspector, which the page it is drawn on may not read. */
+async function answerFonts(
+  reply: (answer: { sans?: string; mono?: string }) => void
+): Promise<void> {
+  try {
+    const [sans, mono] = await Promise.all([
+      ownFile('fonts/geist.woff2'),
+      ownFile('fonts/geist-mono.woff2')
+    ])
+    reply({ sans, mono })
+  } catch {
+    reply({})
+  }
+}
+
+chrome.runtime.onMessage.addListener((message: unknown, _sender, reply) => {
+  const isFonts =
+    typeof message === 'object' &&
+    message !== null &&
+    'type' in message &&
+    message.type === 'kalka-fonts'
+  if (!isFonts) return false
+  void answerFonts(reply)
   return true
 })

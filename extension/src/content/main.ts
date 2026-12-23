@@ -4,6 +4,7 @@ import type { BreakpointKey, Emulate } from './breakpoints'
 import type { CaptureFormat } from './capture'
 import type { ReadFiles } from './data-url'
 import { Inspector } from './overlay'
+import type { OwnFonts } from './own-fonts'
 import type { PanelLayout } from './panel'
 import type { Shoot } from './shots'
 
@@ -90,6 +91,19 @@ const read: ReadFiles = async (urls, kind) => {
   )
 }
 
+/** Asks the extension's worker for the app's typefaces; without them, the computer's are used. */
+async function readFonts(): Promise<OwnFonts | null> {
+  try {
+    const reply: unknown = await chrome.runtime.sendMessage({ type: 'kalka-fonts' })
+    if (typeof reply !== 'object' || reply === null || !('sans' in reply) || !('mono' in reply))
+      return null
+    const { sans, mono } = reply
+    return typeof sans === 'string' && typeof mono === 'string' ? { sans, mono } : null
+  } catch {
+    return null
+  }
+}
+
 if (window.kalkaSnapshot) {
   window.kalkaSnapshot.stop()
 } else {
@@ -105,4 +119,5 @@ if (window.kalkaSnapshot) {
   void readFormat().then((format) => inspector.setFormat(format))
   void readBreakpoints().then((keys) => inspector.setBreakpoints(keys))
   void readLayout().then((layout) => layout && inspector.setLayout(layout))
+  void readFonts().then((fonts) => fonts && inspector.setFonts(fonts))
 }
