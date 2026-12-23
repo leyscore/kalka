@@ -150,40 +150,26 @@ async function deleteDraftDocument(draft: DraftDocument): Promise<void> {
           />
         </template>
       </DocumentEntry>
-      <template v-if="layout === 'grid'">
-        <DocumentEntry
-          v-for="recent in shownRecents"
-          :key="recent.id"
-          v-picture="recent.id"
-          :name="recent.name"
-          :metadata="dateOf(recent.updatedAt)"
-          :previewURL="previewURL(recent.id)"
-          @open="openRecent(recent)"
-        >
-          <template v-if="recent.kind === 'local'" #actions>
-            <FileActions :name="recent.name" @duplicate="duplicateRecent(recent.path)" />
-          </template>
-        </DocumentEntry>
-        <HomeSampleTile v-if="!search" />
-        <div v-if="!search && nothingFound" class="flex flex-col justify-center gap-1 px-1 sm:px-3">
+      <DocumentEntry
+        v-for="recent in shownRecents"
+        :key="recent.id"
+        v-picture="recent.id"
+        :view="layout"
+        :name="recent.name"
+        :metadata="dateOf(recent.updatedAt)"
+        :previewURL="previewURL(recent.id)"
+        @open="openRecent(recent)"
+      >
+        <template v-if="recent.kind === 'local'" #actions>
+          <FileActions :name="recent.name" @duplicate="duplicateRecent(recent.path)" />
+        </template>
+      </DocumentEntry>
+      <template v-if="layout === 'grid' && !search">
+        <HomeSampleTile />
+        <div v-if="nothingFound" class="flex flex-col justify-center gap-1 px-1 sm:px-3">
           <p class="text-sm font-medium text-label">{{ files.noRecentFiles }}</p>
           <p class="text-xs text-muted">{{ files.noRecentFilesDescription }}</p>
         </div>
-      </template>
-      <!-- A row has no picture, so none is read for it. -->
-      <template v-else>
-        <DocumentEntry
-          v-for="recent in shownRecents"
-          :key="recent.id"
-          view="list"
-          :name="recent.name"
-          :metadata="dateOf(recent.updatedAt)"
-          @open="openRecent(recent)"
-        >
-          <template v-if="recent.kind === 'local'" #actions>
-            <FileActions :name="recent.name" @duplicate="duplicateRecent(recent.path)" />
-          </template>
-        </DocumentEntry>
       </template>
     </div>
   </template>
