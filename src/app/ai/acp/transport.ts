@@ -23,6 +23,7 @@ import { unlessAborted } from '@/app/runtime/abort'
 import type { TauriChild } from '@/app/tauri/process'
 import type { UsageCount } from '@/app/usage/ledger'
 
+import { ownClaudeCode, refuseOwnClaudeCode } from './claude-code'
 import {
   formatConnectionError,
   openACPConnection,
@@ -390,7 +391,7 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
   }
 
   private start(): Promise<ACPSession> {
-    this.starting ??= this.startSession()
+    this.starting ??= this.startWithLatest()
       .then((session) => (this.session = session))
       .finally(() => {
         this.starting = null
@@ -398,7 +399,18 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
     return this.starting
   }
 
-  private async startSession(): Promise<ACPSession> {
+  /** Starts on the person's own Claude Code when it is the newer one, else on the adapter's. */
+  private async startWithLatest(): Promise<ACPSession> {
+    const own = await ownClaudeCode(this.agentDef.id)
+    if (Object.keys(own).length === 0) return this.startSession()
+    return this.startSession(own).catch((error: unknown) => {
+      if (this.destroying) throw error
+      refuseOwnClaudeCode()
+      return this.startSession()
+    })
+  }
+
+  private async startSession(program: Record<string, string> = {}): Promise<ACPSession> {
     const { agentDef, cwd } = this
     const authorizationToken = await canvasAccess().catch((error: unknown) => {
       throw startupError(error, agentDef)
@@ -414,7 +426,7 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
     let session: ACPSession | null = null
     const { connection, child, initialized } = await openACPConnection({
       agentDef,
-      env,
+      env: { ...env, ...program },
       client: {
         requestPermission: (request) => requestPermission(request, session?.reply?.signal),
         async sessionUpdate(params) {
