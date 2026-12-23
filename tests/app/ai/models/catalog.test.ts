@@ -108,7 +108,7 @@ describe('the models offered', () => {
 
   test('are those we recommend if models.dev is down or makes no sense', async () => {
     const offline = await listCatalogModels('anthropic', down)
-    expect(offline[0]).toMatchObject({ id: 'claude-sonnet-5-5', tag: 'Best for design' })
+    expect(offline[0]).toMatchObject({ id: 'claude-sonnet-5-6', tag: 'Best for design' })
     const senseless = listing('anthropic', { 'claude-sonnet-5': null })
     expect(await listCatalogModels('anthropic', senseless)).toEqual(offline)
   })
