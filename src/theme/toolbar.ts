@@ -6,7 +6,7 @@ const control = [
 const bare = 'border-none bg-transparent'
 
 /**
- * The buttons of the canvas toolbar and of its phone version. On desktop a pill glides behind the
+ * The buttons of the canvas toolbar and of its phone version. On desktop a pill slides behind the
  * active tool (`DesktopToolbar`); on a phone the button paints its own.
  */
 const toolbarTheme = {
@@ -54,7 +54,7 @@ const toolbarTheme = {
       false: {
         button: 'rounded-lg',
         flyoutTrigger: [
-          'hover:text-surface',
+          'hover:bg-(--pill-hover-bg) hover:text-surface',
           'group-data-[orientation=vertical]/toolbar:h-3.5 group-data-[orientation=vertical]/toolbar:w-9'
         ]
       }
@@ -67,7 +67,11 @@ const toolbarTheme = {
       class: { button: 'bg-accent shadow-[0_2px_8px_-1px] shadow-accent/50' }
     },
     { active: false, mobile: true, class: { button: 'active:bg-hover' } },
-    { active: false, mobile: false, class: { button: 'hover:text-surface' } }
+    {
+      active: false,
+      mobile: false,
+      class: { button: 'hover:bg-(--pill-hover-bg) hover:text-surface' }
+    }
   ],
   defaultVariants: { active: false, mobile: false }
 }

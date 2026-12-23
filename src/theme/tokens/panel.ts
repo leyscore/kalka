@@ -53,6 +53,7 @@ export default {
 export const tokensSidebar = {
   slots: {
     root: 'flex w-60 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-hairline bg-panel p-3',
+    header: 'flex items-center gap-1',
     heading: 'mt-3 mb-0.5 flex items-center justify-between pl-2.5 text-xs text-muted',
     item: [
       'flex h-8 w-full shrink-0 cursor-pointer items-center gap-2.5 rounded-lg border-0 bg-transparent',

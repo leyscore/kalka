@@ -22,17 +22,19 @@ import { promptBarTheme } from '@/theme/chat/prompt-bar'
  * line, Escape closes. The microphone fills it with what was said, showing a live wave, a timer
  * and a green edge while it listens; nothing is sent by itself.
  */
-const { placeholder, label } = defineProps<{
+const { placeholder, label, large } = defineProps<{
   placeholder: string
   /** The field's accessible name. */
   label: string
+  /** Roomier, where the field stands alone in the middle of the canvas. */
+  large?: boolean
 }>()
 const emit = defineEmits<{ submit: [text: string]; cancel: [] }>()
 defineSlots<{ context?: () => unknown; actions?: () => unknown }>()
 
 const { ai, locale } = useI18n()
 const store = useEditorStore()
-const ui = promptBarTheme()
+const ui = promptBarTheme({ large })
 const textarea = ref<HTMLTextAreaElement>()
 const input = ref('')
 const { triggerResize } = useTextareaAutosize({ element: textarea, input })
@@ -239,8 +241,8 @@ defineExpose({
         :class="ui.dictate()"
         @click="toggleDictation"
       >
-        <icon-hugeicons-stop v-if="listening" class="size-3.5" />
-        <icon-hugeicons-mic-01 v-else class="size-3.5" />
+        <icon-hugeicons-stop v-if="listening" :class="ui.actionIcon()" />
+        <icon-hugeicons-mic-01 v-else :class="ui.actionIcon()" />
       </IconButton>
       <IconButton
         :label="ai.sendMessage"
@@ -250,7 +252,7 @@ defineExpose({
         :class="ui.send()"
         :disabled="!input.trim()"
       >
-        <icon-hugeicons-arrow-up-02 class="size-3.5" />
+        <icon-hugeicons-arrow-up-02 :class="ui.actionIcon()" />
       </IconButton>
     </div>
   </form>

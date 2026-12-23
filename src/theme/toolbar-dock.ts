@@ -21,7 +21,7 @@ export const toolbarDock = tv({
     // On a canvas too narrow for every tool the bar folds onto more rows, so none is out of reach.
     bar: 'group/toolbar flex w-max max-w-[calc(100cqw-1rem)] flex-wrap items-center justify-center gap-0.5 rounded-xl border border-glass-strong-border bg-glass-strong p-[5px] shadow-(--toolbar-shadow) backdrop-blur-[24px] data-[orientation=vertical]:flex-col data-[orientation=vertical]:flex-nowrap',
     grip: [
-      'flex h-9 w-3.5 shrink-0 cursor-grab touch-none items-center justify-center rounded-md border-none bg-transparent text-faint outline-none hover:text-surface focus-visible:ring-1 focus-visible:ring-panel-focus active:cursor-grabbing',
+      'flex h-9 w-3.5 shrink-0 cursor-grab touch-none items-center justify-center rounded-md border-none bg-transparent text-faint outline-none hover:bg-(--pill-hover-bg) hover:text-surface focus-visible:ring-1 focus-visible:ring-panel-focus active:cursor-grabbing',
       'group-data-[orientation=vertical]/toolbar:h-3.5 group-data-[orientation=vertical]/toolbar:w-9'
     ],
     gripIcon: 'size-3 group-data-[orientation=vertical]/toolbar:rotate-90',

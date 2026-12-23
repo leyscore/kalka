@@ -64,6 +64,31 @@ test('each place in the sidebar lists its files at its own address', async ({ pa
   await expect(home.getByRole('heading', { name: 'Recent', exact: true })).toBeVisible()
 })
 
+test('the sidebar folds from its top right, and opens again from its top', async ({ page }) => {
+  await page.goto('/?recent-files')
+  const sidebar = page.getByTestId('shell-sidebar')
+  const toggle = page.getByTestId('shell-sidebar-toggle')
+  const box = async (part: typeof sidebar) => {
+    const bounds = await part.boundingBox()
+    if (!bounds) throw new Error('Not on screen')
+    return { ...bounds, right: bounds.x + bounds.width }
+  }
+
+  const [open, button] = [await box(sidebar), await box(toggle)]
+  expect(open.right - button.right).toBeLessThan(20)
+  expect(button.y - open.y).toBeLessThan(40)
+
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect.poll(async () => (await box(sidebar)).width).toBeLessThan(70)
+  const [folded, kept] = [await box(sidebar), await box(toggle)]
+  expect(kept.right).toBeLessThan(folded.right)
+  expect(kept.y - folded.y).toBeLessThan(80)
+
+  await toggle.click()
+  await expect.poll(async () => (await box(sidebar)).width).toBeGreaterThan(200)
+})
+
 test('the web editor opens the list its address names', async ({ page }) => {
   await page.goto('/files/storage')
   const home = page.getByTestId('recent-files-home')
