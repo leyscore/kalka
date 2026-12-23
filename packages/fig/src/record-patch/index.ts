@@ -25,12 +25,17 @@ export interface FigArchiveRecordInfo {
   blobCount: number
   /** The first local id that is free for new records, in either of the sessions 0 and 1. */
   nextLocalId: number
+  /** The artboards it has the code of, by their GUIDs. */
+  writtenPageIds: string[]
 }
 
 /** What goes beside the records in a patched archive; `images` are those it does not hold yet. */
 export type FigPatchedArchiveInput = Required<
-  Pick<WriteFigArchiveInput, 'images' | 'metaJSON' | 'thumbnailPNG'>
->
+  Pick<WriteFigArchiveInput, 'images' | 'metaJSON' | 'thumbnailPNG' | 'writtenPages'>
+> & {
+  /** The artboards whose code stays as the archive has it, such as those not loaded. */
+  keptWrittenPageIds: readonly string[]
+}
 
 function isGUID(value: object): value is GUID {
   const { sessionID, localID } = value as Partial<GUID>
@@ -56,7 +61,7 @@ function highestLocalId(records: readonly NodeChange[]): number {
 }
 
 /** An archive as it was read: its records, how many blobs it has and the names of its images. */
-type ReadArchive = Pick<FigArchiveRecordInfo, 'blobCount' | 'imageHashes'> & {
+type ReadArchive = Pick<FigArchiveRecordInfo, 'blobCount' | 'imageHashes' | 'writtenPageIds'> & {
   records: readonly NodeChange[]
 }
 
@@ -81,8 +86,14 @@ export class EncodedFigArchive {
   }
 
   /** The archive with some records replaced, in its own schema and with its other images. */
-  patched(patch: FigRecordPatch, beside: FigPatchedArchiveInput): Uint8Array {
-    const { schemaDeflated, dataRaw, figKiwiVersion, images } = readFigArchiveParts(this.bytes)
+  patched(
+    patch: FigRecordPatch,
+    { keptWrittenPageIds, ...beside }: FigPatchedArchiveInput
+  ): Uint8Array {
+    const { schemaDeflated, dataRaw, figKiwiVersion, images, writtenPages } = readFigArchiveParts(
+      this.bytes
+    )
+    const kept = writtenPages.filter(({ id }) => keptWrittenPageIds.includes(id))
     const held = images.map(([hash, data]) => ({ name: `images/${hash}`, data }))
     const names = new Set(held.map(({ name }) => name))
     const added = beside.images.filter(({ name }) => !names.has(name))
@@ -90,6 +101,7 @@ export class EncodedFigArchive {
     return writeFigArchive({
       ...beside,
       images: [...held, ...added],
+      writtenPages: [...beside.writtenPages, ...kept],
       schemaDeflated,
       kiwiData,
       figKiwiVersion

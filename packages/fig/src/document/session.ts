@@ -1,7 +1,10 @@
+import { partition } from 'es-toolkit/array'
+
 import type { FigLayers } from '@kalka/engine'
 import type { PackedLayers, SceneGraph } from '@kalka/scene-graph'
 
 import { figArchiveRecordInfo, type FigArchiveRecordInfo } from '../record-patch'
+import { restoreWrittenPage } from '../written-pages'
 import {
   checkpointAssembly,
   resumeAssembly,
@@ -131,11 +134,12 @@ export class FigDocumentSession {
 
   /** The numbers that records and blobs added to the file go on from. */
   archiveRecordInfo(): FigArchiveRecordInfo {
-    const { records, blobs, images } = this.archive
+    const { records, blobs, images, writtenPages } = this.archive
     this.recordInfo ??= figArchiveRecordInfo({
       records,
       blobCount: blobs.length,
-      imageHashes: images.map(([hash]) => hash)
+      imageHashes: images.map(([hash]) => hash),
+      writtenPageIds: writtenPages.map(({ id }) => id)
     })
     return this.recordInfo
   }
@@ -159,7 +163,10 @@ export class FigDocumentSession {
     const part = isWhole
       ? reader.selectPages(new Set([pageId]))
       : reader.selectLayers(pageId, new Set(missing))
-    this.load(part, onProgress, () => this.loaded.addPage(pageId))
+    this.load(part, onProgress, () => {
+      this.restoreCode(missing)
+      this.loaded.addPage(pageId)
+    })
   }
 
   /**
@@ -172,6 +179,7 @@ export class FigDocumentSession {
     const layers = new Set(missing.filter((id) => wanted.has(id)))
     if (layers.size === 0) return
     this.load(this.archive.reader.selectLayers(pageId, layers), onProgress, () => {
+      this.restoreCode(layers)
       if (layers.size === missing.length) this.loaded.addPage(pageId)
       else this.loaded.addLayers(layers)
     })
@@ -191,7 +199,9 @@ export class FigDocumentSession {
     const next = this.loaded.missing(pageId).filter((id) => !skipped.has(id))
     const page = this.packablePage(pageId)
     if (!page) return { left: next }
-    const { groups, left } = page.plain.find(pageId, next, limit, this.isTaken)
+    const { written, others } = this.apartFromWritten(next)
+    const { groups, left: more } = page.plain.find(pageId, others, limit, this.isTaken)
+    const left = [...written, ...more]
     const [group] = groups as [PlainLayerGroup?]
     if (!group) return { left }
     const converted = page.plain.convert(page.id, group)
@@ -209,8 +219,8 @@ export class FigDocumentSession {
   ): { graphPageId: string; groups: PlainLayerGroup[]; source: PlainLayerSource } | undefined {
     const page = this.packablePage(pageId)
     if (!page) return undefined
-    const missing = this.loaded.missing(pageId)
-    const { groups } = page.plain.find(pageId, missing, Infinity, this.isTaken, size)
+    const { others } = this.apartFromWritten(this.loaded.missing(pageId))
+    const { groups } = page.plain.find(pageId, others, Infinity, this.isTaken, size)
     return { graphPageId: page.id, groups, source: page.plain.source }
   }
 
@@ -228,6 +238,27 @@ export class FigDocumentSession {
     const layers = packGroup(page.id, group, converted)
     this.listPacked(page.id, layers)
     return layers.packed
+  }
+
+  /** Gives the artboards in these layers, just loaded, the code they were written as. */
+  private restoreCode(layerIds: Iterable<string>): void {
+    const { graph, state, archive } = this
+    const loaded = new Set(layerIds)
+    const pages = archive.writtenPages.filter(({ top }) => loaded.has(top))
+    if (pages.length === 0) return
+    graph.applyImportedStateDuring(() => {
+      for (const page of pages) {
+        const id = state.sources.get(page.id)
+        if (id && graph.hasNode(id)) restoreWrittenPage(graph, id, page)
+      }
+    })
+  }
+
+  /** Packed layers have no code: those with some are loaded one by one. */
+  private apartFromWritten(ids: readonly string[]) {
+    const tops = new Set(this.archive.writtenPages.map(({ top }) => top))
+    const [written, others] = partition(ids, (id) => tops.has(id))
+    return { written, others }
   }
 
   private load(part: DocumentReader, onProgress: (() => void) | undefined, done: () => void): void {

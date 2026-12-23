@@ -73,6 +73,7 @@
 
 ### Fixed
 
+- A `.fig` file keeps the HTML and CSS of the pages written that way, so a recovered or duplicated draft, a tab moved to another window and a saved file open with their own code: grids, hovers and screen sizes included. When Figma or an older Kalka saved the file since, its layers are what opens.
 - An element its page draws away from its place, such as a dialog centered with `transform: translate(-50%, -50%)`, is selected, outlined, measured and dragged where it shows on the canvas. Its position and its code stay as written.
 - The Tailwind export only writes classes Tailwind knows: a text of 28 or 40 px keeps its size, letter and word spacing in pixels are no longer lost, and a border or outline of 12 px or more keeps its width instead of a quarter of it.
 - `kalka diff show --attributes` refuses a number written without braces, such as `h=48`, instead of making a patch that cannot be applied.
