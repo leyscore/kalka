@@ -18,7 +18,7 @@ import { computeAllLayouts } from '#core/layout'
 import { importClipboardDependenciesWithUndo } from './dependencies'
 import { pasteLayerHandoff } from './handoff'
 import { createdLayers, recordPaste, type CreatedLayers } from './history'
-import { createCopiedTree, linkCopies } from './paste/create'
+import { createCopiedTree, withoutOwnCode, linkCopies } from './paste/create'
 import { fetchFigmaImages } from './paste/images'
 import { replaceableSelection, replaceLayers } from './paste/replace'
 import { pastedComponentIds, requestedPasteTarget, resolvePasteTarget } from './paste/target'
@@ -92,7 +92,9 @@ export function createPasteActions(
 
     const made = new Map<string, string>()
     const dependencies = createComponents(components, made)
-    const created = nodes.map((tree) => createCopiedTree(ctx.graph, tree, parentId, made))
+    const isOnPage = ctx.graph.getNode(parentId)?.type === 'CANVAS'
+    const trees = isOnPage ? nodes : nodes.map(withoutOwnCode)
+    const created = trees.map((tree) => createCopiedTree(ctx.graph, tree, parentId, made))
     linkCopies(ctx.graph, made)
     const roots = [...components, ...nodes].flatMap(({ id }) => made.get(id) ?? [])
     renewCopiedProperties(ctx.graph, roots)

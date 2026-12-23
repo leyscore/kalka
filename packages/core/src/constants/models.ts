@@ -63,9 +63,9 @@ function claude(family: 'Sonnet' | 'Opus' | 'Fable' | 'Haiku', version: string, 
   }
 }
 
-const SONNET = claude('Sonnet', '5.5', 'Best for design')
-const OPUS = claude('Opus', '5.5', 'Deep reasoning')
-const FABLE = claude('Fable', '5.1', 'Most capable')
+const SONNET = claude('Sonnet', '5.6', 'Best for design')
+const OPUS = claude('Opus', '5.6', 'Deep reasoning')
+const FABLE = claude('Fable', '5.2', 'Most capable')
 const HAIKU = claude('Haiku', '5.5', 'Fast')
 
 /** A provider that takes its own key and starts with the first of its models. */

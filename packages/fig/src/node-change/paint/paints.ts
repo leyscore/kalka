@@ -29,7 +29,9 @@ function copySettings(from: Fill | Paint, to: Fill | Paint): void {
 
 export function fillToKiwiPaint(fill: Fill): Paint {
   const { type, opacity, visible, blendMode = 'NORMAL', sourceNodeId, customEffectId } = fill
-  const paint: Paint = { type, color: safeColor(fill.color), opacity, visible, blendMode }
+  // Figma has no tile for a pattern that only an SVG of a page draws.
+  const isShown = visible && !(type === 'PATTERN' && fill.patternElement)
+  const paint: Paint = { type, color: safeColor(fill.color), opacity, visible: isShown, blendMode }
   if (fill.gradientStops)
     paint.stops = fill.gradientStops.map(({ color, position }) => ({
       color: safeColor(color),

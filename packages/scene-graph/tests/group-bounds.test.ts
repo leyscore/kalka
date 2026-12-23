@@ -2,11 +2,13 @@ import { describe, expect, test } from 'bun:test'
 
 import {
   fitEnclosingGroups,
+  getWorldMatrix,
   redoGroupFit,
   SceneGraph,
   undoGroupFit,
   type NodeType,
-  type SceneNode
+  type SceneNode,
+  type Slant
 } from '@kalka/scene-graph'
 
 function setup() {
@@ -20,6 +22,44 @@ function setup() {
   }
   return { graph, page, add, box }
 }
+
+describe('fitting groups of an SVG', () => {
+  test('goes along the sides of a turned one, and leaves its layers in place', () => {
+    const { graph, page, add, box } = setup()
+    const group = add('GROUP', page, { width: 40, height: 20, rotation: 90, writtenElement: 0 })
+    const layer = add('RECTANGLE', group, { x: 10, y: 0, width: 50, height: 20 })
+    const before = getWorldMatrix(layer, graph)
+    const fit = fitEnclosingGroups(graph, [group.id])
+    if (!fit) throw new Error('The group should have moved')
+    expect(box(group)?.slice(2)).toEqual([50, 20])
+    expect(box(layer)?.map((value) => Math.round(value) + 0)).toEqual([0, 0, 50, 20])
+    getWorldMatrix(layer, graph).forEach((value, at) => expect(value).toBeCloseTo(before[at]))
+    undoGroupFit(graph, fit)
+    expect(box(group)?.slice(2)).toEqual([40, 20])
+  })
+
+  test('keeps the slant of a skewed one', () => {
+    const { graph, page, add, box } = setup()
+    const slant: Slant = [
+      { x: 0, y: 0 },
+      { x: 0.5, y: 0 },
+      { x: 1, y: 1 },
+      { x: 0.5, y: 1 }
+    ]
+    const group = add('GROUP', page, { width: 40, height: 20, slant, writtenElement: 0 })
+    const layer = add('RECTANGLE', group, { width: 40, height: 20, slant })
+    graph.updateNode(layer.id, { width: 80, height: 40 })
+    const fit = fitEnclosingGroups(graph, [group.id])
+    if (!fit) throw new Error('The group should have grown')
+    expect(box(group)).toEqual([0, 0, 80, 40])
+    const fitted = graph.getNode(group.id)?.slant ?? []
+    expect(fitted).toHaveLength(4)
+    fitted.forEach(({ x, y }, at) => {
+      expect(x).toBeCloseTo(slant[at].x)
+      expect(y).toBeCloseTo(slant[at].y)
+    })
+  })
+})
 
 describe('fitting groups to their layers', () => {
   test('goes from the inner group out, and leaves the layers in place', () => {

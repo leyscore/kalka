@@ -14,5 +14,5 @@ import { buildFixture } from './build.ts'
 const [output] = process.argv.slice(2)
 if (!output) throw new Error('Usage: bun write.ts <output.fig>')
 const page = browserLayoutPage()
-if (page) installLayoutEngine(new BrowserLayoutEngine(page))
+if (page) installLayoutEngine(new BrowserLayoutEngine(page, { laysOutCode: true }))
 await Bun.write(output, await buildFixture())

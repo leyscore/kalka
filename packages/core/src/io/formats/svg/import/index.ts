@@ -2,7 +2,7 @@ import { WHITE, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
 import { parseSVGDocument } from '#core/io/formats/svg/document'
 import { parseSVGSize, svgRootId } from '#core/io/formats/svg/metadata'
-import { svgToVectorPaths } from '#core/vector/vectorize/svg/to-vectors'
+import { svgToVectorPaths, type SVGVectorizeResult } from '#core/vector/vectorize/svg/to-vectors'
 
 import { addSVGLayers } from './layers'
 import { svgImportFonts } from './text'
@@ -20,7 +20,7 @@ export interface SVGPlacement extends Partial<Record<'x' | 'y', number>> {
 export class SVGDrawing {
   readonly #name: string | null
   readonly #isSized: boolean
-  readonly #content: Pick<NonNullable<ReturnType<typeof svgToVectorPaths>>, 'paths' | 'texts'>
+  readonly #content: SVGVectorizeResult | null
   readonly width: number
   readonly height: number
 
@@ -31,7 +31,7 @@ export class SVGDrawing {
     this.height = size.height
     this.#name = svgRootId(markup)
     this.#isSized = parseSVGSize(markup, { width: 0, height: 0 }).width > 0
-    this.#content = svgToVectorPaths(markup, size, choices) ?? { paths: [], texts: [] }
+    this.#content = svgToVectorPaths(markup, size, choices)
   }
 
   /** Reads markup, whose `currentColor` is `defaultColor`; null when it does not parse as SVG. */
@@ -41,7 +41,7 @@ export class SVGDrawing {
 
   /** The fonts of its text, to load before it is measured and placed. */
   get fonts() {
-    return svgImportFonts(this.#content)
+    return this.#content ? svgImportFonts(this.#content) : []
   }
 
   /** Adds its layers under one of their own, which it returns; null when it draws nothing. */
@@ -49,7 +49,7 @@ export class SVGDrawing {
     const { id } = this.#addRoot(graph, placement)
     let isKept = false
     try {
-      addSVGLayers(graph, id, this.#content)
+      if (this.#content) addSVGLayers(graph, id, this.#content)
       // Fitting the groups can remove the root itself, when it is a group left empty.
       const root = graph.getNode(id)
       if (!root || (root.childIds.length === 0 && !placement.keepEmpty)) return null

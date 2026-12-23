@@ -33,7 +33,8 @@ const toGlass = () =>
 test.each([
   ['SOLID', fill(), false, /^rgb/],
   ['SOLID', fill({ opacity: 0.5 }), true, /^rgb/],
-  ['GRADIENT', toGlass(), true, /^linear-gradient/]
+  ['GRADIENT', toGlass(), true, /^linear-gradient/],
+  ['PATTERN', fill({ type: 'PATTERN', patternElement: 'dots' }), false, /^radial-gradient/]
 ] as const)('a fill is %s, %p', (category, paint, isTransparent, swatch) => {
   expect(fillCategory(paint)).toBe(category)
   expect(fillIsTransparent(paint)).toBe(isTransparent)
@@ -53,6 +54,20 @@ test('a fill changes kind only if it is of another, and the first one is left as
   current.value = given[0]
   kinds.toImage()
   expect(given.map(fillCategory)).toEqual(['GRADIENT', 'IMAGE'])
+})
+
+test('a gradient changes what is past its ends, and the circle it starts from if it has one', () => {
+  const current = ref(toGlass())
+  const { setSpread, setFocus } = useGradientStops(current, (changed) => {
+    current.value = changed
+  })
+  setSpread('REFLECT')
+  setFocus({ x: 0.2 })
+  expect(current.value).toEqual({ ...toGlass(), gradientSpread: 'REFLECT' })
+  current.value = { ...current.value, gradientFocus: { x: 0.5, y: 0.5, radius: 0 } }
+  setFocus({ x: 0.2 })
+  setFocus({ radius: 0.1 })
+  expect(current.value.gradientFocus).toEqual({ x: 0.2, y: 0.5, radius: 0.1 })
 })
 
 describe('a stop of a gradient', () => {

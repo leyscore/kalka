@@ -3,6 +3,7 @@
 import { ARTBOARD_CSP } from '#dom-css/export/canvas/markup'
 import type { CSSComputeOptions } from '#dom-css/types'
 
+import { answerColorScheme, colorSchemeCSS } from '../color-scheme'
 import { offlineCSS, takeOffline } from '../offline'
 import { MEASURING_SHEET } from './rules'
 
@@ -125,11 +126,16 @@ function styleElement(page: Document, cssText: string): HTMLStyleElement {
   return style
 }
 
-/** Read where nothing loads, to be looked through before anything does. */
-function offlineHTML(page: Document, html: string): string {
+/**
+ * A design is read as it is in light, on any machine, and what is shown offline loads nothing:
+ * the elements are looked through where nothing loads yet.
+ */
+function preparedHTML(page: Document, html: string, offline: boolean | undefined): string {
+  if (!offline && !html.includes('color-scheme')) return html
   const read = page.implementation.createHTMLDocument('')
   read.body.innerHTML = html
-  takeOffline(read.body)
+  answerColorScheme(read.body, 'light')
+  if (offline) takeOffline(read.body)
   return read.body.innerHTML
 }
 
@@ -194,7 +200,8 @@ export const inShadowRoot: Stage = async (page, { html, cssText, width, containe
 
 /** In a frame: a page of its own, with its own viewport, body and fonts. */
 export const inFrame: Stage = async (page, scene, read) => {
-  const { html, cssText, width, container, fragment, offline } = scene
+  const { html, width, container, fragment, offline } = scene
+  const cssText = colorSchemeCSS(scene.cssText, 'light')
   const frame = page.createElement('iframe')
   hideFromView(frame, width)
   page.body.append(frame)
@@ -211,7 +218,7 @@ export const inFrame: Stage = async (page, scene, read) => {
     atRest.setAttribute(MEASURING_SHEET, '')
     inside.head.append(styleElement(inside, offline ? offlineCSS(cssText) : cssText), atRest)
     shareFonts(page, inside)
-    const content = contentElement(inside, offline ? offlineHTML(inside, html) : html)
+    const content = contentElement(inside, preparedHTML(inside, html, offline))
     inside.body.append(contained(content, { container, width }))
 
     // A fallback font sizes boxes and wraps lines as the page never does. Fonts only start to

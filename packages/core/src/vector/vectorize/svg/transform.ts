@@ -3,16 +3,9 @@ import svgpath from 'svgpath'
 import type { Mat3 } from '@kalka/scene-graph/matrix'
 import type { Rect, Size, Vector } from '@kalka/scene-graph/primitives'
 
-type SVGPath = ReturnType<typeof svgpath>
+import type { SVGViewport } from './viewport'
 
-/** How an SVG's own coordinates land in the box it is drawn in. */
-export interface SVGViewport {
-  /** The part of the drawing's own coordinates that is shown. */
-  shown: Rect
-  scale: Vector
-  /** The room left before it in the box. */
-  margin: Vector
-}
+type SVGPath = ReturnType<typeof svgpath>
 
 /** How much of the room left over goes before the drawing, from half an alignment: `xMid`, `YMax`. */
 function shareBefore(alignment: string): number {
@@ -106,17 +99,6 @@ export function transformSVGPoint(point: Vector, transform: string | null): Vect
   return subpathStarts(svgpath(`M${point.x} ${point.y}`).transform(transform))[0] ?? point
 }
 
-/** A point through each transform attribute in turn, then into the box the SVG is drawn in. */
-export function mapSVGPointToViewport(
-  point: Vector,
-  transforms: Array<string | null>,
-  viewport: SVGViewport
-): Vector {
-  const path = svgpath(`M${point.x} ${point.y}`)
-  for (const transform of transforms) if (transform) path.transform(transform)
-  return subpathStarts(intoViewport(path, viewport))[0] ?? point
-}
-
 /** Path data through a transform attribute, or as it was when the attribute makes no sense. */
 export function transformSVGPath(data: string, transform: string | null = null): string {
   const applies = transform !== null && transform !== '' && transform !== 'none'
@@ -137,4 +119,22 @@ export function svgMatrix(transform: string | null, viewport: SVGViewport): Mat3
   const x = { x: right.x - origin.x, y: right.y - origin.y }
   const y = { x: down.x - origin.x, y: down.y - origin.y }
   return [x.x, y.x, origin.x, x.y, y.y, origin.y, 0, 0, 1]
+}
+
+/** Matrices written with a few decimals still turn a drawing without skewing it. */
+const SKEW = 1e-4
+
+/**
+ * The degrees a matrix turns a drawing by; null for one that skews it, which no turn does. One
+ * that also mirrors it is told as the least turn that gives the same box.
+ */
+export function turnOf([xx, yx, , xy, yy]: Mat3): number | null {
+  const across = Math.hypot(xx, xy)
+  const down = Math.hypot(yx, yy)
+  if (across === 0 || down === 0) return 0
+  if (Math.abs(xx * yx + xy * yy) > SKEW * across * down) return null
+  const degrees = (Math.atan2(xy, xx) * 180) / Math.PI
+  if (Math.abs(degrees) < 1e-6) return 0
+  const isMirrored = xx * yy - yx * xy < 0
+  return isMirrored && Math.abs(degrees) > 90 ? degrees - Math.sign(degrees) * 180 : degrees
 }

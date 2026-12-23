@@ -8,7 +8,7 @@ import {
   type DesignComponent,
   type DesignValues
 } from '@kalka/core/io/formats/claude-design'
-import { browserHTMLToSceneGraph } from '@kalka/dom-css/browser'
+import { importWritten } from '@kalka/core/tools'
 import type { SceneGraph } from '@kalka/scene-graph'
 
 import { openDesignLogicSandbox } from '@/app/document/io/claude-design/sandbox'
@@ -78,20 +78,12 @@ export async function claudeDesignToSceneGraph(
       for (const id of document.missingBlobs) missingBlobs.add(id)
       for (const path of document.missingFiles) missingBlobs.add(path)
       const cssText = await webFontCSS(expanded.links, fontSheets)
-      await browserHTMLToSceneGraph(document.html, {
-        cssText: cssText || undefined,
-        compute: { viewportWidth: board.width },
-        artboardName: board.title,
+      const artboard = await importWritten(graph, pageOf(board.pageId), document.html, {
+        pageWidth: board.width,
+        name: board.title,
         signal: options.signal,
-        into: {
-          graph,
-          pageId: pageOf(board.pageId),
-          x: board.x,
-          y: board.y,
-          height: board.fill ? undefined : board.height
-        }
+        place: { x: board.x, y: board.y, ...(!board.fill && { height: board.height }) }
       })
-      const artboard = graph.getChildren(pageOf(board.pageId)).at(-1)
       if (artboard) {
         matchLoadedFontWeights(graph, artboard.id, loadedFaceWeights(cssText))
         if (board.radius !== null) graph.updateNode(artboard.id, { cornerRadius: board.radius })

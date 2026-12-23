@@ -9,7 +9,7 @@ import type { AppComboboxOption } from './options'
 
 /** Models by the group they are listed in; the first two groups repeat their name as a note. */
 const CATALOG: Record<string, [id: string, name: string][]> = {
-  Recommended: [['anthropic/claude-sonnet-5.5', 'Claude Sonnet 5.5']],
+  Recommended: [['anthropic/claude-sonnet-5.6', 'Claude Sonnet 5.6']],
   Latest: [
     ['openai/gpt-6.1-sol', 'GPT-6.1 Sol'],
     ['google/gemini-3.8-flash', 'Gemini 3.8 Flash']

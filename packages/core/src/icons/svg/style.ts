@@ -29,7 +29,7 @@ export const INITIAL_STYLE: SVGStyle = INITIAL
 const STYLE_NAMES = Object.keys(INITIAL) as StyleName[]
 
 /** A property as an element sets it: in its `style`, or else as an attribute. */
-export function ownStyle(element: Element): (name: string) => string | null {
+export function ownStyle(element: Pick<Element, 'getAttribute'>): (name: string) => string | null {
   const declared = new Map<string, string>()
   for (const declaration of (element.getAttribute('style') ?? '').split(';')) {
     const [name, ...value] = declaration.split(':')
@@ -52,7 +52,11 @@ export function numberIn(text: string | null, fallback: number): number {
   return Number.isFinite(value) ? value : fallback
 }
 
-export function numberOf(element: Element, attribute: string, fallback = 0): number {
+export function numberOf(
+  element: Pick<Element, 'getAttribute'>,
+  attribute: string,
+  fallback = 0
+): number {
   return numberIn(element.getAttribute(attribute), fallback)
 }
 
