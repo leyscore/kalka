@@ -73,6 +73,7 @@
 
 ### Fixed
 
+- The Tailwind export only writes classes Tailwind knows: a text of 28 or 40 px keeps its size, letter and word spacing in pixels are no longer lost, and a border or outline of 12 px or more keeps its width instead of a quarter of it.
 - `kalka diff show --attributes` refuses a number written without braces, such as `h=48`, instead of making a patch that cannot be applied.
 - A page written as HTML hides the layers you hide, no longer takes the dark colors of your computer's theme on the canvas, shows to its end when it starts with a heading, and is as wide in Present as on the canvas when it is one element.
 - HTML that is pasted, opened from a file or a link, or brought in from Claude Design keeps the code it was written with, as pages an agent writes do.
