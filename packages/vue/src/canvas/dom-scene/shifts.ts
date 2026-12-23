@@ -10,7 +10,7 @@ const MOVING = ['transform', 'translate', 'rotate', 'scale'] as const
 const MAY_MOVE = new RegExp(MOVING.join('|'), 'i')
 
 const LAYERS = `[${LAYER_ID_ATTR}]`
-const MOVED_LAYERS = MOVING.map((name) => `${LAYERS}[style*="${name}:"]`).join()
+const MOVED_LAYERS = MOVING.map((name) => `${LAYERS}[style*="${name}:"]`).join(', ')
 
 /** Elements that a transform moves although they stand in a line of text. */
 const REPLACED = 'img, svg, video, canvas, iframe, object, input, select, textarea, button'
