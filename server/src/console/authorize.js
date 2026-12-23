@@ -73,7 +73,7 @@
         async (values) => { const result = await api('POST', '/api/auth/login', values); setToken(result.token); consent(result.user) }))
     }
     if (!card.length) card.push(el('p', { style: { margin: 0, color: 'var(--sub)' } }, 'No way to sign in is set up yet. Ask the person who runs this server.'))
-    screen('Sign in to connect ' + request.clientName, 'An AI agent wants to use Kalka on your computer through ' + server.name + '.', card, foot())
+    screen('Sign in to connect ' + request.clientName, 'An AI agent wants to use Kalka on your computer through ' + server.name + '.', card, foot(), { heading: 'Sign in', home: server.name })
   }
 
   /** Where Allow and Deny send the member: a website's host, or an app's own scheme. */
@@ -103,7 +103,7 @@
         points.map(([name, text]) => el('li', { style: { display: 'flex', gap: '10px', alignItems: 'flex-start', color: 'var(--sub)' } }, icon(name, 18), el('span', {}, text)))),
       el('p', { style: { margin: 0, color: 'var(--faint)', fontSize: '12px', overflowWrap: 'anywhere' } }, 'Then you go back to ' + destination()),
       el('div', { style: { display: 'flex', gap: '10px', justifyContent: 'flex-end' } }, deny, allow)
-    ], foot())
+    ], foot(), { heading: 'What it can do', home: server.name })
     allow.focus()
   }
 
