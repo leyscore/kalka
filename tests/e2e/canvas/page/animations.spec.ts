@@ -131,6 +131,7 @@ test('a page that only answers the pointer has nothing to play', async ({ page }
       a:hover { animation: shake 1s }
     </style><a href="/">Buy</a>`
   )
-  await expect(page.getByTestId('page-states-section')).toHaveCount(0)
+  // The panel shows the link's hover, so it is there and has only no animation to play.
+  await expect(page.getByTestId('page-states-section')).toBeVisible()
   await expect(play(page)).toHaveCount(0)
 })
