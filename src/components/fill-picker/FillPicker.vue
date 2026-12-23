@@ -158,6 +158,7 @@ function closeFromEscape(event: KeyboardEvent) {
         :fill="shown"
         @update="emit('update', $event)"
       />
+      <p v-else-if="category === 'PATTERN'" :class="ui.hint()">{{ panels.patternHint }}</p>
       <VideoFillPicker v-else :fill="shown" @update="emit('update', $event)" />
     </AppPopover>
   </FillRoot>

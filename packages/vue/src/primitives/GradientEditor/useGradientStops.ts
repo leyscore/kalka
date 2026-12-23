@@ -1,7 +1,7 @@
 import { clamp } from 'es-toolkit/math'
 import { computed, ref, type Ref } from 'vue'
 
-import type { Fill, GradientStop } from '@kalka/scene-graph'
+import type { Fill, GradientFocus, GradientSpread, GradientStop } from '@kalka/scene-graph'
 import { colorToCSS } from '@kalka/scene-graph/color'
 import { DEFAULT_GRADIENT_TRANSFORM, type GradientFillType } from '@kalka/scene-graph/gradient'
 import type { Color } from '@kalka/scene-graph/primitives'
@@ -75,6 +75,14 @@ export function useGradientStops(
     onUpdate({ ...fill.value, type, gradientTransform })
   }
 
+  const setSpread = (gradientSpread: GradientSpread) => onUpdate({ ...fill.value, gradientSpread })
+
+  /** Moves or resizes the circle that a radial gradient starts from. */
+  function setFocus(change: Partial<GradientFocus>) {
+    const { gradientFocus } = fill.value
+    if (gradientFocus) onUpdate({ ...fill.value, gradientFocus: { ...gradientFocus, ...change } })
+  }
+
   const updateActiveColor = (color: Color) => changeStop(activeIndex(), () => ({ color }))
   const { updateHex } = useColorModel({ color: activeColor, onUpdate: updateActiveColor })
 
@@ -86,6 +94,8 @@ export function useGradientStops(
     activeColor,
     barBackground,
     setSubtype,
+    setSpread,
+    setFocus,
     selectStop,
     addStop,
     removeStop,

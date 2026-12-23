@@ -221,6 +221,7 @@
 - Undoing everything and redoing it brings frames back with each of their layers once, not listed twice or missing.
 - Recovery still keeps your draft when it cannot be written as a `.fig`: it keeps a `.kalka` copy instead of nothing.
 - A shape that an SVG turns, mirrors or stretches has an outline that follows it, also when the style sheet of the page does it, in place of a straight box around it. The gradients of the SVGs in a page show in the Design panel for shapes, strokes and text, and changing one there rewrites its own code. An exported gradient no longer has the transparency of its colors twice.
+- The outline of a skewed shape of an SVG is slanted as the shape is, and a group that an SVG turns has a turned outline, in place of straight boxes around them. The repeated patterns of the SVGs in a page show in the Design panel, where they can be hidden, faded or replaced. A gradient there also has what is drawn past its ends, and the point a radial one starts from.
 - An SVG whose clip or copies refer to themselves imports instead of failing or drawing shapes twice, and one that asks for a billion copies no longer freezes Kalka.
 - Importing an SVG keeps a gradient that takes its colors from another one, instead of turning it black, and no longer draws the hidden shapes of its patterns, markers and symbols, or the text of a clip.
 - Turned lines and shapes placed freely in an auto layout stay where they are: they slid by a fraction of a pixel each time the canvas drew them, several pixels after a few zooms.

@@ -1,7 +1,9 @@
 import { isEqual } from 'es-toolkit/predicate'
 
 import {
+  getNodeLocalMatrix,
   localTransformFromWorld,
+  slantOf,
   type CharacterStyleOverride,
   type SceneNode,
   type StyleRun
@@ -15,6 +17,7 @@ import type {
   VectorizedTextPiece,
   VectorizedTextRun as Run
 } from '#core/vector/vectorize/svg/to-vectors'
+import { turnOf } from '#core/vector/vectorize/svg/transform'
 
 /** By `text-anchor`: how the layer aligns, and how much of its width sits left of `x`. */
 const ANCHORS = {
@@ -86,6 +89,14 @@ export function placedText(piece: VectorizedTextPiece, matrix: Mat3) {
     width: 0
   } satisfies Partial<SceneNode>
 
+  /** What skews the words, which a layer cannot be; null for words that are only turned. */
+  function slantIn(layer: SceneNode, world: Mat3): SceneNode['slant'] {
+    const undo = Matrix.invert(getNodeLocalMatrix(layer))
+    if (piece.element === undefined || !undo || turnOf(matrix) !== null) return null
+    const { width, height } = layer
+    return slantOf(Matrix.multiply(undo, world, Matrix.scaled(width, height)), layer)
+  }
+
   function place(layer: SceneNode): Partial<SceneNode> {
     const size = getTextMeasurer()?.(layer) ?? estimateTextSize(layer)
     const left = piece.x - (size.width / scale) * before
@@ -94,7 +105,8 @@ export function placedText(piece: VectorizedTextPiece, matrix: Mat3) {
     const world = Matrix.multiply(matrix, Matrix.translated(left, top), unscaled)
     const { width, height } = size
     const box = { width, height }
-    const placed = localTransformFromWorld({ ...layer, ...box }, world, Matrix.identity())
+    const turned = localTransformFromWorld({ ...layer, ...box }, world, Matrix.identity())
+    const placed = turned && { ...turned, slant: slantIn({ ...layer, ...box, ...turned }, world) }
     if (!placed || !piece.runs.some((run) => run.gradient)) return { ...box, ...placed }
     const runs = piece.runs.map((run) => {
       const gradient = run.gradient?.({ ...box, ...placed })

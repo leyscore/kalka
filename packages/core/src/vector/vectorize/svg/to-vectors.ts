@@ -4,9 +4,16 @@
  * Tools that trace images often draw in the units of their `viewBox` and give the image's pixels
  * as width and height, so path data is scaled from the first before it is read.
  */
+import { once } from 'es-toolkit'
 import svgpath from 'svgpath'
 
-import type { Fill, SceneNode, Stroke, VectorNetwork } from '@kalka/scene-graph'
+import {
+  slantOf,
+  type Fill,
+  type SceneNode,
+  type Stroke,
+  type VectorNetwork
+} from '@kalka/scene-graph'
 import { parseColor } from '@kalka/scene-graph/color'
 import { computeBounds } from '@kalka/scene-graph/geometry'
 import Matrix, { type Mat3 } from '@kalka/scene-graph/matrix'
@@ -32,6 +39,7 @@ import { turnedVector } from '#core/vector/vectorize/placement'
 import {
   parseSVGGradients,
   resolveGradientFill,
+  resolvePatternFill,
   layerMatrix,
   type PaintedPlace,
   type SVGGradients
@@ -42,9 +50,9 @@ import {
   stretchedViewport,
   svgMatrix,
   transformSVGPath,
-  turnOf,
-  type SVGViewport
+  turnOf
 } from './transform'
+import type { SVGViewport } from './viewport'
 
 export interface VectorizedClip {
   /** What the SVG calls it. */
@@ -61,7 +69,7 @@ interface Surrounded {
   elements: SVGElementLayer[]
 }
 
-export interface VectorizedPath extends Surrounded, Pick<SceneNode, 'fills' | 'strokes'> {
+export interface VectorizedPath extends Surrounded, Pick<SceneNode, 'fills' | 'strokes' | 'slant'> {
   vectorNetwork: VectorNetwork
   /** From the shape's own coordinates to the box the SVG is drawn in. */
   matrix: Mat3
@@ -84,6 +92,7 @@ export interface VectorizedText extends Surrounded, Pick<SVGTextInfo, 'pathIndex
 export interface SVGVectorizeResult {
   paths: VectorizedPath[]
   texts: VectorizedText[]
+  viewport: SVGViewport
   /** The box that the paths fill, once scaled. */
   contentBounds: Rect
 }
@@ -128,6 +137,7 @@ export function svgToVectorPaths(
   return {
     paths: drawn.map(({ path }) => path),
     texts: content.texts.map((text) => drawText(text, drawing)),
+    viewport: drawing.viewport,
     contentBounds: computeBounds(boxes)
   }
 }
@@ -136,7 +146,8 @@ function drawPath(path: IconPathInfo, drawing: Drawing): { path: VectorizedPath;
   const { viewport } = drawing
   const transform = path.transform ?? null
   const matrix = svgMatrix(transform, viewport)
-  const turn = isWritten(path) ? (turnOf(matrix) ?? 0) : 0
+  const degrees = isWritten(path) ? turnOf(matrix) : 0
+  const turn = degrees ?? 0
   const solid = solidFillsOf(path, drawing)
   const data = mapSVGPathToViewport(transformSVGPath(path.d, transform), viewport)
   const vectorNetwork = parseSVGPath(data, path.fillRule, {
@@ -144,11 +155,14 @@ function drawPath(path: IconPathInfo, drawing: Drawing): { path: VectorizedPath;
     includeOpenRegions: solid.length > 0 && !path.stroke
   })
   const box = computeAccurateBounds(vectorNetwork)
+  const own = once(() => computeAccurateBounds(parseSVGPath(path.d, path.fillRule)))
   const paint = (name: string | null) => {
     if (name === null || !isReference(name)) return null
+    const isPage = isWritten(path)
+    const pattern = isPage ? resolvePatternFill(name, drawing.gradients) : null
+    if (pattern) return pattern
     const layer = turn === 0 ? { ...box, rotation: 0 } : turnedVector(vectorNetwork, turn)
-    const own = () => computeAccurateBounds(parseSVGPath(path.d, path.fillRule))
-    return resolveGradientFill(name, drawing.gradients, { matrix, layer, own })
+    return resolveGradientFill(name, drawing.gradients, { matrix, layer, own, isPage })
   }
   const gradient = paint(path.fill)
   const drawn = {
@@ -158,10 +172,20 @@ function drawPath(path: IconPathInfo, drawing: Drawing): { path: VectorizedPath;
     clips: path.clipPaths && drawClips(path.clipPaths, drawing, box),
     elements: path.elements,
     matrix,
-    turn
+    turn,
+    slant: degrees === null ? slantOf(inLayer(matrix, own(), box), box) : null
   }
   return { path: drawn, box }
 }
+
+/** Where a square of one unit lands in a layer to be a box of an element's own coordinates. */
+const inLayer = (matrix: Mat3, own: Rect, layer: Rect): Mat3 =>
+  Matrix.multiply(
+    Matrix.translated(-layer.x, -layer.y),
+    matrix,
+    Matrix.translated(own.x, own.y),
+    Matrix.scaled(own.width, own.height)
+  )
 
 function drawText(text: SVGTextInfo, drawing: Drawing): VectorizedText {
   const matrix = svgMatrix(text.transform, drawing.viewport)
@@ -188,6 +212,8 @@ function textPaint(
   const paint = fill ?? 'currentColor'
   if (!isPage || !isReference(paint))
     return { fills: [solidFill(paint, fillOpacity, drawing.defaultColor)] }
+  const pattern = resolvePatternFill(paint, drawing.gradients)
+  if (pattern) return { fills: [{ ...pattern, opacity: fillOpacity }] }
   const color = colorInstead(paint, drawing)
   return {
     fills: color === null ? [] : [solidFill(color, fillOpacity, drawing.defaultColor)],
@@ -196,7 +222,7 @@ function textPaint(
       const corners = Matrix.mapPoints(place, [0, 0, layer.width, layer.height])
       const [left, top, right, bottom] = corners
       const own = () => ({ x: left, y: top, width: right - left, height: bottom - top })
-      const gradient = resolveGradientFill(paint, drawing.gradients, { matrix, layer, own })
+      const gradient = resolveGradientFill(paint, drawing.gradients, { matrix, layer, own, isPage })
       return gradient && { ...gradient, opacity: fillOpacity }
     }
   }

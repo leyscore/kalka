@@ -84,6 +84,36 @@ test('a turned shape has a turned outline, and its gradient is edited in the pan
   canvas.assertNoErrors()
 })
 
+test('a pattern shows in the panel and can be hidden, and a circle repeats past its ends', async ({
+  page
+}) => {
+  const canvas = await writePage(
+    page,
+    `<style>body{margin:0;width:400px;height:300px}</style>
+<svg width="300" height="200"><defs><pattern id="dots" width="8" height="8" patternUnits="userSpaceOnUse"><circle cx="4" cy="4" r="3"/></pattern><radialGradient id="sun" r=".2" fx=".4" spreadMethod="reflect"><stop offset="0" stop-color="gold"/><stop offset="1" stop-color="tomato"/></radialGradient></defs><rect id="dotted" width="90" height="90" fill="url(#dots)"/><rect id="sunny" x="100" width="90" height="90" fill="url(#sun)"/></svg>`
+  )
+  const before = await writtenCode(page)
+  await pick(page, 'dotted')
+  await page.getByTestId('fill-picker-swatch').click()
+  await expect(page.getByText('Its tile is drawn by the SVG.')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Toggle visibility' }).last().click()
+  await expect
+    .poll(() => writtenCode(page))
+    .toBe(before.replace('height="90" fill="url(#dots)"', 'height="90" fill="none"'))
+  await undo(page)
+  await expect.poll(() => writtenCode(page)).toBe(before)
+
+  await pick(page, 'sunny')
+  await page.getByTestId('fill-picker-swatch').click()
+  const spread = page.getByTestId('fill-picker-gradient-spread')
+  await expect(spread).toContainText('Mirror')
+  await spread.getByRole('combobox').click()
+  await page.getByRole('option', { name: 'Repeat' }).click()
+  await expect.poll(() => writtenCode(page)).toBe(before.replace('reflect', 'repeat'))
+  canvas.assertNoErrors()
+})
+
 test('typing in the text of an SVG writes in its code, and its layer fits', async ({ page }) => {
   const canvas = await writePage(page, PAGE)
   const before = await writtenCode(page)
