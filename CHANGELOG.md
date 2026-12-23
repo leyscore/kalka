@@ -31,7 +31,7 @@
 
 ### Changed
 
-- The models of Claude Code in Kalka follow the Claude Code on your computer: when it is newer than the one Kalka's connection came with, Kalka runs yours, so a new model shows in the menu once Claude Code has updated itself. Kalka installs nothing for it.
+- The models of Claude Code and Codex in Kalka follow the ones on your computer: when yours is newer than the copy Kalka's connection came with, Kalka runs yours, so a new model shows in the menu once your agent is up to date. Kalka installs nothing for it.
 - What the pointer is on in the toolbar, menus, lists, tabs and side panels lights up in place, at once: the highlight that slid from one item to the next is gone.
 - The question a new, empty file opens on is larger: its title, its field and its buttons.
 - The button that folds the sidebar is at its top right, facing the logo, on Home, in Settings and on the page of variables. Folded, it stays at the top to open the sidebar again.

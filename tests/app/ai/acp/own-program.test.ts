@@ -2,7 +2,7 @@ import { afterEach, expect, test } from 'bun:test'
 
 import { ACP_AGENTS } from '@kalka/core/constants'
 
-import { ownClaudeCode } from '@/app/ai/acp/claude-code'
+import { ownProgram } from '@/app/ai/acp/own-program'
 import { ACPChatTransport } from '@/app/ai/acp/transport'
 
 import { clearTauriMocks, mockTauriIPC } from '#tests/helpers/tauri/mocks'
@@ -23,16 +23,24 @@ function transportWhere(works: (program: object) => boolean) {
   return { tried, start: () => Reflect.get(transport, 'start').call(transport) }
 }
 
-test("only Claude Code runs the person's own program, when there is a newer one", async () => {
-  await mockTauriIPC((command) => (command === 'newer_claude_code' ? '/bin/claude' : null))
-  expect(await ownClaudeCode('claude-code')).toEqual(OWN)
-  expect(await ownClaudeCode('codex')).toEqual({})
-  await mockTauriIPC(() => null)
-  expect(await ownClaudeCode('claude-code')).toEqual({})
+test('the desktop app is asked for the program of an agent that has an adapter', async () => {
+  const asked: unknown[] = []
+  await mockTauriIPC((command, args) => {
+    asked.push([command, args])
+    return OWN
+  })
+  expect(await ownProgram('claude-code')).toEqual(OWN)
+  expect(await ownProgram('gemini-cli')).toEqual({})
+  expect(asked).toEqual([['newer_agent_program', { agent: 'claude-code' }]])
+
+  await mockTauriIPC(() => {
+    throw new Error('unknown command')
+  })
+  expect(await ownProgram('codex'), 'the adapter still has its copy').toEqual({})
 })
 
 test('a program that does not start gives way to the one the adapter brings', async () => {
-  await mockTauriIPC(() => '/bin/claude')
+  await mockTauriIPC(() => OWN)
   const good = transportWhere(() => true)
   await good.start()
   expect(good.tried).toEqual([OWN])

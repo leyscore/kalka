@@ -6,7 +6,6 @@ import { delimiter, isAbsolute, join, sep } from 'node:path'
 import { net } from 'electron'
 
 import { registerAll, type CallContext } from '../ipc'
-import { newerClaudeCode } from './claude-code'
 import { credentialCommands } from './credentials'
 import { buildFigFile } from './fig'
 import { installFonts, type InstalledFontFile } from './fonts'
@@ -22,6 +21,7 @@ import {
   reportedBridgeCommand
 } from './mcp/clients'
 import { setRecentFiles } from './menu'
+import { isAdaptedAgent, newerAgentProgram } from './own-agent'
 import { registerPageFont, snapshotHTMLPage, type HTMLSnapshotRequest } from './page-snapshot'
 import { takePendingOpen, takePendingRooms, takePendingServers } from './pending'
 import { renderHTMLPage, type RenderHTMLRequest } from './raster'
@@ -228,16 +228,13 @@ const commands: Record<string, (args: never, context: CallContext) => unknown> =
     const bundledMCP = (await bundledMCPScript(BUNDLED_MCP_HTTP)) !== null
     return { executables, versions, searchPath: path, bundledMCP }
   },
-  async newer_claude_code() {
-    // Someone who named the one to run keeps it: the adapter inherits it from the app.
-    if (process.env.CLAUDE_CODE_EXECUTABLE) return null
+  async newer_agent_program({ agent }: { agent: unknown }) {
+    if (!isAdaptedAgent(agent)) return {}
     const path = await searchPath()
-    const [claude, adapter] = await Promise.all([
-      which('claude', path),
-      which('claude-agent-acp', path)
-    ])
-    const versionOf = (program: string) => versionLine(program, ['--version'], path)
-    return newerClaudeCode({ claude, adapter, versionOf })
+    return newerAgentProgram(agent, {
+      find: (command) => which(command, path),
+      versionOf: (program) => versionLine(program, ['--version'], path)
+    })
   },
   mcp_clients: () => listMCPClients(),
   async mcp_bridge_command() {

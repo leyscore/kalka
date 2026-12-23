@@ -23,7 +23,6 @@ import { unlessAborted } from '@/app/runtime/abort'
 import type { TauriChild } from '@/app/tauri/process'
 import type { UsageCount } from '@/app/usage/ledger'
 
-import { ownClaudeCode, refuseOwnClaudeCode } from './claude-code'
 import {
   formatConnectionError,
   openACPConnection,
@@ -34,6 +33,7 @@ import {
 import { agentLaunch } from './launch'
 import { createUpdateMapper } from './map-update'
 import { sessionOffer, type AgentChoice } from './offer'
+import { ownProgram, refuseOwnProgram } from './own-program'
 import { requestPermissionFromUser } from './permission'
 import { clearReplyHTML, createReplyHTMLReader, type ReplyHTMLPreview } from './reply-html'
 import REPLY_HTML_GUIDE from './reply-html.md?raw'
@@ -399,13 +399,13 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
     return this.starting
   }
 
-  /** Starts on the person's own Claude Code when it is the newer one, else on the adapter's. */
+  /** Starts on the person's own agent when it is newer than the adapter's copy, else on that. */
   private async startWithLatest(): Promise<ACPSession> {
-    const own = await ownClaudeCode(this.agentDef.id)
+    const own = await ownProgram(this.agentDef.id)
     if (Object.keys(own).length === 0) return this.startSession()
     return this.startSession(own).catch((error: unknown) => {
       if (this.destroying) throw error
-      refuseOwnClaudeCode()
+      refuseOwnProgram(this.agentDef.id)
       return this.startSession()
     })
   }
