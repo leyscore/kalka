@@ -17,11 +17,12 @@ function placeholderBackground(node: SceneNode): string {
   return colorToCSS({ ...fill.color, a: fill.color.a * fill.opacity * node.opacity })
 }
 
-function placeholderRadius(node: SceneNode): string {
+/** A placeholder's corner radii, clockwise from the top left, or the one they share. */
+function placeholderRadii(node: SceneNode): number[] {
   if (node.independentCorners) {
-    return `${node.topLeftRadius}px ${node.topRightRadius}px ${node.bottomRightRadius}px ${node.bottomLeftRadius}px`
+    return [node.topLeftRadius, node.topRightRadius, node.bottomRightRadius, node.bottomLeftRadius]
   }
-  return node.cornerRadius > 0 ? `${node.cornerRadius}px` : ''
+  return [Math.max(0, node.cornerRadius)]
 }
 
 /** The layer's own box within its iframe's. */
@@ -46,6 +47,11 @@ export interface ShownSnapshot {
   scale: number
   pixels: number
 }
+
+/** What stands in for an artboard, as a surface draws it: pixels, or a placeholder's fill. */
+export type RestingPicture =
+  | { source: HTMLCanvasElement }
+  | { source: null; fill: string; radii: number[] }
 
 /** What stands in for an artboard without a live iframe, from the sharpest. */
 type StandInKind = 'snapshot' | 'thumbnail' | 'placeholder'
@@ -138,12 +144,19 @@ export class ArtboardSlot {
   private standIn: HTMLElement | null = null
   private standInKind: StandInKind | null = null
   private blend = ''
-  private order = ''
+  /** Its place in the canvas's stacking order. */
+  order = 0
+  /** What stands in for it, while something does. */
+  picture: RestingPicture | null = null
+  /** Whether one surface draws its stand-in with the others, rather than its own element. */
+  private onSurface = false
 
   constructor(
     readonly id: string,
     private readonly world: HTMLElement,
-    tier: ArtboardTier
+    tier: ArtboardTier,
+    /** The surface that may draw its stand-in, told when what draws it, or where, changes. */
+    private readonly surface: { invalidate(): void } | null = null
   ) {
     this.tier = tier
     this.target = tier
@@ -155,6 +168,18 @@ export class ArtboardSlot {
     if (this.frame) elements.push(this.frame)
     if (this.standIn) elements.push(this.standIn)
     return elements
+  }
+
+  /** Whether it blends with what lies below it. */
+  get blended(): boolean {
+    return this.blend !== ''
+  }
+
+  /** Leaves its stand-in to a surface to draw, or takes it back into the page. */
+  drawOnSurface(onSurface: boolean): void {
+    if (this.onSurface === onSurface) return
+    this.onSurface = onSurface
+    this.applyStyle()
   }
 
   get live(): boolean {
@@ -215,21 +240,21 @@ export class ArtboardSlot {
   showPlaceholder(node: SceneNode): void {
     if (this.standIn) return
     if (this.thumbnail) {
-      this.insertStandIn(this.thumbnailStandIn(this.thumbnail), 'thumbnail')
+      this.showThumbnail(this.thumbnail)
       return
     }
     const element = this.world.ownerDocument.createElement('div')
     element.setAttribute(STAND_IN_ATTR, this.id)
     element.setAttribute('aria-hidden', 'true')
     element.style.cssText = STAND_IN_STYLE
-    this.paintPlaceholder(element, node)
-    this.insertStandIn(element, 'placeholder')
+    this.insertStandIn(element, 'placeholder', this.paintPlaceholder(element, node))
   }
 
   /** Repaints a placeholder from the layer, as after an edit. */
   updatePlaceholder(node: SceneNode): void {
-    if (this.standIn && this.standInKind === 'placeholder')
-      this.paintPlaceholder(this.standIn, node)
+    if (!this.standIn || this.standInKind !== 'placeholder') return
+    this.picture = this.paintPlaceholder(this.standIn, node)
+    this.surface?.invalidate()
   }
 
   /**
@@ -241,7 +266,7 @@ export class ArtboardSlot {
     this.thumbnail = thumbnail
     if (!this.ready && this.standInKind !== 'snapshot' && (this.standIn || !this.frame)) {
       this.dropStandIn()
-      this.insertStandIn(this.thumbnailStandIn(thumbnail), 'thumbnail')
+      this.showThumbnail(thumbnail)
     }
     if (previous && previous !== thumbnail) releaseCanvas(previous.canvas)
   }
@@ -273,7 +298,7 @@ export class ArtboardSlot {
     context.transferFromImageBitmap(bitmap)
     this.dropStandIn()
     this.snapshot = { version, scale, pixels: canvas.width * canvas.height }
-    this.insertStandIn(canvas, 'snapshot')
+    this.insertStandIn(canvas, 'snapshot', { source: canvas })
     return true
   }
 
@@ -300,7 +325,8 @@ export class ArtboardSlot {
   }
 
   /** Its place in the canvas's stacking order. */
-  setOrder(order: string): void {
+  setOrder(order: number): void {
+    if (this.order === order) return
     this.order = order
     this.applyStyle()
   }
@@ -316,6 +342,7 @@ export class ArtboardSlot {
       if (this.frame.style.visibility !== visibility) this.frame.style.visibility = visibility
     }
     if (this.standIn) {
+      this.surface?.invalidate()
       const visibility = this.replaced ? 'hidden' : ''
       if (this.standIn.style.visibility !== visibility) this.standIn.style.visibility = visibility
     }
@@ -331,7 +358,7 @@ export class ArtboardSlot {
   applyReach(): void {
     if (!this.standIn) return
     const away = rank(this.tier) > rank('near') && rank(this.target) > rank('near')
-    const display = away ? 'none' : ''
+    const display = away || this.onSurface ? 'none' : ''
     if (this.standIn.style.display !== display) this.standIn.style.display = display
   }
 
@@ -344,22 +371,26 @@ export class ArtboardSlot {
   }
 
   /** The thumbnail's own canvas, stretched over the artboard's box: its pixels are held once. */
-  private thumbnailStandIn({ canvas }: ArtboardThumbnail): HTMLCanvasElement {
+  private showThumbnail({ canvas }: ArtboardThumbnail): void {
     canvas.setAttribute(STAND_IN_ATTR, this.id)
     canvas.setAttribute('aria-hidden', 'true')
     canvas.style.cssText = STAND_IN_STYLE
-    return canvas
+    this.insertStandIn(canvas, 'thumbnail', { source: canvas })
   }
 
-  private paintPlaceholder(element: HTMLElement, node: SceneNode): void {
+  private paintPlaceholder(element: HTMLElement, node: SceneNode): RestingPicture {
     const background = placeholderBackground(node)
-    const radius = placeholderRadius(node)
+    const radii = placeholderRadii(node)
+    const rounded = radii.some((corner) => corner > 0)
+    const radius = rounded ? radii.map((corner) => `${corner}px`).join(' ') : ''
     if (element.style.background !== background) element.style.background = background
     if (element.style.borderRadius !== radius) element.style.borderRadius = radius
+    return { source: null, fill: background || 'transparent', radii }
   }
 
-  private insertStandIn(element: HTMLElement, kind: StandInKind): void {
+  private insertStandIn(element: HTMLElement, kind: StandInKind, picture: RestingPicture): void {
     this.standIn = element
+    this.picture = picture
     this.standInKind = kind
     this.applyStyle()
     this.applyReach()
@@ -372,18 +403,24 @@ export class ArtboardSlot {
     this.standIn?.remove()
     this.standIn = null
     this.standInKind = null
+    this.picture = null
     this.snapshot = null
+    this.surface?.invalidate()
   }
 
   private applyStyle(): void {
     const box = this.box
+    const order = String(this.order)
+    this.surface?.invalidate()
     for (const element of this.elements) {
+      // Placed again when the page takes it back.
+      if (element === this.standIn && this.onSurface) continue
       const style = element.style
       // A placeholder covers the layer's own box, inside what its iframe reaches past it.
       const placeholder = element === this.standIn && this.standInKind === 'placeholder'
       if (box) placeBox(element, placeholder ? innerBox(box) : box)
       if (style.mixBlendMode !== this.blend) style.mixBlendMode = this.blend
-      if (style.zIndex !== this.order) style.zIndex = this.order
+      if (style.zIndex !== order) style.zIndex = order
     }
     this.applyVisibility()
   }

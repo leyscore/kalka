@@ -31,6 +31,7 @@ import { useBooleanOperationsCanvasKit } from '@/app/editor/canvas/booleans'
 import { useCanvasCollaborationAwareness } from '@/app/editor/canvas/collaboration-awareness'
 import { createCanvasContextSelection } from '@/app/editor/canvas/context-selection'
 import { useCanvasOverlayObstacles } from '@/app/editor/canvas/obstacles'
+import { drawsOnOneSurface } from '@/app/editor/canvas/one-surface'
 import { showsOtherScreen } from '@/app/editor/page-states/preview'
 import { useLibraryService } from '@/app/libraries'
 import { workingMarks } from '@/app/presence/activity'
@@ -137,7 +138,8 @@ const scene = useDomScene(sceneRef, store, {
   // What agents are still writing draws over the document, in every pane.
   previews: () => scenePreviews(store),
   // Tests start from a canvas that has kept nothing.
-  thumbnails: appRuntimeConfig.test ? undefined : artboardThumbnails()
+  thumbnails: appRuntimeConfig.test ? undefined : artboardThumbnails(),
+  oneSurface: drawsOnOneSurface()
 })
 onUnmounted(attachCanvasScene(store, scene))
 

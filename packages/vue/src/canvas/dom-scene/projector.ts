@@ -39,6 +39,7 @@ import { PatternUsers } from './patterns'
 import { readShifts } from './shifts'
 import { ArtboardSlot } from './slot'
 import { ArtboardSlots, type ArtboardSlotsHost, type ProjectorView } from './slots'
+import { RestingSurface } from './surface'
 import type { ThumbnailCache } from './thumbnails'
 import { isLive, type ArtboardTier } from './tiers'
 import { showWrittenPage, untransformed, writtenDrawing } from './written'
@@ -76,7 +77,15 @@ function artboardStackOrder(index: number): number {
   return 2 * index + 2
 }
 
-export interface DomSceneProjectorOptions {
+/** How the artboards nobody works in are pictured. */
+export interface RestingPictureOptions {
+  /** Where artboard thumbnails are kept between sessions, so a page opened again shows at once. */
+  thumbnails?: ThumbnailCache
+  /** Draws the artboards that rest on one canvas rather than each in its own element. On trial. */
+  oneSurface?: boolean
+}
+
+export interface DomSceneProjectorOptions extends RestingPictureOptions {
   getGraph: () => SceneGraph
   /** The layer whose children are drawn, the current page. */
   getPageId: () => string
@@ -114,8 +123,6 @@ export interface DomSceneProjectorOptions {
    * stay live where they would be pictured, so a gesture on them draws as it goes.
    */
   activeLayers?: () => Iterable<string>
-  /** Where artboard thumbnails are kept between sessions, so a page opened again shows at once. */
-  thumbnails?: ThumbnailCache
 }
 
 /**
@@ -149,6 +156,8 @@ function placeInWorld(world: HTMLElement, element: HTMLElement, before: ChildNod
 export class DomSceneProjector {
   readonly world: HTMLElement
   private readonly artboards: ArtboardSlots
+  private readonly surface: RestingSurface | null
+  private view: ProjectorView | null = null
   private readonly elements = new Map<string, Element>()
   private readonly dirty = new Set<string>()
   /** Artboards that only changed place: nothing they draw did, nor how their layers lie. */
@@ -176,6 +185,9 @@ export class DomSceneProjector {
     this.world.style.cssText = 'position:absolute;left:0;top:0;transform-origin:0 0'
     host.append(this.world)
     this.artboards = new ArtboardSlots(this.slotsHost())
+    this.surface = options.oneSurface
+      ? new RestingSurface(this.world, () => this.options.onTiersChanged?.())
+      : null
   }
 
   get graph(): SceneGraph {
@@ -224,6 +236,7 @@ export class DomSceneProjector {
    * held live, as a canvas that is not on screen yet lays out the page it will show.
    */
   setView(view: ProjectorView): void {
+    this.view = view
     this.artboards.setView(view)
     // Once the view rests: a new scale restyles every artboard, too much for each frame of a zoom.
     const scale = deviceScale(view.zoom, view.pixelRatio)
@@ -272,10 +285,18 @@ export class DomSceneProjector {
 
   /**
    * Moves artboards to the tiers the view asks for. Painting stops and starts at once; waking
-   * and sleeping wait for the view to rest, a few artboards a frame. True while some are left.
+   * and sleeping wait for the view to rest, a few artboards a frame. Then draws those that rest,
+   * where one surface draws them. True while some are left.
    */
   applyTiers(): boolean {
-    return this.artboards.apply()
+    const left = this.artboards.apply()
+    if (this.view) this.surface?.draw(this.artboards.values(), this.view)
+    return left
+  }
+
+  /** The lowest place in the stacking order a preview draws at, from {@link stackOrderAt}. */
+  setPreviewOrder(order: number): void {
+    this.surface?.coverFrom(order)
   }
 
   /** Whether a snapshot is due: an artboard that sleeps in the far tier shows an old one or none. */
@@ -862,6 +883,7 @@ export class DomSceneProjector {
     this.artboards.park()
     this.destroyed = true
     this.reset()
+    this.surface?.destroy()
     this.world.remove()
   }
 
@@ -911,7 +933,7 @@ export class DomSceneProjector {
         if (expected !== element) placeInWorld(this.world, element, expected)
         previous = element
       }
-      slot.setOrder(String(artboardStackOrder(index)))
+      slot.setOrder(artboardStackOrder(index))
     }
   }
 
@@ -920,7 +942,7 @@ export class DomSceneProjector {
    * otherwise a placeholder until it comes near.
    */
   private createArtboard(node: SceneNode): ArtboardSlot {
-    const slot = new ArtboardSlot(node.id, this.world, 'dormant')
+    const slot = new ArtboardSlot(node.id, this.world, 'dormant', this.surface)
     slot.replaced = this.artboards.replaced.has(node.id)
     this.artboards.set(slot)
     this.placeArtboard(node, slot)

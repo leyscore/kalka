@@ -423,7 +423,10 @@ export class ArtboardSlots {
   ): boolean {
     const thumbnail = slot.thumbnail
     if (!slot.box || thumbnail?.content !== slot.content) return false
-    const scale = snapshotScale(slot.box, view.zoom, view.pixelRatio)
+    // As the snapshot due next is sized: reckoned smaller, the one it holds would be let go for
+    // its thumbnail and drawn again at once, over and over.
+    const maxPixels = slot.drawable ? LIST_PICTURE_DRAWN_PIXELS : undefined
+    const scale = snapshotScale(slot.box, view.zoom, view.pixelRatio, maxPixels)
     return scale <= thumbnail.scale * SNAPSHOT_RESCALE[kind]
   }
 
