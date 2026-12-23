@@ -133,8 +133,14 @@ export function measureTextsBesideElements(
       (child) => child.nodeType === child.TEXT_NODE && child.textContent?.trim()
     )
     if (texts.length !== layers.length) continue
-    const lineHeight = Number.parseFloat(view.getComputedStyle(parent).lineHeight)
+    const style = view.getComputedStyle(parent)
+    const lineHeight = Number.parseFloat(style.lineHeight)
     const around = parent.getBoundingClientRect()
+    // As in `measureLayerBoxes`, a page goes to the edge of its body's margins.
+    if (parent.localName === 'body') {
+      around.x -= Number.parseFloat(style.marginLeft) || 0
+      around.y -= Number.parseFloat(style.marginTop) || 0
+    }
     for (const [at, text] of texts.entries()) {
       const words = parent.ownerDocument.createRange()
       words.selectNodeContents(text)
