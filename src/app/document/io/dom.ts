@@ -1,10 +1,10 @@
-import { browserHTMLToSceneGraph } from '@kalka/dom-css/browser'
-import type { SceneGraph } from '@kalka/scene-graph'
+import { importWritten } from '@kalka/core/tools'
+import { SceneGraph } from '@kalka/scene-graph'
 
 import { assertLoaded, carryOutLoad, type LoadReport } from '@/app/document/io/load'
 import { placeInEditor, type DocumentSource, type OpeningEditor } from '@/app/document/io/open'
 import { nextFrame } from '@/app/document/io/viewport'
-import { linkedStylesheets, pageFontFaces, webFontCSS } from '@/app/document/io/web/fonts'
+import { pageFontFaces } from '@/app/document/io/web/fonts'
 import type { EditorPreparationHandle } from '@/app/editor/preparation/controller'
 import { notificationMessages } from '@/app/i18n/notifications'
 import { toast } from '@/app/shell/ui'
@@ -27,8 +27,8 @@ export interface OpenPageOptions
   preparation?: EditorPreparationHandle
 }
 
-/** The layers a browser draws for an HTML page, with the web fonts it links or carries. */
-async function pageLayers(
+/** A document of one HTML page, which keeps its code, with the web fonts it links or carries. */
+async function pageDocument(
   html: string,
   pageName: string,
   { cssText, viewportWidth = DESKTOP_WIDTH }: ImportPageOptions,
@@ -36,16 +36,14 @@ async function pageLayers(
 ): Promise<SceneGraph> {
   await nextFrame()
   load.update({ phase: 'decoding', detail: pageName })
-  // The web fonts a page links measure its text, as they do in a paste.
-  const styles = cssText ?? ((await webFontCSS(linkedStylesheets(html))) || undefined)
-  const graph = await browserHTMLToSceneGraph(html, {
-    cssText: styles,
-    pageName,
-    compute: { viewportWidth },
+  const graph = new SceneGraph()
+  const page = graph.getPages().at(0) ?? graph.addPage(pageName)
+  graph.updateNode(page.id, { name: pageName })
+  for (const face of await pageFontFaces(html)) graph.setProjectFont(face)
+  await importWritten(graph, page.id, cssText ? `<style>\n${cssText}\n</style>\n${html}` : html, {
+    pageWidth: viewportWidth,
     signal: load.signal
   })
-  for (const face of await pageFontFaces(html)) graph.setProjectFont(face)
-  load.signal.throwIfAborted()
   await nextFrame()
   return graph
 }
@@ -64,7 +62,7 @@ export async function importPageText(
     say: (error) => notificationMessages.get().importDOMCSSFailed({ error })
   }
   const outcome = await carryOutLoad(load, report, async () => {
-    const graph = await pageLayers(html, documentName, options, load)
+    const graph = await pageDocument(html, documentName, options, load)
     const source = { fileName: `${documentName}.html`, format: 'html' }
     await placeInEditor(into, { graph, documentName, source, frameTop: options.frameTop }, load)
     toast.info(notificationMessages.get().importedDOMCSS)
@@ -81,7 +79,7 @@ export async function openPageFile(
   const { name } = file
   const documentName = name.replace(/\.(?:html?|xhtml)$/i, '')
   const open = async (load: EditorPreparationHandle) => {
-    const graph = await pageLayers(await file.text(), documentName, { cssText }, load)
+    const graph = await pageDocument(await file.text(), documentName, { cssText }, load)
     const source: DocumentSource = { fileName: name, format: 'html', handle, path }
     await placeInEditor(into, { graph, documentName, source, frameTop: true }, load)
   }

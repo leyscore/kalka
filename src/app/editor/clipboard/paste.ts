@@ -3,7 +3,12 @@ import { isSVGMarkup } from '@kalka/core/io'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
 import { addSnapshotBreakpoints, splitSnapshotBreakpoints } from './breakpoints'
-import { externalHTMLAsDesignClipboard, isExternalHTML } from './external-html'
+import {
+  externalHTMLAsDesignClipboard,
+  isExternalHTML,
+  isWholePage,
+  pasteInPageCode
+} from './external-html'
 import { registerPastedFonts } from './fonts'
 import { snapshotOf } from './last-copy'
 
@@ -27,9 +32,13 @@ export async function pasteClipboardHTML(
   }
   // A page copied at several widths pastes as an artboard with a breakpoint for each.
   const { html: widest, breakpoints } = splitSnapshotBreakpoints(html)
+  const isPlaced = pointer !== undefined || options.replaceSelection
+  if (!isPlaced && breakpoints.length === 0 && (await pasteInPageCode(editor, widest))) return
+  // A page goes beside the others, not in the one the last paste selected.
+  if (isWholePage(widest) && !options.replaceSelection) editor.clearSelection()
   // The page's own fonts, when the copy carries them, draw its text on the canvas.
   registerPastedFonts(widest)
-  const design = await externalHTMLAsDesignClipboard(widest)
+  const design = await externalHTMLAsDesignClipboard(editor.graph, widest)
   await editor.pasteFromHTML(design ?? widest, pointer, options)
   const pasted = [...editor.state.selectedIds]
   const [primaryId] = pasted

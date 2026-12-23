@@ -55,6 +55,12 @@ export function openDocument(path: string): Promise<SceneGraph> {
   return loadWholeDocument(path)
 }
 
+/** Lays out a document a command made, by the browser when it is there. */
+export async function layOutNew(graph: SceneGraph): Promise<void> {
+  useBrowserLayout()
+  await layOut(graph)
+}
+
 let textMeasurer: Promise<void> | null = null
 
 async function installCanvasKitMeasurer(): Promise<void> {
