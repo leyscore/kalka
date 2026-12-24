@@ -3,23 +3,21 @@ on: push
 permissions:
   contents: read
 jobs:
-  check:
+  windows:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { from: 0.2.5, scenario: relaunch, dir: /Applications }
-          - { from: 0.2.5, scenario: quit-soon, dir: /Applications }
-          - { from: 0.2.5, scenario: quit-later, dir: /Applications }
-          - { from: 0.2.1, scenario: relaunch, dir: /Applications }
-          - { from: 0.2.5, scenario: quit-later, dir: /Users/runner/Downloads/maj }
-    runs-on: macos-26
-    timeout-minutes: 15
+        from: [0.3.0, 0.2.5, 0.2.1]
+    runs-on: windows-latest
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - run: npm install --no-save --no-package-lock playwright-core@1
-      - run: curl -fsSL -o kalka.zip https://github.com/leyscore/kalka/releases/download/v${{ matrix.from }}/Kalka-${{ matrix.from }}-arm64-mac.zip
-      - run: node check.mjs ${{ matrix.scenario }} ${{ matrix.dir }}
-        timeout-minutes: 6
+      - run: curl.exe -fsSL -o setup.exe https://github.com/leyscore/kalka/releases/download/v${{ matrix.from }}/Kalka-Setup-${{ matrix.from }}.exe
+      - run: node win.mjs ${{ matrix.from }}
+        timeout-minutes: 7
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "win-${{ matrix.from }}", path: "*.png", if-no-files-found: ignore }
