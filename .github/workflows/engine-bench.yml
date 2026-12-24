@@ -1,60 +1,31 @@
 name: Engine bench
 
-# Manual only: measures opening .fig documents and the Kalka folder on this branch and on a base
-# ref, on the same runner, so a rewrite PR states its gain against main
-# (packages/docs/development/engine-bench.md). Not a gate: shared runners are too noisy for one.
+# Temporary, on this branch only: the web build of pull request 574, kept one day, to try the
+# prompt cache on a computer without room for the dependencies.
 on:
   workflow_dispatch:
-    inputs:
-      base:
-        description: Branch, tag or commit to compare with
-        default: main
-      runs:
-        description: Cold runs per figure
-        default: '3'
 
 permissions:
   contents: read
 
-concurrency:
-  group: engine-bench-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  bench:
-    name: Compare with the base
+  web:
+    name: Web build
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-
       - uses: ./.github/actions/setup-bun
-
-      - name: Build packages
-        run: bun run build:packages
-
-      - name: Check out and build the base
-        env:
-          BASE: ${{ inputs.base }}
-        run: |
-          git fetch --depth=1 origin "$BASE"
-          git worktree add "$RUNNER_TEMP/base" FETCH_HEAD
-          cd "$RUNNER_TEMP/base"
-          bun install --frozen-lockfile
-          bun run build:packages
-
-      - name: Measure
-        env:
-          RUNS: ${{ inputs.runs }}
-        run: |
-          bun run bench:engine --base "$RUNNER_TEMP/base" --runs "$RUNS"
-          cat .cache/engine-bench/report.md >> "$GITHUB_STEP_SUMMARY"
-
-      - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
         with:
-          name: engine-bench
-          path: |
-            .cache/engine-bench/*.json
-            .cache/engine-bench/report.md
-          retention-days: 30
+          cache-save: 'false'
+      - run: |
+          bun run build:packages
+          bunx vite build
+          find dist/assets -name 'ort-wasm-*.wasm' -size +24M -delete
+          rm -f dist/sw.js
+          mv dist essai/dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: essai-cache
+          path: essai
+          retention-days: 1
