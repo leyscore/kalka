@@ -67,7 +67,7 @@ const patchSchema = changes({
   ai: changes({
     /** The model the chat designs with, by ID or by name. */
     designModel: v.pipe(v.string(), v.nonEmpty()),
-    /** How much the chat's next message has it think. */
+    /** How much that model thinks, from the chat's next message on. */
     thinkingLevel: v.picklist(THINKING_LEVELS)
   }),
   code: changes({ defaultSource: v.picklist(CODE_SOURCES) }),
@@ -142,10 +142,7 @@ function prepareAI({ designModel, thinkingLevel }: NonNullable<Patch['ai']>): ()
   }
   return () => {
     if (chosen) setModelRoleAssignment('design', chosen.id)
-    if (thinkingLevel === undefined) return
-    // The model keeps it for later chats, and the composer has it for the next message.
-    if (designModelProfile.value) designModelProfile.value.thinkingLevel = thinkingLevel
-    chatThinkingLevel.value = thinkingLevel
+    if (thinkingLevel !== undefined) chatThinkingLevel.value = thinkingLevel
   }
 }
 

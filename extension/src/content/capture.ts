@@ -13,6 +13,7 @@ import {
   unscrolled,
   writeDeclarations
 } from './declarations'
+import { drawnChildren } from './drawn-children'
 import { fontStackRewriter } from './drawn-font'
 import { hiddenFaces } from './hidden-sheets'
 import { rootDeclarations } from './root'
@@ -489,9 +490,11 @@ function movedAway(element: Element, home: Home | null): boolean {
  * left out of where it went and written back where it was, hidden, so every copy keeps the same
  * elements in the same order.
  */
-function nodesInPlace(source: Element, live: NodeListOf<ChildNode>, home: Home | null): Node[] {
-  if (!home) return [...live]
-  const nodes: Node[] = [...live].filter(
+function nodesInPlace(source: Element, home: Home | null): Node[] {
+  const drawn = drawnChildren(source)
+  // The page moves what it wrote itself, not what a component draws.
+  if (!home || source.shadowRoot || source instanceof HTMLSlotElement) return drawn
+  const nodes = drawn.filter(
     (node) => !(node instanceof Element) || (home.parent.get(node) ?? source) === source
   )
   return backInPlace(nodes, home.children.get(source) ?? [])
@@ -823,7 +826,7 @@ const SVG_NAMESPACE = 'http://www.w3.org/2000/svg'
 /** An element's children copied in its place, for a box the page does not draw. */
 function copyChildren(source: Element, parent: CSSStyleDeclaration | null, walk: Walk): Node {
   const fragment = document.createDocumentFragment()
-  for (const child of nodesInPlace(source, source.childNodes, walk.home)) {
+  for (const child of nodesInPlace(source, walk.home)) {
     const copied = copyNode(child, parent, walk)
     if (copied) fragment.append(copied)
   }
@@ -933,7 +936,7 @@ function copyPicture(
   return { copy, declared: finalDeclarations(writeDeclarations(box)) }
 }
 
-/** A copy's content: its pseudo-elements, and its children or its shadow root's. */
+/** A copy's content: its pseudo-elements, and what the page draws between them. */
 function fillChildren(
   copy: Element,
   source: Element,
@@ -942,8 +945,7 @@ function fillChildren(
 ): void {
   const before = pseudo(source, '::before', style, walk)
   if (before) copy.append(before)
-  const children = source.shadowRoot ? source.shadowRoot.childNodes : source.childNodes
-  for (const child of nodesInPlace(source, children, walk.home)) {
+  for (const child of nodesInPlace(source, walk.home)) {
     const copied = copyNode(child, style, walk)
     if (copied) copy.append(copied)
   }
