@@ -1,5 +1,6 @@
 import type { Locator } from '@playwright/test'
 
+import { boxOf } from '#tests/helpers/editor/session'
 import { expect, test } from '#tests/helpers/editor/settings'
 
 test('the pages of Settings are tabs the arrows, Home and End go through', async ({
@@ -33,4 +34,18 @@ test('the pages of Settings are tabs the arrows, Home and End go through', async
   await expect(tabs.last()).toBeFocused()
 
   await settings.leave()
+})
+
+test('the sections of Settings start at the same height on a tall window', async ({
+  page,
+  settings
+}) => {
+  const top = async (height: number) => {
+    await page.setViewportSize({ width: 1280, height })
+    return (await boxOf(settings.tab('Account'))).y
+  }
+  // Without the opening animation, which moves everything while it plays.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await settings.open()
+  expect(await top(1440)).toBe(await top(800))
 })

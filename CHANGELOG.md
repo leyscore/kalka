@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- On a tall window, the sidebar of Settings no longer leaves a large empty space around your name: the sections start right under it.
+
 ## 0.3.0 — 2026-12-24
 
 ### Breaking changes
