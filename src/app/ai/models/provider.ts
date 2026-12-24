@@ -1,11 +1,13 @@
 import {
   AI_PROVIDERS,
   HARNESS_PROVIDER_ID,
+  isAPIKeyOptional,
   type AIProviderID,
   type ModelOption
 } from '@kalka/core/constants'
 
 import type { AIModelCapability } from '@/app/ai/models/types'
+import type { CredentialStatus } from '@/app/settings/credentials/types'
 
 /** Kalka's own description of a provider; agents have none, they bring their models. */
 export function providerDefinition(providerID: string | undefined) {
@@ -49,4 +51,16 @@ export function needsServerAddress(connection: {
   const { providerID, customBaseURL } = connection
   if (customBaseURL) return false
   return providerID === 'openai-compatible' || providerID === 'anthropic-compatible'
+}
+
+/**
+ * A server of the person's own is asked without a key when none is saved, and when this computer
+ * has nowhere to keep one. A locked store may hold a key, so that one has to be opened first.
+ */
+export function hasKeyItNeeds(
+  providerID: AIProviderID,
+  status: CredentialStatus | undefined
+): boolean {
+  if (status === 'configured') return true
+  return isAPIKeyOptional(providerID) && status !== 'locked'
 }

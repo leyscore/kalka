@@ -1,13 +1,7 @@
 import { isEqual } from 'es-toolkit'
 import { computed, ref, watch } from 'vue'
 
-import {
-  HARNESS_PROVIDER_ID,
-  IS_TAURI,
-  isAPIKeyOptional,
-  KALKA_AI_PROVIDER_ID,
-  type AIProviderID
-} from '@kalka/core/constants'
+import { HARNESS_PROVIDER_ID, IS_TAURI, KALKA_AI_PROVIDER_ID } from '@kalka/core/constants'
 
 import {
   designModelConnection,
@@ -17,7 +11,7 @@ import {
   modelCredentialRevision,
   needsServerAddress
 } from '@/app/ai/models'
-import { isACPProviderID } from '@/app/ai/models/provider'
+import { hasKeyItNeeds, isACPProviderID } from '@/app/ai/models/provider'
 import { kalkaCloudAI } from '@/app/ai/providers/kalka/availability'
 import { appCredentialServices } from '@/app/settings/credentials/app'
 import {
@@ -38,15 +32,6 @@ export const apiKeyStatus = ref<CredentialStatus>('missing')
 export const isACPProvider = computed(() => isACPProviderID(designProviderID.value))
 export const isHarnessProvider = computed(() => designProviderID.value === HARNESS_PROVIDER_ID)
 export const isAgentProvider = computed(() => isACPProvider.value || isHarnessProvider.value)
-
-/**
- * A server of the person's own is asked without a key when none is saved, and when this computer
- * has nowhere to keep one. A locked store may hold a key, so that one has to be opened first.
- */
-function hasKeyItNeeds(providerID: AIProviderID, status: CredentialStatus): boolean {
-  if (status === 'configured') return true
-  return isAPIKeyOptional(providerID) && status !== 'locked'
-}
 
 /** Whether a message can be sent: an agent, an offered Kalka AI, or a model with what it needs. */
 export const isConfigured = computed(() => {
