@@ -18,7 +18,10 @@ import { IS_TAURI } from '@/constants'
 import App from './App.vue'
 import router from './router'
 
-/** The installed web app works offline, and updates itself in the background. */
+/**
+ * The installed web app works offline, and updates itself in the background. Inside a page of
+ * another site nobody installs it, and what it keeps for offline use is some 35 MB per visitor.
+ */
 async function registerServiceWorker(): Promise<void> {
   const { registerSW } = await import('virtual:pwa-register')
   registerSW({ immediate: true })
@@ -47,5 +50,6 @@ export async function boot(): Promise<void> {
   // Until now they were the start's, which has its own way to show them.
   followComponentErrors(app)
   void releaseBootSplash({ immediate: appRuntimeConfig.test })
-  if (!IS_TAURI) void registerServiceWorker()
+  const embedded = window.parent !== window
+  if (!IS_TAURI && !embedded) void registerServiceWorker()
 }
