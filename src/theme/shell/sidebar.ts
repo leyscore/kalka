@@ -56,7 +56,8 @@ export const shellSidebar = tv({
     /** The first line: whose sidebar it is or the way back, and what folds it at the other end. */
     header: 'flex items-center gap-1',
     toggle: 'ml-auto hidden size-8 shrink-0 rounded-lg md:flex',
-    workspace: 'flex min-w-0 flex-1 items-center gap-2.5 rounded-xl p-1.5',
+    /** Grows in neither direction: Home has it in a row, Settings in the sidebar's own column. */
+    workspace: 'flex min-w-0 items-center gap-2.5 rounded-xl p-1.5',
     workspaceMark:
       'flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-accent text-sm font-semibold text-white',
     workspaceText: 'flex min-w-0 flex-1 flex-col whitespace-nowrap transition-opacity',
@@ -105,7 +106,7 @@ export const shellSidebar = tv({
         // One above the other: there is room for a single icon.
         header: 'md:flex-col md:items-start',
         toggle: 'md:ml-0 md:size-9',
-        workspace: 'md:flex-none md:p-0.5',
+        workspace: 'md:p-0.5',
         item: 'md:w-9 md:px-2.5',
         account: 'md:p-0.5',
         workspaceText: 'md:opacity-0',
