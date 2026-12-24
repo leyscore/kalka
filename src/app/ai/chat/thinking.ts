@@ -1,24 +1,15 @@
-import { computed, shallowRef } from 'vue'
+import { computed } from 'vue'
 
 import { designModelProfile } from '@/app/ai/models'
-import type { AIModelProfileId, ThinkingLevel } from '@/app/ai/models/types'
+import type { ThinkingLevel } from '@/app/ai/models/types'
 
-interface ComposerChoice {
-  /** The choice holds for this profile only. */
-  profileId: AIModelProfileId | null
-  level: ThinkingLevel
-}
-
-const chosen = shallowRef<ComposerChoice | null>(null)
-const profileId = () => designModelProfile.value?.id ?? null
-
-/** The level the next direct-model message uses: the composer's choice, or the profile's. */
+/**
+ * The level the next direct-model message uses. Chosen in the chat or in Settings, it is kept
+ * with the model, so it holds after a restart and comes back when that model is chosen again.
+ */
 export const chatThinkingLevel = computed<ThinkingLevel>({
-  get() {
-    const kept = chosen.value?.profileId === profileId() ? chosen.value.level : undefined
-    return kept ?? designModelProfile.value?.thinkingLevel ?? 'default'
-  },
+  get: () => designModelProfile.value?.thinkingLevel ?? 'default',
   set(level) {
-    chosen.value = { profileId: profileId(), level }
+    if (designModelProfile.value) designModelProfile.value.thinkingLevel = level
   }
 })
