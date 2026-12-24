@@ -1,6 +1,6 @@
 {
   "name": "@kalka/harness",
-  "version": "0.2.5",
+  "version": "0.3.0",
   "private": false,
   "description": "Optional Kalka companion CLI for coding-agent Harness sessions",
   "license": "MIT",

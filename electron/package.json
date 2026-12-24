@@ -1,6 +1,8 @@
 {
   "name": "@kalka/electron",
+  "version": "0.3.0",
   "private": true,
+  "description": "Design like you do in Figma. Every layer is real HTML and CSS.",
   "type": "module",
   "main": "dist/main.js",
   "scripts": {
@@ -22,9 +24,6 @@
     "jsonc-parser": "3.3.1",
     "smol-toml": "1.9.0"
   },
-  "productName": "Kalka",
-  "version": "0.2.5",
-  "description": "Design like you do in Figma. Every layer is real HTML and CSS.",
   "build": {
     "afterPack": "scripts/after-pack.cjs",
     "appId": "design.kalka.app",
@@ -88,7 +87,20 @@
       }
     ],
     "mac": {
-      "electronLanguages": ["en", "en_GB", "de", "es", "es_419", "fr", "it", "ja", "pl", "ru", "zh_CN", "zh_TW"],
+      "electronLanguages": [
+        "en",
+        "en_GB",
+        "de",
+        "es",
+        "es_419",
+        "fr",
+        "it",
+        "ja",
+        "pl",
+        "ru",
+        "zh_CN",
+        "zh_TW"
+      ],
       "category": "public.app-category.graphics-design",
       "target": [
         {
@@ -137,14 +149,40 @@
       ]
     },
     "win": {
-      "electronLanguages": ["en-US", "en-GB", "de", "es", "es-419", "fr", "it", "ja", "pl", "ru", "zh-CN", "zh-TW"],
+      "electronLanguages": [
+        "en-US",
+        "en-GB",
+        "de",
+        "es",
+        "es-419",
+        "fr",
+        "it",
+        "ja",
+        "pl",
+        "ru",
+        "zh-CN",
+        "zh-TW"
+      ],
       "target": [
         "nsis"
       ],
       "icon": "build/icon.ico"
     },
     "linux": {
-      "electronLanguages": ["en-US", "en-GB", "de", "es", "es-419", "fr", "it", "ja", "pl", "ru", "zh-CN", "zh-TW"],
+      "electronLanguages": [
+        "en-US",
+        "en-GB",
+        "de",
+        "es",
+        "es-419",
+        "fr",
+        "it",
+        "ja",
+        "pl",
+        "ru",
+        "zh-CN",
+        "zh-TW"
+      ],
       "target": [
         "AppImage"
       ],
@@ -163,5 +201,6 @@
         "releaseType": "draft"
       }
     ]
-  }
+  },
+  "productName": "Kalka"
 }
