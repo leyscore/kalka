@@ -42,6 +42,14 @@ describe('Codex', () => {
     expect(CODEX_BUILT_IN_SERVER_NAME).not.toBe('kalka')
   })
 
+  test("starts without the person's other connections to Kalka", () => {
+    const kalka = { url: 'https://app.kalka.design/mcp', enabled: false } as const
+    const { env } = agentLaunch('codex', [builtIn], usual, { ...withExtras, otherKalka: { kalka } })
+    const { mcp_servers: servers } = JSON.parse(env.CODEX_CONFIG)
+    expect(servers.kalka).toEqual(kalka)
+    expect(servers[CODEX_BUILT_IN_SERVER_NAME].enabled).toBeUndefined()
+  })
+
   test('searches live only once the person allows the web', () => {
     const searchFor = (web: 'off' | 'ask' | 'on') => {
       const { env, mcpServers } = agentLaunch(

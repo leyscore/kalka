@@ -6,6 +6,7 @@ import { delimiter, isAbsolute, join, sep } from 'node:path'
 import { net } from 'electron'
 
 import { registerAll, type CallContext } from '../ipc'
+import { codexConfigFile, otherKalkaServers } from './codex-servers'
 import { credentialCommands } from './credentials'
 import { buildFigFile } from './fig'
 import { installFonts, type InstalledFontFile } from './fonts'
@@ -236,6 +237,7 @@ const commands: Record<string, (args: never, context: CallContext) => unknown> =
       versionOf: (program) => versionLine(program, ['--version'], path)
     })
   },
+  codex_other_kalka: () => otherKalkaServers(codexConfigFile()),
   mcp_clients: () => listMCPClients(),
   async mcp_bridge_command() {
     const path = await searchPath()
