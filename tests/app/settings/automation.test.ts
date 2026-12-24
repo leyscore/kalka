@@ -52,13 +52,11 @@ let putBack: () => void
 beforeEach(() => {
   const preferences = structuredClone(toRaw(appPreferences.value))
   const [theme, language, models] = [getAppTheme(), locale.get(), modelSettingsSnapshot()]
-  const thinking = chatThinkingLevel.value
   putBack = () => {
     appPreferences.value = preferences
     setAppTheme(theme)
     setLocale(language)
     replaceAIModelSettings(models)
-    chatThinkingLevel.value = thinking
   }
   setUpModels([
     ['Main', 'anthropic'],

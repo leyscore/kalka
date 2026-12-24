@@ -36,7 +36,7 @@
 - Kalka Snapshot looks like the app: the same panels, fields, typeface and icons, light or dark as your computer is, and its shortcuts are written the way your keyboard has them.
 - The models of Claude Code and Codex in Kalka follow the ones on your computer: when yours is newer than the copy Kalka's connection came with, Kalka runs yours, so a new model shows in the menu once your agent is up to date. Kalka installs nothing for it.
 - The files on Home seen as a list are lines you can scan: a small picture of each file, its name with Draft beside it, the date, and the three dots inside the line instead of in a white square on its edge.
-- Settings › Models chooses each model in the menu of the chat: a search, the models by who runs them and, for the agent that designs, how hard it thinks, in one row instead of three.
+- Settings › Models chooses each model in the menu of the chat: a search, the models by who runs them and, for the agent that designs, how hard it thinks, in one row instead of three. That level is kept with the model, from the chat too, after Kalka closes.
 - The field that asks the agent for a design on Home is wider, and so are the sizes under it.
 - What the pointer is on in the toolbar, menus, lists, tabs and side panels lights up in place, at once: the highlight that slid from one item to the next is gone.
 - The question a new, empty file opens on is larger: its title, its field and its buttons.
