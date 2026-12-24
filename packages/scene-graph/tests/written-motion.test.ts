@@ -24,4 +24,11 @@ describe('whether a page moves by itself', () => {
   ])('no when %s', (_when, html) => {
     expect(pageMoves({ html })).toBe(false)
   })
+  // Selecting such a page froze the app: the time grew with the square of the image.
+  test('in a moment when the page embeds large images', () => {
+    const image = `data:image/png;base64,${'iVBOR'.repeat(200_000)}`
+    const rules = `${DRIFT} a:hover { animation: drift 1s } b { background: url(${image}) }`
+    const html = `<style>${rules}</style><a>a</a><img src="${image}">`
+    expect(pageMoves({ html })).toBe(false)
+  }, 1000)
 })
