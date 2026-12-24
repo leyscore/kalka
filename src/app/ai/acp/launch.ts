@@ -5,12 +5,17 @@ import type { ACPAgentID } from '@kalka/core/constants'
 import type { AgentRights } from '@/app/ai/rights/tools'
 import { BUILT_IN_MCP_SERVER_NAME } from '@/app/integrations/mcp/built-in'
 
+import type { CodexServersOff } from './own-program'
+
 /**
  * The name Codex lists Kalka's own server under in an in-app chat. A person's Codex may already
  * call the hosted Kalka connector `kalka`, and Codex then drops the server Kalka sends under that
  * name and routes every call through the hosted one.
  */
 export const CODEX_BUILT_IN_SERVER_NAME = 'kalka_app'
+
+/** Which Kalka the talk is about: a ChatGPT account can bring another one no configuration names. */
+export const CODEX_SERVER_NOTE = `The document is open in the Kalka app: reach it only through the tools of the \`${CODEX_BUILT_IN_SERVER_NAME}\` server. Any other Kalka among your tools holds other documents.`
 
 /**
  * How Kalka starts an agent: the environment of its ACP program, the servers it sends over ACP,
@@ -49,6 +54,8 @@ const CODEX_WITHOUT_EXTRAS = {
  */
 export interface AgentExtras {
   ownSkills: boolean
+  /** Codex's own connections to Kalka, turned off where the app's server takes their place. */
+  otherKalka?: CodexServersOff
 }
 
 /**
@@ -62,7 +69,7 @@ export interface AgentExtras {
 function codexLaunch(
   servers: McpServer[],
   { web }: AgentRights,
-  { ownSkills }: AgentExtras
+  { ownSkills, otherKalka }: AgentExtras
 ): AgentLaunch {
   const builtIn = servers.find(isBuiltIn)
   const config = {
@@ -70,6 +77,7 @@ function codexLaunch(
     ...(!ownSkills && CODEX_WITHOUT_EXTRAS),
     ...(builtIn && {
       mcp_servers: {
+        ...otherKalka,
         [CODEX_BUILT_IN_SERVER_NAME]: {
           url: builtIn.url,
           http_headers: Object.fromEntries(builtIn.headers.map(({ name, value }) => [name, value])),

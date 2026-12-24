@@ -30,10 +30,10 @@ import {
   startupError,
   whileRunning
 } from './connection'
-import { agentLaunch } from './launch'
+import { agentLaunch, CODEX_SERVER_NOTE } from './launch'
 import { createUpdateMapper } from './map-update'
 import { sessionOffer, type AgentChoice } from './offer'
-import { ownProgram, refuseOwnProgram } from './own-program'
+import { otherKalkaServers, ownProgram, refuseOwnProgram } from './own-program'
 import { requestPermissionFromUser } from './permission'
 import { clearReplyHTML, createReplyHTMLReader, type ReplyHTMLPreview } from './reply-html'
 import REPLY_HTML_GUIDE from './reply-html.md?raw'
@@ -348,6 +348,7 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
   private briefing(messages: readonly UIMessage[], text: string): string {
     return compact([
       CONNECTED_AGENT_PROMPT,
+      this.agentDef.id === 'codex' && CODEX_SERVER_NOTE,
       this.replyHTML && REPLY_HTML_GUIDE,
       this.documentState && `# The document now\n\n${this.documentState()}`,
       earlierConversation(messages),
@@ -421,7 +422,8 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
       readOnly: rights.access === 'read'
     })
     const { env, mcpServers, meta } = agentLaunch(agentDef.id, servers, rights, {
-      ownSkills: agentOwnSkills.value
+      ownSkills: agentOwnSkills.value,
+      otherKalka: await otherKalkaServers(agentDef.id)
     })
     let session: ACPSession | null = null
     const { connection, child, initialized } = await openACPConnection({

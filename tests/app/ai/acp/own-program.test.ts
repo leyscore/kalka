@@ -2,7 +2,7 @@ import { afterEach, expect, test } from 'bun:test'
 
 import { ACP_AGENTS } from '@kalka/core/constants'
 
-import { ownProgram } from '@/app/ai/acp/own-program'
+import { otherKalkaServers, ownProgram } from '@/app/ai/acp/own-program'
 import { ACPChatTransport } from '@/app/ai/acp/transport'
 
 import { clearTauriMocks, mockTauriIPC } from '#tests/helpers/tauri/mocks'
@@ -37,6 +37,16 @@ test('the desktop app is asked for the program of an agent that has an adapter',
     throw new Error('unknown command')
   })
   expect(await ownProgram('codex'), 'the adapter still has its copy').toEqual({})
+})
+
+test('only Codex has its other connections to Kalka turned off', async () => {
+  const off = { kalka: { url: 'https://app.kalka.design/mcp', enabled: false as const } }
+  await mockTauriIPC(() => off)
+  expect(await otherKalkaServers('codex')).toEqual(off)
+  expect(await otherKalkaServers('claude-code')).toEqual({})
+
+  await mockTauriIPC(() => ({ kalka: { url: 'https://app.kalka.design/mcp' } }))
+  expect(await otherKalkaServers('codex'), 'an entry that is not off').toEqual({})
 })
 
 test('a program that does not start gives way to the one the adapter brings', async () => {
