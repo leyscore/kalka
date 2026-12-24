@@ -40,6 +40,7 @@ test('the menu narrows as you type, and sets how hard the model thinks', async (
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('chat-model-menu')).toHaveCount(0)
   await expect(chat.profileTrigger).toContainText('Claude Sonnet')
+  await expect(chat.profileTrigger).toContainText('High')
 })
 
 test('a model the catalog does not know can be typed in', async ({

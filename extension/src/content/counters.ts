@@ -3,6 +3,7 @@
 // The browser hands out the `content` as written, `counter(line)`, never the number it drew, so
 // the counters are counted again here the way CSS counts them: in document order, each element
 // and pseudo-element resetting, setting, then incrementing them.
+import { drawnChildren } from './drawn-children'
 
 /** The parts of a `content` value a pseudo-element's text is made of. */
 type ContentPart =
@@ -238,8 +239,7 @@ export function countDocument(root: Element): (element: Element, which: Which) =
     const owner = element.parentElement ?? element
     apply(style, owner, style.display === 'list-item')
     visitPseudo(element, '::before')
-    const children = element.shadowRoot ? element.shadowRoot.children : element.children
-    for (const child of children) visit(child)
+    for (const child of drawnChildren(element)) if (child instanceof Element) visit(child)
     visitPseudo(element, '::after')
     // The counters its children reset end with it.
     for (const list of scopes.values()) {
