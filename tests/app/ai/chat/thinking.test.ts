@@ -10,6 +10,8 @@ import {
 
 import { connectionTo, modelSettings, savedModel } from '#tests/helpers/ai/model-settings'
 
+const level = () => chatThinkingLevel.value
+
 let before: ReturnType<typeof modelSettingsSnapshot>
 beforeEach(() => {
   before = modelSettingsSnapshot()
@@ -29,13 +31,13 @@ test('how hard a model thinks is kept with it, from one start of the app to the 
   if (!written) throw new Error('The settings do not read back')
   chatThinkingLevel.value = 'off'
   replaceAIModelSettings(written)
-  expect(chatThinkingLevel.value).toBe('high')
+  expect(level()).toBe('high')
 })
 
 test('each model keeps its own level', () => {
   chatThinkingLevel.value = 'high'
   setModelRoleAssignment('design', 'model-quick')
-  expect(chatThinkingLevel.value).toBe('default')
+  expect(level()).toBe('default')
   setModelRoleAssignment('design', 'model-artist')
-  expect(chatThinkingLevel.value).toBe('high')
+  expect(level()).toBe('high')
 })
