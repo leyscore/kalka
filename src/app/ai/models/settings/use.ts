@@ -15,7 +15,7 @@ import {
   modelCredentialRevision,
   needsServerAddress
 } from '@/app/ai/models'
-import { isAgentProviderID } from '@/app/ai/models/provider'
+import { hasKeyItNeeds, isAgentProviderID } from '@/app/ai/models/provider'
 import { modelProviderName } from '@/app/ai/models/provider-name'
 import type { AIModelConnection } from '@/app/ai/models/types'
 import { kalkaCloudAI } from '@/app/ai/providers/kalka/availability'
@@ -54,7 +54,7 @@ function readiness(
   if (provider === KALKA_AI_PROVIDER_ID) return kalkaCloudAI.value ? 'connected' : 'unavailable'
   // The chat asks to connect such a server too, whether or not it has a key.
   if (connection && needsServerAddress(connection)) return 'needs-address'
-  if (key === 'configured') return 'connected'
+  if (connection && hasKeyItNeeds(connection.providerID, key)) return 'connected'
   // Pi signs in by itself; a key only adds the AI Gateway.
   if (provider === HARNESS_PROVIDER_ID) return 'own-sign-in'
   return key === 'locked' || key === 'unavailable' ? 'unavailable' : 'needs-key'
