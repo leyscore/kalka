@@ -1,12 +1,11 @@
 name: Server image
 
 # Builds the self-hosted Kalka server in server/ into ghcr.io/leyscore/kalka-server, then runs the
-# published image and its end-to-end test. `latest` follows main; a `server-vX.Y.Z` tag publishes
-# that version. App release tags (vX.Y.Z) do not build the server.
+# published image and its end-to-end test. Run it by hand on main to publish `latest`, with the app
+# release it goes with; a `server-vX.Y.Z` tag publishes that version. Merging to main publishes
+# nothing, and app release tags (vX.Y.Z) do not build the server.
 on:
   push:
-    branches: [main]
-    paths: ['server/**', '.github/workflows/server.yml']
     tags: ['server-v*']
   workflow_dispatch:
 

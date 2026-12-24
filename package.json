@@ -1,6 +1,6 @@
 {
   "name": "kalka",
-  "version": "0.2.5",
+  "version": "0.3.0",
   "private": true,
   "license": "MIT",
   "workspaces": [
@@ -284,11 +284,11 @@
     "websocket-extensions": "0.2.0"
   },
   "packageManager": "bun@1.4.2",
-  "trustedDependencies": [
-    "electron"
-  ],
   "patchedDependencies": {
     "app-builder-lib@26.15.3": "patches/app-builder-lib@26.15.3.patch",
     "electron-updater@6.8.10": "patches/electron-updater@6.8.10.patch"
-  }
+  },
+  "trustedDependencies": [
+    "electron"
+  ]
 }
