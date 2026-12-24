@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Claude used through OpenRouter or Kalka AI reads the conversation from the provider's cache at each step, for about a tenth of the price. Every step paid for the whole conversation again, and Settings › Usage always said 0% was read from the cache.
+
 ## 0.3.0 — 2026-12-24
 
 ### Breaking changes
