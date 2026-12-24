@@ -1,83 +1,70 @@
 import { describe, expect, test } from 'bun:test'
 
-import { getNodeOrThrow } from '#core-tests/helpers/assert'
-import { rect } from '#core-tests/helpers/layout'
+import { stacked } from '#core-tests/helpers/sketch'
+import { box, component, doAndUndo, stage } from '#core-tests/helpers/stage'
 
-import { createEditor } from '@kalka/core/editor'
 import { computeAllLayouts } from '@kalka/core/layout'
+import type { SceneNode } from '@kalka/scene-graph'
 
-describe('structure state actions', () => {
-  test('toggleNodeVisibility reflows HUG auto-layout instance slots', async () => {
-    const editor = createEditor()
-    const page = editor.state.currentPageId
-    const component = editor.graph.createNode('COMPONENT', page, {
-      layoutMode: 'VERTICAL',
-      primaryAxisSizing: 'HUG',
-      counterAxisSizing: 'FIXED',
-      width: 300,
-      height: 1,
-      itemSpacing: 0
-    })
-    rect(editor.graph, component.id, 300, 40, { name: 'Slot / Pinned at Top' })
-    rect(editor.graph, component.id, 300, 74, { name: 'Slot / Content' })
-    rect(editor.graph, component.id, 300, 40, { name: 'Slot / Pinned at Bottom' })
-    const instance = editor.graph.createInstance(component.id, page)
-    if (!instance) throw new Error('Expected instance')
-    computeAllLayouts(editor.graph, page)
+test('hiding a layer of an instance closes the gap it leaves, now and after the next sync', async () => {
+  const slot = (name: string, height: number) => box(name, { width: 300, height })
+  const { editor, page, id } = stage([
+    component(
+      'Panel',
+      {
+        ...stacked('VERTICAL', 'HUG', 'FIXED'),
+        width: 300,
+        height: 1
+      },
+      slot('Top', 40),
+      slot('Content', 74),
+      slot('Bottom', 40)
+    )
+  ])
+  const instance = editor.graph.createInstance(id('Panel'), page)
+  if (!instance) throw new Error('The component has no instance')
+  computeAllLayouts(editor.graph, page)
+  const [, content, bottom] = editor.graph.getChildren(instance.id)
+  const seen = () => [instance.id, bottom.id].map((each) => editor.graph.getNode(each))
 
-    const content = editor.graph
-      .getChildren(instance.id)
-      .find((child) => child.name === 'Slot / Content')
-    const bottom = editor.graph
-      .getChildren(instance.id)
-      .find((child) => child.name === 'Slot / Pinned at Bottom')
-    if (!content || !bottom) throw new Error('Expected instance slot children')
-
-    editor.toggleNodeVisibility(content.id)
-
-    expect(getNodeOrThrow(editor.graph, instance.id).height).toBe(80)
-    expect(getNodeOrThrow(editor.graph, bottom.id).y).toBe(40)
-
-    await Promise.resolve()
-
-    expect(getNodeOrThrow(editor.graph, instance.id).height).toBe(80)
-    expect(getNodeOrThrow(editor.graph, bottom.id).y).toBe(40)
-  })
+  expect(seen()).toMatchObject([{ height: 154 }, { y: 114 }])
+  editor.toggleNodeVisibility(content.id)
+  expect(seen()).toMatchObject([{ height: 80 }, { y: 40 }])
+  await Promise.resolve()
+  expect(seen()).toMatchObject([{ height: 80 }, { y: 40 }])
 })
 
-describe('layer state from the layers panel is undoable, as in Figma', () => {
-  test('rename layer undo', () => {
-    const e = createEditor()
-    const n = e.graph.createNode('RECTANGLE', e.state.currentPageId, { name: 'A' })
-    e.renameNode(n.id, 'B')
-    e.undoAction()
-    expect(getNodeOrThrow(e.graph, n.id).name).toBe('A')
-  })
-  test('lock undo', () => {
-    const e = createEditor()
-    const n = e.graph.createNode('RECTANGLE', e.state.currentPageId, { name: 'A' })
-    e.toggleNodeLock(n.id)
-    e.undoAction()
-    expect(getNodeOrThrow(e.graph, n.id).locked).toBe(false)
-  })
-  test('visibility undo', () => {
-    const e = createEditor()
-    const n = e.graph.createNode('RECTANGLE', e.state.currentPageId, { name: 'A' })
-    e.toggleNodeVisibility(n.id)
-    e.undoAction()
-    expect(getNodeOrThrow(e.graph, n.id).visible).toBe(true)
-  })
-
-  test('hiding several selected layers is one undo step', () => {
-    const e = createEditor()
-    const page = e.state.currentPageId
-    const a = e.graph.createNode('RECTANGLE', page, { name: 'A' })
-    const b = e.graph.createNode('RECTANGLE', page, { name: 'B' })
-    e.select([a.id, b.id])
-    e.toggleVisibility()
-    e.undoAction()
-    expect(getNodeOrThrow(e.graph, a.id).visible).toBe(true)
-    expect(getNodeOrThrow(e.graph, b.id).visible).toBe(true)
-    expect(e.undo.canUndo).toBe(false)
+describe('from the layers panel, undone in one step as in Figma', () => {
+  type Drawn = ReturnType<typeof stage>
+  test.each<
+    [
+      string,
+      'name' | 'locked' | 'visible',
+      SceneNode['name' | 'locked' | 'visible'][],
+      (drawn: Drawn) => void
+    ]
+  >([
+    ['a name', 'name', ['New', 'B'], ({ editor, id }) => editor.renameNode(id('A'), 'New')],
+    ['a lock', 'locked', [true, false], ({ editor, id }) => editor.toggleNodeLock(id('A'))],
+    [
+      'hiding one layer',
+      'visible',
+      [false, true],
+      ({ editor, id }) => editor.toggleNodeVisibility(id('A'))
+    ],
+    ['hiding the selection', 'visible', [false, false], ({ editor }) => editor.toggleVisibility()]
+  ])('%s', (_what, field, changed, act) => {
+    const drawn = stage([box('A'), box('B')])
+    drawn.select('A', 'B')
+    const { editor, each } = drawn
+    expect(
+      doAndUndo(
+        editor,
+        () => each(field, 'A', 'B'),
+        () => act(drawn)
+      )
+    ).toEqual(changed)
+    editor.undoAction()
+    expect(editor.undo.canUndo).toBe(false)
   })
 })

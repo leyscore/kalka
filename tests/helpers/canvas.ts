@@ -1,28 +1,44 @@
-import { test, type Page, type Locator } from '@playwright/test'
+import { test, type Locator, type Page } from '@playwright/test'
 
 /** How long the editor may take to boot, on top of the spec's own budget. */
 const BOOT_TIMEOUT = 30_000
 
+/** The keys that pick a tool. */
+const TOOL_KEYS = {
+  select: 'v',
+  frame: 'f',
+  section: 's',
+  rectangle: 'r',
+  ellipse: 'o',
+  text: 't',
+  pen: 'p',
+  hand: 'h'
+} as const
+
+/** A point of the canvas, or of the window, in CSS pixels. */
+type Spot = [x: number, y: number]
+
+/**
+ * The canvas of an open editor, used as a person does: with the mouse, from the canvas's own
+ * corner, and with the keyboard. What draws or edits waits until the canvas shows it.
+ */
 export class CanvasHelper {
-  readonly page: Page
   readonly canvas: Locator
+  /** What the page threw or logged as an error since it opened, or since this was emptied. */
   readonly errors: string[] = []
 
-  constructor(page: Page) {
-    this.page = page
+  constructor(readonly page: Page) {
     this.canvas = page.getByTestId('canvas-area')
-    page.on('pageerror', (err) => this.errors.push(err.message))
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') this.errors.push(msg.text())
+    page.on('pageerror', ({ message }) => this.errors.push(message))
+    page.on('console', (entry) => {
+      if (entry.type() === 'error') this.errors.push(entry.text())
     })
   }
 
-  assertNoErrors() {
-    if (this.errors.length > 0) {
-      const messages = this.errors.join('\n')
-      this.errors.length = 0
-      throw new Error(`Browser errors:\n${messages}`)
-    }
+  /** Fails with the errors of the page, once: the next call looks at newer ones. */
+  assertNoErrors(): void {
+    const errors = this.errors.splice(0)
+    if (errors.length > 0) throw new Error(['The page has errors:', ...errors].join('\n'))
   }
 
   /**
@@ -83,190 +99,160 @@ export class CanvasHelper {
   }
 
   /**
-   * Canvas specs draw on Figma's light page. Playwright runs the app in its dark theme, where a new
-   * document starts on Figma's dark page, so a fresh document (one empty page on that exact
-   * background) is switched back; any other document keeps its own. The switch is setup, not an
-   * edit, so the document stays saved and closing it asks nothing.
-   * `tests/e2e/pages/theme-background.spec.ts` covers the theme.
+   * Turns the page of a new document light, for tests that compare colors or pictures: the app
+   * runs in the dark theme here, where new pages are dark. A document that has layers,
+   * more pages or another background is left alone. The document does not count as edited.
    */
   async useLightPage() {
     await this.page.evaluate(() => {
       const store = window.kalka?.getStore?.()
       if (!store) return
-      const pages = store.graph.getPages()
-      const [first] = pages
-      const darkDefault = 0x1e / 255
+      const [first, ...others] = store.graph.getPages()
       const { r, g, b } = store.state.pageColor
-      const fresh =
-        pages.length === 1 &&
-        first.childIds.length === 0 &&
-        [r, g, b].every((c) => c === darkDefault)
-      if (!fresh) return
+      const dark = [r, g, b].every((channel) => channel === 0x1e / 255)
+      if (!dark || others.length > 0 || first.childIds.length > 0) return
       store.setPageColor({ r: 0.96, g: 0.96, b: 0.96, a: 1 })
       store.markDocumentSaved()
     })
   }
 
-  async clearCanvas() {
-    await this.selectAll()
-    await this.pressKey('Backspace')
-    await this.waitForRender()
-  }
-
-  async screenshotCanvas() {
+  screenshotCanvas() {
     return this.canvas.screenshot()
   }
 
+  /** A picture of the canvas's top left part, with whatever floats over it. */
   async screenshotCanvasRegion(width = 900, height = 700) {
-    const box = await this.canvas.boundingBox()
-    if (!box) throw new Error('Canvas has no bounding box — is it visible?')
-    const viewport = this.page.viewportSize()
-    if (!viewport) throw new Error('Viewport unavailable')
-    return this.page.screenshot({
-      clip: {
-        x: box.x,
-        y: box.y,
-        width: Math.min(width, viewport.width - box.x),
-        height: Math.min(height, viewport.height - box.y)
-      }
-    })
-  }
-
-  private async canvasBounds() {
-    const b = await this.canvas.boundingBox()
-    if (!b) throw new Error('Canvas has no bounding box — is it visible?')
-    return b
-  }
-
-  async click(canvasX: number, canvasY: number) {
-    const box = await this.canvasBounds()
-    await this.page.mouse.click(box.x + canvasX, box.y + canvasY)
-  }
-
-  async drag(fromX: number, fromY: number, toX: number, toY: number, steps = 10) {
-    const box = await this.canvasBounds()
-    await this.page.mouse.move(box.x + fromX, box.y + fromY)
-    await this.page.mouse.down()
-    await this.page.mouse.move(box.x + toX, box.y + toY, { steps })
-    await this.page.mouse.up()
-  }
-
-  async pressKey(key: string) {
-    await this.page.keyboard.press(key)
-  }
-
-  async drawRect(x: number, y: number, width: number, height: number) {
-    await this.pressKey('r')
-    await this.drag(x, y, x + width, y + height)
-    await this.waitForRender()
-  }
-
-  async drawEllipse(x: number, y: number, width: number, height: number) {
-    await this.pressKey('o')
-    await this.drag(x, y, x + width, y + height)
-    await this.waitForRender()
-  }
-
-  async drawSection(x: number, y: number, width: number, height: number) {
-    await this.pressKey('s')
-    await this.drag(x, y, x + width, y + height)
-    await this.waitForRender()
-  }
-
-  async selectTool(
-    tool: 'select' | 'frame' | 'section' | 'rectangle' | 'ellipse' | 'text' | 'pen' | 'hand'
-  ) {
-    const keys: Record<string, string> = {
-      select: 'v',
-      frame: 'f',
-      section: 's',
-      rectangle: 'r',
-      ellipse: 'o',
-      text: 't',
-      pen: 'p',
-      hand: 'h'
+    const { x, y } = await this.box()
+    const window = this.page.viewportSize()
+    if (!window) throw new Error('The window has no size')
+    const clip = {
+      x,
+      y,
+      width: Math.min(width, window.width - x),
+      height: Math.min(height, window.height - y)
     }
-    await this.pressKey(keys[tool])
+    return this.page.screenshot({ clip })
   }
 
-  async deleteSelection() {
-    await this.pressKey('Backspace')
+  pressKey(key: string): Promise<void> {
+    return this.page.keyboard.press(key)
+  }
+
+  selectTool(tool: keyof typeof TOOL_KEYS): Promise<void> {
+    return this.pressKey(TOOL_KEYS[tool])
+  }
+
+  selectAll(): Promise<void> {
+    return this.pressKey('ControlOrMeta+a')
+  }
+
+  deleteSelection(): Promise<void> {
+    return this.edit('Backspace')
+  }
+
+  async clearCanvas(): Promise<void> {
+    await this.selectAll()
+    await this.deleteSelection()
+  }
+
+  duplicate(): Promise<void> {
+    return this.edit('ControlOrMeta+d')
+  }
+
+  undo(): Promise<void> {
+    return this.edit('ControlOrMeta+z')
+  }
+
+  redo(): Promise<void> {
+    return this.edit('ControlOrMeta+Shift+z')
+  }
+
+  async click(x: number, y: number): Promise<void> {
+    await this.page.mouse.click(...(await this.spot(x, y)))
+  }
+
+  async dblclick(x: number, y: number): Promise<void> {
+    await this.page.mouse.dblclick(...(await this.spot(x, y)))
     await this.waitForRender()
   }
 
-  async undo() {
-    await this.pressKey('ControlOrMeta+z')
+  async hover(x: number, y: number): Promise<void> {
+    await this.page.mouse.move(...(await this.spot(x, y)))
     await this.waitForRender()
   }
 
-  async redo() {
-    await this.pressKey('ControlOrMeta+Shift+z')
-    await this.waitForRender()
+  /** Drags without waiting for what it does, for specs that look at the canvas mid-way. */
+  async drag(fromX: number, fromY: number, toX: number, toY: number, steps = 10): Promise<void> {
+    await this.dragInWindow(await this.spot(fromX, fromY), await this.spot(toX, toY), steps)
   }
 
-  async selectAll() {
-    await this.pressKey('ControlOrMeta+a')
-  }
-
-  async duplicate() {
-    await this.pressKey('ControlOrMeta+d')
-    await this.waitForRender()
-  }
-
-  async marquee(x1: number, y1: number, x2: number, y2: number, steps = 10) {
-    const box = await this.canvasBounds()
-    await this.page.mouse.move(box.x + x1, box.y + y1)
-    await this.page.mouse.down()
-    await this.page.mouse.move(box.x + x2, box.y + y2, { steps })
-    await this.page.mouse.up()
-    await this.waitForRender()
-  }
-
-  async hover(x: number, y: number) {
-    const box = await this.canvasBounds()
-    await this.page.mouse.move(box.x + x, box.y + y)
-    await this.waitForRender()
-  }
-
-  /** Point `locator` at the outer NumberField container, not the inner `<input>`. */
-  async dragNumberField(locator: Locator, deltaX: number) {
-    await locator.scrollIntoViewIfNeeded()
-    const box = await locator.boundingBox()
-    if (!box) throw new Error('dragNumberField: element has no bounding box')
-    const cx = box.x + box.width / 2
-    const cy = box.y + box.height / 2
-    await this.page.mouse.move(cx, cy)
-    await this.page.mouse.down()
-    await this.page.mouse.move(cx + deltaX, cy, { steps: 10 })
-    await this.page.mouse.up()
-    await this.waitForRender()
-  }
-
-  async altDrag(fromX: number, fromY: number, toX: number, toY: number) {
-    const box = await this.canvasBounds()
+  async altDrag(...path: [...from: Spot, ...to: Spot]): Promise<void> {
     await this.page.keyboard.down('Alt')
-    await this.page.mouse.move(box.x + fromX, box.y + fromY)
-    await this.page.mouse.down()
-    await this.page.mouse.move(box.x + toX, box.y + toY, { steps: 10 })
-    await this.page.mouse.up()
+    await this.drag(...path)
     await this.page.keyboard.up('Alt')
     await this.waitForRender()
   }
 
-  async shiftDrag(fromX: number, fromY: number, toX: number, toY: number) {
-    const box = await this.canvasBounds()
-    await this.page.keyboard.down('Shift')
-    await this.page.mouse.move(box.x + fromX, box.y + fromY)
-    await this.page.mouse.down()
-    await this.page.mouse.move(box.x + toX, box.y + toY, { steps: 10 })
-    await this.page.mouse.up()
-    await this.page.keyboard.up('Shift')
+  async marquee(...path: Parameters<CanvasHelper['drag']>): Promise<void> {
+    await this.drag(...path)
     await this.waitForRender()
   }
 
-  async dblclick(x: number, y: number) {
-    const box = await this.canvasBounds()
-    await this.page.mouse.dblclick(box.x + x, box.y + y)
+  drawRect(...box: Box): Promise<void> {
+    return this.draw('rectangle', box)
+  }
+
+  drawEllipse(...box: Box): Promise<void> {
+    return this.draw('ellipse', box)
+  }
+
+  drawSection(...box: Box): Promise<void> {
+    return this.draw('section', box)
+  }
+
+  /** Drags a number field sideways; `field` is the whole field, not the input inside it. */
+  async dragNumberField(field: Locator, distance: number): Promise<void> {
+    await field.scrollIntoViewIfNeeded()
+    const { x, y, width, height } = await boxOf(field)
+    const [centerX, centerY] = [x + width / 2, y + height / 2]
+    await this.dragInWindow([centerX, centerY], [centerX + distance, centerY])
     await this.waitForRender()
   }
+
+  private box() {
+    return boxOf(this.canvas)
+  }
+
+  /** Where a point of the canvas is in the window. */
+  private async spot(x: number, y: number): Promise<Spot> {
+    const canvas = await this.box()
+    return [canvas.x + x, canvas.y + y]
+  }
+
+  private async edit(shortcut: string): Promise<void> {
+    await this.pressKey(shortcut)
+    await this.waitForRender()
+  }
+
+  private async draw(tool: keyof typeof TOOL_KEYS, [x, y, width, height]: Box): Promise<void> {
+    await this.selectTool(tool)
+    await this.drag(x, y, x + width, y + height)
+    await this.waitForRender()
+  }
+
+  private async dragInWindow(from: Spot, to: Spot, steps = 10): Promise<void> {
+    const { mouse } = this.page
+    await mouse.move(...from)
+    await mouse.down()
+    await mouse.move(...to, { steps })
+    await mouse.up()
+  }
+}
+
+type Box = [x: number, y: number, width: number, height: number]
+
+async function boxOf(shown: Locator) {
+  const box = await shown.boundingBox()
+  if (!box) throw new Error('Nothing to point at: it is not on screen')
+  return box
 }

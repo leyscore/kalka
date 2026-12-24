@@ -1,15 +1,10 @@
 <script setup lang="ts">
-import { isEqual } from 'es-toolkit'
-import {
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuPortal,
-  DropdownMenuRoot,
-  DropdownMenuTrigger
-} from 'reka-ui'
+import { DropdownMenuItem } from 'reka-ui'
 import { computed, useTemplateRef } from 'vue'
+import IconDesktop from '~icons/hugeicons/monitor'
+import IconPhone from '~icons/hugeicons/smartphone'
+import IconTablet from '~icons/hugeicons/tablet-01'
 
-import { breakpointsOf, responsivePrimaryOf, type SceneNode } from '@kalka/scene-graph'
 import { useI18n } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
@@ -18,156 +13,119 @@ import {
   BREAKPOINT_PRESETS,
   type BreakpointPreset
 } from '@/app/editor/breakpoints/actions'
-import { useMenuUI } from '@/components/ui/menu/menu'
+import { useResponsiveScreens } from '@/components/editor/responsive-screens'
+import ButtonMenu from '@/components/ui/menu/ButtonMenu.vue'
 import { useGlide } from '@/components/ui/motion/useGlide'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import { canvasBreakpoints } from '@/theme/canvas-breakpoints'
 import { glidePills } from '@/theme/motion/glide'
 
-/** Below these widths an artboard reads as a tablet, then as a phone. */
-const TABLET_MAX_WIDTH = 1024
-const PHONE_MAX_WIDTH = 600
-
 const store = useEditorStore()
 const { panels } = useI18n()
-const styles = canvasBreakpoints()
-// The chip of the screen on show slides to the next one, as the tools' pill does.
-const root = useTemplateRef<HTMLElement>('root')
-useGlide(root, {
-  items: 'button[data-screen]',
-  active: 'button[aria-pressed="true"]',
-  pillClass: glidePills.segment
-})
-const menuCls = useMenuUI()
+const { primary, screens, selectedId } = useResponsiveScreens()
 
-/** The artboard the selection sits in, when there is one. */
-const selectedArtboard = computed(() => {
-  void store.state.sceneVersion
-  const [id] = store.state.selectedIds
-  const node = id ? store.graph.getNode(id) : undefined
-  if (!node) return undefined
-  return store.graph.closest(node.id, (candidate) => {
-    const parent = candidate.parentId ? store.graph.getNode(candidate.parentId) : undefined
-    return parent?.type === 'CANVAS'
-  })
-})
-
-/** The primary artboard the screens belong to: the selection's, else the page's first. */
-const primary = computed<SceneNode | undefined>(() => {
-  void store.state.sceneVersion
-  const selected = selectedArtboard.value
-  if (selected?.type === 'FRAME') return responsivePrimaryOf(store.graph, selected)
-  return store.graph
-    .getChildren(store.state.currentPageId)
-    .find((node) => node.type === 'FRAME' && !node.responsiveSource)
-})
-
-/** Kept while unchanged, so an edit elsewhere in the scene does not re-render the switcher. */
-const screens = computed<{ id: string; name: string; width: number }[]>((previous) => {
-  void store.state.sceneVersion
-  const root = primary.value
-  const next = root
-    ? [
-        { id: root.id, name: root.name, width: root.width },
-        ...breakpointsOf(store.graph, root.id).map((breakpoint) => ({
-          id: breakpoint.root.id,
-          name: breakpoint.root.name,
-          width: breakpoint.width
-        }))
-      ]
-    : []
-  return previous && isEqual(previous, next) ? previous : next
-})
-
-const presetNames = computed<Record<BreakpointPreset['key'], string>>(() => ({
-  tablet: panels.value.breakpointTablet,
-  phone: panels.value.breakpointPhone
-}))
-
-const missingPresets = computed(() =>
-  BREAKPOINT_PRESETS.filter(
-    (preset) =>
-      !!primary.value &&
-      preset.width < primary.value.width &&
-      !screens.value.some((screen) => screen.width === preset.width)
-  )
+/** The devices a width reads as, narrowest first, each up to the width before the next. */
+const DEVICES = [
+  { kind: 'phone', below: 600, icon: IconPhone },
+  { kind: 'tablet', below: 1024, icon: IconTablet },
+  { kind: 'desktop', below: Infinity, icon: IconDesktop }
+]
+const buttons = computed(() =>
+  screens.value.map(({ id, name, width }) => ({
+    id,
+    name,
+    size: `${Math.round(width)}px`,
+    shown: id === selectedId.value,
+    device: DEVICES.find(({ below }) => width < below)
+  }))
 )
 
-function kind(width: number): 'desktop' | 'tablet' | 'phone' {
-  if (width < PHONE_MAX_WIDTH) return 'phone'
-  return width < TABLET_MAX_WIDTH ? 'tablet' : 'desktop'
-}
-
-function show(id: string): void {
+function show(id: string) {
   store.select([id])
   store.revealNodes([id])
 }
 
-function add(preset: BreakpointPreset): void {
-  if (primary.value)
-    void addBreakpoint(store, primary.value.id, preset.width, presetNames.value[preset.key])
+/** The common widths narrower than the artboard that it has no screen for yet. */
+const presets = computed(() => {
+  const widest = primary.value?.width ?? 0
+  const names = { tablet: panels.value.breakpointTablet, phone: panels.value.breakpointPhone }
+  const made = new Set(screens.value.map(({ width }) => width))
+  return BREAKPOINT_PRESETS.filter(({ width }) => width < widest && !made.has(width)).map(
+    (preset) => ({
+      ...preset,
+      name: names[preset.key],
+      icon: preset.key === 'phone' ? IconPhone : IconTablet
+    })
+  )
+})
+
+function add({ width, name }: BreakpointPreset & { name: string }) {
+  if (primary.value) void addBreakpoint(store, primary.value.id, width, name)
 }
+
+// The chip of the screen on show slides to the next one, as the tools' pill does.
+const root = useTemplateRef<HTMLElement>('root')
+useGlide(root, {
+  active: 'button[aria-pressed="true"]',
+  pillClass: glidePills.segment
+})
+const styles = canvasBreakpoints()
 </script>
 
 <template>
   <div
     v-if="primary"
     ref="root"
+    data-test-id="canvas-breakpoints"
     role="group"
     :aria-label="panels.breakpoints"
-    data-test-id="canvas-breakpoints"
     :class="styles.root()"
   >
     <Tip
-      v-for="screen in screens"
-      :key="screen.id"
-      :label="`${screen.name} · ${Math.round(screen.width)}px`"
+      v-for="{ id, name, size, shown, device } in buttons"
+      :key="id"
       side="bottom"
+      :label="`${name}, ${size}`"
     >
       <button
         type="button"
-        :aria-label="`${screen.name}, ${Math.round(screen.width)}px`"
-        :aria-pressed="selectedArtboard?.id === screen.id"
-        :data-active="selectedArtboard?.id === screen.id || undefined"
-        :data-screen="kind(screen.width)"
+        :aria-label="`${name}, ${size}`"
+        :aria-pressed="shown"
+        :data-active="shown || undefined"
+        :data-screen="device?.kind"
         :class="styles.item()"
-        @click="show(screen.id)"
+        @click="show(id)"
       >
-        <icon-hugeicons-smartphone v-if="kind(screen.width) === 'phone'" :class="styles.icon()" />
-        <icon-hugeicons-tablet-01
-          v-else-if="kind(screen.width) === 'tablet'"
-          :class="styles.icon()"
-        />
-        <icon-hugeicons-monitor v-else :class="styles.icon()" />
+        <component :is="device?.icon" :class="styles.icon()" />
       </button>
     </Tip>
-    <template v-if="missingPresets.length > 0">
+    <template v-if="presets.length > 0">
       <div aria-hidden="true" :class="styles.divider()" />
-      <DropdownMenuRoot>
-        <DropdownMenuTrigger
-          :aria-label="panels.breakpoints"
-          data-test-id="canvas-breakpoints-add"
-          :class="styles.item()"
-        >
-          <icon-hugeicons-plus :class="styles.icon()" />
-        </DropdownMenuTrigger>
-        <DropdownMenuPortal>
-          <DropdownMenuContent :side-offset="6" align="center" :class="menuCls.content">
-            <DropdownMenuItem
-              v-for="preset in missingPresets"
-              :key="preset.key"
-              :data-preset="preset.key"
-              :class="menuCls.item"
-              @select="add(preset)"
-            >
-              <icon-hugeicons-smartphone v-if="preset.key === 'phone'" class="size-3.5" />
-              <icon-hugeicons-tablet-01 v-else class="size-3.5" />
-              <span class="flex-1">{{ presetNames[preset.key] }}</span>
-              <span class="text-muted tabular-nums">{{ preset.width }}px</span>
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenuPortal>
-      </DropdownMenuRoot>
+      <ButtonMenu align="center" :offset="6">
+        <template #trigger>
+          <button
+            type="button"
+            data-test-id="canvas-breakpoints-add"
+            :aria-label="panels.breakpoints"
+            :class="styles.item()"
+          >
+            <icon-hugeicons-plus :class="styles.icon()" />
+          </button>
+        </template>
+        <template #default="{ classes }">
+          <DropdownMenuItem
+            v-for="preset in presets"
+            :key="preset.key"
+            :data-preset="preset.key"
+            :class="classes.item"
+            @select="add(preset)"
+          >
+            <component :is="preset.icon" class="size-3.5" />
+            <span class="flex-1">{{ preset.name }}</span>
+            <span class="text-muted tabular-nums">{{ preset.width }}px</span>
+          </DropdownMenuItem>
+        </template>
+      </ButtonMenu>
     </template>
   </div>
 </template>

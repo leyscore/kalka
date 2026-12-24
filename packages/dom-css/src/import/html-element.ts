@@ -1,4 +1,9 @@
-import { parseHTMLClasses, parseHTMLTag, type SceneNode } from '@kalka/scene-graph'
+import {
+  parseHTMLClasses,
+  parseHTMLTag,
+  WRITTEN_ELEMENT_ATTR,
+  type SceneNode
+} from '@kalka/scene-graph'
 
 import { defaultTagForNode } from '../export/tags'
 import type { DesignElement } from '../types'
@@ -27,4 +32,6 @@ export function applyHTMLElement(node: SceneNode, element: DesignElement): void 
   node.htmlClasses = parseHTMLClasses(element.attrs.class).filter(
     (name) => !GENERATED_CLASS.test(name)
   )
+  if (WRITTEN_ELEMENT_ATTR in element.attrs)
+    node.writtenElement = Number(element.attrs[WRITTEN_ELEMENT_ATTR])
 }

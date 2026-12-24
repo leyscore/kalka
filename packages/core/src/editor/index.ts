@@ -13,11 +13,14 @@ export {
   pickEditorViewState
 } from './state/view'
 export { createDefaultEditorState, createEditor } from './create'
+export { keepCodeInStep } from './history/written/code'
 export { fitViewport } from './viewport'
 export { executeAtomicTool } from './history/atomic-tool'
-export type { MoveOriginal } from './undo'
+export type { MoveOriginal } from './history/gestures'
 export { isEmptyDocumentChange, type DocumentChange } from './history/document-change'
 export type { PageSnapshot } from './history/snapshot'
+export { previewDrawing } from './history/written/drawing/preview'
+export { drawingHolding } from './page-elements/drawings'
 export { graphFromDocumentChange, graphFromPageSnapshot } from './history/snapshot-graph'
 export type { ClipboardPayload, ClipboardSnapshot, CopyOptions } from './clipboard/copy'
 export type { PreparedVideo } from './clipboard/assets'
@@ -130,6 +133,7 @@ export type {
   EditorOptions,
   EditorState,
   EditorSharedState,
+  CarriedLayers,
   EditorViewState,
   ExternalTextEditor,
   FigmaClipboardImageResolver,
@@ -139,3 +143,11 @@ export type {
   TextCaretControl,
   Tool
 } from './types'
+export type { SelectedField } from './page-elements/actions'
+export { TYPED_INPUTS } from './page-elements/fields'
+export type { PageField, PageFieldEdit, PageFieldOption } from './page-elements/fields'
+export { canMoveColumn } from './page-elements/table/columns'
+export { columnCells } from './page-elements/table/grid'
+export { canMoveRow } from './page-elements/table/rows'
+export type { PageTableEdit } from './page-elements/table/edit'
+export type { SelectedTable } from './page-elements/table/place'

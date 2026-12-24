@@ -1,115 +1,65 @@
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { test } from '@playwright/test'
 
-const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
+import { box } from '#tests/helpers/editor/layout'
+import { solidPaint, strokeWith } from '#tests/helpers/editor/paint'
+import { expectPicture, SHAPES_ONLY } from '#tests/helpers/editor/picture'
+import { useEditor } from '#tests/helpers/editor/session'
+import {
+  outline,
+  savedOutline,
+  vectorNetwork,
+  vectorSegment,
+  vectorVertex
+} from '#tests/helpers/vector-network'
 
-test('mixed vector regions keep open stroke segments', async () => {
-  await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    store.graph.createNode('VECTOR', store.state.currentPageId, {
-      name: 'Mixed region and open segment',
-      x: 160,
-      y: 110,
-      width: 300,
-      height: 160,
-      fills: [
-        {
-          type: 'SOLID',
-          color: { r: 0.23, g: 0.51, b: 0.96, a: 1 },
-          visible: true,
-          opacity: 1
-        }
-      ],
-      strokes: [
-        {
-          type: 'SOLID',
-          color: { r: 0.95, g: 0.25, b: 0.15, a: 1 },
-          weight: 8,
-          opacity: 1,
-          visible: true,
-          align: 'CENTER'
-        }
-      ],
-      vectorNetwork: {
-        vertices: [
-          { x: 0, y: 0 },
-          { x: 120, y: 0 },
-          { x: 120, y: 120 },
-          { x: 0, y: 120 },
-          { x: 170, y: 60 },
-          { x: 300, y: 60 }
-        ],
-        segments: [
-          { start: 0, end: 1, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } },
-          { start: 1, end: 2, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } },
-          { start: 2, end: 3, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } },
-          { start: 3, end: 0, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } },
-          { start: 4, end: 5, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }
-        ],
-        regions: [{ windingRule: 'NONZERO', loops: [[0, 1, 2, 3]] }]
-      }
-    })
-    store.clearSelection()
-    store.requestRender()
-  })
-  await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  const buffer = await editor.canvas.screenshotCanvasRegion()
-  expect(buffer).toMatchSnapshot('mixed-region-open-segment.png')
+const editor = useEditor('/?test&no-chrome&no-rulers')
+
+const BLUE = solidPaint(0.23, 0.51, 0.96)
+
+/** The corners of a rectangle, clockwise from its top left. */
+function rectangle(x: number, y: number, width: number, height: number) {
+  const [right, bottom] = [x + width, y + height]
+  return [
+    [x, y],
+    [right, y],
+    [right, bottom],
+    [x, bottom]
+  ] as [number, number][]
+}
+
+test('a line beside a filled square, in the same path, keeps its stroke', async () => {
+  const square = outline(rectangle(0, 0, 120, 120), true)
+  await editor.arrange([
+    {
+      ...box('Square and line', 300, 160, 160, 110),
+      type: 'VECTOR',
+      fills: [BLUE],
+      strokes: [strokeWith(solidPaint(0.95, 0.25, 0.15), 8)],
+      vectorNetwork: vectorNetwork(
+        [...square.vertices, vectorVertex(170, 60), vectorVertex(300, 60)],
+        [...square.segments, vectorSegment(4, 5)],
+        square.regions
+      )
+    }
+  ])
+  await expectPicture(editor, 'mixed-region-open-segment', SHAPES_ONLY)
 })
 
-test('even-odd vector geometry preserves holes', async () => {
-  await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const bytes: number[] = []
-    const pushFloat = (value: number) => {
-      const buffer = new ArrayBuffer(4)
-      new DataView(buffer).setFloat32(0, value, true)
-      bytes.push(...new Uint8Array(buffer))
+test('shapes inside one another are a hole, then full again', async () => {
+  await editor.arrange([
+    {
+      ...box('Card', 240, 144, 160, 110),
+      type: 'VECTOR',
+      fills: [BLUE],
+      fillGeometry: [
+        savedOutline(
+          'EVENODD',
+          rectangle(0, 0, 240, 144),
+          rectangle(28, 28, 184, 88),
+          rectangle(48, 48, 144, 12)
+        )
+      ]
     }
-    const moveTo = (x: number, y: number) => {
-      bytes.push(1)
-      pushFloat(x)
-      pushFloat(y)
-    }
-    const lineTo = (x: number, y: number) => {
-      bytes.push(2)
-      pushFloat(x)
-      pushFloat(y)
-    }
-    const rectangle = (x: number, y: number, width: number, height: number) => {
-      moveTo(x, y)
-      lineTo(x + width, y)
-      lineTo(x + width, y + height)
-      lineTo(x, y + height)
-      bytes.push(0)
-    }
-    rectangle(0, 0, 240, 144)
-    rectangle(28, 28, 184, 88)
-    rectangle(48, 48, 144, 12)
-
-    store.graph.createNode('VECTOR', store.state.currentPageId, {
-      name: 'Even-odd card outline',
-      x: 160,
-      y: 110,
-      width: 240,
-      height: 144,
-      fills: [
-        {
-          type: 'SOLID',
-          color: { r: 0.23, g: 0.51, b: 0.96, a: 1 },
-          visible: true,
-          opacity: 1
-        }
-      ],
-      fillGeometry: [{ windingRule: 'EVENODD', commandsBlob: new Uint8Array(bytes) }]
-    })
-    store.clearSelection()
-    store.requestRender()
-  })
-  await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  const buffer = await editor.canvas.screenshotCanvasRegion()
-  expect(buffer).toMatchSnapshot('even-odd-vector-holes.png')
+  ])
+  await expectPicture(editor, 'even-odd-vector-holes', SHAPES_ONLY)
 })

@@ -1,76 +1,70 @@
-<script lang="ts">
-import type { ClassValue } from 'tailwind-variants'
+<script setup lang="ts">
+import { tv, type ClassValue } from 'tailwind-variants'
 import type { VNode } from 'vue'
 
-import type { ComponentUI } from '@/components/ui/types'
-import type theme from '@/theme/paint/field'
+import { fromPercent, toPercent } from '@kalka/vue'
 
-export type PaintFieldUI = ComponentUI<typeof theme>
+import NumberField from '@/components/inputs/NumberField.vue'
+import { useSlotClasses, type ThemeUI } from '@/components/ui/styles'
+import theme from '@/theme/paint/field'
 
-export interface PaintFieldProps {
+/** One line for a paint: its swatch, its value and its opacity, then the variable button. */
+const {
+  class: className,
+  opacity,
+  opacityLabel,
+  ui
+} = defineProps<{
+  /** From 0 to 1, shown as a percentage. */
   opacity: number
   opacityLabel: string
   class?: ClassValue
-  ui?: PaintFieldUI
-}
-
-export interface PaintFieldSlots {
-  preview(): VNode[]
-  value(): VNode[]
-  binding?(): VNode[]
-}
-</script>
-
-<script setup lang="ts">
-import { tv } from 'tailwind-variants'
-import { computed } from 'vue'
-
-import NumberField from '@/components/inputs/NumberField.vue'
-import paintFieldTheme from '@/theme/paint/field'
-
-const { opacity, opacityLabel, class: className, ui } = defineProps<PaintFieldProps>()
+  ui?: ThemeUI<typeof theme>
+}>()
 /** `update:opacity` follows a scrub step by step; `commit:opacity` comes once when it ends. */
 const emit = defineEmits<{
   'update:opacity': [opacity: number]
   'commit:opacity': [opacity: number]
 }>()
-const fraction = (percent: number) => Math.max(0, Math.min(1, percent / 100))
-defineSlots<PaintFieldSlots>()
-const styles = computed(() => tv(paintFieldTheme)())
+defineSlots<{
+  preview(): VNode[]
+  value(): VNode[]
+  binding?(): VNode[]
+}>()
+
+const classes = useSlotClasses(
+  tv(theme),
+  () => ui,
+  () => ({ slot: 'root', class: className })
+)
+/** The number sits inside this field's frame, so it drops its own. */
+const BARE = {
+  root: 'h-full rounded-none border-0 bg-transparent shadow-none',
+  leading: 'hidden',
+  field: 'pl-1.5',
+  display: 'pl-1.5'
+}
 </script>
 
 <template>
-  <div
-    :class="styles.root({ class: [ui?.root, className] })"
-    data-slot="paint-field"
-    data-property="paint"
-  >
-    <div :class="styles.preview({ class: ui?.preview })" data-slot="preview">
-      <slot name="preview" />
-    </div>
-    <div :class="styles.value({ class: ui?.value })" data-slot="value">
-      <slot name="value" />
-    </div>
-    <div :class="styles.divider({ class: ui?.divider })" data-slot="divider" />
+  <div data-slot="paint-field" data-property="paint" :class="classes.root">
+    <div data-slot="preview" :class="classes.preview"><slot name="preview" /></div>
+    <div data-slot="value" :class="classes.value"><slot name="value" /></div>
+    <div data-slot="divider" :class="classes.divider" />
     <NumberField
-      :inherit-binding="false"
-      :class="styles.opacity({ class: ui?.opacity })"
-      :aria-label="opacityLabel"
+      data-property="opacity"
       suffix="%"
-      :model-value="Math.round(opacity * 100)"
+      :aria-label="opacityLabel"
+      :inherit-binding="false"
+      :model-value="toPercent(opacity)"
       :min="0"
       :max="100"
-      :ui="{
-        root: 'h-full rounded-none border-0 bg-transparent shadow-none',
-        leading: 'hidden',
-        field: 'pl-1.5',
-        display: 'pl-1.5'
-      }"
-      data-property="opacity"
-      @update:model-value="emit('update:opacity', fraction($event))"
-      @commit="(value: number) => emit('commit:opacity', fraction(value))"
+      :class="classes.opacity"
+      :ui="BARE"
+      @update:model-value="emit('update:opacity', fromPercent($event))"
+      @commit="(percent) => emit('commit:opacity', fromPercent(percent))"
     />
-    <div v-if="$slots.binding" :class="styles.binding({ class: ui?.binding })" data-slot="binding">
+    <div v-if="$slots.binding" data-slot="binding" :class="classes.binding">
       <slot name="binding" />
     </div>
   </div>

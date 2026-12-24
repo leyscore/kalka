@@ -1,20 +1,20 @@
 # Coding agents
 
-The Kalka desktop app can use a coding agent you already have — Claude Code, Codex, Gemini CLI, or [Pi](#pi) — as its design agent. The agent runs on your computer with your own subscription and chooses its own model; Kalka starts it when you send a message, through the [Agent Client Protocol](https://agentclientprotocol.com/) or, for Pi, its Harness companion, and gives it the canvas tools through Kalka's local [MCP server](./mcp-server).
+If you already pay for a coding agent, Kalka can design with it. Claude Code, Codex, Gemini CLI and [Pi](#pi) work this way in the desktop app. Your message starts the agent on your computer, under your own subscription and with the model it picks. Kalka talks to it over the [Agent Client Protocol](https://agentclientprotocol.com/), or through a companion program called Harness for Pi, and the agent draws with the tools of Kalka's local [MCP server](./mcp-server).
 
-Coding agents need the desktop app; the browser cannot start programs on your computer. They take only the **Design agent** role. Visual review, plan reviews, and fast background work need an API model, which guided setup can add for you.
+This works in the desktop app only, since a web page cannot start a program. An agent can design; the jobs of looking at pictures, reviewing plans and small background tasks go to a model with an API key, which guided setup can add.
 
 ## What you need
 
-1. The Kalka desktop app, built with `bun run package:desktop` until releases are published.
-2. The agent's ACP program, installed globally (see each agent below).
+1. The Kalka desktop app.
+2. The program that lets Kalka talk to your agent, from the section on it below.
 3. The agent signed in to your account with its own command-line tool.
 
 The agent reaches the canvas through the MCP server built into the desktop app, so there is no MCP package to install.
 
-Then open **Settings → AI & agents → Run guided setup**, choose the agent under **Coding agents on this computer**, and check that the agent shows as installed. **Check again** looks again after you install something.
+Then open **Settings → Models → Run guided setup**, choose the agent under **Coding agents installed here**, and check that the agent shows as installed. **Check again** looks again after you install something.
 
-### Let your agent set itself up
+### Ask the agent to do it
 
 If you already use one of these agents in a terminal, guided setup can do the typing for you: press **Copy setup prompt** on the agent's card and paste the prompt into the agent. It asks the agent to install its ACP program, confirm it is on your `PATH`, and make sure you are signed in.
 
@@ -24,7 +24,7 @@ If you already use one of these agents in a terminal, guided setup can do the ty
 npm install -g @agentclientprotocol/claude-agent-acp
 ```
 
-Sign in by running `claude` and using `/login`. The ACP program uses the same account as Claude Code.
+Then sign in to Claude Code itself: run `claude` and type `/login`. Kalka uses that account.
 
 ## Codex
 
@@ -40,23 +40,23 @@ Sign in with `codex login`.
 npm install -g @google/gemini-cli
 ```
 
-Gemini CLI speaks ACP itself, so there is no separate program. Run `gemini` once and choose a sign-in method.
+It needs nothing more. Run `gemini` once to sign in.
 
 ## Pi
 
-Pi runs through Kalka's Harness companion instead of ACP. It needs Node.js 22.15 or later, or Bun. Guided setup installs the companion with one click; to install it yourself, use the version that matches your app:
+Pi does not speak ACP, so Kalka reaches it through its Harness companion, which runs on Node.js 22.15 or later, or on Bun. One click in guided setup installs it. By hand, install the version that your app has:
 
 ```sh
 npm install -g @kalka/harness
 ```
 
-Kalka uses the providers you signed in to in Pi and Pi's default model, so there is no key to paste. Sign in by running `pi` and using `/login`, and pick a default model with `/model`. To use another model in Kalka, enter it as `provider/model` in the Pi model's settings. An [AI Gateway](https://vercel.com/ai-gateway) key is optional; when you save one, Pi uses the gateway instead of your Pi sign-ins.
+There is no key to give: Kalka works with the providers you are signed in to in Pi, and with Pi's default model. In `pi`, `/login` signs you in and `/model` sets that default. For a different model in Kalka only, write `provider/model` in the settings of the Pi model. You may also save an [AI Gateway](https://vercel.com/ai-gateway) key; Pi then goes through the gateway and leaves your sign-ins aside.
 
-Kalka reads only Pi's `settings.json` for the default model; your credentials stay with Pi. Your Pi extensions, themes, and prompt templates are not loaded into Kalka's sessions. Pi keeps a conversation's context while it runs; after Pi or Kalka restarts, the conversation continues in a fresh Pi session, because Pi's workspace lives in memory.
+Of Pi's files, Kalka opens only `settings.json`, to learn the default model. It never sees your credentials, and it does not load your extensions, themes or prompt templates. Pi's workspace is kept in memory: as long as Pi runs it remembers the conversation, and once Pi or Kalka restarts, the conversation goes on in a new Pi session.
 
 ## Troubleshooting
 
 - **Shown as not found after installing.** Apps started from the Dock or a launcher do not inherit your terminal's `PATH`. On macOS and Linux Kalka reads it once from your login shell (`zsh`, `bash` and other POSIX shells or `fish`, as an interactive login shell, for at most five seconds) and also looks in common global folders for npm, Bun, Volta, mise, and Homebrew. If your package manager installs elsewhere, add that folder to your login shell's `PATH` and restart Kalka; a profile that waits for input or takes longer than that is skipped.
-- **Shown as update needed.** The MCP server or Pi's companion does not match the app version. Press the update button, or run the command guided setup shows with the package manager that installed it, then press **Check again**. A chat that needs it says so and offers **Run guided setup**.
+- **Shown as update needed.** Something on the computer, the MCP server or Pi's companion, is not of the app's version. Press the update button, or run the command shown beside it, then **Check again**.
 - **The agent starts but cannot edit the canvas.** The MCP server is missing or not running. Install the matching `kalka-mcp` version and restart Kalka.
-- **The agent asks you to sign in.** Sign in with the agent's own command-line tool as described above, then send your message again.
+- **The agent asks you to sign in.** Do it in the agent's own program, as above, then send the message again.

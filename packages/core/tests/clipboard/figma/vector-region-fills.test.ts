@@ -17,8 +17,8 @@ const FIXTURE = 'clipboard/vector-region-fills.html'
 async function pasted(html: string): Promise<{ graph: SceneGraph; vector: SceneNode }> {
   const parsed = expectDefined(await parseFigmaClipboard(html))
   const graph = new SceneGraph()
-  importClipboardNodes(parsed.nodes, graph, graph.getPages()[0].id, 0, 0, parsed.blobs)
-  const vector = expectDefined([...graph.nodes.values()].find((node) => node.type === 'VECTOR'))
+  importClipboardNodes(parsed, { graph, parentId: graph.getPages()[0].id })
+  const vector = expectDefined([...graph.getAllNodes()].find((node) => node.type === 'VECTOR'))
   return { graph, vector }
 }
 

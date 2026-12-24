@@ -1,68 +1,74 @@
+import { mapValues } from 'es-toolkit/object'
+
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
+/** The type of each property of the layers a graph has. */
+function propertyTypes(graph: SceneGraph): Map<string, string> {
+  const definitions = [...graph.nodesSetting('componentPropertyDefinitions')].flatMap(
+    (node) => node.componentPropertyDefinitions
+  )
+  return new Map(definitions.map(({ id, type }) => [id, type]))
+}
+
 /**
- * Convert source component references to canonical destination node identities.
+ * Makes the components that properties of new layers have as values those of the graph, instead
+ * of the file's records. `definitionTypes` goes from one load to the next, as a layer can assign
+ * a property that came with an earlier page.
  *
- * Only the nodes just materialized are rewritten. Definition types are remembered across
- * page loads, because an assignment on a new node can name a definition an earlier page
- * introduced; seeding that cache is the only pass that reads the whole graph.
+ * A layer may share its definitions and assignments with others, so it gets new ones.
  */
 export function linkComponentPropertyValues(
   graph: SceneGraph,
   sources: ReadonlyMap<string, string>,
-  materialized: readonly SceneNode[],
-  definitionTypes?: Map<string, string>
+  layers: readonly SceneNode[],
+  definitionTypes: Map<string, string> = propertyTypes(graph)
 ): void {
-  const definitions = definitionTypes ?? new Map<string, string>()
-  if (!definitionTypes)
-    for (const node of graph.getAllNodes())
-      for (const definition of node.componentPropertyDefinitions)
-        definitions.set(definition.id, definition.type)
-  // Linked values replace the definitions and assignments rather than writing into them: a layer
-  // inside an instance holds its component layer's own objects until an override changes them.
-  for (const node of materialized) {
-    let linked: typeof node.componentPropertyDefinitions | undefined
-    node.componentPropertyDefinitions.forEach((definition, index) => {
-      definitions.set(definition.id, definition.type)
-      if (definition.type !== 'INSTANCE_SWAP') return
-      const target = sources.get(definition.defaultValue)
-      if (!target) return
-      linked ??= [...node.componentPropertyDefinitions]
-      linked[index] = { ...definition, defaultValue: target }
+  const linked = (value: string): string => sources.get(value) ?? value
+
+  for (const { id: layerId, componentPropertyDefinitions: definitions } of layers) {
+    for (const { id, type } of definitions) definitionTypes.set(id, type)
+    const isLinked = definitions.some(
+      ({ type, defaultValue }) => type === 'INSTANCE_SWAP' && sources.has(defaultValue)
+    )
+    if (!isLinked) continue
+    graph.setNodeFieldsRaw(layerId, {
+      componentPropertyDefinitions: definitions.map((definition) =>
+        definition.type === 'INSTANCE_SWAP'
+          ? { ...definition, defaultValue: linked(definition.defaultValue) }
+          : definition
+      )
     })
-    if (linked) node.componentPropertyDefinitions = linked
   }
-  for (const node of materialized) {
-    let linked: typeof node.componentPropertyAssignments | undefined
-    // for-in skips the entry array that most nodes, which assign nothing, never need.
-    for (const propertyId in node.componentPropertyAssignments) {
-      if (definitions.get(propertyId) !== 'INSTANCE_SWAP') continue
-      const target = sources.get(node.componentPropertyAssignments[propertyId])
-      if (!target) continue
-      linked ??= { ...node.componentPropertyAssignments }
-      linked[propertyId] = target
-    }
-    if (linked) node.componentPropertyAssignments = linked
+
+  const isSwap = (property: string) => definitionTypes.get(property) === 'INSTANCE_SWAP'
+  for (const { id, componentPropertyAssignments: assignments } of layers) {
+    const isLinked = Object.entries(assignments).some(
+      ([property, value]) => isSwap(property) && sources.has(value)
+    )
+    if (!isLinked) continue
+    graph.setNodeFieldsRaw(id, {
+      componentPropertyAssignments: mapValues(assignments, (value, property) =>
+        isSwap(property) ? linked(value) : value
+      )
+    })
   }
 }
 
-/**
- * A variant's saved specs name the component set's variant definitions by id. Its own
- * definitions never include those, so the names resolve only once the set is materialized.
- */
+/** Names the properties a variant has values for, which only its set knows the names of. */
 export function resolveVariantPropertyValues(
   graph: SceneGraph,
-  materialized: readonly SceneNode[]
+  layers: readonly SceneNode[]
 ): void {
-  for (const node of materialized) {
-    if (node.type !== 'COMPONENT' || !node.parentId) continue
-    if (node.variantPropSpecs.length === 0) continue
-    const parent = graph.getNode(node.parentId)
-    if (parent?.type !== 'COMPONENT_SET') continue
-    const names = new Map(parent.componentPropertyDefinitions.map((def) => [def.id, def.name]))
-    const values: Record<string, string> = {}
-    for (const spec of node.variantPropSpecs)
-      values[names.get(spec.propDefId) ?? spec.propDefId] = spec.value
-    graph.updateNode(node.id, { componentPropertyValues: values })
+  for (const { id, type, parentId, variantPropSpecs } of layers) {
+    if (type !== 'COMPONENT' || variantPropSpecs.length === 0) continue
+    const set = graph.getNode(parentId ?? '')
+    if (set?.type !== 'COMPONENT_SET') continue
+    const nameOf = (property: string) =>
+      set.componentPropertyDefinitions.findLast((definition) => definition.id === property)?.name
+    const values = variantPropSpecs.map(({ propDefId, value }) => [
+      nameOf(propDefId) ?? propDefId,
+      value
+    ])
+    graph.updateNode(id, { componentPropertyValues: Object.fromEntries(values) })
   }
 }

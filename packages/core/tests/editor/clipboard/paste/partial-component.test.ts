@@ -27,6 +27,5 @@ test('an instance pasted with layers of its component goes on showing the origin
 
   graph.deleteNode(loose)
   const reopened = await parseFigFile((await exportFigFile(graph)).slice().buffer)
-  const instances = [...reopened.getAllNodes()].filter(({ type }) => type === 'INSTANCE')
-  expect(instances).toHaveLength(5)
+  expect(reopened.nodesOfType('INSTANCE')).toHaveLength(5)
 })

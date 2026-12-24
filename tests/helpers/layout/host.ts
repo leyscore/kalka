@@ -58,17 +58,20 @@ export function installHostLayout(): { close(): void; warm(): void } {
   )
 
   const uninstall = installLayoutEngine(
-    new BrowserLayoutEngine((request) => {
-      const fonts = hasFonts ? request.fonts : [...INTER, ...request.fonts]
-      const result = evaluate({ ...request, fonts })
-      if (!result) {
-        // The next layout starts a new host rather than failing every layout after this one.
-        host?.close()
-        throw new Error('The render host did not lay the document out')
-      }
-      hasFonts = true
-      return result
-    })
+    new BrowserLayoutEngine(
+      (request) => {
+        const fonts = hasFonts ? request.fonts : [...INTER, ...request.fonts]
+        const result = evaluate({ ...request, fonts })
+        if (!result) {
+          // The next layout starts a new host rather than failing every layout after this one.
+          host?.close()
+          throw new Error('The render host did not lay the document out')
+        }
+        hasFonts = true
+        return result
+      },
+      { laysOutCode: true }
+    )
   )
 
   return {

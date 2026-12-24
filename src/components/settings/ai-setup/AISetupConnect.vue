@@ -1,0 +1,64 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+
+import { useAIMessages } from '@kalka/vue'
+
+import type { useAIOnboarding } from '@/app/ai/models/settings/onboarding/use'
+import AppButton from '@/components/ui/button/AppButton.vue'
+import AppAlert from '@/components/ui/feedback/AppAlert.vue'
+
+import AISetupConnection from './AISetupConnection.vue'
+
+/** Connects what the plan needs, after pointing out the goals it cannot reach. */
+const { setup } = defineProps<{ setup: ReturnType<typeof useAIOnboarding> }>()
+const { answers, busy, gaps, hasDesign, ways } = setup
+const ai = useAIMessages()
+
+/** OpenRouter can fill a gap, and be taken out again. Without a design model setup stops here. */
+const gap = computed(() => {
+  if (!gaps.value.length) return null
+  const say = ai.value
+  const covered = answers.payByUse === true
+  if (covered) {
+    return { covered, heading: say.aiSetupGapCoveredByOpenRouter, tone: 'info' as const }
+  }
+  return {
+    covered,
+    heading: gaps.value.includes('design') ? say.aiSetupGapDesign : say.aiSetupGapVision,
+    description: hasDesign.value ? say.aiSetupGapContinue : say.aiSetupNothingDescription,
+    tone: hasDesign.value ? ('info' as const) : ('warning' as const)
+  }
+})
+</script>
+
+<template>
+  <AppAlert
+    v-if="gap"
+    data-slot="setup-gap"
+    :tone="gap.tone"
+    :heading="gap.heading"
+    :description="gap.description"
+  >
+    <template #actions>
+      <AppButton v-if="gap.covered" size="xs" @click="answers.payByUse = false">
+        {{ ai.aiSetupGapRemoveOpenRouter }}
+      </AppButton>
+      <AppButton v-else variant="outline" size="xs" @click="answers.payByUse = true">
+        {{ ai.aiSetupGapAddOpenRouter }}
+      </AppButton>
+    </template>
+  </AppAlert>
+  <AppAlert
+    v-if="hasDesign && ways.length === 0"
+    tone="success"
+    :heading="ai.aiSetupAlreadyConnected"
+  />
+  <AISetupConnection
+    v-for="way in ways"
+    :key="way.id"
+    v-model:server-vision="answers.serverVision"
+    :way="way"
+    :recommended="!answers.access.includes(way.id)"
+    :busy="busy"
+  />
+</template>

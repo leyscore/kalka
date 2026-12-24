@@ -4,14 +4,14 @@ import {
   APP_DATABASE_NAMES,
   binaryStorage,
   connectAppDatabase,
-  defineAppDatabase,
+  type AppDatabaseDefinition,
   readStoredBinary,
   type StoredBinary
 } from '@/app/storage/idb'
 
 /**
- * Versions of documents Git does not keep, on this device: the document as a Kalka archive with
- * when it was kept and why. Each document keeps its latest `MAX_PER_DOCUMENT`.
+ * Versions of documents Git does not keep, on this device: the document as a Kalka archive or a
+ * `.fig` with when it was kept and why. Each document keeps its latest `MAX_PER_DOCUMENT`.
  */
 
 export type CheckpointKind = 'auto' | 'named' | 'restore'
@@ -30,23 +30,23 @@ export interface CheckpointMeta {
 }
 
 export const MAX_PER_DOCUMENT = 50
+/** Automatic versions go, oldest first, once a document's versions weigh more than this. */
+export const MAX_BYTES_PER_DOCUMENT = 2 ** 30
 
 interface VersionsDatabase extends DBSchema {
   meta: { key: string; value: CheckpointMeta; indexes: { byDocument: string } }
   data: { key: string; value: StoredBinary }
 }
 
-const versionsDatabase = defineAppDatabase<VersionsDatabase>({
+const versionsDatabase: AppDatabaseDefinition<VersionsDatabase> = {
   name: APP_DATABASE_NAMES.versions,
   version: 1,
-  callbacks: {
-    upgrade(database) {
-      const meta = database.createObjectStore('meta', { keyPath: 'id' })
-      meta.createIndex('byDocument', 'documentKey')
-      database.createObjectStore('data')
-    }
+  upgrade(database) {
+    const meta = database.createObjectStore('meta', { keyPath: 'id' })
+    meta.createIndex('byDocument', 'documentKey')
+    database.createObjectStore('data')
   }
-})
+}
 
 const database = connectAppDatabase(versionsDatabase)
 
@@ -60,7 +60,17 @@ export async function readCheckpoint(id: string): Promise<Uint8Array | null> {
   return readStoredBinary(await (await database.open()).get('data', id))
 }
 
-/** Keeps a version, then forgets the document's oldest beyond the limit. */
+/** The versions beyond a document's limits, given all of them, newest first. */
+export function staleVersions(versions: readonly CheckpointMeta[]): CheckpointMeta[] {
+  let bytes = 0
+  return versions.filter(({ kind, byteLength }, index) => {
+    bytes += byteLength
+    if (index >= MAX_PER_DOCUMENT) return true
+    return index > 0 && kind === 'auto' && bytes > MAX_BYTES_PER_DOCUMENT
+  })
+}
+
+/** Keeps a version, then forgets the document's oldest beyond the limits. */
 export async function writeCheckpoint(meta: CheckpointMeta, bytes: Uint8Array): Promise<void> {
   const db = await database.open()
   const storeBinary = await binaryStorage()
@@ -70,7 +80,7 @@ export async function writeCheckpoint(meta: CheckpointMeta, bytes: Uint8Array): 
     writing.objectStore('data').put(storeBinary(bytes), meta.id),
     writing.done
   ])
-  const stale = (await listCheckpoints(meta.documentKey)).slice(MAX_PER_DOCUMENT)
+  const stale = staleVersions(await listCheckpoints(meta.documentKey))
   if (stale.length === 0) return
   const pruning = db.transaction(['meta', 'data'], 'readwrite')
   await Promise.all([

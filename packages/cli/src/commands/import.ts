@@ -2,192 +2,99 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, resolve } from 'node:path'
 
 import { defineCommand } from 'citty'
+import { compact } from 'es-toolkit/array'
 
-import { BUILTIN_IO_FORMATS, IORegistry } from '@kalka/core/io'
-import {
-  createHeadlessCSSRuntime,
-  htmlToDesignDocument,
-  htmlToSceneGraph,
-  tailwindHTMLToDesignDocument,
-  tailwindHTMLToSceneGraph,
-  type DesignDocument
-} from '@kalka/dom-css'
+import { importWritten } from '@kalka/core/tools'
+import { compileTailwindCSS, createHeadlessCSSRuntime, htmlToDesignDocument } from '@kalka/dom-css'
+import { SceneGraph } from '@kalka/scene-graph'
 
-import { requireFile } from '#cli/app/client'
-import { fmtList, ok, printError } from '#cli/format'
+import { list, ok } from '#cli/format'
+import { layOutNew } from '#cli/headless'
+import { flag, input, option } from '#cli/options'
+import { print, printJSON, stop } from '#cli/output'
+import { saveAs } from '#cli/save-document'
 
-const io = new IORegistry(BUILTIN_IO_FORMATS)
-const OUTPUT_FORMATS = new Set(['fig', 'json'])
+/** How wide the window is that the page is read in, as in the app. */
+const WINDOW_WIDTH = 1440
 
-interface ImportArgs {
-  file?: string
-  output?: string
-  format: string
+/** What was given inline and in a file, whichever of them were. */
+async function gather(file: string | undefined, inline: string | undefined): Promise<string[]> {
+  return compact([file && (await readFile(file, 'utf8')), inline])
+}
+
+interface Stylesheet {
   css?: string
-  cssText?: string
-  tailwind?: string
-  tailwindFile?: string
+  /** Tailwind classes to compile, or none to leave Tailwind out. */
+  classes: string[]
   pageName: string
-  json?: boolean
 }
 
-function defaultOutput(input: string, format: string): string {
-  const base = basename(input, extname(input))
-  return resolve(`${base}.${format}`)
-}
-
-async function readTextFile(path: string): Promise<string> {
-  return readFile(requireFile(path), 'utf8')
-}
-
-async function cssTextForArgs(args: ImportArgs): Promise<string | undefined> {
-  const cssParts = []
-  if (args.css) cssParts.push(await readTextFile(args.css))
-  if (args.cssText) cssParts.push(args.cssText)
-  return cssParts.length > 0 ? cssParts.join('\n') : undefined
-}
-
-async function tailwindCandidatesForArgs(args: ImportArgs): Promise<string[] | undefined> {
-  const parts = []
-  if (args.tailwind) parts.push(args.tailwind)
-  if (args.tailwindFile) parts.push(await readTextFile(args.tailwindFile))
-  const classes = parts
-    .flatMap((part) => part.split(/\s+/))
-    .filter((className) => className.length > 0)
-  return classes.length > 0 ? classes : undefined
-}
-
-function childCount(document: DesignDocument): number {
-  return document.children.length
-}
-
-async function importHTML(args: ImportArgs) {
-  const file = requireFile(args.file)
-  const html = await readTextFile(file)
-  const runtime = createHeadlessCSSRuntime()
-  const tailwind = await tailwindCandidatesForArgs(args)
-  const cssText = await cssTextForArgs(args)
-
-  if (tailwind) {
-    const options = {
-      ...args,
-      css: cssText,
-      runtime
-    }
-    return {
-      document: await tailwindHTMLToDesignDocument(html, tailwind, options),
-      graph: await tailwindHTMLToSceneGraph(html, tailwind, options)
-    }
-  }
-
-  const options = { cssText, runtime, pageName: args.pageName }
+/** The page as a design document, for JSON, and as a scene graph, for a `.fig`. */
+async function convert(html: string, { css, classes, pageName }: Stylesheet) {
+  // With Tailwind the stylesheet goes through its compiler, as it may hold a theme or `@apply`.
+  const cssText = classes.length > 0 ? await compileTailwindCSS(classes, { css }) : css
   return {
-    document: await htmlToDesignDocument(html, options),
-    graph: await htmlToSceneGraph(html, options)
+    document: await htmlToDesignDocument(html, {
+      cssText,
+      runtime: createHeadlessCSSRuntime()
+    }),
+    graph: await drawPage(cssText ? `${html}<style>\n${cssText}\n</style>` : html, pageName)
   }
 }
 
-async function writeOutput(
-  args: ImportArgs,
-  document: DesignDocument,
-  graph: Awaited<ReturnType<typeof htmlToSceneGraph>>
-) {
-  const format = args.format.toLowerCase()
-  const output = args.output ? resolve(args.output) : defaultOutput(requireFile(args.file), format)
-
-  await mkdir(dirname(output), { recursive: true })
-
-  if (format === 'json') {
-    await writeFile(output, `${JSON.stringify(document, null, 2)}\n`)
-    return output
-  }
-
-  const result = await io.writeDocument('fig', graph)
-  await writeFile(output, result.data as Uint8Array)
-  return output
+/** The page on a canvas, each layer where the browser puts its element. */
+async function drawPage(html: string, pageName: string): Promise<SceneGraph> {
+  const graph = new SceneGraph()
+  const [page] = graph.getPages()
+  graph.updateNode(page.id, { name: pageName })
+  await importWritten(graph, page.id, html, { windowWidth: WINDOW_WIDTH })
+  await layOutNew(graph)
+  return graph
 }
 
 export default defineCommand({
   meta: { description: 'Import HTML/CSS/Tailwind into an Kalka document' },
   args: {
-    file: {
-      type: 'positional',
-      description: 'Input HTML file path',
-      required: true
-    },
-    output: {
-      type: 'string',
-      alias: 'o',
-      description: 'Output file path (default: <name>.<format>)',
-      required: false
-    },
-    format: {
-      type: 'string',
-      alias: 'f',
-      description: 'Output format: fig or json (default: fig)',
-      default: 'fig'
-    },
-    css: {
-      type: 'string',
-      description: 'CSS file to apply before conversion',
-      required: false
-    },
-    cssText: {
-      type: 'string',
-      description: 'Inline CSS text to apply before conversion',
-      required: false
-    },
-    tailwind: {
-      type: 'string',
-      description: 'Tailwind utility candidates to compile and apply',
-      required: false
-    },
-    tailwindFile: {
-      type: 'string',
-      description: 'File containing Tailwind utility candidates',
-      required: false
-    },
-    pageName: {
-      type: 'string',
-      description: 'Scene graph page name (default: DOM/CSS)',
-      default: 'DOM/CSS'
-    },
-    json: {
-      type: 'boolean',
-      description: 'Print a machine-readable summary to stdout'
-    }
+    file: input('Input HTML file path'),
+    output: option('Output file path (default: <name>.<format>)', { alias: 'o' }),
+    format: option('Output format: fig or json (default: fig)', { alias: 'f', default: 'fig' }),
+    css: option('CSS file to apply before conversion'),
+    cssText: option('Inline CSS text to apply before conversion'),
+    tailwind: option('Tailwind utility candidates to compile and apply'),
+    tailwindFile: option('File containing Tailwind utility candidates'),
+    pageName: option('Scene graph page name (default: DOM/CSS)', { default: 'DOM/CSS' }),
+    json: flag('Print a machine-readable summary to stdout')
   },
   async run({ args }) {
+    const { file, pageName } = args
     const format = args.format.toLowerCase()
-    if (!OUTPUT_FORMATS.has(format)) {
-      printError(`Invalid format "${args.format}". Use fig or json.`)
-      process.exit(1)
+    if (format !== 'fig' && format !== 'json') {
+      stop(`Invalid format "${args.format}". Use fig or json.`)
     }
 
-    const { document, graph } = await importHTML(args)
-    const output = await writeOutput(args, document, graph)
-    const pages = graph.getPages()
-    const summary = {
-      input: requireFile(args.file),
+    const html = await readFile(file, 'utf8')
+    const css = await gather(args.css, args.cssText)
+    const tailwind = await gather(args.tailwindFile, args.tailwind)
+    const { document, graph } = await convert(html, {
+      css: css.length > 0 ? css.join('\n') : undefined,
+      classes: compact(tailwind.join(' ').split(/\s+/)),
+      pageName
+    })
+
+    const output = resolve(args.output || `${basename(file, extname(file))}.${format}`)
+    await mkdir(dirname(output), { recursive: true })
+    if (format === 'fig') await saveAs(graph, 'fig', output)
+    else await writeFile(output, `${JSON.stringify(document, null, 2)}\n`)
+
+    const result = {
+      input: file,
       output,
       format,
-      pages: pages.length,
-      rootElements: childCount(document)
+      pages: graph.getPages().length,
+      rootElements: document.children.length
     }
-
-    if (args.json) {
-      console.log(JSON.stringify(summary, null, 2))
-      return
-    }
-
-    console.log(ok(`Converted ${summary.input} → ${summary.output}`))
-    console.log(
-      fmtList([
-        {
-          header: 'HTML/CSS import',
-          details: summary
-        }
-      ])
-    )
+    if (args.json) return printJSON(result)
+    print(ok(`Converted ${file} → ${output}`))
+    return print(list([{ header: 'HTML/CSS import', details: result }]))
   }
 })

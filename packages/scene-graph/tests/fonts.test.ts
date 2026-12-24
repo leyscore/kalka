@@ -92,18 +92,20 @@ describe('project fonts as files', () => {
   })
 
   test('a damaged manifest opens as no fonts rather than failing', () => {
-    expect(readProjectFontFiles(new Map([[PROJECT_FONTS_MANIFEST, encoder.encode('{')]])).size).toBe(
-      0
-    )
+    expect(
+      readProjectFontFiles(new Map([[PROJECT_FONTS_MANIFEST, encoder.encode('{')]])).size
+    ).toBe(0)
   })
 
   test('a family keeps the files that are there when others went missing', () => {
     const font = sampleFont()
     const files = asMap(projectFontFiles(new Map([[font.family, font]])))
     files.delete('fonts/inter-tight/cyrillic-wght-normal.woff2')
-    expect(readProjectFontFiles(files).get(font.family)?.faces.map((face) => face.file)).toEqual([
-      'latin-wght-normal.woff2'
-    ])
+    expect(
+      readProjectFontFiles(files)
+        .get(font.family)
+        ?.faces.map((face) => face.file)
+    ).toEqual(['latin-wght-normal.woff2'])
   })
 
   test('folder names keep families apart and scripts readable', () => {

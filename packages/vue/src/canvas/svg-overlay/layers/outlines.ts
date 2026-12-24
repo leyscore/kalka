@@ -1,18 +1,5 @@
 import type { LabelCache } from '@kalka/core/canvas'
-import {
-  CODE_FOCUS_FILL_ALPHA,
-  COMPONENT_COLOR,
-  COMPONENT_SET_BORDER_WIDTH,
-  COMPONENT_SET_DASH,
-  COMPONENT_SET_DASH_GAP,
-  COMPONENT_SET_OUTLINE_RADIUS,
-  LAYOUT_OUTLINE_DASH,
-  LAYOUT_OUTLINE_GAP,
-  SELECTION_COLOR,
-  SLOT_COLOR,
-  SLOT_EMPTY_FILL_ALPHA
-} from '@kalka/core/constants'
-import { createSceneGeometry } from '@kalka/core/geometry'
+import { SELECTION_COLOR } from '@kalka/core/constants'
 import {
   instanceSlotFrames,
   slotPropertyId,
@@ -20,168 +7,129 @@ import {
   type SceneNode
 } from '@kalka/scene-graph'
 
+import { nodeBox, nodesOf, onNodes } from '#vue/canvas/svg-overlay/draw'
 import {
+  isComponentLike,
   nodeShape,
   outlineColor,
   type OverlayContext
 } from '#vue/canvas/svg-overlay/layers/selection'
+import { COMPONENT_PURPLE, SLOT_PINK } from '#vue/canvas/svg-overlay/look'
 import { css, type OverlayShape, type Paint } from '#vue/canvas/svg-overlay/shapes'
 
-const SLOT_DASH = 4
+/** Around a component set that has no strokes of its own. */
+const SET_OUTLINE = { width: 1.5, radius: 5, dash: [6, 4] } as const
+/** Dots and gaps around the children of an auto layout, as in Figma desktop 126. */
+const LAYOUT_CHILD_DOTS = [1.75, 1.25] as const
+const EMPTY_SLOT_TINT = 0.08
+/** Tint of the layer whose code holds the cursor. */
+const CODE_FOCUS_TINT = 0.1
 
-/** Each node's shapes, placed where the node is on screen, in its own coordinates. */
-function inNodes(
-  context: OverlayContext,
-  nodes: Iterable<SceneNode>,
-  draw: (node: SceneNode) => OverlayShape[]
-): OverlayShape[] {
-  const geometry = createSceneGeometry(context.graph, context.overlays.rotationPreview)
-  return [...nodes].map((node) => ({
-    type: 'group',
-    matrix: geometry.screenMatrix(node, context.view),
-    children: draw(node)
-  }))
-}
+type NodeId = string | null | undefined
 
-function box(node: SceneNode, paint: Paint): OverlayShape {
-  return { type: 'rect', x: 0, y: 0, width: node.width, height: node.height, ...paint }
-}
-
-// ------------------------------------------------------------------ component sets
-
-/** The dashed editing border of each component set on `pageId` without a stroke of its own. */
+/** Component sets are drawn with a dashed frame, unless the designer gave them a stroke. */
 export function componentSetBordersLayer(
   context: OverlayContext,
   labels: Pick<LabelCache, 'getAllComponentSets'>
 ): OverlayShape[] {
-  const sets = labels
-    .getAllComponentSets()
-    .flatMap(({ nodeId }) => context.graph.getNode(nodeId) ?? [])
-    .filter((node) => !node.strokes.some((stroke) => stroke.visible))
-  const paint: Paint = {
-    stroke: css(COMPONENT_COLOR),
-    strokeWidth: COMPONENT_SET_BORDER_WIDTH,
-    dash: [COMPONENT_SET_DASH, COMPONENT_SET_DASH_GAP]
-  }
-  // The corner radius is in the set's own units, so it scales with zoom as in Skia.
-  return inNodes(context, sets, (node) => [
-    {
-      type: 'rect',
-      x: 0,
-      y: 0,
-      width: node.width,
-      height: node.height,
-      rx: COMPONENT_SET_OUTLINE_RADIUS,
-      ...paint
-    }
-  ])
-}
-
-// ------------------------------------------------------------------ code focus
-
-function isComponentType(type: string): boolean {
-  return type === 'COMPONENT' || type === 'COMPONENT_SET' || type === 'INSTANCE'
+  const ids = labels.getAllComponentSets().map(({ nodeId }) => nodeId)
+  const bare = nodesOf(context.graph, ids).filter(
+    ({ strokes }) => !strokes.some(({ visible }) => visible)
+  )
+  // The corner radius is in the set's own units, so it scales with zoom.
+  const border = {
+    rx: SET_OUTLINE.radius,
+    stroke: css(COMPONENT_PURPLE),
+    strokeWidth: SET_OUTLINE.width,
+    dash: SET_OUTLINE.dash
+  } as const
+  return onNodes(context, bare, (set) => [nodeBox(set, border)])
 }
 
 /** The layer the code panel points at: tinted and outlined, purple for components. */
 export function codeFocusLayer(context: OverlayContext): OverlayShape[] {
-  const id = context.overlays.codeFocusNodeId
-  const node = id ? context.graph.getNode(id) : undefined
-  if (!node) return []
-  const color = isComponentType(node.type) ? COMPONENT_COLOR : SELECTION_COLOR
-  return inNodes(context, [node], () => [
-    nodeShape(node, { fill: css(color, CODE_FOCUS_FILL_ALPHA), stroke: css(color), strokeWidth: 1 })
-  ])
+  const { graph, overlays } = context
+  return onNodes(context, nodesOf(graph, [overlays.codeFocusNodeId]), (node) => {
+    const color = isComponentLike(node) ? COMPONENT_PURPLE : SELECTION_COLOR
+    const fill = css(color, CODE_FOCUS_TINT)
+    return [nodeShape(node, { fill, stroke: css(color), strokeWidth: 1 })]
+  })
 }
 
-// ------------------------------------------------------------------ slots
+const holdsSlots = ({ type }: SceneNode) => type === 'INSTANCE' || type === 'COMPONENT'
+
+/** The slot a layer sits in, if it is reached before the component around it. */
+function slotAround(graph: SceneGraph, { parentId }: SceneNode): SceneNode | undefined {
+  if (!parentId) return undefined
+  const nearest = graph.closest(parentId, (node) => !!slotPropertyId(node) || holdsSlots(node))
+  return nearest && slotPropertyId(nearest) ? nearest : undefined
+}
 
 /**
- * Slots worth outlining for these nodes: every slot of a component or instance, and the slot
- * a layer sits in. Figma outlines them in pink so content can be placed without hunting.
+ * Shows where content can go while a layer is hovered or selected: all slots inside a component or
+ * instance, or the one slot around another layer. A slot with nothing in it also gets a tint.
  */
-function focusedSlots(graph: SceneGraph, ids: Iterable<string>): Map<string, SceneNode> {
-  const slots = new Map<string, SceneNode>()
-  for (const id of ids) {
-    const node = graph.getNode(id)
-    if (!node) continue
-    if (node.type === 'INSTANCE' || node.type === 'COMPONENT')
-      for (const frame of instanceSlotFrames(graph, node)) slots.set(frame.id, frame)
-    let ancestor = node.parentId ? graph.getNode(node.parentId) : undefined
-    while (ancestor && ancestor.type !== 'CANVAS') {
-      if (slotPropertyId(ancestor)) {
-        slots.set(ancestor.id, ancestor)
-        break
-      }
-      if (ancestor.type === 'INSTANCE' || ancestor.type === 'COMPONENT') break
-      ancestor = ancestor.parentId ? graph.getNode(ancestor.parentId) : undefined
-    }
-  }
-  return slots
-}
-
-/** Dashed pink outlines around the slots of the hovered and selected layers; empty slots tinted. */
-export function slotOutlinesLayer(
-  context: OverlayContext,
-  hoveredNodeId: string | null | undefined
-): OverlayShape[] {
+export function slotOutlinesLayer(context: OverlayContext, hoveredNodeId: NodeId): OverlayShape[] {
   const { graph, selectedIds } = context
-  const slots = focusedSlots(graph, hoveredNodeId ? [...selectedIds, hoveredNodeId] : selectedIds)
-  for (const id of selectedIds) slots.delete(id)
-  if (hoveredNodeId) slots.delete(hoveredNodeId)
-  const stroke: Paint = { stroke: css(SLOT_COLOR), strokeWidth: 1, dash: [SLOT_DASH, SLOT_DASH] }
-  const fill: Paint = { fill: css(SLOT_COLOR, SLOT_EMPTY_FILL_ALPHA) }
-  return inNodes(context, slots.values(), (frame) =>
-    frame.childIds.length === 0 ? [box(frame, fill), box(frame, stroke)] : [box(frame, stroke)]
-  )
-}
-
-// ------------------------------------------------------------------ layout outlines
-
-function isFlowLayout(node: SceneNode | undefined): node is SceneNode {
-  return node?.layoutMode === 'HORIZONTAL' || node?.layoutMode === 'VERTICAL'
-}
-
-function layoutOutlines(
-  context: OverlayContext,
-  container: SceneNode,
-  nodes: readonly SceneNode[]
-): OverlayShape[] {
-  const paint: Paint = {
-    stroke: css(outlineColor(container, context.graph)),
-    strokeWidth: 1,
-    dash: [LAYOUT_OUTLINE_DASH, LAYOUT_OUTLINE_GAP]
+  const focused = new Set(selectedIds)
+  if (hoveredNodeId) focused.add(hoveredNodeId)
+  // The layers in focus have an outline of their own.
+  const slots = new Map<string, SceneNode>()
+  for (const node of nodesOf(graph, focused)) {
+    const around = slotAround(graph, node)
+    const inside = holdsSlots(node) ? instanceSlotFrames(graph, node) : []
+    for (const slot of around ? [...inside, around] : inside)
+      if (!focused.has(slot.id)) slots.set(slot.id, slot)
   }
-  return inNodes(context, nodes, (node) => [box(node, paint)])
+  const outline: Paint = { stroke: css(SLOT_PINK), strokeWidth: 1, dash: [4, 4] }
+  const tint: Paint = { fill: css(SLOT_PINK, EMPTY_SLOT_TINT) }
+  return onNodes(context, slots.values(), (slot) => {
+    const paints = slot.childIds.length === 0 ? [tint, outline] : [outline]
+    return paints.map((paint) => nodeBox(slot, paint))
+  })
+}
+
+/** Whether auto layout sets the layer's children one after another. */
+export function isFlow({ layoutMode }: SceneNode): boolean {
+  return layoutMode === 'HORIZONTAL' || layoutMode === 'VERTICAL'
+}
+
+/** Layers outlined with dots in the color of the frame that arranges them. */
+function dotted(context: OverlayContext, frame: SceneNode, nodes: SceneNode[]): OverlayShape[] {
+  const paint: Paint = {
+    stroke: css(outlineColor(frame, context.graph)),
+    strokeWidth: 1,
+    dash: LAYOUT_CHILD_DOTS
+  }
+  return onNodes(context, nodes, (node) => [nodeBox(node, paint)])
+}
+
+/** Dotted outlines around what an auto layout frame arranges, in the frame's outline color. */
+export function childOutlines(context: OverlayContext, frame: SceneNode): OverlayShape[] {
+  const shown = nodesOf(context.graph, frame.childIds).filter(({ visible }) => visible)
+  return dotted(context, frame, shown)
 }
 
 /**
- * Dotted outlines that show how an auto layout frame arranges its children, as in Figma: around
- * the visible direct children of a hovered flow layout frame, and around the flow layout parent of
- * a single selected layer. Grid and plain frames show none, and none show while layers transform.
+ * How auto layout frames arrange layers, as in Figma: dots around the visible children of the
+ * hovered one, and around the one that holds a single selected layer. Grid and plain frames show
+ * none, and none show while layers transform.
  */
 export function layoutOutlinesLayer(
   context: OverlayContext,
-  hoveredNodeId: string | null | undefined
+  hoveredNodeId: NodeId
 ): OverlayShape[] {
   const { graph, selectedIds, overlays } = context
-  if (overlays.transforming || overlays.marquee) return []
-  const shapes: OverlayShape[] = []
-
-  if (selectedIds.size === 1) {
-    const [selectedId] = selectedIds
-    const parentId = graph.getNode(selectedId)?.parentId
-    const parent = parentId ? graph.getNode(parentId) : undefined
-    if (isFlowLayout(parent) && parent.id !== hoveredNodeId)
-      shapes.push(...layoutOutlines(context, parent, [parent]))
-  }
-
-  const hovered = hoveredNodeId ? graph.getNode(hoveredNodeId) : undefined
-  if (isFlowLayout(hovered) && !selectedIds.has(hovered.id) && selectedIds.size <= 1) {
-    const children = hovered.childIds
-      .map((id) => graph.getNode(id))
-      .filter((child): child is SceneNode => !!child && child.visible)
-    shapes.push(...layoutOutlines(context, hovered, children))
-  }
-  return shapes
+  if (overlays.transforming || overlays.marquee || selectedIds.size > 1) return []
+  const parents = nodesOf(graph, selectedIds).map(({ parentId }) => parentId)
+  const holders = nodesOf(graph, parents).filter(
+    (frame) => isFlow(frame) && frame.id !== hoveredNodeId
+  )
+  const hovered = nodesOf(graph, [hoveredNodeId]).filter(
+    (frame) => isFlow(frame) && !selectedIds.has(frame.id)
+  )
+  return [
+    ...holders.flatMap((frame) => dotted(context, frame, [frame])),
+    ...hovered.flatMap((frame) => childOutlines(context, frame))
+  ]
 }

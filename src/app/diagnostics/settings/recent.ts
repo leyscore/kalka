@@ -8,76 +8,59 @@ import {
   type DiagnosticEvent,
   type DiagnosticEventSummary
 } from '@/app/diagnostics'
+import { useLatest } from '@/app/settings/latest'
 
-/** Rows shown at first and added by each "Show more". */
-export const DIAGNOSTICS_PAGE_SIZE = 20
+/** How many events "Show more" adds, and how many there are to begin with. */
+const PAGE = 20
+const PROBLEMS = new Set<DiagnosticEvent['level']>(['warning', 'error'])
 
-/** `problems` keeps warnings and errors. */
 export type DiagnosticsLevelFilter = 'all' | 'problems'
 
-/**
- * Recently recorded events, newest first, filtered by level and category and shown a page at
- * a time. Only the shown page is summarized, since retention allows thousands of events.
- */
-export function useRecentDiagnostics(
-  summarize: (event: DiagnosticEvent) => DiagnosticEventSummary,
-  refreshStats: () => Promise<void>
-) {
-  const events = shallowRef<DiagnosticEvent[]>([])
+interface RecentOptions {
+  /** Puts an event into words. There can be thousands, so only those on the page are. */
+  summarize: (event: DiagnosticEvent) => DiagnosticEventSummary
+  /** Hears that events were added or deleted, and of those there are to begin with. */
+  onRecorded: () => unknown
+}
+
+/** The latest events, newest first, narrowed down by the two filters. */
+export function useRecentDiagnostics({ summarize, onRecorded }: RecentOptions) {
+  const recorded = shallowRef<DiagnosticEvent[]>([])
   const level = ref<DiagnosticsLevelFilter>('all')
   const category = ref<DiagnosticCategory | 'all'>('all')
-  const limit = ref(DIAGNOSTICS_PAGE_SIZE)
+  const shown = ref(PAGE)
+  watch([level, category], () => (shown.value = PAGE))
 
-  let version = 0
-  let disposed = false
+  const categories = computed(() => uniq(recorded.value.map((event) => event.category)))
+  const found = computed(() => {
+    const byLevel =
+      level.value === 'all'
+        ? recorded.value
+        : recorded.value.filter((event) => PROBLEMS.has(event.level))
+    if (category.value === 'all') return byLevel
+    return byLevel.filter((event) => event.category === category.value)
+  })
 
-  async function refresh() {
-    const request = ++version
-    const listed = await diagnostics.list()
-    if (!disposed && request === version) events.value = listed
+  const { begin } = useLatest()
+  async function read(): Promise<void> {
+    const wanted = begin()
+    const events = await diagnostics.list()
+    if (wanted()) recorded.value = events
   }
-
-  const categories = computed(() => uniq(events.value.map((event) => event.category)))
-  const matching = computed(() =>
-    events.value.filter(
-      (event) =>
-        (level.value === 'all' || event.level === 'warning' || event.level === 'error') &&
-        (category.value === 'all' || event.category === category.value)
-    )
-  )
-  const visible = computed(() => matching.value.slice(0, limit.value).map(summarize))
-  const hasMore = computed(() => matching.value.length > limit.value)
-
-  function showMore(): void {
-    limit.value += DIAGNOSTICS_PAGE_SIZE
+  function refresh(): void {
+    void read()
+    onRecorded()
   }
-
-  // A new filter starts from the first page.
-  watch([level, category], () => {
-    limit.value = DIAGNOSTICS_PAGE_SIZE
-  })
-
-  const unsubscribe = diagnostics.subscribe(() => {
-    void refresh()
-    void refreshStats()
-  })
-
-  tryOnScopeDispose(() => {
-    disposed = true
-    unsubscribe()
-  })
-
-  // Events recorded before the panel opened count too.
-  void refresh()
-  void refreshStats()
+  tryOnScopeDispose(diagnostics.subscribe(refresh))
+  refresh()
 
   return {
-    visible,
-    total: computed(() => matching.value.length),
-    hasMore,
-    showMore,
     level,
     category,
-    categories
+    categories,
+    total: computed(() => found.value.length),
+    visible: computed(() => found.value.slice(0, shown.value).map(summarize)),
+    hasMore: computed(() => shown.value < found.value.length),
+    showMore: () => (shown.value += PAGE)
   }
 }

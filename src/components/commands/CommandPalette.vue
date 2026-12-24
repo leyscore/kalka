@@ -1,9 +1,7 @@
 <script setup lang="ts">
 import { useEventListener } from '@vueuse/core'
 import { DialogDescription, DialogTitle, VisuallyHidden } from 'reka-ui'
-import { computed } from 'vue'
-import Search from '~icons/hugeicons/search-01'
-import X from '~icons/hugeicons/x'
+import { computed, ref } from 'vue'
 
 import {
   CommandPaletteRoot,
@@ -18,77 +16,69 @@ import { shortcutCode } from '@/app/shell/keyboard/layout'
 import { useAppMenu } from '@/app/shell/menu/app-menu'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import AppDialogRoot from '@/components/ui/dialog/AppDialogRoot.vue'
-import { IS_BROWSER } from '@/constants'
+import { slotClasses } from '@/components/ui/styles'
+import { commandPaletteTheme } from '@/theme/command-palette'
 
-import { useCommandPaletteUI } from './ui'
+const open = ref(false)
+const messages = useCommandMessages()
+const common = useCommonMessages()
 
 const { commandGroups } = useAppMenu()
-const pageGroup = usePagePaletteGroup()
-const groups = computed(() =>
-  pageGroup.value ? [pageGroup.value, ...commandGroups.value] : commandGroups.value
-)
-const commands = useCommandMessages()
-const common = useCommonMessages()
-const paletteUI = useCommandPaletteUI()
+const pages = usePagePaletteGroup()
+const groups = computed(() => [pages.value ?? [], commandGroups.value].flat())
+
 const labels = computed(() => ({
-  searchPlaceholder: commands.value.paletteSearchPlaceholder,
-  searchLabel: commands.value.paletteSearchAriaLabel,
-  paletteLabel: commands.value.paletteAriaLabel,
-  empty: commands.value.paletteNoCommands,
-  back: commands.value.paletteBack
+  paletteLabel: messages.value.paletteAriaLabel,
+  searchLabel: messages.value.paletteSearchAriaLabel,
+  searchPlaceholder: messages.value.paletteSearchPlaceholder,
+  empty: messages.value.paletteNoCommands,
+  back: messages.value.paletteBack
 }))
-const open = defineModel<boolean>('open', { default: false })
+const classes = slotClasses(commandPaletteTheme())
 
-function close() {
-  open.value = false
+/** The platform's own modifier and K, with nothing else held. */
+function opensPalette(event: KeyboardEvent): boolean {
+  const { altKey, ctrlKey, metaKey, shiftKey } = event
+  const [modifier, other] = shortcutPlatform() === 'mac' ? [metaKey, ctrlKey] : [ctrlKey, metaKey]
+  return modifier && !other && !altKey && !shiftKey && shortcutCode(event) === 'KeyK'
 }
 
-if (IS_BROWSER) {
-  const isMac = shortcutPlatform() === 'mac'
-  useEventListener(window, 'keydown', (event) => {
-    const hasPlatformModifier = isMac
-      ? event.metaKey && !event.ctrlKey
-      : event.ctrlKey && !event.metaKey
-    if (!hasPlatformModifier || event.altKey || event.shiftKey || shortcutCode(event) !== 'KeyK')
-      return
-    // In the text being edited, ⌘K creates a link, as in Figma.
-    if (getActiveEditorStoreOrNull()?.state.editingTextId) return
-    event.preventDefault()
-    open.value = true
-  })
-}
+useEventListener('keydown', (event) => {
+  // In the text being edited, ⌘K creates a link, as in Figma.
+  if (!opensPalette(event) || getActiveEditorStoreOrNull()?.state.editingTextId) return
+  event.preventDefault()
+  open.value = true
+})
 </script>
 
 <template>
+  <!-- Held by its top, so the search stays still while the results under it come and go. -->
   <AppDialogRoot
     v-model:open="open"
     size="md"
     :ui="{
-      content: 'w-[min(40rem,94vw)] p-0',
+      content: 'top-[15vh] w-[min(40rem,94vw)] translate-y-0 p-0',
       overlay: 'bg-black/40'
     }"
-    @escape-key-down="close"
   >
     <VisuallyHidden>
-      <DialogTitle>{{ commands.paletteAriaLabel }}</DialogTitle>
-      <DialogDescription>{{ commands.paletteDescription }}</DialogDescription>
+      <DialogTitle>{{ messages.paletteAriaLabel }}</DialogTitle>
+      <DialogDescription>{{ messages.paletteDescription }}</DialogDescription>
     </VisuallyHidden>
-    <CommandPaletteRoot :groups="groups" :labels="labels" :ui="paletteUI" @select="open = false">
+    <CommandPaletteRoot :groups="groups" :labels="labels" :ui="classes" @select="open = false">
       <template #search-leading>
-        <Search class="mx-2 size-5 shrink-0 text-muted" />
+        <icon-hugeicons-search-01 class="mx-2 size-5 shrink-0 text-muted" />
       </template>
       <template #search-trailing>
-        <IconButton class="ml-2" size="md" :label="common.close" @click="close">
-          <X class="size-5" />
+        <IconButton class="ml-2" size="md" :label="common.close" @click="open = false">
+          <icon-hugeicons-x class="size-5" />
         </IconButton>
-      </template>
-      <template #empty>
-        <p class="px-4 py-8 text-center text-xs text-muted">
-          {{ commands.paletteNoCommands }}
-        </p>
       </template>
       <template #item-icon="{ item }">
         <component :is="item.icon" v-if="item.icon" class="size-4" />
+      </template>
+      <template #empty>
+        <p class="px-4 py-8 text-center text-xs text-muted">{{ messages.paletteNoCommands }}</p>
       </template>
     </CommandPaletteRoot>
   </AppDialogRoot>

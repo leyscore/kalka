@@ -1,44 +1,38 @@
-import { ref, type Ref } from 'vue'
+import { ref } from 'vue'
 
 import type { Editor } from '@kalka/core/editor'
 import type { SceneNode } from '@kalka/scene-graph'
 
-export type CanvasLabelKind = 'section-title' | 'frame-title' | 'component-label'
+/** The names drawn above layers that a double-click renames in place. */
+export type CanvasLabelKind = `${'section' | 'frame'}-title` | 'component-label'
 
 export interface CanvasLabelEdit {
-  nodeId: string
   kind: CanvasLabelKind
+  /** The layer named. */
+  nodeId: string
+  /** What is typed so far. */
   value: string
 }
 
-export interface CanvasLabelEditController {
-  edit: Ref<CanvasLabelEdit | null>
-  start: (kind: CanvasLabelKind, node: SceneNode) => void
-  update: (value: string) => void
-  commit: () => void
-  cancel: () => void
-}
-
-export function createCanvasLabelEdit(editor: Editor): CanvasLabelEditController {
+/** The name being edited on the canvas, one at a time; an empty one keeps the layer's name. */
+export function createCanvasLabelEdit(editor: Editor) {
   const edit = ref<CanvasLabelEdit | null>(null)
 
-  function start(kind: CanvasLabelKind, node: SceneNode) {
-    edit.value = { nodeId: node.id, kind, value: node.name }
+  function start(kind: CanvasLabelKind, { id, name }: SceneNode) {
+    edit.value = { nodeId: id, kind, value: name }
   }
 
   function update(value: string) {
-    if (edit.value) edit.value = { ...edit.value, value }
+    if (edit.value) edit.value.value = value
   }
 
   function commit() {
-    const current = edit.value
-    if (!current) return
-    const node = editor.graph.getNode(current.nodeId)
-    if (node) {
-      const value = current.value.trim() || node.name
-      if (value !== node.name) editor.updateNodeWithUndo(node.id, { name: value }, 'Rename layer')
-    }
+    const typed = edit.value
     edit.value = null
+    const node = typed && editor.graph.getNode(typed.nodeId)
+    const name = typed?.value.trim()
+    if (node && name && name !== node.name)
+      editor.updateNodeWithUndo(node.id, { name }, 'Rename layer')
   }
 
   function cancel() {

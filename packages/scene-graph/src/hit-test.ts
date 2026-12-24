@@ -1,442 +1,348 @@
-import type { SceneGraph, SceneNode, NodeType } from './'
-import { getWorldMatrix } from './coordinate'
+import type { SceneGraph, SceneNode, Vector } from './'
+import { getWorldMatrix, type LayerReader } from './coordinate'
+import { drawnLayers } from './drawn-shifts'
 import Matrix from './matrix'
+import { isShownOnCanvas } from './opened'
 import { childIdsTopFirst } from './stacking'
+import { parentOf } from './tree'
 
-const CONTAINER_TYPES = new Set<NodeType>([
-  'CANVAS',
-  'FRAME',
-  'GROUP',
-  'SECTION',
-  'COMPONENT',
-  'COMPONENT_SET',
-  'INSTANCE'
-])
-const OPAQUE_CONTAINER_TYPES = new Set<NodeType>(['COMPONENT', 'INSTANCE'])
+/**
+ * Finds the layer at a point of the canvas, as Figma does for clicks, hovers and drops. A click
+ * doesn't take the first layer it meets: most containers are selected as a whole, and some, said
+ * to be open here, let it through to what they hold.
+ */
 
-function hasVisibleFillOrStroke(node: SceneNode): boolean {
-  return node.fills.some((f) => f.visible) || node.strokes.some((s) => s.visible)
-}
-
-function isTopLevel(graph: SceneGraph, node: SceneNode): boolean {
-  const parent = node.parentId ? graph.nodes.get(node.parentId) : undefined
+function isOnBoard(graph: SceneGraph, node: SceneNode): boolean {
+  const parent = parentOf(graph, node)
   return parent?.type === 'CANVAS' || parent?.type === 'SECTION'
 }
 
-/**
- * An open container whose empty area still belongs to it, as in Figma: a top-level frame with auto
- * layout is selected, hovered, and dragged by its gaps and padding, while its children stay one
- * click away, with or without a fill. A plain top-level frame's empty area is background, and a
- * nested frame's empty area belongs to it only as a click target (see `frameChildAt`).
- */
-function ownsItsEmptyArea(graph: SceneGraph, node: SceneNode): boolean {
-  return node.type === 'FRAME' && node.layoutMode !== 'NONE' && isTopLevel(graph, node)
-}
-
-function hasTransformedAncestor(
-  node: SceneNode,
-  graph: SceneGraph,
-  cache: Map<string, boolean>
-): boolean {
-  const cached = cache.get(node.id)
-  if (cached !== undefined) return cached
-  const parent = node.parentId ? graph.getNode(node.parentId) : undefined
-  const transformed =
-    node.rotation !== 0 ||
-    node.flipX ||
-    node.flipY ||
-    (parent ? hasTransformedAncestor(parent, graph, cache) : false)
-  cache.set(node.id, transformed)
-  return transformed
-}
-
-/** Whether the point lies in the node's box, grown by `pad` canvas units on every side. */
-function containsPoint(
-  px: number,
-  py: number,
-  node: SceneNode,
-  graph: SceneGraph,
-  transformCache: Map<string, boolean>,
-  pad = 0
-): boolean {
-  if (!hasTransformedAncestor(node, graph, transformCache)) {
-    const absolute = graph.getAbsolutePosition(node.id)
-    return (
-      px >= absolute.x - pad &&
-      px <= absolute.x + node.width + pad &&
-      py >= absolute.y - pad &&
-      py <= absolute.y + node.height + pad
-    )
-  }
-
-  const m = getWorldMatrix(node, graph)
-
-  const inv = Matrix.invert(m)
-  if (!inv) return false
-
-  const [localX, localY] = Matrix.mapPoints(inv, [px, py])
-  return (
-    localX >= -pad && localX <= node.width + pad && localY >= -pad && localY <= node.height + pad
-  )
-}
-
-function hitTestOpaqueContainer(
-  graph: SceneGraph,
-  px: number,
-  py: number,
-  child: SceneNode,
-  childId: string,
-  deep: boolean,
-  transformCache: Map<string, boolean>,
-  pad: number,
-  skipLocked: boolean
-): SceneNode | null {
-  if (!containsPoint(px, py, child, graph, transformCache)) return null
-  const childHit = hitTestChildren(graph, px, py, childId, deep, transformCache, pad, skipLocked)
-  if (childHit) return child
-  if (hasVisibleFillOrStroke(child)) return child
-  return null
-}
-function hitTestTransparentContainer(
-  graph: SceneGraph,
-  px: number,
-  py: number,
-  child: SceneNode,
-  childId: string,
-  deep: boolean,
-  transformCache: Map<string, boolean>,
-  pad: number,
-  skipLocked: boolean
-): SceneNode | null {
-  if (child.type === 'GROUP') {
-    // A group fits its layers, so a padded click on one at its edge falls just outside it.
-    if (!containsPoint(px, py, child, graph, transformCache, pad)) return null
-    const childHit = hitTestChildren(graph, px, py, childId, deep, transformCache, pad, skipLocked)
-    if (childHit) return deep ? childHit : child
-    return containsPoint(px, py, child, graph, transformCache) ? child : null
-  }
-
-  const childHit = hitTestChildren(graph, px, py, childId, deep, transformCache, pad, skipLocked)
-  if (childHit) {
-    if (child.locked) return child
-    return childHit
-  }
-
-  if (
-    containsPoint(px, py, child, graph, transformCache) &&
-    (hasVisibleFillOrStroke(child) || ownsItsEmptyArea(graph, child))
-  )
-    return child
-  return null
+/** Containers that clicks always go through: boards and sections, unless empty, and sets. */
+function isOpen(graph: SceneGraph, node: SceneNode): boolean {
+  if (node.type === 'COMPONENT_SET') return true
+  const isBoard = node.type === 'SECTION' || (node.type === 'FRAME' && isOnBoard(graph, node))
+  return isBoard && node.childIds.length > 0
 }
 
 /**
- * The topmost layer under the point among a container's children. `pad`, in canvas units, grows
- * each leaf layer's box, as Figma takes a click a few screen pixels outside a shape. With
- * `skipLocked`, locked layers and everything inside them let the point through, as Figma's canvas
- * does for clicks and hovers.
+ * Whether the space between a board's layers is the board's, rather than the background's. It is
+ * with auto layout, where that space is its gaps and its padding.
  */
-function hitTestChildren(
-  graph: SceneGraph,
-  px: number,
-  py: number,
-  parentId: string,
-  deep = false,
-  transformCache = new Map<string, boolean>(),
-  pad = 0,
-  skipLocked = false
-): SceneNode | null {
-  const parent = graph.nodes.get(parentId)
-  if (!parent) return null
-
-  if (parent.clipsContent) {
-    if (!containsPoint(px, py, parent, graph, transformCache)) return null
-  }
-
-  for (const childId of childIdsTopFirst(parent)) {
-    const child = graph.nodes.get(childId)
-    if (!child || child.internalOnly || !child.visible || (skipLocked && child.locked)) continue
-    if (CONTAINER_TYPES.has(child.type)) {
-      if (OPAQUE_CONTAINER_TYPES.has(child.type) && !deep) {
-        const hit = hitTestOpaqueContainer(
-          graph,
-          px,
-          py,
-          child,
-          childId,
-          deep,
-          transformCache,
-          pad,
-          skipLocked
-        )
-        if (hit) return hit
-        continue
-      }
-
-      const hit = hitTestTransparentContainer(
-        graph,
-        px,
-        py,
-        child,
-        childId,
-        deep,
-        transformCache,
-        pad,
-        skipLocked
-      )
-      if (hit) return hit
-      continue
-    }
-
-    if (containsPoint(px, py, child, graph, transformCache, pad)) return child
-  }
-
-  return null
+function ownsItsGaps(graph: SceneGraph, node: SceneNode): boolean {
+  return node.type === 'FRAME' && node.layoutMode !== 'NONE' && isOnBoard(graph, node)
 }
 
-export function hitTest(
-  graph: SceneGraph,
-  px: number,
-  py: number,
+function isPainted({ fills, strokes }: SceneNode): boolean {
+  return [...fills, ...strokes].some(({ visible }) => visible)
+}
+
+/** How a click looks for a layer. */
+interface ClickOptions {
+  /** The layer whose layers are looked through; the whole document when it is left out. */
   scopeId?: string
-): SceneNode | null {
-  const scope = scopeId ?? graph.rootId
-  return hitTestChildren(graph, px, py, scope, false)
+  /**
+   * How far outside its box a layer without layers is still found, in canvas units, as Figma takes
+   * clicks just outside a shape.
+   */
+  pad?: number
 }
 
-export interface DeepHitOptions {
-  /** Let the point through locked layers and their contents, as a click on Figma's canvas does. */
+interface DeepClickOptions extends ClickOptions {
+  /** Finds what is under locked layers rather than them, as clicks on the canvas do. */
   skipLocked?: boolean
 }
 
-export function hitTestDeep(
-  graph: SceneGraph,
-  px: number,
-  py: number,
-  scopeId?: string,
-  pad = 0,
-  options: DeepHitOptions = {}
-): SceneNode | null {
-  const scope = scopeId ?? graph.rootId
-  return hitTestChildren(graph, px, py, scope, true, new Map(), pad, options.skipLocked)
+interface ProbeOptions extends Pick<DeepClickOptions, 'pad' | 'skipLocked'> {
+  /** Goes into components and instances, which are otherwise found as a whole. */
+  isDeep?: boolean
 }
 
-/**
- * A container a click looks into by itself, as in Figma: a top-level frame (on the page or in a
- * section) or a section that holds layers, and a component set.
- */
-function opensByItself(graph: SceneGraph, node: SceneNode): boolean {
-  if (node.type === 'COMPONENT_SET') return true
-  if (node.childIds.length === 0) return false
-  if (node.type === 'SECTION') return true
-  return node.type === 'FRAME' && isTopLevel(graph, node)
-}
+/** Looks for layers at one point. */
+class Probe {
+  private readonly transformed = new Map<string, boolean>()
+  private readonly drawn: LayerReader
+  /** In a large document, which layers can be there at all, as the spatial index tells. */
+  private near: ReturnType<SceneGraph['layerIndex']['around']>
 
-/**
- * The topmost frame among a container's children whose bounds hold the point, filled or not: in
- * Figma a click on the empty area of a frame inside an open container, or of an empty frame on the
- * page or in a section, selects that frame, while a deep (⌘) click looks through it.
- */
-function frameChildAt(
-  graph: SceneGraph,
-  container: SceneNode,
-  px: number,
-  py: number
-): SceneNode | null {
-  const transformCache = new Map<string, boolean>()
-  for (const childId of childIdsTopFirst(container)) {
-    const child = graph.nodes.get(childId)
-    if (!child || child.internalOnly || !child.visible || child.locked) continue
-    if (child.type !== 'FRAME') continue
-    // A board, such as a top-level frame in a section, keeps its empty area as background.
-    if (opensByItself(graph, child) && !ownsItsEmptyArea(graph, child)) continue
-    if (containsPoint(px, py, child, graph, transformCache)) return child
+  constructor(
+    private readonly graph: SceneGraph,
+    private readonly point: Vector,
+    private readonly options: ProbeOptions = {}
+  ) {
+    this.drawn = drawnLayers(graph)
   }
-  return null
-}
 
-/**
- * The containers the selection opens: every ancestor of a selected layer inside the scope, and a
- * selected container itself, so a click inside it selects the layer under the point, as in Figma.
- * A selected group or boolean stays closed: clicking inside it keeps it selected.
- */
-function openedBySelection(
-  graph: SceneGraph,
-  selectedIds: ReadonlySet<string>,
-  scopeId: string
-): Set<string> {
-  const ancestors = new Set<string>()
-  for (const id of selectedIds) {
-    const node = graph.nodes.get(id)
-    if (
-      node &&
-      node.childIds.length > 0 &&
-      node.type !== 'GROUP' &&
-      node.type !== 'BOOLEAN_OPERATION'
+  /** Has the index narrow the search inside `scopeId`. */
+  within(scopeId: string): this {
+    this.near = this.graph.layerIndex.around(
+      scopeId,
+      this.point.x,
+      this.point.y,
+      this.options.pad ?? 0
     )
-      ancestors.add(id)
-    let parentId = node?.parentId
-    while (parentId && parentId !== scopeId && !ancestors.has(parentId)) {
-      ancestors.add(parentId)
-      parentId = graph.nodes.get(parentId)?.parentId
+    return this
+  }
+
+  /** Whether the point is in a layer's box, or less than `pad` away from it. */
+  isOn(node: SceneNode, pad = 0): boolean {
+    let { x, y } = this.point
+    if (this.isTransformed(node)) {
+      const toLayer = Matrix.invert(getWorldMatrix(node, this.drawn))
+      if (!toLayer) return false
+      ;[x, y] = Matrix.mapPoints(toLayer, [x, y])
+    } else {
+      const corner = this.graph.getAbsolutePosition(node.id)
+      // Compared with the box's own edges: subtracting the corner first would round differently.
+      return isBetween(x, corner.x, node.width, pad) && isBetween(y, corner.y, node.height, pad)
+    }
+    return isBetween(x, 0, node.width, pad) && isBetween(y, 0, node.height, pad)
+  }
+
+  /** The layer on top at the point among those that `parent` holds, however deep. */
+  topmostIn(parent: SceneNode): SceneNode | null {
+    if (parent.clipsContent && !this.isOn(parent)) return null
+    return this.firstIn(parent, (layer) => {
+      if (this.options.skipLocked && layer.locked) return null
+      return this.hit(layer)
+    })
+  }
+
+  /**
+   * What `find` gives for the topmost of a parent's layers that it gives something for. Hidden
+   * layers and the editor's own are left out.
+   */
+  firstIn(parent: SceneNode, find: (layer: SceneNode) => SceneNode | null): SceneNode | null {
+    const { near } = this
+    // The index doesn't have the layers inside one that is still moving.
+    if (near?.moving.has(parent.id)) this.near = undefined
+    let found: SceneNode | null = null
+    for (const id of childIdsTopFirst(parent)) {
+      const layer = this.near?.layers.has(id) === false ? undefined : this.graph.getNode(id)
+      if (layer && isShownOnCanvas(this.graph, layer) && !layer.internalOnly) found = find(layer)
+      if (found) break
+    }
+    this.near = near
+    return found
+  }
+
+  /** What a point on a layer finds: the layer, one inside it, or nothing. */
+  private hit(layer: SceneNode): SceneNode | null {
+    const { isDeep = false, pad = 0 } = this.options
+    switch (layer.type) {
+      case 'COMPONENT':
+      case 'INSTANCE': {
+        if (isDeep) return this.hitFrame(layer)
+        const isHit = this.isOn(layer) && (this.topmostIn(layer) !== null || isPainted(layer))
+        return isHit ? layer : null
+      }
+      case 'GROUP': {
+        // A group is as large as its layers, so a point near one of them can be just outside it.
+        if (!this.isOn(layer, pad)) return null
+        const inside = this.topmostIn(layer)
+        if (inside) return isDeep ? inside : layer
+        return this.isOn(layer) ? layer : null
+      }
+      case 'CANVAS':
+      case 'FRAME':
+      case 'SECTION':
+      case 'COMPONENT_SET':
+        return this.hitFrame(layer)
+      default:
+        return this.isOn(layer, pad) ? layer : null
     }
   }
-  return ancestors
+
+  private hitFrame(frame: SceneNode): SceneNode | null {
+    const inside = this.topmostIn(frame)
+    if (inside) return frame.locked ? frame : inside
+    const hasSurface = isPainted(frame) || ownsItsGaps(this.graph, frame)
+    return hasSurface && this.isOn(frame) ? frame : null
+  }
+
+  /** Whether a layer, or one around it, is rotated, flipped or drawn away from its place. */
+  private isTransformed(node: SceneNode): boolean {
+    let isTransformed = this.transformed.get(node.id)
+    if (isTransformed === undefined) {
+      const parent = parentOf(this.graph, node)
+      isTransformed =
+        node.rotation !== 0 ||
+        node.flipX ||
+        node.flipY ||
+        this.drawn.shiftOf?.(node.id) !== undefined ||
+        (!!parent && this.isTransformed(parent))
+      this.transformed.set(node.id, isTransformed)
+    }
+    return isTransformed
+  }
+}
+
+function isBetween(value: number, start: number, length: number, pad: number): boolean {
+  return value >= start - pad && value <= start + length + pad
+}
+
+/** The layer that a point shows. */
+export function hitTest(graph: SceneGraph, point: Vector, scopeId = graph.rootId) {
+  const scope = graph.getNode(scopeId)
+  return scope ? new Probe(graph, point).within(scopeId).topmostIn(scope) : null
+}
+
+/** The same, going into components and instances too. */
+export function hitTestDeep(
+  graph: SceneGraph,
+  point: Vector,
+  { scopeId = graph.rootId, ...how }: DeepClickOptions = {}
+) {
+  const scope = graph.getNode(scopeId)
+  if (!scope) return null
+  return new Probe(graph, point, { ...how, isDeep: true }).within(scopeId).topmostIn(scope)
+}
+
+/** The layers from the one in the scope that holds `deepest` down to `deepest`. */
+function pathTo(graph: SceneGraph, deepest: SceneNode, scopeId: string): SceneNode[] {
+  const path: SceneNode[] = []
+  let node: SceneNode | undefined = deepest
+  while (node && node.id !== scopeId) {
+    path.push(node)
+    node = parentOf(graph, node)
+  }
+  return path.reverse()
 }
 
 /**
- * The layer a click selects, as in Figma. It walks from the scope down to the deepest layer under
- * the point and stops at the first layer that is not open. Top-level frames and sections with
- * layers and component sets are open, and so is every ancestor of the selection, so clicks reach
- * the siblings of selected layers. Where every layer under the point is open, a container opened
- * by the selection is selected, so is a top-level frame with auto layout, and a plain top-level
- * frame or a section is not. Locked layers are not selectable on the canvas: the click passes
- * through them and everything inside them to what lies below, as in Figma.
+ * What the selection opens: the containers around each selected layer, so that a click reaches the
+ * layers beside it, and the selected containers, so that a click goes into them. A selected group
+ * or boolean shape stays closed.
+ */
+function openedBySelection(graph: SceneGraph, scopeId: string, selection: Iterable<string>) {
+  const opened = new Set<string>()
+  for (const id of selection) {
+    const selected = graph.getNode(id)
+    if (!selected) continue
+    const isClosed = selected.type === 'GROUP' || selected.type === 'BOOLEAN_OPERATION'
+    if (selected.childIds.length > 0 && !isClosed) opened.add(id)
+    let around = parentOf(graph, selected)
+    while (around && around.id !== scopeId && !opened.has(around.id)) {
+      opened.add(around.id)
+      around = parentOf(graph, around)
+    }
+  }
+  return opened
+}
+
+/**
+ * The frame at the point among those right inside a container, painted or not. An empty frame can
+ * be clicked, though only a click finds it, and a hit test looks through it.
+ */
+function frameAt(graph: SceneGraph, probe: Probe, container: SceneNode): SceneNode | null {
+  return probe.firstIn(container, (layer) => {
+    if (layer.type !== 'FRAME' || layer.locked) return null
+    // What is empty in a board is the background, and a click there selects nothing.
+    if (isOpen(graph, layer) && !ownsItsGaps(graph, layer)) return null
+    return probe.isOn(layer) ? layer : null
+  })
+}
+
+/**
+ * The layer that a click selects: from the scope down to the point, the first one that is not
+ * open, by itself or by the selection. If all are, the click is on what is empty in the last,
+ * which is selected if a person could mean it: not a plain board, nor a section. Clicks go
+ * through locked layers.
  */
 export function hitTestSelectable(
   graph: SceneGraph,
-  px: number,
-  py: number,
-  scopeId: string,
-  selectedIds: ReadonlySet<string>,
-  pad = 0
-): SceneNode | null {
-  const deepest = hitTestChildren(graph, px, py, scopeId, true, new Map(), pad, true)
-  if (!deepest) {
-    const scope = graph.nodes.get(scopeId)
-    return scope ? frameChildAt(graph, scope, px, py) : null
-  }
+  point: Vector,
+  selection: Iterable<string>,
+  { scopeId = graph.rootId, pad }: ClickOptions = {}
+) {
+  const scope = graph.getNode(scopeId)
+  if (!scope) return null
+  const probe = new Probe(graph, point, { isDeep: true, pad, skipLocked: true }).within(scopeId)
+  const deepest = probe.topmostIn(scope)
+  if (!deepest) return frameAt(graph, probe, scope)
 
-  const chain: SceneNode[] = []
-  for (let node: SceneNode | undefined = deepest; node && node.id !== scopeId;) {
-    chain.unshift(node)
-    node = node.parentId ? graph.nodes.get(node.parentId) : undefined
-  }
-
-  const opened = openedBySelection(graph, selectedIds, scopeId)
-
-  for (const node of chain) {
-    if (!opened.has(node.id) && !opensByItself(graph, node)) return node
-  }
-  const last = chain.at(-1)
-  if (!last) return null
-  const frame = frameChildAt(graph, last, px, py)
+  const opened = openedBySelection(graph, scopeId, selection)
+  const path = pathTo(graph, deepest, scopeId)
+  const closed = path.find((layer) => !opened.has(layer.id) && !isOpen(graph, layer))
+  if (closed) return closed
+  const frame = frameAt(graph, probe, deepest)
   if (frame) return frame
-  if (ownsItsEmptyArea(graph, last)) return last
-  return opened.has(last.id) && !opensByItself(graph, last) ? last : null
+  return ownsItsGaps(graph, deepest) || !isOpen(graph, deepest) ? deepest : null
 }
 
-/** Whether a click looks into this container rather than selecting it; see `hitTestSelectable`. */
+/** Whether a click goes into this container whatever is selected. */
 export function isOpenContainer(graph: SceneGraph, nodeId: string): boolean {
-  const node = graph.nodes.get(nodeId)
-  return node !== undefined && opensByItself(graph, node)
+  const node = graph.getNode(nodeId)
+  return node !== undefined && isOpen(graph, node)
 }
 
 /**
- * The innermost open container under the point when every layer there is open: a marquee starting
- * here selects that container's layers, as in Figma.
+ * The container whose layers a marquee started here selects: the last one at the point, when a
+ * click there would select nothing.
  */
-export function hitTestOpenContainer(
-  graph: SceneGraph,
-  px: number,
-  py: number,
-  scopeId: string
-): SceneNode | null {
-  const deepest = hitTestChildren(graph, px, py, scopeId, true, new Map(), 0, true)
-  for (let node: SceneNode | undefined = deepest ?? undefined; node && node.id !== scopeId;) {
-    if (!opensByItself(graph, node) || ownsItsEmptyArea(graph, node)) return null
-    node = node.parentId ? graph.nodes.get(node.parentId) : undefined
-  }
-  return deepest
-}
-
-/** Whether the point lies inside the node's rotated and flipped bounds. */
-export function isPointInNode(graph: SceneGraph, nodeId: string, px: number, py: number): boolean {
-  const node = graph.nodes.get(nodeId)
-  return node !== undefined && containsPoint(px, py, node, graph, new Map())
-}
-
-/** Which layers take a drop, and which are only looked through, as in Figma. */
-interface DropRules {
-  takes: (node: SceneNode) => boolean
-  passThrough: ReadonlySet<NodeType>
-}
-
-const LAYER_TARGETS = new Set<NodeType>(['FRAME', 'SECTION', 'COMPONENT', 'INSTANCE'])
-const COMPONENT_TARGETS = new Set<NodeType>(['FRAME', 'SECTION', 'INSTANCE'])
-
-function dropRules(options: DropTargetOptions): DropRules {
-  const { componentSetIds } = options
-  if (!componentSetIds) {
-    return {
-      takes: (node) => LAYER_TARGETS.has(node.type),
-      passThrough: new Set(['GROUP', 'COMPONENT_SET'])
-    }
-  }
-  // Components never go into other components, and a set only takes back its own variants.
-  return {
-    takes: (node) =>
-      COMPONENT_TARGETS.has(node.type) ||
-      (node.type === 'COMPONENT_SET' && componentSetIds.has(node.id)),
-    passThrough: new Set(['GROUP'])
-  }
-}
-
-function dropTargetIn(
-  graph: SceneGraph,
-  px: number,
-  py: number,
-  parent: SceneNode,
-  excludeIds: ReadonlySet<string>,
-  rules: DropRules,
-  transformCache: Map<string, boolean>
-): SceneNode | null {
-  // A clipped-away part of a child is not under the cursor.
-  if (
-    parent.type !== 'CANVAS' &&
-    parent.clipsContent &&
-    !containsPoint(px, py, parent, graph, transformCache)
+export function hitTestOpenContainer(graph: SceneGraph, point: Vector, scopeId: string) {
+  const deepest = hitTestDeep(graph, point, { scopeId, skipLocked: true })
+  if (!deepest) return null
+  const isBackground = pathTo(graph, deepest, scopeId).every(
+    (layer) => isOpen(graph, layer) && !ownsItsGaps(graph, layer)
   )
-    return null
-
-  for (const childId of childIdsTopFirst(parent)) {
-    if (excludeIds.has(childId)) continue
-    const child = graph.nodes.get(childId)
-    if (!child || child.internalOnly || !child.visible || child.locked) continue
-    const target = rules.takes(child)
-    if (!target && !rules.passThrough.has(child.type)) continue
-
-    const deeper = dropTargetIn(graph, px, py, child, excludeIds, rules, transformCache)
-    if (deeper) return deeper
-    if (target && containsPoint(px, py, child, graph, transformCache)) return child
-  }
-
-  return null
+  return isBackground ? deepest : null
 }
 
-export interface DropTargetOptions {
+/** Whether a point is in a layer's box, turned as the layer is. */
+export function isPointInNode(graph: SceneGraph, nodeId: string, point: Vector): boolean {
+  const node = graph.getNode(nodeId)
+  // The index is no help for a single layer, whose box it would have to look up all the same.
+  return node !== undefined && new Probe(graph, point).isOn(node)
+}
+
+export interface DropTargetOptions extends Pick<ClickOptions, 'scopeId'> {
+  /** The layers dropped, which can't go into themselves. */
+  excludeIds?: ReadonlySet<string>
   /**
-   * Set when the dropped layers are all main components: the component sets they come from.
-   * Components then go only into frames, sections, instances, and those sets.
+   * For a drop of nothing but main components, the sets that they are in. A component can't go
+   * into another, and a set only takes back what comes from it.
    */
   componentSetIds?: ReadonlySet<string>
 }
 
-/**
- * The topmost unlocked frame, section, component, or instance under the point, in its rotated
- * shape and inside its clipping ancestors. Groups and component sets are looked through but never
- * returned, except that a set takes dropped components; locked layers and their contents are
- * skipped.
- */
+/** Whether layers can be dropped in a container, or else in what it holds. */
+function dropRole(
+  { id, type }: SceneNode,
+  { componentSetIds }: DropTargetOptions
+): 'takes' | 'opens' | 'refuses' {
+  switch (type) {
+    case 'FRAME':
+    case 'SECTION':
+    case 'INSTANCE':
+      return 'takes'
+    case 'GROUP':
+      return 'opens'
+    case 'COMPONENT':
+      return componentSetIds ? 'refuses' : 'takes'
+    case 'COMPONENT_SET':
+      if (!componentSetIds) return 'opens'
+      return componentSetIds.has(id) ? 'takes' : 'refuses'
+    default:
+      return 'refuses'
+  }
+}
+
+/** The container that takes layers dropped at a point. */
 export function hitTestDropTarget(
   graph: SceneGraph,
-  px: number,
-  py: number,
-  excludeIds: ReadonlySet<string>,
-  scopeId?: string,
+  point: Vector,
   options: DropTargetOptions = {}
-): SceneNode | null {
-  const scope = graph.nodes.get(scopeId ?? graph.rootId)
-  if (!scope) return null
-  return dropTargetIn(graph, px, py, scope, excludeIds, dropRules(options), new Map())
+) {
+  const { scopeId = graph.rootId, excludeIds } = options
+  const probe = new Probe(graph, point).within(scopeId)
+  const targetIn = (parent: SceneNode): SceneNode | null => {
+    if (parent.type !== 'CANVAS' && parent.clipsContent && !probe.isOn(parent)) return null
+    return probe.firstIn(parent, (layer) => {
+      const role = dropRole(layer, options)
+      if (role === 'refuses' || layer.locked || excludeIds?.has(layer.id)) return null
+      return targetIn(layer) ?? (role === 'takes' && probe.isOn(layer) ? layer : null)
+    })
+  }
+  const scope = graph.getNode(scopeId)
+  return scope ? targetIn(scope) : null
 }

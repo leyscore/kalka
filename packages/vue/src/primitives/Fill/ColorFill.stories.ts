@@ -1,46 +1,48 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, userEvent, within } from 'storybook/test'
 
-import ColorFillStates from './examples/States.vue'
+import States from './examples/States.vue'
 
-const meta = {
+const meta: Meta = {
   title: 'Vue SDK/Primitives/Color and Fill',
-  component: ColorFillStates,
+  component: States,
   tags: ['autodocs'],
   parameters: {
     docs: {
       description: {
         component:
-          'Fill state, binding-aware swatches, and the temporary scalar channel slider for OkHCL controls.'
+          'What a fill is and turns into, swatches that show the variable a color is bound to, and the slider of one OkHCL channel.'
       }
     }
   }
-} satisfies Meta<typeof ColorFillStates>
-
+}
 export default meta
-type Story = StoryObj<typeof meta>
 
-export const StateMatrix: Story = {
-  play: async ({ canvasElement }) => {
+export const StateMatrix: StoryObj = {
+  async play({ canvasElement, step }) {
     const canvas = within(canvasElement)
-    await expect(canvas.getByRole('img', { name: 'Transparent fill' })).toHaveAttribute(
-      'data-transparent'
-    )
-    await expect(canvas.getByRole('img', { name: 'Bound token fill' })).toHaveAttribute(
-      'data-bound'
-    )
+    const swatch = (name: string) => canvas.getByRole('img', { name })
 
-    await userEvent.click(canvas.getByRole('button', { name: 'Gradient' }))
-    await expect(canvas.getByRole('img', { name: 'Editable fill' })).toHaveAttribute(
-      'data-fill-category',
-      'GRADIENT'
-    )
+    await step('swatches tell what they show', async () => {
+      await expect(swatch('Transparent fill')).toHaveAttribute('data-transparent')
+      await expect(swatch('Bound token fill')).toHaveAttribute('data-bound')
+    })
 
-    const slider = canvas.getByRole('slider', { name: 'Chroma' })
-    await userEvent.click(slider)
-    await userEvent.keyboard('{End}')
-    await expect(slider).toHaveAttribute('aria-valuenow', '0.4')
-    await userEvent.keyboard('{Home}')
-    await expect(slider).toHaveAttribute('aria-valuenow', '0')
+    await step('a solid fill turns into a gradient', async () => {
+      await userEvent.click(canvas.getByRole('button', { name: 'Gradient' }))
+      await expect(swatch('Editable fill')).toHaveAttribute('data-fill-category', 'GRADIENT')
+    })
+
+    await step('the slider goes to its ends with the keyboard', async () => {
+      const chroma = canvas.getByRole('slider', { name: 'Chroma' })
+      await userEvent.click(chroma)
+      for (const [key, value] of [
+        ['{End}', '0.4'],
+        ['{Home}', '0']
+      ]) {
+        await userEvent.keyboard(key)
+        await expect(chroma).toHaveAttribute('aria-valuenow', value)
+      }
+    })
   }
 }

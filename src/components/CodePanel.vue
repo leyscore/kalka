@@ -1,470 +1,137 @@
 <script setup lang="ts">
-import { useClipboard, useDebounceFn } from '@vueuse/core'
 import { tv } from 'tailwind-variants'
-import {
-  computed,
-  defineAsyncComponent,
-  onBeforeUnmount,
-  ref,
-  shallowRef,
-  nextTick,
-  useTemplateRef,
-  watch
-} from 'vue'
+import { computed, defineAsyncComponent, useTemplateRef } from 'vue'
 
 import { JSX_REFERENCE } from '@kalka/design-jsx'
-import type { SceneNode } from '@kalka/scene-graph'
-import { useEditorEvent, useI18n } from '@kalka/vue'
+import { useI18n } from '@kalka/vue'
 
-import { generatedCodeFor, selectionHTMLCode, type GeneratedCode } from '@/app/code/generated'
-import { useCodeLayers } from '@/app/code/layers/use'
-import {
-  createDesignJSXEditSession,
-  previewDesignJSX,
-  reapplyCanvasEdits,
-  resetDesignJSXPreview,
-  type DesignJSXEditSession,
-  type DesignJSXLayerLine
-} from '@/app/code/live-preview'
-import type { CodeSource } from '@/app/code/templates'
+import { useCodePanel } from '@/app/code/panel/use'
 import { useEditorStore } from '@/app/editor/active-store'
-import { appPreferences, updateDefaultCodeSource } from '@/app/settings/preferences/store'
+import CodeCopyButton from '@/components/code-editor/CodeCopyButton.vue'
 import HandoffSection from '@/components/handoff/HandoffSection.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppPlaceholder from '@/components/ui/feedback/AppPlaceholder.vue'
-import Tip from '@/components/ui/overlay/Tip.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
+import { namedChoices } from '@/components/ui/select/choices'
+import { codePanel } from '@/theme/code/panel'
 import statusTheme from '@/theme/feedback/status'
 
-const CodeEditor = defineAsyncComponent(() => import('@/components/code-editor/CodeEditor.vue'))
-
+/** The Code tab: the selected layers' handoff notes and their code, live both ways. */
 const { active = true } = defineProps<{ active?: boolean }>()
+
+// CodeMirror loads with the first code shown, not with the panel's tab.
+const CodeEditor = defineAsyncComponent(() => import('@/components/code-editor/CodeEditor.vue'))
+const editor = useTemplateRef<InstanceType<typeof CodeEditor>>('editor')
+
 const store = useEditorStore()
-const editorActive = computed(() => active)
-const { code, common } = useI18n()
-const { copy, copied } = useClipboard({ copiedDuring: 2000 })
-const { copy: copyReference, copied: copiedReference } = useClipboard({ copiedDuring: 2000 })
-const source = ref<CodeSource>(appPreferences.value.code.defaultSource)
-const draft = ref('')
-/** The person has written in the code since it was generated for the current selection. */
-const edited = ref(false)
-const status = ref<'idle' | 'updating' | 'updated' | 'error'>('idle')
-const error = ref('')
-const designSession = shallowRef<DesignJSXEditSession | null>(null)
-const codeEditor = useTemplateRef<InstanceType<typeof CodeEditor>>('codeEditor')
-let previewQueue = Promise.resolve()
-let pendingPreview: Promise<void> | undefined
-let commitPromise: Promise<void> | undefined
-let updateVersion = 0
-/** Previews in flight; their canvas changes come from the code, not onto it. */
-let previewing = 0
-/** Scene version a preview left the canvas at, which the code already describes. */
-let previewedVersion: number | null = null
-/** The selection the code was generated for. */
-let followedSelection: string | null = null
-/** Code typed since the last preview started, which the canvas does not show yet. */
-let previewDue = false
-/**
- * Canvas edits made while code waits to render. Code replaced as a whole has no links to patch
- * them into until its preview links it again, so they are applied once more after that preview.
- */
-let canvasEdits = new Map<string, Partial<SceneNode>>()
+const { code } = useI18n()
+const ui = codePanel()
 
-useEditorEvent('node:updated', (id, changes) => {
-  if (!previewDue || previewing > 0 || source.value !== 'design-jsx') return
-  canvasEdits.set(id, { ...canvasEdits.get(id), ...structuredClone(changes) })
-})
+const { source, draft, edited, composing, layers, status, error, readOnly, empty, ...panel } =
+  useCodePanel({
+    active: () => active,
+    patchCode: () => editor.value?.patchFromLayers()
+  })
 
-function takeCanvasEdits(): Map<string, Partial<SceneNode>> {
-  const edits = canvasEdits
-  canvasEdits = new Map()
-  previewDue = false
-  return edits
-}
-
-/** Hands edits taken by a superseded or failed preview to the next one, behind any made since. */
-function returnCanvasEdits(edits: ReadonlyMap<string, Partial<SceneNode>>) {
-  for (const [id, changes] of edits) canvasEdits.set(id, { ...changes, ...canvasEdits.get(id) })
-}
-
-/** Set by "Write JSX": the editor stays open for new layers until something is selected. */
-const composing = ref(false)
-
-/**
- * Generated code needs a selection; without one the panel says so instead of showing a
- * template that looks like a real layer. Writing new Design JSX is an explicit action. HTML/CSS
- * keeps its read-only editor and says so in it.
- */
-const showEmptyState = computed(
-  () =>
-    source.value !== 'html-css' &&
-    store.state.selectedIds.size === 0 &&
-    !composing.value &&
-    !designSession.value &&
-    !edited.value
+const editsDesign = computed(() => source.value === 'design-jsx')
+const isHTML = computed(() => source.value === 'html-css')
+const sources = computed(() =>
+  namedChoices(code.value, {
+    'design-jsx': 'sourceDesignJSX',
+    'tailwind-jsx': 'sourceTailwindJSX',
+    'html-css': 'sourceHTMLCSS'
+  })
 )
 
-watch(
-  () => store.state.selectedIds.size,
-  (size) => {
-    if (size > 0) composing.value = false
-  }
-)
-
-function writeJSX() {
-  composing.value = true
-}
-const codeLayers = useCodeLayers(source)
-
-const sourceOptions = computed(() => [
-  { value: 'design-jsx' as const, label: code.value.sourceDesignJSX },
-  { value: 'tailwind-jsx' as const, label: code.value.sourceTailwindJSX },
-  { value: 'html-css' as const, label: code.value.sourceHTMLCSS }
-])
-/**
- * HTML/CSS and Tailwind JSX are generated read-only: HTML/CSS shows the selection's exported code
- * and never writes back into the document.
- */
-const readOnly = computed(() => source.value !== 'design-jsx')
-const editorLabel = computed(() =>
-  source.value === 'html-css' ? code.value.editorHTMLCSSLabel : code.value.editorDesignLabel
-)
-const statusTone = computed(() => {
-  if (status.value === 'error') return 'error'
-  if (status.value === 'updated') return 'success'
-  return 'neutral'
-})
-const statusStyles = computed(() => tv(statusTheme)({ tone: statusTone.value }))
-
+const TONES = { idle: 'neutral', updating: 'neutral', updated: 'success', error: 'error' } as const
+const tone = computed(() => TONES[status.value])
+const statusClass = computed(() => tv(statusTheme)({ tone: tone.value }).text())
 const statusText = computed(() => {
+  if (readOnly.value) return code.value.generatedReadOnly
   if (status.value === 'updating') return code.value.updating
   if (status.value === 'error') return code.value.previewFailed
-  if (edited.value) return code.value.updatedLive
-  return code.value.jsxUpToDate
+  return edited.value ? code.value.updatedLive : code.value.jsxUpToDate
 })
-
-function beginDesignSession(): DesignJSXEditSession | null {
-  if (designSession.value) return designSession.value
-  const result = createDesignJSXEditSession(store)
-  if (!result.ok) {
-    status.value = 'error'
-    error.value = result.error
-    return null
-  }
-  designSession.value = result.session
-  return result.session
-}
-
-/** Design JSX previews are recorded as they apply. */
-async function commitCurrentSession(): Promise<void> {
-  if (commitPromise) return commitPromise
-  const operation = (async () => {
-    await pendingPreview
-    await previewQueue
-    updateVersion += 1
-    takeCanvasEdits()
-    designSession.value = null
-    pendingPreview = undefined
-  })()
-  commitPromise = operation
-  try {
-    await operation
-  } finally {
-    if (commitPromise === operation) commitPromise = undefined
-  }
-}
-
-async function runPreview(version: number): Promise<void> {
-  if (version !== updateVersion || readOnly.value || !draft.value.trim()) return
-  const edits = takeCanvasEdits()
-  status.value = 'updating'
-  error.value = ''
-  previewing += 1
-  let result: { ok: true } | { ok: false; error: string }
-  let previewLayers: DesignJSXLayerLine[] | null = null
-  try {
-    const session = beginDesignSession()
-    const preview = session
-      ? await previewDesignJSX(store, session, draft.value)
-      : ({ ok: false, error: error.value } as const)
-    if (preview.ok) previewLayers = preview.layers
-    result = preview
-  } finally {
-    previewing -= 1
-    previewedVersion = store.state.sceneVersion
-    followedSelection = selectionKey.value
-  }
-  if (version !== updateVersion) {
-    returnCanvasEdits(edits)
-    return
-  }
-  if (previewLayers) codeLayers.showPreview(previewLayers)
-  if (!result.ok) {
-    status.value = 'error'
-    error.value = result.error
-    // The code still waits to render, so its next preview applies these and later edits.
-    previewDue = true
-    returnCanvasEdits(edits)
-    return
-  }
-  status.value = 'updated'
-  const session = designSession.value
-  if (!session || edits.size === 0) return
-  // Once the code is linked again, the edits reach it as canvas changes do.
-  await nextTick()
-  if (version === updateVersion) reapplyCanvasEdits(store, session, edits)
-  else returnCanvasEdits(edits)
-}
-
-const schedulePreview = useDebounceFn(
-  (version: number) => {
-    previewQueue = previewQueue.then(() => runPreview(version))
-    return previewQueue
-  },
-  350,
-  { maxWait: 1_000 }
-)
-
-function updateDraft(value: string, origin: 'user' | 'layers'): void {
-  draft.value = value
-  // Patches from the canvas already match it; only the person's typing renders.
-  if (origin === 'layers') return
-  edited.value = true
-  error.value = ''
-  updateVersion += 1
-  previewDue = true
-  pendingPreview = schedulePreview(updateVersion)
-}
-
-async function resetDraft(): Promise<void> {
-  updateVersion += 1
-  await pendingPreview
-  await previewQueue
-  takeCanvasEdits()
-  const design = designSession.value
-  designSession.value = null
-  if (design) resetDesignJSXPreview(store, design)
-  pendingPreview = undefined
-  error.value = ''
-  status.value = 'idle'
-  edited.value = false
-  if (source.value === 'html-css') void followSelectionHTML(true)
-  else showCanvas(source.value)
-}
-
-async function changeSource(next: CodeSource): Promise<void> {
-  if (next === source.value) return
-  await commitCurrentSession()
-  source.value = next
-  updateDefaultCodeSource(next)
-  edited.value = false
-  error.value = ''
-  status.value = 'idle'
-  if (next === 'html-css') {
-    codeLayers.showGenerated(null)
-    void followSelectionHTML(true)
-  } else {
-    showCanvas(next)
-  }
-}
-
-const selectionKey = computed(() => [...store.state.selectedIds].join(','))
-
-/** Shows the code generated for the selection, replacing whatever the editor held. */
-function showCanvas(next: Exclude<CodeSource, 'html-css'>) {
-  const generated: GeneratedCode = generatedCodeFor(next, store.graph, [...store.state.selectedIds])
-  followedSelection = selectionKey.value
-  codeLayers.showGenerated(generated)
-  draft.value = generated.code
-}
-
-/**
- * Keeps the code in step with the canvas, like the Design panel. Code nobody has written in is
- * generated again; code the person wrote is patched where layers changed, keeping the rest as
- * written. Another selection starts over with its generated code.
- */
-let selectionHTMLVersion = 0
-/** The selection and scene the HTML shown was generated for; exporting may lay layers out. */
-let followedHTML: { key: string; scene: number } | null = null
-
-/** HTML/CSS follows the selection with the code Kalka exports for it. */
-async function followSelectionHTML(force = false): Promise<void> {
-  const key = selectionKey.value
-  if (!force && followedHTML?.key === key && followedHTML.scene === store.state.sceneVersion) return
-  const version = ++selectionHTMLVersion
-  const ids = [...store.state.selectedIds]
-  if (ids.length === 0) {
-    draft.value = `<!-- ${code.value.noSelection}. ${code.value.noSelectionHTMLCSS} -->`
-    followedHTML = { key, scene: store.state.sceneVersion }
-    return
-  }
-  const generated = await selectionHTMLCode(store.graph, ids)
-  if (version !== selectionHTMLVersion || source.value !== 'html-css') return
-  followedHTML = { key, scene: store.state.sceneVersion }
-  followedSelection = selectionKey.value
-  draft.value = generated.code
-}
-
-function followCanvas(live = false) {
-  const current = source.value
-  if (editorActive.value && current === 'html-css' && previewing === 0) {
-    void followSelectionHTML()
-    return
-  }
-  if (!editorActive.value || current === 'html-css' || previewing > 0) return
-  if (selectionKey.value !== followedSelection) {
-    if (designSession.value) designSession.value = null
-    edited.value = false
-  }
-  if (!edited.value) {
-    showCanvas(current)
-    return
-  }
-  // A live preview leaves the scene version alone, so it is followed whatever the version.
-  if (!live && store.state.sceneVersion === previewedVersion) return
-  codeEditor.value?.patchFromLayers()
-}
-
-watch([() => store.state.sceneVersion, selectionKey, source, editorActive], () => followCanvas(), {
-  immediate: true
-})
-
-/** Dragging or scrubbing a value previews it; the code follows once per frame, like the Design panel. */
-let livePreviewFrame = 0
-useEditorEvent('node:previewUpdated', () => {
-  if (livePreviewFrame) return
-  livePreviewFrame = requestAnimationFrame(() => {
-    livePreviewFrame = 0
-    followCanvas(true)
-  })
-})
-
-onBeforeUnmount(() => {
-  cancelAnimationFrame(livePreviewFrame)
-  void commitCurrentSession()
-})
-
-watch(
-  () => editorActive.value,
-  (value) => {
-    if (!value) void commitCurrentSession()
-  }
-)
 </script>
 
 <template>
-  <div data-test-id="code-panel-root" class="flex min-h-0 flex-1 flex-col">
-    <header class="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2">
+  <div data-test-id="code-panel-root" :class="ui.root()">
+    <header :class="ui.header()">
       <AppSelect
-        :model-value="source"
-        :options="sourceOptions"
-        :label="code.source"
         data-test-id="code-panel-source"
-        :ui="{ trigger: 'h-7 min-w-0 flex-1 text-[11px]' }"
-        @update:model-value="changeSource"
+        :label="code.source"
+        :options="sources"
+        :model-value="source"
+        :ui="{ trigger: ui.source() }"
+        @update:model-value="panel.changeSource"
       />
-      <Tip v-if="source !== 'html-css'" :label="code.copyJSXReference">
-        <AppButton
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          shape="square"
-          data-test-id="code-panel-copy-ref"
-          @click="copyReference(JSX_REFERENCE)"
-        >
-          <icon-hugeicons-check v-if="copiedReference" class="size-3 text-[var(--color-success)]" />
-          <icon-hugeicons-book-open-01 v-else class="size-3" />
-        </AppButton>
-      </Tip>
+      <CodeCopyButton
+        v-if="!isHTML"
+        data-test-id="code-panel-copy-ref"
+        :name="code.copyJSXReference"
+        :text="JSX_REFERENCE"
+      >
+        <icon-hugeicons-book-open-01 class="size-3" />
+      </CodeCopyButton>
     </header>
 
     <!-- Annotations, dev status, measurements and dev resources of the selected layer. -->
     <HandoffSection v-if="store.state.selectedIds.size > 0" />
 
     <AppPlaceholder
-      v-if="showEmptyState"
-      :label="code.noSelection"
-      :description="
-        source === 'design-jsx' ? code.noSelectionDesignJSX : code.noSelectionTailwindJSX
-      "
-      :fill="false"
-      :ui="{ root: 'pt-10' }"
+      v-if="empty"
       data-test-id="code-panel-empty"
+      :label="code.noSelection"
+      :description="editsDesign ? code.noSelectionDesignJSX : code.noSelectionTailwindJSX"
+      :fill="false"
+      :ui="{ root: ui.empty() }"
     >
-      <template #icon>
-        <icon-hugeicons-code class="size-4" />
-      </template>
-      <template v-if="source === 'design-jsx'" #action>
-        <AppButton color="neutral" variant="soft" size="xs" @click="writeJSX">
+      <template #icon><icon-hugeicons-code class="size-4" /></template>
+      <template v-if="editsDesign" #action>
+        <AppButton color="neutral" variant="soft" size="xs" @click="composing = true">
           <icon-hugeicons-pencil class="size-3" />
           {{ code.writeJSX }}
         </AppButton>
       </template>
     </AppPlaceholder>
 
-    <div v-else class="flex min-h-0 flex-1 flex-col overflow-hidden">
+    <div v-else :class="ui.editor()">
       <!-- A new language gets a new editor: parsing one language's large document as another fails. -->
       <CodeEditor
         :key="source"
-        ref="codeEditor"
+        ref="editor"
+        :language="source"
+        :label="isHTML ? code.editorHTMLCSSLabel : code.editorDesignLabel"
+        :read-only="readOnly"
         :autofocus="composing"
         :model-value="draft"
-        :language="source"
-        :read-only="readOnly"
-        :label="editorLabel"
-        :layer-links="codeLayers.links.value"
-        :layer-issues="codeLayers.issues.value"
-        @update:model-value="updateDraft"
-        :describe-layer="source === 'design-jsx' ? codeLayers.describe : undefined"
-        :layer-snippet="source === 'design-jsx' ? codeLayers.snippet : undefined"
-        @active-layers="codeLayers.markActive"
+        :layers="layers.linked.value"
+        @update:model-value="panel.write"
+        @active-layers="layers.markActive"
       />
     </div>
 
-    <div
-      v-if="error"
-      role="alert"
-      data-test-id="code-panel-error"
-      class="shrink-0 border-t border-[var(--color-error-border)] bg-[var(--color-error-bg)] px-3 py-2 text-[11px] leading-snug text-[var(--color-error)]"
-    >
+    <div v-if="error" role="alert" data-test-id="code-panel-error" :class="ui.error()">
       {{ error }}
     </div>
 
-    <footer
-      v-if="!showEmptyState"
-      class="flex shrink-0 items-center justify-between gap-2 border-t border-border px-3 py-2"
-    >
-      <span
-        data-test-id="code-panel-status"
-        class="min-w-0 truncate"
-        :data-tone="statusTone"
-        :class="statusStyles.text()"
-      >
-        {{ readOnly ? code.generatedReadOnly : statusText }}
+    <footer v-if="!empty" :class="ui.footer()">
+      <span data-test-id="code-panel-status" :data-tone="tone" :class="[ui.status(), statusClass]">
+        {{ statusText }}
       </span>
-      <div class="flex items-center gap-1">
+      <div :class="ui.actions()">
         <AppButton
           v-if="edited && !readOnly"
           color="neutral"
           variant="ghost"
           size="xs"
           data-test-id="code-panel-reset"
-          @click="resetDraft"
+          @click="panel.reset"
         >
           <icon-hugeicons-rotate-ccw class="size-3" />
           {{ code.reset }}
         </AppButton>
-        <AppButton
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          data-test-id="code-panel-copy"
-          @click="copy(draft)"
-        >
-          <icon-hugeicons-check v-if="copied" class="size-3 text-[var(--color-success)]" />
-          <icon-hugeicons-copy v-else class="size-3" />
-          {{ copied ? common.copied : common.copy }}
-        </AppButton>
+        <CodeCopyButton data-test-id="code-panel-copy" :text="draft" />
       </div>
     </footer>
   </div>

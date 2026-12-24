@@ -1,97 +1,94 @@
 import type { GUID } from '@kalka/kiwi/fig/codec'
 import { guidToString } from '@kalka/kiwi/fig/guid'
 
-import { sameGuid } from '../source-index'
-import { descendants, findWithinBoundary, type TreeShape } from '../tree'
+import { sameGuid } from '../addresses'
 import type { InstanceOccurrence, InstancePathDiagnostic } from './types'
 
-export const OCCURRENCE_TREE: TreeShape<InstanceOccurrence> = {
-  childrenOf: (node) => node.children,
-  isInstance: (node) => node.mainComponentId !== null
+/** A layer and all those in it, from the top down, what its instances show included. */
+export function* occurrences(root: InstanceOccurrence): Generator<InstanceOccurrence> {
+  const pending = [root]
+  for (let layer = pending.pop(); layer; layer = pending.pop()) {
+    yield layer
+    pending.push(...layer.children.toReversed())
+  }
 }
 
-/** Every occurrence below and including `root`, including those inside nested instances. */
-export function occurrences(root: InstanceOccurrence): Generator<InstanceOccurrence> {
-  return descendants(root, (node) => node.children)
+/** The step where a path stops leading to one layer. */
+export class LostStep {
+  constructor(
+    readonly step: GUID,
+    /** How many layers have the name it looks for. */
+    readonly found: number
+  ) {}
+
+  get message(): string {
+    return `Expected one instance-path target for ${guidToString(this.step)}; found ${this.found}`
+  }
 }
 
 export class InstancePathError extends Error {
-  constructor(
-    readonly diagnostic: InstancePathDiagnostic,
-    message: string
-  ) {
-    super(message)
-    this.name = 'InstancePathError'
-  }
-}
+  override name = 'InstancePathError'
 
-export class SegmentError extends Error {
   constructor(
-    readonly count: number,
-    guid: GUID
+    { id, mainComponentId }: { id: string; mainComponentId: string | null },
+    path: readonly GUID[],
+    lost: LostStep
   ) {
-    super(`Expected one instance-path target for ${guidToString(guid)}; found ${count}`)
-    this.name = 'SegmentError'
-  }
-}
-
-export function pathError(
-  ownerId: string,
-  mainComponentId: string | null,
-  path: readonly GUID[],
-  cause: SegmentError
-): InstancePathError {
-  return new InstancePathError(
-    {
-      ownerId,
+    const steps = path.map(guidToString).join(', ')
+    super(`Override declared by ${id}, path [${steps}]: ${lost.message}`)
+    this.diagnostic = {
+      ownerId: id,
       mainComponentId,
       path: structuredClone(path),
-      reason: cause.count === 0 ? 'missing-target' : 'ambiguous-target'
-    },
-    `Override declared by ${ownerId}, path [${path.map(guidToString).join(', ')}]: ${cause.message}`
-  )
+      reason: lost.found > 0 ? 'ambiguous-target' : 'missing-target'
+    }
+  }
+
+  readonly diagnostic: InstancePathDiagnostic
 }
 
-/** Search through ordinary containers, but never cross an instance boundary implicitly. */
-export function findSegment(root: InstanceOccurrence, guid: GUID): InstanceOccurrence {
-  const id = guidToString(guid)
-  const { count, match } = findWithinBoundary(
-    root.children,
-    OCCURRENCE_TREE,
-    (node) => sameGuid(node.overrideKey, guid) || node.sourceId === id
-  )
-  if (!match) throw new SegmentError(count, guid)
-  return match
+/** The layer a step leads to, among those in a layer that no further instance shows. */
+export function followStep(from: InstanceOccurrence, step: GUID): InstanceOccurrence | LostStep {
+  const id = guidToString(step)
+  const found: InstanceOccurrence[] = []
+  const pending = [...from.children]
+  for (let layer = pending.pop(); layer; layer = pending.pop()) {
+    if (layer.sourceId === id || sameGuid(layer.overrideKey, step)) found.push(layer)
+    else if (layer.mainComponentId === null) pending.push(...layer.children)
+  }
+  return found.length === 1 ? found[0] : new LostStep(step, found.length)
 }
 
-export function isRootGuid(owner: InstanceOccurrence, guid: GUID): boolean {
-  return (
-    sameGuid(owner.properties.symbolData?.symbolID, guid) ||
-    sameGuid(owner.mainComponentOverrideKey, guid) ||
-    sameGuid(owner.sourceComponentOverrideKey, guid) ||
-    sameGuid(owner.sourceComponentId, guid)
-  )
+/** Whether a step names the instance itself, by its component or the one it had before a swap. */
+export function namesInstance(instance: InstanceOccurrence, step: GUID): boolean {
+  return [
+    instance.sourceComponentId,
+    instance.sourceComponentOverrideKey,
+    instance.mainComponentOverrideKey,
+    instance.properties.symbolData?.symbolID
+  ].some((name) => sameGuid(name, step))
 }
 
+export function followPath(
+  owner: InstanceOccurrence,
+  path: readonly GUID[]
+): InstanceOccurrence | LostStep {
+  const [first] = path as [GUID?]
+  let layer = owner
+  for (const step of first && namesInstance(owner, first) ? path.slice(1) : path) {
+    const next = followStep(layer, step)
+    if (next instanceof LostStep) return next
+    layer = next
+  }
+  return layer
+}
+
+/** The layer of an instance that a path leads to, which has to exist. */
 export function resolveOccurrencePath(
   owner: InstanceOccurrence,
   path: readonly GUID[]
 ): InstanceOccurrence {
-  let target = owner
-  for (const [index, guid] of path.entries()) {
-    if (index === 0 && isRootGuid(owner, guid)) continue
-    target = findSegment(target, guid)
-  }
-  return target
-}
-
-/** Whether a path names a layer that the instance no longer has. */
-export function leadsNowhere(owner: InstanceOccurrence, path: readonly GUID[]): boolean {
-  try {
-    resolveOccurrencePath(owner, path)
-    return false
-  } catch (error) {
-    if (error instanceof SegmentError) return error.count === 0
-    throw error
-  }
+  const layer = followPath(owner, path)
+  if (layer instanceof LostStep) throw new Error(layer.message)
+  return layer
 }

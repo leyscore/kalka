@@ -1,4 +1,4 @@
-import { AI_PROVIDERS, KALKA_AI_PROVIDER_ID } from '@kalka/core/constants'
+import { KALKA_AI_PROVIDER_ID } from '@kalka/core/constants'
 
 import {
   createModelProfileDraft,
@@ -8,6 +8,24 @@ import {
   setModelRoleAssignment,
   type AIModelProfile
 } from '@/app/ai/models'
+import { curatedModel, providerDefinition } from '@/app/ai/models/provider'
+
+/** Adds Kalka AI on its default model, and leaves who does what as it is. */
+export function addKalkaAI(): AIModelProfile {
+  const modelID = providerDefinition(KALKA_AI_PROVIDER_ID)?.defaultModel ?? ''
+  const model = curatedModel(KALKA_AI_PROVIDER_ID, modelID)
+  return saveModelProfileDraft({
+    ...createModelProfileDraft(),
+    profileId: null,
+    sourceConnectionId: null,
+    name: model ? `Kalka AI, ${model.name}` : 'Kalka AI',
+    providerID: KALKA_AI_PROVIDER_ID,
+    modelID,
+    customModelID: '',
+    customBaseURL: '',
+    capabilities: ['tools', 'vision']
+  })
+}
 
 /**
  * Make Kalka AI the Design model: the model it already has, or a new one on Kalka AI's default
@@ -15,23 +33,9 @@ import {
  */
 export function useKalkaAIForDesign(): AIModelProfile {
   const existing = designModelProfiles().find(
-    (profile) => modelConnection(profile.connectionId)?.providerID === KALKA_AI_PROVIDER_ID
+    ({ connectionId }) => modelConnection(connectionId)?.providerID === KALKA_AI_PROVIDER_ID
   )
-  const provider = AI_PROVIDERS.find((definition) => definition.id === KALKA_AI_PROVIDER_ID)
-  const model = provider?.models.find((option) => option.id === provider.defaultModel)
-  const profile =
-    existing ??
-    saveModelProfileDraft({
-      ...createModelProfileDraft(),
-      profileId: null,
-      sourceConnectionId: null,
-      name: model ? `Kalka AI, ${model.name}` : 'Kalka AI',
-      providerID: KALKA_AI_PROVIDER_ID,
-      modelID: provider?.defaultModel ?? '',
-      customModelID: '',
-      customBaseURL: '',
-      capabilities: ['tools', 'vision']
-    })
+  const profile = existing ?? addKalkaAI()
   setModelRoleAssignment('design', profile.id)
   return profile
 }

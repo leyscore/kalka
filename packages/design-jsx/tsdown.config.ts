@@ -1,43 +1,7 @@
 import { defineConfig } from 'tsdown'
 import raw from 'unplugin-raw/rolldown'
 
-export default defineConfig({
-  entry: {
-    index: './src/index.ts',
-    'jsx-runtime': './src/jsx-runtime.ts',
-    'jsx-dev-runtime': './src/jsx-dev-runtime.ts'
-  },
-  // `reference.ts` imports the authoring guide as text.
-  plugins: [raw()],
-  platform: 'neutral',
-  format: ['esm'],
-  dts: true,
-  sourcemap: true,
-  hash: false,
-  clean: true,
-  outDir: './dist',
-  treeshake: {
-    moduleSideEffects: false
-  },
-  deps: {
-    neverBundle: ['@kalka/scene-graph', /^@kalka\/scene-graph\//, /^node:/],
-    onlyBundle: false
-  },
-  outputOptions: {
-    minifyInternalExports: false,
-    codeSplitting: {
-      groups: [
-        {
-          test: /(?<!\.d\.c?ts)$/,
-          name: (id) => {
-            const cleanId = id.split('?')[0]
-            const parts = cleanId.split(/[\\/]/g)
-            const srcIndex = parts.lastIndexOf('src')
-            const file = srcIndex >= 0 ? parts.slice(srcIndex + 1).join('/') : parts.at(-1) ?? 'chunk'
-            return `chunks/${file.replace(/\.(ts|tsx)$/, '')}`
-          }
-        }
-      ]
-    }
-  }
-})
+import { sharedModules } from '../../tools/release/package-artifacts/src/bundle.ts'
+
+// The authoring guide is a Markdown file, which `raw` turns into a string.
+export default defineConfig({ ...sharedModules(import.meta.dirname), plugins: [raw()] })

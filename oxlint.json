@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["typescript", "import", "unicorn", "vue", "promise", "node"],
-  "jsPlugins": ["./lint/plugin.js", "eslint-plugin-compat"],
+  "jsPlugins": ["./tools/checks/lint/src/plugin.ts", "eslint-plugin-compat"],
   "settings": {
     "browsers": ["chrome 111", "edge 111", "firefox 128", "safari 16.4", "ios_saf 16.4"]
   },
@@ -182,6 +182,9 @@
     "kalka/no-inline-prompt-constants": "error",
     "kalka/no-app-vue-core-barrel-imports": "error",
     "kalka/no-direct-graph-emitter-subscriptions": "error",
+    "kalka/no-direct-graph-nodes": "error",
+    "kalka/no-searching-every-node": "error",
+    "kalka/no-created-without-loaded": "error",
     "kalka/no-on-unmounted-in-composition-roots": "error",
     "kalka/no-composable-state-wrappers": "error",
     "kalka/prefer-vueuse-intervals": "error",
@@ -404,7 +407,7 @@
       "files": [
         "src/components/chat/AgentCreature.vue",
         "src/components/presence/AgentGhostFrames.vue",
-        "src/components/prototype/EasingEditor.vue",
+        "src/components/prototype/action/EasingEditor.vue",
         "src/components/prototype/FlowMapArrows.vue"
       ],
       "rules": {
@@ -415,12 +418,6 @@
       "files": ["tools/ci/policy/src/**/*.ts"],
       "rules": {
         "kalka/prefer-es-toolkit": "off"
-      }
-    },
-    {
-      "files": ["tools/checks/lint/src/rules/quality/widen-then-assert.ts"],
-      "rules": {
-        "complexity": "off"
       }
     },
     {
@@ -450,23 +447,6 @@
       ],
       "rules": {
         "compat/compat": "error"
-      }
-    },
-    {
-      "files": ["**/kiwi/schema-runtime/**", "**/kiwi/src/schema-runtime/**"],
-      "rules": {
-        "typescript/no-explicit-any": "off",
-        "typescript/no-non-null-assertion": "off",
-        "typescript/no-implied-eval": "off",
-        "typescript/prefer-for-of": "off",
-        "typescript/prefer-optional-chain": "off",
-        "typescript/consistent-type-imports": "off",
-        "typescript/no-unnecessary-condition": "off",
-        "import/no-mutable-exports": "off",
-        "complexity": "off",
-        "prefer-const": "off",
-        "eqeqeq": "off",
-        "radix": "off"
       }
     },
     {
@@ -510,8 +490,14 @@
       }
     },
     {
+      "files": ["tests/**", "tools/**"],
+      "rules": {
+        "kalka/no-direct-graph-nodes": "off"
+      }
+    },
+    {
       "files": [
-        "packages/core/src/io/formats/fig/export.ts",
+        "packages/core/src/io/formats/fig/compress.ts",
         "packages/core/src/kiwi/fig/parse/worker.ts"
       ],
       "rules": {

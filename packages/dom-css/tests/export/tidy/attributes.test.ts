@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
+import { draw, frame, size, words } from '#dom-css-tests/drawing'
 import {
   exportHTMLBundle,
   sceneNodesToTailwindJSX,
@@ -11,15 +12,10 @@ import { createShaderLayer, SceneGraph } from '@kalka/scene-graph'
 
 function shaderCard() {
   const graph = new SceneGraph()
-  const page = graph.getPages()[0]
-  const card = graph.createNode('FRAME', page.id, {
-    name: 'Card',
-    width: 320,
-    height: 200,
-    htmlTag: 'section',
-    shader: createShaderLayer('mesh-gradient')
-  })
-  graph.createNode('TEXT', card.id, { text: 'Title', htmlTag: 'h2' })
+  const title = words('Title', 'Title', { htmlTag: 'h2' })
+  const shader = createShaderLayer('mesh-gradient')
+  const sketch = frame('Card', { ...size(320, 200), htmlTag: 'section', shader }, title)
+  const card = draw(graph, graph.getPages()[0].id, sketch)
   return { graph, card }
 }
 
@@ -47,7 +43,7 @@ describe('exported markup', () => {
     const document = sceneNodeToDesignDocument(graph, card.id, { includeSourceIds: false })
     const html = String((await exportHTMLBundle(document)).files[0]?.content)
     const imported = await htmlToSceneGraph(html, { runtime: createHeadlessCSSRuntime() })
-    const shader = [...imported.nodes.values()].find((node) => node.shader)?.shader
+    const shader = [...imported.getAllNodes()].find((node) => node.shader)?.shader
     expect(shader).toEqual(card.shader)
   })
 })

@@ -1,75 +1,65 @@
 import { uniq } from 'es-toolkit/array'
 import * as v from 'valibot'
 
-import { defineTool } from '#core/tools/schema'
+import { text } from '#core/tools/input'
+import { pageLayers } from '#core/tools/layers'
+import { defineTool, RUN } from '#core/tools/schema'
+
+/** Whether a family holds the part of a name a call asks for; every family does when none is. */
+const familyFilter = (part = '') => {
+  const wanted = part.toLowerCase()
+  return (family: string) => family.toLowerCase().includes(wanted)
+}
+
+/** Reads the page at once, and is of no use to a page in a browser. */
+const LOOKUP = { execution: RUN.read, exposure: { webmcp: false } } as const
 
 export const getFontStatus = defineTool({
   name: 'get_font_status',
   description:
-    'Report whether fonts used on the current page are faithfully available. Returns requested ' +
-    'faces, their loaded source, active substitutions, why an installed face could not be ' +
-    'loaded, and affected nodes.',
-  execution: { kind: 'sync', mutation: 'none' },
-  exposure: { webmcp: false },
+    'Check that the text of the current page shows in the fonts it asks for. For each face: where ' +
+    'it was loaded from or what stands in for it, why an installed one failed, and which layers ' +
+    'are concerned.',
+  ...LOOKUP,
   input: v.strictObject({}),
   execute: (figma) => figma.getFontStatus()
 })
 
 export const listFonts = defineTool({
   name: 'list_fonts',
-  description: 'List fonts used in the current page.',
-  execution: { kind: 'sync', mutation: 'none' },
-  exposure: { webmcp: false },
-  input: v.strictObject({
-    family: v.optional(v.pipe(v.string(), v.description('Filter by family name (substring)')))
-  }),
-  execute: (figma, args) => {
-    const fonts = new Map<string, Set<number>>()
-    const page = figma.currentPage
-    page.findAll((node) => {
-      if (node.type === 'TEXT') {
-        const raw = figma.graph.getNode(node.id)
-        if (raw) {
-          const key = raw.fontFamily
-          if (!fonts.has(key)) fonts.set(key, new Set())
-          fonts.get(key)?.add(raw.fontWeight)
-        }
-      }
-      return false
-    })
-    let result = [...fonts.entries()].map(([family, weights]) => ({
-      family,
-      weights: [...weights].sort((a, b) => a - b)
-    }))
-    if (args.family) {
-      const q = args.family.toLowerCase()
-      result = result.filter((font) => font.family.toLowerCase().includes(q))
+  description: 'List the font families the text of the current page is set in, with their weights.',
+  ...LOOKUP,
+  input: v.strictObject({ family: v.optional(text('Only families with this in their name')) }),
+  execute(figma, { family: part }) {
+    const weights = new Map<string, Set<number>>()
+    for (const { type, fontFamily, fontWeight } of pageLayers(figma)) {
+      if (type !== 'TEXT') continue
+      weights.set(fontFamily, (weights.get(fontFamily) ?? new Set<number>()).add(fontWeight))
     }
-    return { count: result.length, fonts: result }
+    const wanted = [...weights.keys()].filter(familyFilter(part)).map((family) => ({
+      family,
+      weights: [...(weights.get(family) ?? [])].sort((lighter, bolder) => lighter - bolder)
+    }))
+    return { count: wanted.length, fonts: wanted }
   }
 })
 
 export const listAvailableFonts = defineTool({
   name: 'list_available_fonts',
   description:
-    'List font families the host can render (system fonts on desktop plus any bundled fonts). ' +
-    'Use this to discover what fonts are available to set on a text node — distinct from list_fonts ' +
-    'which only reports families currently used in the page.',
-  execution: { kind: 'async', mutation: 'none' },
+    'List the font families text can be set in here: those that come with Kalka and, in the ' +
+    'desktop app, those installed on the computer. For the ones the page already uses, see ' +
+    'list_fonts.',
+  execution: RUN.readAsync,
   exposure: { webmcp: false },
   input: v.strictObject({
-    family: v.optional(
-      v.pipe(v.string(), v.description('Filter by family name (substring, case-insensitive)'))
-    )
+    family: v.optional(text('Only families with this in their name, in any case'))
   }),
-  execute: async (figma, args) => {
-    const fonts = await figma.listAvailableFontsAsync()
-    let families = uniq(fonts.map((font) => font.fontName.family))
-    if (args.family) {
-      const q = args.family.toLowerCase()
-      families = families.filter((family) => family.toLowerCase().includes(q))
-    }
-    families.sort((a, b) => a.localeCompare(b))
+  async execute(figma, { family: part }) {
+    const faces = await figma.listAvailableFontsAsync()
+    const families = uniq(faces.map(({ fontName }) => fontName.family))
+      .filter(familyFilter(part))
+      .sort((one, other) => one.localeCompare(other))
     return { count: families.length, fonts: families }
   }
 })

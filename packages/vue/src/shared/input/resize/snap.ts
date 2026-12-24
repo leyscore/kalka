@@ -1,90 +1,40 @@
 import type { Editor } from '@kalka/core/editor'
-import type { SceneNode } from '@kalka/scene-graph'
+import { drawnLayers, type SceneNode } from '@kalka/scene-graph'
 import { getAxisAlignedWorldBounds, getWorldMatrix } from '@kalka/scene-graph/coordinate'
 import type { Rect } from '@kalka/scene-graph/primitives'
 
-import { explicitSnapTargets } from '#vue/shared/input/explicit-snap-targets'
+import { movedEdges, moveEdge } from '#vue/shared/input/resize/rect'
 import {
   optionalEditorState,
   resolveObjectPixelSnap,
-  snapTargetsIn,
   worldDeltaToParentLocal
 } from '#vue/shared/input/snap'
-import type { DragResize, HandlePosition } from '#vue/shared/input/types'
+import { surroundingsOf } from '#vue/shared/input/snap/surroundings'
+import type { HandlePosition } from '#vue/shared/input/types'
 
-function movesLeft(handle: HandlePosition): boolean {
-  return handle.includes('w')
-}
-
-function movesRight(handle: HandlePosition): boolean {
-  return handle.includes('e')
-}
-
-function movesTop(handle: HandlePosition): boolean {
-  return handle === 'nw' || handle === 'n' || handle === 'ne'
-}
-
-function movesBottom(handle: HandlePosition): boolean {
-  return handle === 'sw' || handle === 's' || handle === 'se'
-}
-
-function resizeTargets(nodeId: string, editor: Editor): SceneNode[] {
-  const node = editor.graph.getNode(nodeId)
-  const parentId = node?.parentId ?? editor.state.currentPageId
-  return snapTargetsIn(parentId, editor, (candidate) => candidate.id === nodeId)
-}
-
-function activeEdgeBounds(handle: HandlePosition, rect: Rect): Rect {
-  const horizontal = movesLeft(handle) || movesRight(handle)
-  const vertical = movesTop(handle) || movesBottom(handle)
-  let x = rect.x
-  let y = rect.y
-  if (movesRight(handle)) x += rect.width
-  if (movesBottom(handle)) y += rect.height
-  return {
-    x,
-    y,
-    width: horizontal ? 0 : rect.width,
-    height: vertical ? 0 : rect.height
-  }
-}
-
-function applyEdgeDelta(handle: HandlePosition, rect: Rect, dx: number, dy: number): Rect {
-  let { x, y, width, height } = rect
-  if (movesLeft(handle)) {
-    x += dx
-    width -= dx
-  } else if (movesRight(handle)) {
-    width += dx
-  }
-  if (movesTop(handle)) {
-    y += dy
-    height -= dy
-  } else if (movesBottom(handle)) {
-    height += dy
-  }
-  return { x, y, width: Math.max(1, width), height: Math.max(1, height) }
-}
-
-function hasAxisAlignedWorldBasis(node: SceneNode, editor: Editor): boolean {
+/** Whether the layer's sides run along the canvas's axes, turned by nothing it is in either. */
+function standsStraight(node: SceneNode, editor: Editor): boolean {
   const matrix = getWorldMatrix(node, editor.graph)
   return Math.abs(matrix[1]) <= 1e-6 && Math.abs(matrix[3]) <= 1e-6
 }
 
-export function applyResizeSnap(
-  drag: DragResize,
-  rect: Rect,
-  editor: Editor,
-  disableSnapping: boolean
-): Rect {
-  return snapMovingEdges(drag.nodeId, drag.handle, rect, editor, disableSnapping)
+/** The part of a box a handle moves: an edge, or the point where two of them meet. */
+function movingPart(edges: ReturnType<typeof movedEdges>, box: Rect): Rect {
+  return {
+    x: edges.x === 'far' ? box.x + box.width : box.x,
+    y: edges.y === 'far' ? box.y + box.height : box.y,
+    width: edges.x ? 0 : box.width,
+    height: edges.y ? 0 : box.height
+  }
 }
 
 /**
  * Lands the edges of `nodeId` that `handle` moves on nearby layers, guides and the pixel grid,
- * showing the guides it snapped to; `rect` is in its parent's axes. Resizing and drawing share it.
+ * showing the guides it snapped to; `rect` is in its parent's axes. Resizing and drawing share
+ * it, and `drag` is the gesture it is part of.
  */
 export function snapMovingEdges(
+  drag: object,
   nodeId: string,
   handle: HandlePosition,
   rect: Rect,
@@ -92,35 +42,24 @@ export function snapMovingEdges(
   disableSnapping: boolean
 ): Rect {
   const state = optionalEditorState(editor)
-  if (disableSnapping || !state) {
-    if (state) state.snapGuides = []
-    return rect
-  }
-
   const node = editor.graph.getNode(nodeId)
-  if (!node) return rect
-  // The current candidate model is axis-aligned. Do not apply a world-axis
-  // correction as a local width/height delta for rotated nodes or ancestors.
-  if (!hasAxisAlignedWorldBasis(node, editor)) {
-    editor.state.snapGuides = []
+  if (!state || !node) return rect
+  // What is snapped to is straight: a correction for it would not fit a turned layer's sides.
+  if (disableSnapping || !standsStraight(node, editor)) {
+    state.snapGuides = []
     return rect
   }
-  const candidate = { ...node, ...rect }
-  const worldBounds = getAxisAlignedWorldBounds(candidate, editor.graph)
-  const activeBounds = activeEdgeBounds(handle, worldBounds)
-  const snap = resolveObjectPixelSnap(
-    new Set([nodeId]),
-    activeBounds,
-    resizeTargets(nodeId, editor),
-    editor,
-    explicitSnapTargets(node.parentId, editor)
-  )
-  const horizontal = movesLeft(handle) || movesRight(handle)
-  const vertical = movesTop(handle) || movesBottom(handle)
-  const localCorrection = worldDeltaToParentLocal(snap.correction, node.parentId, editor)
-  const dx = horizontal ? localCorrection.x : 0
-  const dy = vertical ? localCorrection.y : 0
 
+  const edges = movedEdges(handle)
+  const bounds = getAxisAlignedWorldBounds({ ...node, ...rect }, drawnLayers(editor.graph))
+  const moving = new Set([nodeId])
+  const parentId = node.parentId ?? state.currentPageId
+  const { layers, lines } = surroundingsOf(drag, parentId, editor, moving)
+  const snap = resolveObjectPixelSnap(moving, movingPart(edges, bounds), layers, editor, lines)
   state.snapGuides = snap.guides
-  return applyEdgeDelta(handle, rect, dx, dy)
+
+  const landing = worldDeltaToParentLocal(snap.correction, parentId, editor)
+  const [x, width] = moveEdge([rect.x, rect.width], edges.x, landing.x)
+  const [y, height] = moveEdge([rect.y, rect.height], edges.y, landing.y)
+  return { x, y, width: Math.max(1, width), height: Math.max(1, height) }
 }

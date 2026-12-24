@@ -3,54 +3,48 @@ import { ref } from 'vue'
 import IconImage from '~icons/hugeicons/image-01'
 import IconSettings from '~icons/hugeicons/settings-01'
 
+import { stage } from '@/components/ui/story'
+
 import AppTabsContent from './AppTabsContent.vue'
 import AppTabsList from './AppTabsList.vue'
 import AppTabsRoot from './AppTabsRoot.vue'
 import AppTabsTrigger from './AppTabsTrigger.vue'
 
-type Args = {
-  orientation: 'horizontal' | 'vertical'
-  activationMode: 'automatic' | 'manual'
-  constrained: boolean
+interface Setup {
+  orientation?: 'horizontal' | 'vertical'
+  activationMode?: 'automatic' | 'manual'
 }
-const meta = {
-  title: 'Design System/Navigation/Tabs',
-  args: { orientation: 'horizontal', activationMode: 'automatic', constrained: false },
-  render: (args: Args) => ({
-    components: {
-      AppTabsRoot,
-      AppTabsList,
-      AppTabsTrigger,
-      AppTabsContent,
-      IconSettings,
-      IconImage
-    },
-    setup: () => ({ selected: ref('general'), args }),
-    template: `
-      <AppTabsRoot v-model="selected" :orientation="args.orientation" :activation-mode="args.activationMode" class="h-64 max-w-xl bg-panel text-surface">
-        <AppTabsList label="Settings">
-          <AppTabsTrigger value="general">
-            <template #leading><IconSettings class="size-3.5" /></template>
-            {{ args.constrained ? '非常に長い一般設定のラベル' : 'General' }}
-          </AppTabsTrigger>
-          <AppTabsTrigger value="media">
-            <template #leading><IconImage class="size-3.5" /></template>
-            Media
-            <template #trailing><span class="rounded bg-accent px-1 text-white">3</span></template>
-          </AppTabsTrigger>
-          <AppTabsTrigger value="unavailable" disabled>Unavailable</AppTabsTrigger>
-        </AppTabsList>
-        <AppTabsContent value="general" class="p-4">General preferences</AppTabsContent>
-        <AppTabsContent value="media" class="p-4">Media preferences</AppTabsContent>
-      </AppTabsRoot>
-    `
-  })
-} satisfies Meta<Args>
 
-export default meta
-export const Default: StoryObj<typeof meta> = { name: 'Horizontal' }
-export const Vertical: StoryObj<typeof meta> = { args: { orientation: 'vertical' } }
-export const ConstrainedLabels: StoryObj<typeof meta> = {
-  args: { orientation: 'vertical', constrained: true }
-}
-export const ManualActivation: StoryObj<typeof meta> = { args: { activationMode: 'manual' } }
+/** Settings as three tabs: one with a count, one that cannot be chosen, each with its page. */
+const settings = (setup: Setup, general = 'General'): StoryObj => ({
+  render: stage(
+    { AppTabsContent, AppTabsList, AppTabsRoot, AppTabsTrigger },
+    `<AppTabsRoot v-model="shown" v-bind="setup" class="h-64 max-w-xl bg-panel text-surface">
+      <AppTabsList label="Settings">
+        <AppTabsTrigger v-for="tab in tabs" :key="tab.value" :value="tab.value" :disabled="!tab.icon">
+          <template v-if="tab.icon" #leading><component :is="tab.icon" class="size-3.5" /></template>
+          {{ tab.label }}
+          <template v-if="tab.count" #trailing><span class="rounded bg-accent px-1 text-white">{{ tab.count }}</span></template>
+        </AppTabsTrigger>
+      </AppTabsList>
+      <AppTabsContent v-for="tab in tabs.filter((tab) => tab.page)" :key="tab.value" :value="tab.value" class="p-4">{{ tab.page }}</AppTabsContent>
+    </AppTabsRoot>`,
+    () => ({
+      setup,
+      shown: ref('general'),
+      tabs: [
+        { value: 'general', label: general, icon: IconSettings, page: 'General preferences' },
+        { value: 'media', label: 'Media', icon: IconImage, count: 3, page: 'Media preferences' },
+        { value: 'unavailable', label: 'Unavailable' }
+      ]
+    })
+  )
+})
+
+export default { title: 'Design System/Navigation/Tabs' } satisfies Meta
+
+export const Default: StoryObj = { name: 'Horizontal', ...settings({}) }
+export const Vertical = settings({ orientation: 'vertical' })
+/** A label wider than its tab is cut short rather than wrapped. */
+export const ConstrainedLabels = settings({ orientation: 'vertical' }, '非常に長い一般設定のラベル')
+export const ManualActivation = settings({ activationMode: 'manual' })

@@ -4,34 +4,31 @@ import type { NodePresentation } from '@/app/ai/attachment/presentation/types'
 import type { ReferencedNode } from '@/app/ai/chat/context'
 import type { EditorStore } from '@/app/editor/active-store'
 
+/** The longest edge of a layer's picture, in pixels. */
+const SNAPSHOT_EDGE = 320
+
+/** Pictures a layer sent with a message as it is now, or nothing once it is gone. */
 export function snapshotNode(
-  store: EditorStore,
+  { renderer, graph, state }: EditorStore,
   messageId: string,
-  node: ReferencedNode
+  { id: nodeId, name, type }: ReferencedNode
 ): NodePresentation | null {
-  const renderer = store.renderer
-  const liveNode = store.graph.getNode(node.id)
-  if (!renderer || !liveNode) return null
-  const maxDimension = Math.max(liveNode.width, liveNode.height, 1)
-  const data = renderNodesToImage(
-    renderer.ck,
-    renderer,
-    store.graph,
-    store.state.currentPageId,
-    [node.id],
-    { scale: 320 / maxDimension, format: 'PNG' }
-  )
-  if (!data) return null
-  const previewBytes = new Uint8Array(data.byteLength)
-  previewBytes.set(data)
+  const layer = graph.getNode(nodeId)
+  if (!renderer || !layer) return null
+  const { width, height } = layer
+  const drawn = { graph, pageId: state.currentPageId, nodeIds: [nodeId] }
+  const scale = SNAPSHOT_EDGE / Math.max(width, height, 1)
+  const png = renderNodesToImage(renderer, drawn, { scale, format: 'PNG' })
+  if (!png) return null
   return {
     id: crypto.randomUUID(),
     messageId,
     kind: 'node',
-    name: node.name || node.type,
-    preview: new Blob([previewBytes.buffer], { type: 'image/png' }),
-    nodeId: node.id,
-    nodeType: node.type,
-    originalSize: { x: liveNode.width, y: liveNode.height }
+    name: name || type,
+    // Copied, because the renderer owns the memory its picture is in.
+    preview: new Blob([new Uint8Array(png)], { type: 'image/png' }),
+    nodeId,
+    nodeType: type,
+    originalSize: { x: width, y: height }
   }
 }

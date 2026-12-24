@@ -1,76 +1,65 @@
 ---
 title: Comparing Designs
-description: Diff nodes and documents structurally and visually, and apply patches.
+description: See what changed between two layers or two files, and carry the changes over as a patch.
 ---
 
 # Comparing Designs
 
-The `diff` commands compare two nodes, preview or apply changes as patches, render pixel diffs, and compare whole documents. Each node command works on a file or, without one, on the document open in the running app.
+`kalka diff` answers three questions: what changed in the structure, what changed in the picture, and how to make the same change elsewhere.
 
-## Patches
+## Two versions of a file
 
 ```sh
-kalka diff create design.fig --from 1:23 --to 1:87
+kalka diff files landing-v1.fig landing-v2.fig
 ```
 
-Prints a patch that turns the first tree into the second. Its properties are the JSX attributes the [JSX export](../jsx-renderer#exporting-to-jsx) writes, so it covers everything the export does. Children match by name, and a reordered child reads as one move:
+Pages and layers are matched by their names, since the same layer has another ID in another file. Like `diff`, the command exits with 0 when the files say the same and 1 when they differ, and with 2 when it could not compare. A page that only one of the files has is named, not listed layer by layer.
+
+A design saved as a [Kalka folder](/reference/kalka-folder) can also go through `git diff`.
+
+## Two layers {#patches}
+
+```sh
+kalka diff create landing.fig --from 1:23 --to 1:87 > card.diff
+```
+
+The result is a patch that would make the first layer like the second:
 
 ```diff
-@@ /Card #1:23
--rounded={8}
-+rounded={12}
-@@ /Card/Header #1:24
--bg="#FFFFFF"
-+bg="#F4F4F5"
-@@ /Card/Badge #1:26 moved to 0
+@@ /Card/Title #1:25
+-size={16}
++size={18}
 @@ /Card/Note #1:27 removed
-@@ /Card/Price added to #1:23 at 3
-+<Text name="Price" size={24}>$9</Text>
+@@ /Card/Avatar #1:28 moved to 0
+@@ /Card/Date added to #1:23 at 2
++<Text name="Date" size={12}>3 May</Text>
 ```
 
-Each hunk names a node by path, for reading, and by ID, which locates it. `-` lines hold the old attribute values and `+` lines the new ones; an added node is its JSX.
+A hunk is headed by the path of a layer, for you, and its ID, for Kalka. The attributes are those of [design JSX](../jsx-renderer). Children are matched by name, so putting them in another order counts as moves.
 
-`diff show` previews setting attributes on a node without changing it, and prints the patch:
+`diff jsx` compares the same two layers as text, which is easier to read and cannot be applied.
+
+## Applying a patch
 
 ```sh
-kalka diff show 1:24 design.fig --attributes 'bg="#F4F4F5" rounded={8}' > header.diff
+kalka diff apply card.diff landing.fig --dry-run
+kalka diff apply card.diff landing.fig --write
 ```
 
-`diff apply` applies a patch to the document whose IDs it names. Every node must still have the patch's old values unless `--force` skips that check, and nothing changes unless every hunk applies, so a patch never half-applies:
+A patch goes in whole or not at all. If a layer no longer has the values on the `-` lines, nothing changes, unless you add `--force`. Only the attributes the patch names are touched: IDs, links to components and anything JSX does not describe stay.
+
+To write a patch without a second layer, say what to set. This prints the change and makes none:
 
 ```sh
-kalka diff apply header.diff design.fig --dry-run   # validate first
-kalka diff apply header.diff design.fig --write     # save in place
-kalka diff apply header.diff design.fig -o out.fig  # save elsewhere
+kalka diff show 1:25 landing.fig --attributes 'size={18} weight={600}'
 ```
 
-Updates change only the fields their attributes set, so node IDs, instance links, and state JSX does not describe stay intact. Removed nodes are deleted and added nodes are rendered from their JSX.
-
-## JSX diff
+## Two pictures {#visual-diff}
 
 ```sh
-kalka diff jsx design.fig --from 1:23 --to 1:87
+kalka diff visual landing.fig --from 1:23 --to 1:87 -o diff.png
 ```
 
-Compares two subtrees as a line diff of their design JSX, for reading rather than applying.
+`diff.png` shows the first layer faded, with every pixel that differs in red. The report gives the share of pixels that changed and the area they are in. Raise `--threshold` if smoothed edges get in the way.
 
-## Visual diff
-
-```sh
-kalka diff visual design.fig --from 1:23 --to 1:87 --output diff.png
-```
-
-Renders both nodes at the same scale and writes a PNG with changed pixels in red over a faded copy of the source. The report includes the changed pixel ratio and the changed region in source-node coordinates. `--scale` and `--max-edge` bound the render the same way `export_image` does; `--threshold` sets the color tolerance.
-
-## Comparing documents
-
-```sh
-kalka diff files before.fig after.fig
-kalka diff files before.fig after.fig --page "Mobile" --json
-```
-
-Compares two documents page by page. Pages match by name and nodes by name path, so two versions of a file compare even though node IDs differ; the patch applies to the first document. Patches do not add or remove pages: a page only one document has is listed by name and status instead. Like `diff(1)`, the command exits with status 1 when the documents differ.
-
-## Agents
-
-The same operations are available as the `diff_create`, `diff_jsx`, `diff_show`, `diff_apply`, and `diff_visual` tools for the built-in AI chat and MCP clients. `diff_visual` returns its image to the model, so an agent can confirm that an edit touched only the intended region.
+Agents have the same comparisons as [tools](/reference/mcp-tools), and `diff_visual` hands them the picture.

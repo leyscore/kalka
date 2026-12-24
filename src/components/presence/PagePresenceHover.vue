@@ -4,74 +4,61 @@ import { computed } from 'vue'
 
 import { useCollaborationMessages } from '@kalka/vue'
 
-import { useAvatar } from '@/app/collab/avatar'
-import { DEFAULT_COLLAB_STATE, useCollabInjected } from '@/app/collab/use'
 import { useActiveEditorStoreRef } from '@/app/editor/active-store'
 import { follow, presenceOf } from '@/app/presence/registry'
-import type { FollowTarget } from '@/app/presence/types'
-import { pagePresence } from '@/theme/collaboration/page-presence'
+import { slotClasses } from '@/components/ui/styles'
+import { presenceCard } from '@/theme/collaboration/presence'
 
 import AvatarStack from './AvatarStack.vue'
+import { providePeopleActions } from './follow'
 import PresenceList from './PresenceList.vue'
 import { pagePresenceRows } from './rows'
+import { usePresenceSelf } from './self'
 
 /**
- * Wraps a page in a page list: hovering it shows who is on that page and what their agents are
- * doing there, and lets you follow them.
+ * Around a page in a list of pages: pointing at it shows who is there and what their agents do on
+ * it, to follow them. A page nobody is on is left as it is.
  */
 const { pageId } = defineProps<{ pageId: string }>()
 
-const collab = useCollabInjected()
-const avatar = useAvatar()
 const messages = useCollaborationMessages()
-const tabStore = useActiveEditorStoreRef()
-const ui = pagePresence()
+const store = useActiveEditorStoreRef()
+const self = usePresenceSelf()
+const classes = slotClasses(presenceCard())
 
-const people = computed(() => {
-  const store = tabStore.value
-  if (!store) return []
-  const state = collab?.state.value ?? DEFAULT_COLLAB_STATE
-  const presence = presenceOf(store)
-  return pagePresenceRows(
-    {
-      name: state.localName,
-      color: state.localColor,
-      picture: avatar.url.value,
-      agents: presence.agents.value
-    },
-    presence.peers.value,
-    pageId
-  )
-})
-const following = computed(() =>
-  tabStore.value ? presenceOf(tabStore.value).following.value : null
+const presence = computed(() => store.value && presenceOf(store.value))
+const people = computed(() =>
+  presence.value ? pagePresenceRows(self.value, presence.value.peers.value, pageId) : []
 )
 
-function followTarget(target: FollowTarget | null) {
-  if (tabStore.value) follow(tabStore.value, target)
-}
+providePeopleActions({
+  following: computed(() => presence.value?.following.value ?? null),
+  follow(target) {
+    if (store.value) follow(store.value, target)
+  }
+})
 </script>
 
 <template>
-  <HoverCardRoot v-if="people.length > 0" :open-delay="350" :close-delay="150">
+  <slot v-if="people.length === 0" />
+  <HoverCardRoot v-else :open-delay="350" :close-delay="150">
     <HoverCardTrigger as-child>
       <slot />
     </HoverCardTrigger>
     <HoverCardPortal>
       <HoverCardContent
-        data-test-id="page-presence-card"
-        :class="ui.card()"
         side="right"
         align="start"
         :side-offset="8"
+        :class="classes.root"
+        data-test-id="page-presence-card"
       >
-        <div :class="ui.header()">
+        <div :class="classes.heading">
           <AvatarStack :people="people" size="md" />
-          <span :class="ui.title()">{{ messages.onThisPage }}</span>
+          <span :class="classes.title">{{ messages.onThisPage }}</span>
         </div>
-        <PresenceList :rows="people" :following="following" @follow="followTarget" />
+        <PresenceList :rows="people" />
       </HoverCardContent>
     </HoverCardPortal>
   </HoverCardRoot>
-  <slot v-else />
 </template>

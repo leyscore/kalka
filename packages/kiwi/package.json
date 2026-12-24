@@ -1,6 +1,6 @@
 {
   "name": "@kalka/kiwi",
-  "version": "0.2.5",
+  "version": "0.3.0",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -74,6 +74,7 @@
     "typecheck": "bunx tsc --noEmit -p tsconfig.test.json"
   },
   "dependencies": {
+    "@kalka/engine": "workspace:*",
     "fflate": "^0.8.3",
     "fzstd": "^0.1.1"
   },

@@ -1,7 +1,7 @@
-import { sha1 } from '@noble/hashes/legacy.js'
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js'
 import { isPlainObject, omit } from 'es-toolkit'
 
+import { sha1 } from '../sha1'
 import type { Variable, VariableCollection } from '../types'
 
 /** Hex digits a fingerprint keeps: enough to tell two states apart, short enough to send often. */

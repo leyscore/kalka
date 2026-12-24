@@ -1,44 +1,43 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-
 import type { Color } from '@kalka/scene-graph/primitives'
 import { inputValue, selectTarget, useColorModel } from '@kalka/vue'
 
 import { BindingPill } from '@/components/ui/binding'
 
-const { color, resolvedColor, variableName, unavailableLabel, label } = defineProps<{
+/** A solid paint's value: the variable it follows, or its hex color to type over. */
+const { color, label, resolvedColor, unavailableLabel, variableName } = defineProps<{
   color: Color
-  resolvedColor?: Color
-  unavailableLabel?: string
-  variableName?: string
   label: string
+  /** The variable's color, when it has one. */
+  resolvedColor?: Color
+  variableName?: string
+  /** Set when the variable is missing, to say so. */
+  unavailableLabel?: string
 }>()
 const emit = defineEmits<{ update: [color: Color] }>()
 
-const displayColor = computed(() => resolvedColor ?? color)
-const model = useColorModel({
-  color: displayColor,
-  onUpdate: (updated) => emit('update', updated)
+const { hex, updateHex } = useColorModel({
+  color: () => resolvedColor ?? color,
+  onUpdate: (next) => emit('update', next)
 })
-const tooltip = computed(() => (variableName ? `${variableName} · #${model.hex.value}` : undefined))
 </script>
 
 <template>
   <BindingPill
     v-if="variableName || unavailableLabel"
     class="min-w-0 flex-1"
+    :unresolved="Boolean(unavailableLabel)"
     :label="variableName ?? unavailableLabel ?? label"
-    :unresolved="!!unavailableLabel"
-    :tooltip="unavailableLabel ?? tooltip"
+    :tooltip="unavailableLabel ?? `${variableName}: #${hex}`"
   />
   <input
     v-else
-    :aria-label="label"
+    class="min-w-0 flex-1 border-none bg-transparent font-mono text-2xs text-surface outline-none"
     data-property="color-hex"
-    class="min-w-0 flex-1 border-none bg-transparent font-mono text-[11px] text-surface outline-none"
-    :value="model.hex.value"
     maxlength="6"
-    @focus="selectTarget($event)"
-    @change="model.updateHex(inputValue($event))"
+    :aria-label="label"
+    :value="hex"
+    @focus="selectTarget"
+    @change="updateHex(inputValue($event))"
   />
 </template>

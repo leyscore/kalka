@@ -1,379 +1,162 @@
-/**
- * Adapter: tool definitions → Vercel AI SDK `tool()` objects.
- *
- * Consumes native tool input schemas and wraps execution with FigmaAPI instantiation.
- */
+/** Hands Kalka's tools to the Vercel AI SDK, bound to whichever document the caller works on. */
 
 // eslint-disable-next-line kalka/no-mixed-case-acronym-identifiers -- Upstream export spelling.
 import { toStandardJsonSchema as toStandardJSONSchema } from '@valibot/to-json-schema'
 import type { JSONValue, ToolResultPart, ToolSet, tool as createTool } from 'ai'
 
 import type { FigmaAPI } from '#core/figma-api'
+import { messageOf } from '#core/tools/layers'
+import { isToolExposed, toolInputFor, type ToolDef } from '#core/tools/schema'
 
-import { isToolExposed, toolInputFor, type ToolDef } from './schema'
+type ToolArgs = Record<string, unknown>
+type ToolCall = { toolCallId: string }
+type ModelOutput = ToolResultPart['output']
 
-export interface ToolLogEntry {
-  tool: string
-  args: Record<string, unknown>
+interface ToolOutcome {
   result: unknown
+  /** What went wrong, as the model hears it. */
   error?: string
-  /** What the tool threw, kept for diagnostics; the model gets only `error`. */
+  /** What the tool threw, which the model does not get. */
   cause?: unknown
+}
+
+/** One finished call, for diagnostics. */
+export interface ToolLogEntry extends ToolOutcome {
+  tool: string
+  mutates: boolean
+  args: ToolArgs
+  /** When the call began, and how long it took, in milliseconds. */
   timestamp: number
   durationMs: number
-  mutates: boolean
-  /** For mutating tools: snapshot of target node props before execution */
-  nodeBefore?: Record<string, unknown>
-  /** For mutating tools: snapshot of target node props after execution */
-  nodeAfter?: Record<string, unknown>
-  /** Props that didn't change despite the tool reporting success */
-  unchangedProps?: string[]
-  /** True when this exact tool+args combo was already called in the session */
-  isDuplicate?: boolean
 }
 
-export interface ToolDebugLog {
-  entries: ToolLogEntry[]
-  /** Detect repeated tool calls with identical args */
-  duplicates: Array<{
-    tool: string
-    args: Record<string, unknown>
-    count: number
-  }>
-  /** Entries where mutating tool succeeded but node didn't change */
-  noopMutations: ToolLogEntry[]
-  /** Total bytes of tool results sent to model (rough token proxy) */
-  totalResultBytes: number
-}
-
-export interface StepBudget {
-  current: number
-  max: number
-}
+/** How many steps a reply has taken, of how many it may take. */
+export type StepBudget = Record<'current' | 'max', number>
 
 export interface AIAdapterOptions {
+  /** The document of the call about to run. */
   getFigma: () => FigmaAPI
+  /** Runs the tool in place of `def.execute`. */
+  executeTool?: (def: ToolDef, figma: FigmaAPI, args: ToolArgs, call: ToolCall) => Promise<unknown>
+  /** With it, a result warns the model when few steps are left. */
+  getStepBudget?: () => StepBudget
   onBeforeExecute?: (def: ToolDef) => void
-  executeTool?: (
-    def: ToolDef,
-    figma: FigmaAPI,
-    args: Record<string, unknown>,
-    call: { toolCallId: string }
-  ) => Promise<unknown>
-  onAfterExecute?: (def: ToolDef) => Promise<void> | void
+  /** Gets the layers that a tool says it changed. */
   onFlashNodes?: (nodeIds: string[]) => void
   onToolLog?: (entry: ToolLogEntry) => void
-  getStepBudget?: () => StepBudget
+  /** Called last, whether the tool worked or threw. */
+  onAfterExecute?: (def: ToolDef) => Promise<void> | void
 }
 
-const STEP_WARNING_THRESHOLD = 5
-
-function appendStepWarning(result: unknown, budget: StepBudget): unknown {
-  const remaining = budget.max - budget.current
-  if (remaining > STEP_WARNING_THRESHOLD) return result
-  const warning = `⚠ ${remaining} steps remaining out of ${budget.max}. Wrap up: finish critical fixes, skip polish. User can send "continue" for more steps.`
-  if (result && typeof result === 'object' && !Array.isArray(result)) {
-    return { ...result, _warning: warning }
-  }
-  return { result, _warning: warning }
-}
-
-function extractIdsFromArray(arr: unknown[]): string[] {
-  const ids: string[] = []
-  for (const item of arr) {
-    if (item && typeof item === 'object' && 'id' in item && typeof item.id === 'string') {
-      ids.push(item.id)
-    }
-  }
-  return ids
-}
-
-function extractNodeIds(result: unknown): string[] {
-  if (!result || typeof result !== 'object') return []
-  if ('deleted' in result && typeof result.deleted === 'string') return []
-  const ids: string[] = []
-  if ('id' in result && typeof result.id === 'string') ids.push(result.id)
-  if ('selection' in result && Array.isArray(result.selection))
-    ids.push(...extractIdsFromArray(result.selection))
-  if ('results' in result && Array.isArray(result.results))
-    ids.push(...extractIdsFromArray(result.results))
-  return ids
-}
-
-function captureNodeSnapshot(
-  figma: FigmaAPI,
-  args: Record<string, unknown>
-): Record<string, unknown> | undefined {
-  const targetId = args.id as string | undefined
-  if (!targetId) return undefined
-  const raw = figma.graph.getNode(targetId)
-  if (!raw) return undefined
-  return Object.fromEntries(Object.entries(structuredClone(raw)))
-}
-
-function emitToolLog(
-  options: AIAdapterOptions,
-  def: ToolDef,
-  args: Record<string, unknown>,
-  startTime: number,
-  figma: FigmaAPI,
-  nodeBefore: Record<string, unknown> | undefined,
-  execResult: unknown,
-  failure?: { error: string; cause: unknown }
-): void {
-  if (!options.onToolLog) return
-
-  let nodeAfter: Record<string, unknown> | undefined
-  let unchangedProps: string[] | undefined
-
-  if (def.mutates && !failure) {
-    nodeAfter = captureNodeSnapshot(figma, args)
-    if (nodeBefore && nodeAfter) {
-      unchangedProps = detectUnchangedProps(def.name, args, nodeBefore, nodeAfter)
-    }
-  }
-
-  options.onToolLog({
-    tool: def.name,
-    args,
-    result: execResult,
-    error: failure?.error,
-    cause: failure?.cause,
-    timestamp: startTime,
-    durationMs: Date.now() - startTime,
-    mutates: !!def.mutates,
-    nodeBefore,
-    nodeAfter,
-    unchangedProps: unchangedProps?.length ? unchangedProps : undefined
-  })
-}
-
-/** Most tools report a failure by returning `{ error }` rather than throwing. */
-function returnedError(result: unknown): string | undefined {
-  if (typeof result !== 'object' || result === null || !('error' in result)) return undefined
-  return typeof result.error === 'string' ? result.error : undefined
-}
-
-type ImageFile = { base64: string; mimeType: string }
-
-function isImageOutput(output: unknown): output is ImageFile & { [key: string]: unknown } {
-  return (
-    typeof output === 'object' &&
-    output !== null &&
-    'base64' in output &&
-    typeof output.base64 === 'string' &&
-    'mimeType' in output &&
-    typeof output.mimeType === 'string' &&
-    output.mimeType.startsWith('image/')
-  )
-}
-
+/** The SDK comes as an argument, so that Core does not load it for callers without a chat. */
 export function toolsToAI(
   tools: ToolDef[],
   options: AIAdapterOptions,
-  deps: {
-    tool: typeof createTool
-  }
+  sdk: { tool: typeof createTool }
 ): ToolSet {
-  const { tool } = deps
-  const result: ToolSet = {}
-
+  const set: ToolSet = {}
   for (const def of tools) {
     if (!isToolExposed(def, 'ai')) continue
-    const toolOpts: Record<string, unknown> = {
+    const definition = {
       description: def.description,
       inputSchema: toStandardJSONSchema(toolInputFor(def, 'ai')),
-      execute: async (args: Record<string, unknown>, { toolCallId }: { toolCallId: string }) => {
-        const startTime = Date.now()
-        const figma = options.getFigma()
-        const nodeBefore =
-          def.mutates && options.onToolLog ? captureNodeSnapshot(figma, args) : undefined
-
-        options.onBeforeExecute?.(def)
-        try {
-          let execResult = options.executeTool
-            ? await options.executeTool(def, figma, args, { toolCallId })
-            : await def.execute(figma, args)
-          if (def.mutates && options.onFlashNodes) {
-            const ids = extractNodeIds(execResult)
-            if (ids.length > 0) options.onFlashNodes(ids)
-          }
-          const error = returnedError(execResult)
-          emitToolLog(
-            options,
-            def,
-            args,
-            startTime,
-            figma,
-            nodeBefore,
-            execResult,
-            error === undefined ? undefined : { error, cause: undefined }
-          )
-          if (options.getStepBudget) {
-            execResult = appendStepWarning(execResult, options.getStepBudget())
-          }
-          return execResult
-        } catch (err) {
-          const errorMsg = err instanceof Error ? err.message : String(err)
-          emitToolLog(options, def, args, startTime, figma, nodeBefore, null, {
-            error: errorMsg,
-            cause: err
-          })
-          return { error: errorMsg }
-        } finally {
-          await options.onAfterExecute?.(def)
-        }
-      }
+      toModelOutput: ({ output }: { output: unknown }) => modelOutput(output),
+      execute: (args: ToolArgs, call: ToolCall) => runForModel(def, options, args, call)
     }
-
-    // Image results reach the model as files, with their metadata as text. Typed against the
-    // SDK, because a shape it does not know fails the next step's prompt validation.
-    toolOpts.toModelOutput = ({ output }: { output: unknown }): ToolResultPart['output'] => {
-      if (isImageOutput(output)) {
-        const { base64, mimeType, images, ...metadata } = output
-        const more: ImageFile[] = Array.isArray(images) ? images.filter(isImageOutput) : []
-        const files = [{ base64, mimeType }, ...more].map((image) => ({
-          type: 'file' as const,
-          mediaType: image.mimeType,
-          data: { type: 'data' as const, data: image.base64 }
-        }))
-        return Object.keys(metadata).length > 0
-          ? {
-              type: 'content',
-              value: [{ type: 'text', text: JSON.stringify(metadata) }, ...files]
-            }
-          : { type: 'content', value: files }
-      }
-      return { type: 'json', value: output as JSONValue }
-    }
-
-    result[def.name] = tool(toolOpts as never)
+    set[def.name] = sdk.tool(definition as never)
   }
+  return set
+}
 
-  return result
+/** Runs one call. A tool that throws gives the model an `{ error }` it can recover from. */
+async function runForModel(
+  def: ToolDef,
+  options: AIAdapterOptions,
+  args: ToolArgs,
+  { toolCallId }: ToolCall
+): Promise<unknown> {
+  const timestamp = Date.now()
+  const figma = options.getFigma()
+  const log = (outcome: ToolOutcome) =>
+    options.onToolLog?.({
+      tool: def.name,
+      args,
+      ...outcome,
+      timestamp,
+      durationMs: Date.now() - timestamp,
+      mutates: Boolean(def.mutates)
+    })
+
+  options.onBeforeExecute?.(def)
+  try {
+    const result = options.executeTool
+      ? await options.executeTool(def, figma, args, { toolCallId })
+      : await def.execute(figma, args)
+    const changed = def.mutates ? layersReported(result) : []
+    if (changed.length > 0) options.onFlashNodes?.(changed)
+    log({ result, error: errorReported(result), cause: undefined })
+    return options.getStepBudget ? withStepWarning(result, options.getStepBudget()) : result
+  } catch (cause) {
+    const error = messageOf(cause)
+    log({ result: null, error, cause })
+    return { error }
+  } finally {
+    await options.onAfterExecute?.(def)
+  }
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null
+
+/** Most tools return `{ error }` for a failure the caller can act on. */
+function errorReported(result: unknown): string | undefined {
+  return isObject(result) && typeof result.error === 'string' ? result.error : undefined
+}
+
+/** The layers a result names: its own `id`, then those of `selection` and `results`. */
+function layersReported(result: unknown): string[] {
+  if (!isObject(result) || typeof result.deleted === 'string') return []
+  const named = [result, result.selection, result.results].flat()
+  return named.flatMap((entry) =>
+    isObject(entry) && typeof entry.id === 'string' ? [entry.id] : []
+  )
+}
+
+const FEW_STEPS = 5
+
+/** Tells the model to wrap up once it has few steps left. */
+function withStepWarning(result: unknown, { current, max }: StepBudget): unknown {
+  const remaining = max - current
+  if (remaining > FEW_STEPS) return result
+  const _warning = `⚠ ${remaining} steps remaining out of ${max}. Wrap up: finish critical fixes, skip polish. User can send "continue" for more steps.`
+  return isObject(result) && !Array.isArray(result) ? { ...result, _warning } : { result, _warning }
+}
+
+type Picture = { base64: string; mimeType: string }
+
+function isPicture(value: unknown): value is Picture & Record<string, unknown> {
+  return (
+    isObject(value) &&
+    typeof value.base64 === 'string' &&
+    typeof value.mimeType === 'string' &&
+    value.mimeType.startsWith('image/')
+  )
 }
 
 /**
- * Map from tool arg names to the SceneNode property they affect.
- * Only needed where the arg name differs from the node prop name.
+ * Pictures reach the model as files, with the rest of the result as text before them. The return
+ * type is the SDK's own: a shape it does not know fails the validation of the next prompt.
  */
-const ARG_TO_NODE_PROP: Record<string, string> = {
-  color: 'fills',
-  corner_radius: 'cornerRadius',
-  font_size: 'fontSize',
-  font_weight: 'fontWeight',
-  text: 'text',
-  visible: 'visible',
-  opacity: 'opacity',
-  direction: 'layoutMode',
-  spacing: 'itemSpacing',
-  name: 'name',
-  rotation: 'rotation',
-  value: 'opacity',
-  mode: 'blendMode'
-}
+function modelOutput(output: unknown): ModelOutput {
+  if (!isPicture(output)) return { type: 'json', value: output as JSONValue }
 
-/** Args that are parameters to the tool, not node properties to track */
-const SKIP_ARGS: Partial<Record<string, Set<string>>> = {
-  // Every set_effects argument describes the effect it adds, none a property of the layer.
-  set_effects: new Set([
-    'type',
-    'replace',
-    'color',
-    'offset_x',
-    'offset_y',
-    'radius',
-    'spread',
-    'progressive',
-    'start_radius',
-    'start_x',
-    'start_y',
-    'end_x',
-    'end_y',
-    'noise_type',
-    'secondary_color',
-    'noise_size',
-    'density',
-    'opacity',
-    'clip_to_shape',
-    'refraction',
-    'depth',
-    'light_angle',
-    'light_intensity',
-    'dispersion'
-  ]),
-  set_fill: new Set(['type', 'color']),
-  set_stroke: new Set(['type', 'color']),
-  set_layout: new Set([
-    'align',
-    'counter_align',
-    'padding',
-    'padding_horizontal',
-    'padding_vertical'
-  ])
-}
-
-function detectUnchangedProps(
-  toolName: string,
-  args: Record<string, unknown>,
-  before: Record<string, unknown>,
-  after: Record<string, unknown>
-): string[] {
-  const skipSet = SKIP_ARGS[toolName]
-  const unchanged: string[] = []
-  for (const [argKey, argVal] of Object.entries(args)) {
-    if (argKey === 'id' || argVal === undefined) continue
-    if (skipSet?.has(argKey)) continue
-    const nodeProp = ARG_TO_NODE_PROP[argKey] ?? argKey
-    const beforeVal = before[nodeProp]
-    const afterVal = after[nodeProp]
-    if (beforeVal !== undefined && afterVal !== undefined) {
-      const bStr = JSON.stringify(beforeVal)
-      const aStr = JSON.stringify(afterVal)
-      if (bStr === aStr) {
-        unchanged.push(nodeProp)
-      }
-    }
-  }
-  return unchanged
-}
-
-export function buildDebugLog(entries: ToolLogEntry[]): ToolDebugLog {
-  const callCounts = new Map<
-    string,
-    { args: Record<string, unknown>; count: number; mutates: boolean }
-  >()
-  const noopMutations: ToolLogEntry[] = []
-  let totalResultBytes = 0
-
-  for (const entry of entries) {
-    totalResultBytes += JSON.stringify(entry.result ?? '').length
-
-    const key = `${entry.tool}:${JSON.stringify(entry.args)}`
-    const existing = callCounts.get(key)
-    if (existing) {
-      existing.count++
-      if (entry.mutates) entry.isDuplicate = true
-    } else {
-      callCounts.set(key, {
-        args: entry.args,
-        count: 1,
-        mutates: entry.mutates
-      })
-    }
-
-    if (entry.mutates && !entry.error && entry.unchangedProps?.length) {
-      noopMutations.push(entry)
-    }
-  }
-
-  const duplicates: ToolDebugLog['duplicates'] = []
-  for (const [key, { args, count, mutates }] of callCounts) {
-    if (count > 1 && mutates) {
-      const tool = key.split(':')[0]
-      duplicates.push({ tool, args, count })
-    }
-  }
-
-  return { entries, duplicates, noopMutations, totalResultBytes }
+  const { base64, mimeType, images, ...details } = output
+  const others = Array.isArray(images) ? images.filter(isPicture) : []
+  const files = [{ base64, mimeType }, ...others].map((picture) => ({
+    type: 'file' as const,
+    mediaType: picture.mimeType,
+    data: { type: 'data' as const, data: picture.base64 }
+  }))
+  const text = { type: 'text' as const, text: JSON.stringify(details) }
+  return { type: 'content', value: Object.keys(details).length > 0 ? [text, ...files] : files }
 }

@@ -1,11 +1,20 @@
-import { twirl } from 'twirlwind'
-
-import type { DesignDocument, DesignElement, DesignNode, DesignText } from '../types'
+import type { DesignDocument, DesignElement, DesignNode } from '../types'
+import {
+  attributeWords,
+  escapeAttribute,
+  escapeText,
+  isFlag,
+  isVoidTag,
+  joinClasses
+} from './markup-text'
 import { childIndent, indentsChildren } from './pretty'
+import { styleToCSS } from './sharing'
+import { styleUtilities } from './utilities/names'
 
 export interface SerializeHTMLOptions {
+  /** Where an element's own style goes: its `style` attribute, or utilities in its `class`. */
   style?: 'inline' | 'tailwind'
-  /** Custom properties declared in `@theme`; a `var()` naming one becomes its utility. */
+  /** The theme's tokens, which a utility can use by name instead of through `var()`. */
   themeVariables?: readonly string[]
   /** One element per line, indented by depth, where whitespace leaves the rendering alone. */
   pretty?: boolean
@@ -13,132 +22,74 @@ export interface SerializeHTMLOptions {
   depth?: number
 }
 
-export const VOID_ELEMENTS = new Set([
-  'area',
-  'base',
-  'br',
-  'col',
-  'embed',
-  'hr',
-  'img',
-  'input',
-  'link',
-  'meta',
-  'param',
-  'source',
-  'track',
-  'wbr'
-])
+/** Writes nodes into one string, piece by piece, so nesting never copies what is inside again. */
+class HTMLWriter {
+  /** Every class written so far. */
+  readonly classes = new Set<string>()
+  readonly #out: string[] = []
+  readonly #themeVariables: readonly string[] | null
 
-export function splitWhitespace(value: string): string[] {
-  const parts: string[] = []
-  let current = ''
-  for (const char of value) {
-    if (char === ' ' || char === '\n' || char === '\t' || char === '\r' || char === '\f') {
-      if (current.length > 0) parts.push(current)
-      current = ''
-    } else {
-      current += char
+  constructor({ style, themeVariables = [] }: SerializeHTMLOptions) {
+    this.#themeVariables = style === 'tailwind' ? themeVariables : null
+  }
+
+  /** An element's attributes with its style in the form this writer gives it. */
+  #attributes(element: DesignElement): Record<string, string | undefined> {
+    const { attrs } = element
+    if (this.#themeVariables) {
+      const utilities = styleUtilities(element.inlineStyle ?? {}, this.#themeVariables)
+      if (utilities.length === 0) return attrs
+      return { ...attrs, style: undefined, class: joinClasses(attrs.class, utilities.join(' ')) }
     }
+    const css = element.inlineStyle ? styleToCSS(element.inlineStyle) : ''
+    return css ? { ...attrs, style: css } : attrs
   }
-  if (current.length > 0) parts.push(current)
-  return parts
-}
 
-export function escapeText(value: string): string {
-  // HTML has no null character, so a text that holds one is written without it.
-  const written = value.includes('\0') ? value.replaceAll('\0', '') : value
-  return written.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
-}
-
-/** Attributes that mean something by being there, such as an open `<details>`. */
-const BOOLEAN_ATTRIBUTES = new Set([
-  'open',
-  'hidden',
-  'disabled',
-  'checked',
-  'selected',
-  'readonly',
-  'required',
-  'multiple',
-  'inert'
-])
-
-export function escapeAttr(value: string): string {
-  return escapeText(value).replaceAll('"', '&quot;')
-}
-
-function serializeText(node: DesignText): string {
-  return escapeText(node.text)
-}
-
-function serializeStyle(node: DesignElement): string | undefined {
-  if (!node.inlineStyle || Object.keys(node.inlineStyle).length === 0) return undefined
-  return Object.entries(node.inlineStyle)
-    .filter(([, value]) => value !== '')
-    .map(([property, value]) => `${property}: ${value}`)
-    .join('; ')
-}
-
-export function serializeTailwindClasses(
-  node: DesignElement,
-  themeVariables: readonly string[] = []
-): string | undefined {
-  const style = serializeStyle(node)
-  if (!style) return undefined
-  const className = twirl(style, { theme: { variables: themeVariables } })
-  return className.length > 0 ? className : undefined
-}
-
-export function mergeClassNames(...values: Array<string | undefined>): string | undefined {
-  const className = values
-    .flatMap((value) => (value ? splitWhitespace(value) : []))
-    .map((value) => value.trim())
-    .filter((value) => value.length > 0)
-    .join(' ')
-  return className.length > 0 ? className : undefined
-}
-
-function serializeAttrs(node: DesignElement, options: SerializeHTMLOptions): string {
-  const style = serializeStyle(node)
-  const tailwindClass =
-    options.style === 'tailwind'
-      ? serializeTailwindClasses(node, options.themeVariables)
-      : undefined
-  const attrsWithoutStyle = { ...node.attrs }
-  delete attrsWithoutStyle.style
-  const sourceAttrs = options.style === 'tailwind' && tailwindClass ? attrsWithoutStyle : node.attrs
-  const attrs: Record<string, string | undefined> = { ...sourceAttrs }
-  if (tailwindClass) attrs.class = mergeClassNames(node.attrs.class, tailwindClass)
-  if (style && options.style !== 'tailwind') attrs.style = style
-  const serialized = Object.entries(attrs)
-    .filter(
-      (entry): entry is [string, string] =>
-        typeof entry[1] === 'string' && (entry[1] !== '' || BOOLEAN_ATTRIBUTES.has(entry[0]))
-    )
-    .map(([name, value]) => (value === '' ? name : `${name}="${escapeAttr(value)}"`))
-
-  if (serialized.length === 0) return ''
-  return ` ${serialized.join(' ')}`
-}
-
-function serializeElement(
-  node: DesignElement,
-  options: SerializeHTMLOptions,
-  depth: number
-): string {
-  // SVG names such as `linearGradient` keep their case, as an SVG parser needs them.
-  const tagName = node.tagName
-  const attrs = serializeAttrs(node, options)
-  if (VOID_ELEMENTS.has(tagName.toLowerCase())) return `<${tagName}${attrs}>`
-  if (options.pretty && indentsChildren(node)) {
-    const children = node.children.map(
-      (child) => childIndent(depth + 1) + serializeNode(child, options, depth + 1)
-    )
-    return `<${tagName}${attrs}>${children.join('')}${childIndent(depth)}</${tagName}>`
+  #open(element: DesignElement): void {
+    // The name keeps its case, which SVG has in `linearGradient` and others.
+    this.#out.push('<', element.tagName)
+    for (const [name, value] of Object.entries(this.#attributes(element))) {
+      if (value && name === 'class')
+        for (const word of attributeWords(value)) this.classes.add(word)
+      if (value) this.#out.push(' ', name, '="', escapeAttribute(value), '"')
+      else if (value === '' && isFlag(name)) this.#out.push(' ', name)
+    }
+    this.#out.push('>')
   }
-  const flat = { ...options, pretty: false }
-  return `<${tagName}${attrs}>${node.children.map((child) => serializeNode(child, flat)).join('')}</${tagName}>`
+
+  /** CSS goes in a page as it is, where `>` is no reference; it can hold no end tag. */
+  #sheet({ children }: DesignElement): void {
+    for (const child of children)
+      if (child.type === 'text') this.#out.push(child.text.replaceAll(/<\/(?=style)/gi, '<\\/'))
+  }
+
+  breakLine(depth: number): void {
+    this.#out.push(childIndent(depth))
+  }
+
+  /** Writes a node; at a `depth`, its boxes go on lines of their own below it. */
+  write(node: DesignNode, depth?: number): void {
+    if (node.type === 'text') {
+      this.#out.push(escapeText(node.text))
+      return
+    }
+    this.#open(node)
+    if (isVoidTag(node.tagName)) return
+    const indented = depth !== undefined && indentsChildren(node)
+    const inner = indented ? depth + 1 : undefined
+    if (node.tagName === 'style') this.#sheet(node)
+    else
+      for (const child of node.children) {
+        if (inner !== undefined) this.breakLine(inner)
+        this.write(child, inner)
+      }
+    if (indented) this.breakLine(depth)
+    this.#out.push('</', node.tagName, '>')
+  }
+
+  toString(): string {
+    return this.#out.join('')
+  }
 }
 
 export function serializeNode(
@@ -146,19 +97,25 @@ export function serializeNode(
   options: SerializeHTMLOptions = {},
   depth = 0
 ): string {
-  return node.type === 'text' ? serializeText(node) : serializeElement(node, options, depth)
+  const writer = new HTMLWriter(options)
+  writer.write(node, options.pretty ? depth : undefined)
+  return writer.toString()
 }
 
-export function serializeHTML(
-  document: DesignDocument,
+/** A document as HTML, and the classes in it, which a stylesheet made for it has to cover. */
+export function writeHTML(
+  { children, tokens }: DesignDocument,
   options: SerializeHTMLOptions = {}
-): string {
-  const resolved: SerializeHTMLOptions = {
-    ...options,
-    themeVariables: options.themeVariables ?? document.tokens?.themeVariables()
+): { html: string; classes: string[] } {
+  const { pretty, depth = 0, themeVariables = tokens?.themeVariables() } = options
+  const writer = new HTMLWriter({ ...options, themeVariables })
+  for (const [index, node] of children.entries()) {
+    if (pretty && index > 0) writer.breakLine(depth)
+    writer.write(node, pretty ? depth : undefined)
   }
-  const depth = options.depth ?? 0
-  return document.children
-    .map((node) => serializeNode(node, resolved, depth))
-    .join(options.pretty ? childIndent(depth) : '')
+  return { html: writer.toString(), classes: [...writer.classes] }
+}
+
+export function serializeHTML(document: DesignDocument, options?: SerializeHTMLOptions): string {
+  return writeHTML(document, options).html
 }

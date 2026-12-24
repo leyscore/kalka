@@ -1,7 +1,8 @@
 import type { SceneNode } from '@kalka/scene-graph'
-import { borderInset, mergedStyle, pickStyle } from '@kalka/scene-graph/css-model'
+import { mergedStyle, pickStyle } from '@kalka/scene-graph/css-model'
 
 import type { DesignElement, DesignNode, DesignStyleDeclaration, LayoutBox } from '../types'
+import { isOneLine, roomyWidth } from './text-box'
 
 /**
  * Import from a measured render: where a browser laid each element out is known, so layers the
@@ -40,7 +41,8 @@ export function isNotRendered(node: DesignNode): boolean {
  * no margins, so a child with margins is placed by measure instead, and with it its siblings.
  */
 export function keepsAutoLayout(node: SceneNode, element: DesignElement): boolean {
-  if (node.layoutMode === 'NONE' || !element.layoutBox) return node.layoutMode !== 'NONE'
+  if (node.layoutMode === 'NONE') return false
+  if (!element.layoutBox && node.writtenElement === null) return true
   return element.children.every(
     (child) => child.type === 'text' || isOutOfFlow(child) || !hasMargins(child)
   )
@@ -54,15 +56,23 @@ export function placementOf(
 ): Placement | undefined {
   if (!parentBox) return undefined
   const byMeasure = parent.layoutMode === 'NONE' || (child.type === 'element' && isOutOfFlow(child))
-  // A border that takes room is drawn as one, and CSS places a child from inside it.
-  return {
-    parentBox: {
-      ...parentBox,
-      x: parentBox.x + borderInset(parent, 'left'),
-      y: parentBox.y + borderInset(parent, 'top')
-    },
-    byMeasure
-  }
+  return { parentBox, byMeasure }
+}
+
+/**
+ * Gives a layer its auto layout places the place the browser laid it out at, which it has until
+ * that layout runs. A page kept as its code runs none: the canvas reads its places once it shows
+ * it, which may be long after something else asks for them.
+ */
+export function placeInFlow(node: SceneNode, box: LayoutBox, { parentBox }: Placement): void {
+  node.x = box.x - parentBox.x
+  node.y = box.y - parentBox.y
+  if (node.type !== 'TEXT') return
+  // Its box may be its words' alone, which the layer's lines go around.
+  node.y += (box.height - node.height) / 2
+  const spare = node.width - box.width
+  if (node.textAlignHorizontal === 'CENTER') node.x -= spare / 2
+  if (node.textAlignHorizontal === 'RIGHT') node.x -= spare
 }
 
 /** Puts a layer at the box the browser measured, at that size. */
@@ -70,19 +80,17 @@ export function placeAtMeasure(node: SceneNode, box: LayoutBox, placement: Place
   node.x = box.x - placement.parentBox.x
   node.y = box.y - placement.parentBox.y
   if (node.type === 'TEXT') {
-    const lineHeight = node.lineHeight ?? node.fontSize * 1.3
-    if (node.textAutoResize === 'WIDTH_AND_HEIGHT' && box.height < lineHeight * 1.5) {
-      // Loose text on one line takes the width of its words, so a font's slightly wider
-      // metrics cannot push its last word onto a line of its own.
+    const oneLine = isOneLine(node, box.height)
+    // Loose text on one line takes the width of its words, so a font's slightly wider metrics
+    // cannot push its last word onto a line of its own.
+    if (oneLine && node.textAutoResize === 'WIDTH_AND_HEIGHT') {
       node.height = box.height
       return
     }
-    // A block's text wraps where the browser wrapped it: on one line with a little room, so a
-    // slightly wider font cannot wrap its last word; over several at its width, rounded up, so
-    // it wraps there and a fraction of a pixel cannot wrap its widest line.
-    node.width =
-      box.height < lineHeight * 1.5 ? Math.ceil(box.width * 1.01) + 1 : Math.ceil(box.width) + 1
-    // The room added goes where the words leave it, so they stay where the browser drew them.
+    // A block's text wraps where the browser wrapped it. One line gets a little more room, as
+    // that is all that keeps its last word from wrapping.
+    node.width = roomyWidth(oneLine ? box.width * 1.01 : box.width)
+    // That room goes where the words leave it, so they stay where the browser drew them.
     const added = node.width - box.width
     if (node.textAlignHorizontal === 'CENTER') node.x -= added / 2
     if (node.textAlignHorizontal === 'RIGHT') node.x -= added
@@ -98,20 +106,14 @@ export function placeAtMeasure(node: SceneNode, box: LayoutBox, placement: Place
   }
 }
 
-/** Properties text takes from the element around it, without the element's own box. */
+/** What text takes from the element around it: how its words look, nothing of the element's box. */
 const TEXT_PROPERTIES = [
+  ...['family', 'size', 'style', 'weight'].map((trait) => `font-${trait}`),
+  ...['align', 'decoration-line', 'shadow', 'transform'].map((trait) => `text-${trait}`),
   'color',
   'direction',
-  'font-family',
-  'font-size',
-  'font-style',
-  'font-weight',
   'letter-spacing',
   'line-height',
-  'text-align',
-  'text-decoration-line',
-  'text-shadow',
-  'text-transform',
   'white-space'
 ]
 

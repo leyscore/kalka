@@ -4,13 +4,18 @@ import { tokenStylesheet } from '@kalka/dom-css/export'
 import {
   createDefaultNode,
   DEFAULT_INTER_VERSION,
+  doubleBlurRadii,
   generateId,
+  moveStylesToInternalPage,
   projectFontFiles,
   readProjectFontFiles,
   SceneGraph,
   type EnabledLibraryBinding,
   type SceneNode
 } from '@kalka/scene-graph'
+
+import { withEveryPage } from '#core/io/every-page'
+import { withPagesClosed } from '#core/io/pages-closed'
 
 import { imageFilePath, imageHashFromPath, imageSourceResolver } from './assets'
 import { readClassRules, reconcileClasses, stylesFile } from './classes'
@@ -27,7 +32,7 @@ import {
 import { readPageLayers } from './layers-read'
 import { artboardPositions, pageWriteContext, writePageHTML, writePageSteps } from './layers-write'
 import { parseProject, type Project, type SavedPage } from './project'
-import { decodeResidual, layerResidual, parseResidualAttribute } from './residual'
+import { decodeResidual, layerResidual, parseResidualAttribute, type Residual } from './residual'
 import { readTokensFile, tokensDocument } from './tokens-file'
 import { decodeValue, encodeValue } from './values'
 import { readVariables, savedCollections } from './variables'
@@ -115,20 +120,16 @@ function propsOf(residual: Record<string, unknown> | null) {
 function settings(graph: SceneGraph): NonNullable<Project['settings']> {
   const saved: NonNullable<Project['settings']> = {
     colorSpace: graph.documentColorSpace,
-    activeModes: Object.fromEntries(graph.activeMode)
+    activeModes: Object.fromEntries(graph.activeMode),
+    blurRadius: 'figma'
   }
   if (graph.enabledLibraries.size > 0) saved.libraries = encodeValue(graph.enabledLibraries)
   if (graph.interVersion !== DEFAULT_INTER_VERSION) saved.interVersion = graph.interVersion
-  if (graph.thumbnailNodeId && graph.nodes.has(graph.thumbnailNodeId))
+  if (graph.thumbnailNodeId && graph.hasNode(graph.thumbnailNodeId))
     saved.thumbnail = graph.thumbnailNodeId
   return saved
 }
 
-/**
- * The document as a Kalka folder: a page of HTML per page, `styles.css`, the variables as W3C
- * design tokens and the CSS variables they make, the images, the fonts it carries with their
- * licences, and `project.json` tying them together. Files come sorted by path, and saving an unchanged document writes the same bytes.
- */
 /** How a document is written when the caller shares its thread with a person at work. */
 export interface KalkaWriteOptions {
   /**
@@ -138,6 +139,12 @@ export interface KalkaWriteOptions {
    */
   pause?: () => Promise<void>
 }
+
+/** Lets the objects of the layers read so far go, which stay until a task ends. */
+const nextTask = () =>
+  new Promise<void>((resolve) => {
+    setTimeout(resolve, 0)
+  })
 
 async function pageHTML(
   graph: SceneGraph,
@@ -154,10 +161,16 @@ async function pageHTML(
   }
 }
 
+/**
+ * The document as a Kalka folder: a page of HTML per page, `styles.css`, the variables as W3C
+ * design tokens and the CSS variables they make, the images, the fonts it carries with their
+ * licences, and `project.json` tying them together. Files come sorted by path, and saving an unchanged document writes the same bytes.
+ */
 export async function writeKalkaFolder(
-  graph: SceneGraph,
+  source: SceneGraph,
   options: KalkaWriteOptions = {}
 ): Promise<KalkaFile[]> {
+  const graph = withPagesClosed(await withEveryPage(source), source)
   const files: KalkaFile[] = []
   const text = (path: string, content: string) =>
     files.push({ path, content: encoder.encode(content) })
@@ -165,11 +178,13 @@ export async function writeKalkaFolder(
   const context = pageWriteContext(graph)
   const pages = graph.getPages(true)
   const paths = pageFiles(pages)
-  const html: string[] = []
-  for (const page of pages) html.push(await pageHTML(graph, page, context, options.pause))
+  for (const [index, page] of pages.entries()) {
+    text(paths[index], await pageHTML(graph, page, context, options.pause))
+    // Only in a copy: someone could edit the document itself meanwhile.
+    if (graph !== source) await nextTask()
+  }
   await options.pause?.()
   const savedPages: SavedPage[] = pages.map((page, index) => {
-    text(paths[index], html[index])
     const artboards = [...artboardPositions(graph, page)].map(([id, { x, y }]) => ({ id, x, y }))
     const saved: SavedPage = { id: page.id, name: page.name, file: paths[index] }
     if (page.internalOnly) saved.internal = true
@@ -263,7 +278,8 @@ export function readKalkaFolder(files: ReadonlyMap<string, Uint8Array>): SceneGr
   })
   for (const page of graph.getPages(true)) graph.deleteNode(page.id)
   const root = graph.getNode(graph.rootId)
-  if (root && project.root.props) Object.assign(root, decodeResidual(project.root.props, root))
+  if (root && project.root.props)
+    graph.setNodeFieldsRaw(root.id, decodeResidual(project.root.props, root))
 
   for (const [path, bytes] of files) {
     const hash = imageHashFromPath(path)
@@ -274,21 +290,32 @@ export function readKalkaFolder(files: ReadonlyMap<string, Uint8Array>): SceneGr
   readVariables(graph, readTokensFile(textOf(TOKENS_FILE) ?? '{}'), project.variables ?? [])
   applySettings(graph, project.settings)
 
+  // The CSS of a page still draws the blurs it holds as it did; those in props need twice the radius.
+  const withFigmaBlurs = (residual: Residual): Residual => {
+    if (project.settings?.blurRadius === undefined) doubleBlurRadii(residual)
+    return residual
+  }
   const resolveImage = imageSourceResolver(graph.images)
   const classRules = readClassRules(textOf(STYLES_FILE))
   for (const saved of [...project.pages, ...unlistedPages(files, project)]) {
-    const html = textOf(saved.file)
+    // The page's bytes go to the parser as they are, which decodes them as `TextDecoder` does.
+    const html = files.get(saved.file)
     if (html === undefined) throw new Error(`A page is missing: ${saved.file}`)
     const page = addPage(graph, saved)
     readPageLayers(graph, page, html, {
       artboards: new Map((saved.artboards ?? []).map(({ id, x, y }) => [id, { x, y }])),
       resolveImage,
       classRules,
-      residual: (node, attrs) => {
-        return ATTR.props in attrs ? parseResidualAttribute(attrs[ATTR.props], node) : null
+      residual: (node, element) => {
+        if (element.props !== undefined) return withFigmaBlurs(decodeResidual(element.props, node))
+        return ATTR.props in element.attrs
+          ? withFigmaBlurs(parseResidualAttribute(element.attrs[ATTR.props], node))
+          : null
       }
     })
   }
   reconcileClasses(graph, classRules)
+  // Documents saved before styles had a page of their own kept them among a page's layers.
+  moveStylesToInternalPage(graph)
   return graph
 }

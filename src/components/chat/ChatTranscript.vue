@@ -1,154 +1,136 @@
 <script setup lang="ts">
 import type { ChatStatus, UIMessage } from 'ai'
 import { ScrollAreaRoot, ScrollAreaScrollbar, ScrollAreaThumb, ScrollAreaViewport } from 'reka-ui'
-import { computed, onMounted, provide, ref } from 'vue'
+import { computed, onMounted, useTemplateRef } from 'vue'
 
-import { useI18n } from '@kalka/vue'
+import { useAIMessages } from '@kalka/vue'
 
-import { attachmentsForMessage } from '@/app/ai/attachment/presentation/store'
-import type { AttachmentPresentation } from '@/app/ai/attachment/presentation/types'
+import { messageAttachments } from '@/app/ai/attachment/presentation/store'
+import { isAwaitingAgent, turnOffers, type MessagePresentation } from '@/app/ai/chat/transcript'
 import BrandSpinner from '@/components/brand/BrandSpinner.vue'
-import { CHAT_NODES_LIVE } from '@/components/chat/tool/context'
+import ChatMessage from '@/components/chat/ChatMessage.vue'
+import { provideLayersLive } from '@/components/chat/tool/context'
+import { useTailFollowing } from '@/components/chat/transcript/useTailFollowing'
 import { preloadMarkdownContent } from '@/components/markdown/lazy'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
-import AppPlaceholder from '@/components/ui/feedback/AppPlaceholder.vue'
+import { slotClasses } from '@/components/ui/styles'
+import { chatTranscriptTheme } from '@/theme/chat/transcript'
 
-import ChatMessage from './ChatMessage.vue'
-import { useScrollFollowing } from './transcript/useScrollFollowing'
-
+/** The conversation, kept at its latest words until the person scrolls away to read. */
 const {
-  messages,
-  status,
-  showContinue = false,
-  presentations,
   interactive = false,
+  messages,
   nodesLive = true,
+  presentations,
   reconnect = false,
-  reconnecting = false
+  status
 } = defineProps<{
   messages: UIMessage[]
   status: ChatStatus
-  showContinue?: boolean
-  presentations?: Record<string, { text?: string; attachments?: AttachmentPresentation[] }>
-  /** Offers regenerating the last reply, retrying an unanswered request, and editing the last request. */
+  /** Shows the actions of the last turn: regenerate, retry and edit. */
   interactive?: boolean
-  /** False for a conversation from another document: its layer IDs are not this document's. */
+  /** The last reply ran out of steps or time, so it can go on. */
+  showContinue?: boolean
+  presentations?: Record<string, MessagePresentation>
+  /**
+   * Turn off when showing a conversation from another document, whose layers cannot be selected
+   * here.
+   */
   nodesLive?: boolean
   /** The last message failed on an expired sign-in, so it offers Reconnect instead of Retry. */
   reconnect?: boolean
   reconnecting?: boolean
 }>()
+defineSlots<{
+  /** What a conversation that has not begun shows. */
+  empty?(): unknown
+}>()
 const emit = defineEmits<{
   continue: []
   regenerate: []
+  reconnect: []
+  review: []
   revert: [messageId: string]
   restore: [messageId: string]
-  review: []
   edit: [messageId: string, text: string]
-  reconnect: []
 }>()
-const { ai } = useI18n()
 
+const t = useAIMessages()
+const classes = slotClasses(chatTranscriptTheme())
 onMounted(preloadMarkdownContent)
-provide(
-  CHAT_NODES_LIVE,
-  computed(() => nodesLive)
-)
-const running = computed(() => status === 'submitted' || status === 'streaming')
-const isThinking = computed(() => {
-  if (!running.value) return false
-  const last = messages.at(-1)
-  if (!last || last.role !== 'assistant') return true
-  const part = last.parts.at(-1)
-  if (!part || part.type === 'step-start') return true
-  if ('toolCallId' in part && (part.state === 'output-available' || part.state === 'output-error'))
-    return true
-  return status === 'submitted'
+provideLayersLive(() => nodesLive)
+
+const awaiting = computed(() => isAwaitingAgent(messages, status))
+const settled = computed(() => status === 'ready' || status === 'error')
+const lastId = computed(() => messages.at(-1)?.id)
+const offers = computed(() => turnOffers(messages, interactive && settled.value))
+/** The editor only handles text, so a request with attachments cannot be edited. */
+const editableId = computed(() => {
+  const id = offers.value.edit
+  if (id === undefined || presentations?.[id]?.attachments?.length) return undefined
+  return messageAttachments.get(id)?.length ? undefined : id
 })
-const idle = computed(() => interactive && (status === 'ready' || status === 'error'))
-// A request that failed before any reply is the last message; it is retried, not an older reply.
-const lastMessage = computed(() => messages.at(-1))
-const lastRequest = computed(() => messages.findLast((m) => m.role === 'user'))
-/** Messages with attachments carry context a plain text edit would drop. */
-const editableRequestId = computed(() => {
-  const request = lastRequest.value
-  if (!request || presentations?.[request.id]?.attachments?.length) return undefined
-  return attachmentsForMessage(request.id).value.length > 0 ? undefined : request.id
+
+const scrollArea = useTemplateRef<{ viewportElement?: HTMLElement }>('scrollArea')
+const turns = useTemplateRef<HTMLElement>('turns')
+const { atEnd, followTail } = useTailFollowing({
+  viewport: () => scrollArea.value?.viewportElement,
+  content: turns,
+  sent: () => status === 'submitted'
 })
-const transcriptContent = ref<HTMLDivElement>()
-const viewportComponent = ref<{ viewportElement?: HTMLElement }>()
-const viewport = computed(() => viewportComponent.value?.viewportElement)
-const { arrivedState, resumeFollowing } = useScrollFollowing(
-  viewport,
-  transcriptContent,
-  computed(() => status === 'submitted')
-)
 </script>
 
 <template>
-  <ScrollAreaRoot class="relative min-h-0 flex-1">
-    <ScrollAreaViewport ref="viewportComponent" class="h-full px-3 py-3 [&>div]:h-full">
-      <AppPlaceholder
-        v-if="messages.length === 0"
-        data-test-id="chat-empty-state"
-        :label="ai.describeCreateOrChange"
-        :ui="{ root: 'h-full' }"
+  <ScrollAreaRoot :class="classes.root">
+    <ScrollAreaViewport ref="scrollArea" :class="classes.viewport">
+      <div
+        v-if="messages.length > 0"
+        ref="turns"
+        data-test-id="chat-messages"
+        :class="classes.turns"
       >
-        <template #icon>
-          <icon-hugeicons-message-circle class="size-5" />
-        </template>
-      </AppPlaceholder>
-
-      <!-- Messages -->
-      <div v-else ref="transcriptContent" data-test-id="chat-messages" class="flex flex-col gap-3">
         <ChatMessage
-          v-for="(msg, index) in messages"
-          :key="msg.id"
-          :message="msg"
-          :presentation="presentations?.[msg.id]"
-          :streaming="running && msg.role === 'assistant' && index === messages.length - 1"
-          :can-regenerate="idle && msg.id === lastMessage?.id && msg.role === 'assistant'"
-          :can-retry="idle && msg.id === lastMessage?.id && msg.role === 'user'"
-          :can-edit="idle && msg.id === editableRequestId"
-          :reconnect="reconnect && msg.id === lastMessage?.id"
+          v-for="message in messages"
+          :key="message.id"
+          :message="message"
+          :presentation="presentations?.[message.id]"
+          :streaming="!settled && message.role === 'assistant' && message.id === lastId"
+          :can-regenerate="message.id === offers.regenerate"
+          :can-retry="message.id === offers.retry"
+          :can-edit="message.id === editableId"
+          :reconnect="reconnect && message.id === lastId"
           :reconnecting="reconnecting"
           @regenerate="emit('regenerate')"
           @reconnect="emit('reconnect')"
-          @revert="emit('revert', msg.id)"
           @review="emit('review')"
-          @restore="emit('restore', msg.id)"
-          @edit="(text) => emit('edit', msg.id, text)"
+          @revert="emit('revert', message.id)"
+          @restore="emit('restore', message.id)"
+          @edit="emit('edit', message.id, $event)"
         />
-
-        <!-- Thinking indicator: shown when AI is working but no visible activity -->
-        <div
-          v-if="isThinking"
-          data-test-id="chat-typing-indicator"
-          class="flex items-center gap-2 px-1.5 py-1 text-[11px] text-muted"
-        >
+        <div v-if="awaiting" data-test-id="chat-typing-indicator" :class="classes.thinking">
           <BrandSpinner />
-          {{ ai.thinking }}
+          {{ t.thinking }}
         </div>
-
-        <!-- Continue button when step limit reached -->
-        <div v-if="showContinue" class="flex justify-center py-2">
-          <AppButton color="primary" variant="soft" shape="pill" @click="emit('continue')">
-            <template #leading><icon-hugeicons-play class="size-3" /></template>
-            {{ ai.continueChat }}
+        <div v-if="showContinue" :class="classes.continue">
+          <AppButton variant="soft" color="primary" shape="pill" @click="emit('continue')">
+            <template #leading><icon-hugeicons-play :class="classes.continueIcon" /></template>
+            {{ t.continueChat }}
           </AppButton>
         </div>
       </div>
+      <div v-else data-test-id="chat-empty-state" :class="classes.empty"><slot name="empty" /></div>
     </ScrollAreaViewport>
-    <ScrollAreaScrollbar orientation="vertical" class="flex w-1.5 touch-none p-px select-none">
-      <ScrollAreaThumb class="relative flex-1 rounded-full bg-muted/30" />
+    <ScrollAreaScrollbar orientation="vertical" :class="classes.scrollbar">
+      <ScrollAreaThumb :class="classes.scrollbarThumb" />
     </ScrollAreaScrollbar>
     <IconButton
-      v-if="messages.length && !arrivedState.bottom"
-      :label="ai.jumpToLatest"
-      class="absolute right-3 bottom-3 border border-float-border bg-float shadow-(--float-shadow) backdrop-blur-[28px]"
-      @click="resumeFollowing"
-      ><icon-hugeicons-arrow-down-01 class="size-4"
-    /></IconButton>
+      v-if="messages.length > 0 && !atEnd"
+      :class="classes.latest"
+      :label="t.jumpToLatest"
+      @click="followTail"
+    >
+      <icon-hugeicons-arrow-down-01 :class="classes.latestIcon" />
+    </IconButton>
   </ScrollAreaRoot>
 </template>

@@ -1,136 +1,96 @@
 import 'fake-indexeddb/auto'
-import { afterEach, expect, spyOn, test } from 'bun:test'
+import { afterEach, beforeEach, expect, test } from 'bun:test'
 
-import { readUIMessageStream, simulateReadableStream } from 'ai'
-import type { UIMessage } from 'ai'
-import { MockLanguageModelV4 } from 'ai/test'
+import { readUIMessageStream, type UIMessage } from 'ai'
 
-import { FigmaAPI } from '@kalka/core/figma-api'
-
+import { createToolLoopTransport } from '@/app/ai/chat/tool-loop'
 import { matchesRecordedStep, rebuildStepMessages } from '@/app/ai/chat/trace/rebuild'
 import { createRunRecorder } from '@/app/ai/chat/trace/recorder'
-import { createToolLoopTransport } from '@/app/ai/chat/transports'
+import type { RunTrace } from '@/app/ai/chat/trace/types'
 import { createAITools } from '@/app/ai/tools'
 import { aiToolOverrides } from '@/app/ai/tools/preferences'
-import * as figmaFactory from '@/app/automation/bridge/figma-factory'
-import { createEditorStore } from '@/app/editor/session/create'
 
 import { expectDefined } from '#tests/helpers/assert'
+import { openAgentDocument, type AgentDocument } from '#tests/helpers/chat/agent-document'
+import { calls, says, playedModel, scriptedModel, send } from '#tests/helpers/chat/scripted-model'
 import { memoryTraceStore } from '#tests/helpers/chat/trace-store'
-import { MOCK_USAGE } from '#tests/helpers/chat/usage'
 
-type StreamChunk =
-  Awaited<ReturnType<MockLanguageModelV4['doStream']>>['stream'] extends ReadableStream<infer Chunk>
-    ? Chunk
-    : never
+let document: AgentDocument
+beforeEach(() => {
+  document = openAgentDocument()
+  aiToolOverrides.value = { create_shape: true }
+})
+afterEach(() => document.close())
 
-const rectangle = (id: string, x: number): StreamChunk[] => [
-  {
-    type: 'tool-call',
-    toolCallId: id,
-    toolName: 'create_shape',
-    input: JSON.stringify({ type: 'RECTANGLE', x, y: 0, width: 10, height: 10 })
-  },
-  { type: 'finish', finishReason: { unified: 'tool-calls', raw: undefined }, usage: MOCK_USAGE }
-]
-
-const STEPS: StreamChunk[][] = [
-  rectangle('call-a', 0),
-  [
-    { type: 'reasoning-start', id: 'think' },
-    { type: 'reasoning-delta', id: 'think', delta: 'One more beside it.' },
-    { type: 'reasoning-end', id: 'think' },
-    ...rectangle('call-b', 20)
-  ],
-  [
-    { type: 'text-start', id: 'reply' },
-    { type: 'text-delta', id: 'reply', delta: 'Drew two rectangles.' },
-    { type: 'text-end', id: 'reply' },
-    { type: 'finish', finishReason: { unified: 'stop', raw: undefined }, usage: MOCK_USAGE }
-  ]
-]
-
-const previousTools = aiToolOverrides.value
-afterEach(() => {
-  aiToolOverrides.value = previousTools
+const said = (role: 'user' | 'assistant', id: string, text: string): UIMessage => ({
+  id,
+  role,
+  parts: [{ type: 'text', text }]
 })
 
-test('every recorded step rebuilds from the conversation to the request the model received', async () => {
-  const store = createEditorStore()
-  spyOn(figmaFactory, 'makeFigmaFromStore').mockImplementation((editor, pageId) => {
-    const api = new FigmaAPI(editor.graph)
-    api.currentPage = api.wrapNode(pageId ?? editor.state.currentPageId)
-    return api
-  })
-  store.preparationController.acknowledgePresentation(Number.MAX_SAFE_INTEGER)
-  aiToolOverrides.value = { create_shape: true }
+const drawAt = (x: number) =>
+  calls(`draw at ${x}`, 'create_shape', { type: 'RECTANGLE', x, y: 0, width: 10, height: 10 })
 
-  let call = 0
-  const model = new MockLanguageModelV4({
-    doStream: async () => ({
-      stream: simulateReadableStream<StreamChunk>({
-        initialDelayInMs: null,
-        chunkDelayInMs: null,
-        chunks: STEPS[call++] ?? []
-      })
-    })
-  })
-  const traces = memoryTraceStore()
-  const recorder = createRunRecorder(traces.store)
+/** A chat already under way in which the model draws, thinks and draws again, then concludes. */
+async function recordConversation() {
+  const answers = [
+    [drawAt(0)],
+    [...says('One more beside it.', 'reasoning'), drawAt(20)],
+    says('Drew two rectangles.')
+  ]
+  const { store, runs, assets } = memoryTraceStore()
+  const recorder = createRunRecorder(store)
   const transport = createToolLoopTransport({
-    store,
-    providerID: 'openai',
-    model,
-    effectiveModelID: 'test',
-    maxOutputTokens: 100,
-    thinkingLevel: () => 'default',
+    store: document.store,
+    ...playedModel(scriptedModel((request) => answers[request])),
     diagnosticContext: { sessionId: 'conversation', runId: 'run' },
     recorder
   })
-  const earlier: UIMessage[] = [
-    { id: 'first', role: 'user', parts: [{ type: 'text', text: 'Hello' }] },
-    { id: 'answer', role: 'assistant', parts: [{ type: 'text', text: 'Hi' }] },
-    { id: 'request', role: 'user', parts: [{ type: 'text', text: 'Draw two rectangles' }] }
+  const asked = [
+    said('user', 'greeting', 'Hello'),
+    said('assistant', 'answer', 'Hi'),
+    said('user', 'request', 'Draw two rectangles')
   ]
-  const stream = await transport.sendMessages({
-    trigger: 'submit-message',
-    chatId: 'conversation',
-    messageId: undefined,
-    abortSignal: undefined,
-    messages: earlier
-  })
   let reply: UIMessage | undefined
-  for await (const message of readUIMessageStream({ stream })) reply = message
+  for await (const latest of readUIMessageStream({ stream: await send(transport, asked) })) {
+    reply = latest
+  }
   await recorder.flush()
+  const run: RunTrace = expectDefined(runs.get('run'), 'the recorded run')
+  return { run, assets, conversation: [...asked, expectDefined(reply, 'the reply')] }
+}
 
-  const run = expectDefined(traces.runs.get('run'))
-  expect(run.outcome).toBe('completed')
-  expect(run.input).toEqual({ through: 'request', messages: 3 })
-  expect(run.steps.map((step) => step.response.finishReason)).toEqual([
-    'tool-calls',
-    'tool-calls',
-    'stop'
+test('a run records how it went, and what it told the model once', async () => {
+  const { run, assets } = await recordConversation()
+
+  expect(run).toMatchObject({
+    outcome: 'completed',
+    input: { through: 'request', messages: 3 }
+  })
+  const steps = run.steps.map(({ request, response }) => [request.messages, response.finishReason])
+  // Each step sends what the one before added: the call, and its result.
+  expect(steps).toEqual([
+    [3, 'tool-calls'],
+    [5, 'tool-calls'],
+    [7, 'stop']
   ])
-  expect(traces.assets.get(run.instructions)?.kind).toBe('instructions')
-  expect(traces.assets.get(expectDefined(run.tools))).toMatchObject({
+  expect(assets.get(run.instructions)?.kind).toBe('instructions')
+  expect(assets.get(expectDefined(run.tools, 'the tools it had'))).toMatchObject({
     kind: 'tools',
     tools: expect.arrayContaining([expect.objectContaining({ name: 'create_shape' })])
   })
+})
 
-  const conversation = [...earlier, expectDefined(reply)]
-  const tools = createAITools(store)
-  for (const step of run.steps) {
-    expect(await matchesRecordedStep(conversation, run, step.index, tools)).toBe(true)
-  }
-  expect(run.steps.map((step) => step.request.messages)).toEqual([3, 5, 7])
-  // A conversation that changed since no longer rebuilds to what was sent.
-  const edited = conversation.with(2, {
-    id: 'request',
-    role: 'user',
-    parts: [{ type: 'text', text: 'Draw three rectangles' }]
-  })
-  expect(await matchesRecordedStep(edited, run, 0, tools)).toBe(false)
-  // The last step saw both tool calls and their results.
+test('every step rebuilds from the conversation, as long as nothing in it changed', async () => {
+  const { run, conversation } = await recordConversation()
+  const tools = createAITools(document.store)
+  const rebuilds = (messages: UIMessage[]) =>
+    Promise.all(run.steps.map(({ index }) => matchesRecordedStep(messages, run, index, tools)))
+
+  expect(await rebuilds(conversation)).toEqual([true, true, true])
+  const reworded = conversation.with(2, said('user', 'request', 'Draw three rectangles'))
+  expect(await rebuilds(reworded)).toEqual([false, false, false])
+
   const last = await rebuildStepMessages(conversation, run, 2, tools)
-  expect(last.filter((message) => message.role === 'tool')).toHaveLength(2)
+  expect(last.filter(({ role }) => role === 'tool')).toHaveLength(2)
 })

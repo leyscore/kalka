@@ -11,147 +11,137 @@ import {
   onlineFontsEnabled,
   predownloadFallbackFonts,
   requestLocalFontAccess,
+  type DownloadedFontsSummary,
   type FontProviderSettings
 } from '@/app/editor/fonts'
-import type { DownloadedFontCacheSummary } from '@/app/editor/fonts/cache'
 
-type FontCacheSummary = DownloadedFontCacheSummary
-
+/** What the settings act on: the app's fonts, or stand-ins in a test. */
 export interface FontSettingsActions {
-  clearDownloadedFontCache: () => Promise<void>
-  downloadedFontCacheSummary: () => Promise<FontCacheSummary>
   localFontAccessState: () => LocalFontAccessState
-  predownloadFallbackFonts: () => Promise<unknown>
   requestLocalFontAccess: () => Promise<string[] | FontFamilyOption[]>
+  downloadedFontCacheSummary: () => Promise<DownloadedFontsSummary>
+  predownloadFallbackFonts: () => Promise<unknown>
+  clearDownloadedFontCache: () => Promise<void>
   onlineFontsEnabled: { value: boolean }
   fontProviderSettings: { value: FontProviderSettings }
 }
 
+/** The work under way, during which the buttons wait. */
 export type FontSettingsBusyAction = 'access' | 'download' | 'clear' | 'refresh'
 
-const defaultActions: FontSettingsActions = {
-  clearDownloadedFontCache,
-  downloadedFontCacheSummary,
+const APP_FONTS: FontSettingsActions = {
   localFontAccessState,
-  predownloadFallbackFonts,
   requestLocalFontAccess,
+  downloadedFontCacheSummary,
+  predownloadFallbackFonts,
+  clearDownloadedFontCache,
   onlineFontsEnabled,
   fontProviderSettings
 }
 
-export function useFontSettings(actions: FontSettingsActions = defaultActions) {
+const BYTES_PER_MB = 1024 * 1024
+
+/** Where fonts come from: the computer, the web and the fonts already downloaded. */
+export function useFontSettings(app: FontSettingsActions = APP_FONTS) {
   const { common, fonts } = useI18n()
-  const cacheCount = ref(0)
-  const cacheByteLength = ref(0)
-  const cacheUpdatedAt = ref<number | null>(null)
-  const accessState = ref(actions.localFontAccessState())
+  const accessState = ref(app.localFontAccessState())
+  const cache = ref<DownloadedFontsSummary>({ count: 0, byteLength: 0, updatedAt: null })
   const busyAction = ref<FontSettingsBusyAction | null>(null)
+  /** How the last action ended, said under the settings. */
   const status = ref('')
-  const onlineFontsEnabled = actions.onlineFontsEnabled
-  const fontProviderSettings = actions.fontProviderSettings
 
-  const accessStateLabel = computed(() => {
-    if (accessState.value === 'granted') return common.value.enabled
-    if (accessState.value === 'denied') return common.value.denied
-    if (accessState.value === 'unsupported') return common.value.unavailable
-    return common.value.notRequested
-  })
-
-  const cacheSize = computed(() => {
-    if (cacheByteLength.value === 0) return '0 MB'
-    return `${(cacheByteLength.value / 1024 / 1024).toFixed(1)} MB`
-  })
-
-  const cacheUpdatedLabel = computed(() => {
-    if (cacheUpdatedAt.value === null) return common.value.never
-    return new Date(cacheUpdatedAt.value).toLocaleDateString()
-  })
-
-  const canRequestLocalFonts = computed(
-    () => accessState.value === 'prompt' || accessState.value === 'denied'
-  )
+  function readAccess() {
+    accessState.value = app.localFontAccessState()
+  }
 
   async function refreshSummary() {
-    busyAction.value = busyAction.value ?? 'refresh'
+    busyAction.value ??= 'refresh'
     try {
-      const summary = await actions.downloadedFontCacheSummary()
-      cacheCount.value = summary.count
-      cacheByteLength.value = summary.byteLength
-      cacheUpdatedAt.value = summary.updatedAt
-      accessState.value = actions.localFontAccessState()
+      cache.value = await app.downloadedFontCacheSummary()
+      readAccess()
     } finally {
       if (busyAction.value === 'refresh') busyAction.value = null
     }
   }
 
-  async function requestAccess() {
-    busyAction.value = 'access'
+  /** Runs one action and says how it ended, in the language in use by then. */
+  async function run(
+    action: FontSettingsBusyAction,
+    work: () => Promise<void>,
+    outcome: Record<'done' | 'failed', () => string>
+  ) {
+    busyAction.value = action
     status.value = ''
     try {
-      await actions.requestLocalFontAccess()
-      accessState.value = actions.localFontAccessState()
-      status.value = fonts.value.localFontAccessEnabled
+      await work()
+      status.value = outcome.done()
     } catch {
-      accessState.value = actions.localFontAccessState()
-      status.value = fonts.value.localFontAccessNotGranted
+      status.value = outcome.failed()
     } finally {
       busyAction.value = null
     }
   }
 
+  async function askAccess() {
+    try {
+      await app.requestLocalFontAccess()
+    } finally {
+      readAccess()
+    }
+  }
+
+  const requestAccess = () =>
+    run('access', askAccess, {
+      done: () => fonts.value.localFontAccessEnabled,
+      failed: () => fonts.value.localFontAccessNotGranted
+    })
+
+  const downloadFallbacks = () =>
+    run('download', () => app.predownloadFallbackFonts().then(refreshSummary), {
+      done: () => fonts.value.fallbackDownloaded,
+      failed: () => fonts.value.fallbackDownloadFailed
+    })
+
+  const clearCache = () =>
+    run('clear', () => app.clearDownloadedFontCache().then(refreshSummary), {
+      done: () => fonts.value.downloadedFontCacheCleared,
+      failed: () => fonts.value.downloadedFontCacheClearFailed
+    })
+
   function setOnlineFontsEnabled(enabled: boolean) {
-    onlineFontsEnabled.value = enabled
-    status.value = enabled
-      ? fonts.value.onlineFontProvidersEnabled
-      : fonts.value.onlineFontProvidersDisabled
+    app.onlineFontsEnabled.value = enabled
+    const { onlineFontProvidersDisabled, onlineFontProvidersEnabled } = fonts.value
+    status.value = enabled ? onlineFontProvidersEnabled : onlineFontProvidersDisabled
   }
 
   function setFontProviderEnabled(provider: WebFontProviderId, enabled: boolean) {
-    fontProviderSettings.value = { ...fontProviderSettings.value, [provider]: enabled }
-    status.value = enabled
-      ? fonts.value.providerEnabled({ provider })
-      : fonts.value.providerDisabled({ provider })
-  }
-
-  async function downloadFallbacks() {
-    busyAction.value = 'download'
-    status.value = ''
-    try {
-      await actions.predownloadFallbackFonts()
-      await refreshSummary()
-      status.value = fonts.value.fallbackDownloaded
-    } catch {
-      status.value = fonts.value.fallbackDownloadFailed
-    } finally {
-      busyAction.value = null
-    }
-  }
-
-  async function clearCache() {
-    busyAction.value = 'clear'
-    status.value = ''
-    try {
-      await actions.clearDownloadedFontCache()
-      await refreshSummary()
-      status.value = fonts.value.downloadedFontCacheCleared
-    } catch {
-      status.value = fonts.value.downloadedFontCacheClearFailed
-    } finally {
-      busyAction.value = null
-    }
+    app.fontProviderSettings.value = { ...app.fontProviderSettings.value, [provider]: enabled }
+    const say = enabled ? fonts.value.providerEnabled : fonts.value.providerDisabled
+    status.value = say({ provider })
   }
 
   return {
     accessState,
-    accessStateLabel,
+    accessStateLabel: computed(() => {
+      const { denied, enabled, notRequested, unavailable } = common.value
+      return { granted: enabled, denied, unsupported: unavailable, prompt: notRequested }[
+        accessState.value
+      ]
+    }),
+    canRequestLocalFonts: computed(() => ['prompt', 'denied'].includes(accessState.value)),
     busyAction,
-    canRequestLocalFonts,
-    cacheCount,
-    cacheSize,
-    cacheUpdatedLabel,
     status,
-    onlineFontsEnabled,
-    fontProviderSettings,
+    cacheCount: computed(() => cache.value.count),
+    cacheSize: computed(() => {
+      const { byteLength } = cache.value
+      return byteLength === 0 ? '0 MB' : `${(byteLength / BYTES_PER_MB).toFixed(1)} MB`
+    }),
+    cacheUpdatedLabel: computed(() => {
+      const { updatedAt } = cache.value
+      return updatedAt === null ? common.value.never : new Date(updatedAt).toLocaleDateString()
+    }),
+    onlineFontsEnabled: computed(() => app.onlineFontsEnabled.value),
+    fontProviderSettings: computed(() => app.fontProviderSettings.value),
     clearCache,
     downloadFallbacks,
     refreshSummary,

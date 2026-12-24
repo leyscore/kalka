@@ -1,50 +1,46 @@
-import { expect, test } from '#tests/e2e/fixtures'
+import { expect, test } from '@playwright/test'
 
-test('keeps the New tab layout usable on mobile', async ({ page }) => {
+import { OpenDocuments } from '#tests/helpers/editor/documents'
+
+test('Home fits a phone and leaves its keyboard down', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/?recent-files')
 
-  const search = page.getByLabel('Search files…')
+  const search = page
+    .getByRole('searchbox', { name: 'Search files…' })
+    .or(page.getByPlaceholder('Search files…'))
   await expect(search).toBeVisible()
   await expect(search).not.toBeFocused()
-  await expect(search).toHaveAttribute('placeholder', 'Search files…')
-  await expect(page.getByTestId('home-open-file')).toBeVisible()
-  await expect(page.getByTestId('home-new-document')).toBeVisible()
-  await expect(page.getByTestId('recent-files-home')).toHaveJSProperty(
-    'scrollWidth',
-    await page.getByTestId('recent-files-home').evaluate((element) => element.clientWidth)
-  )
+  for (const start of ['home-open-file', 'home-new-document'])
+    await expect(page.getByTestId(start)).toBeInViewport({ ratio: 1 })
+  const { home } = new OpenDocuments(page)
+  expect(await home.evaluate((area) => area.scrollWidth - area.clientWidth)).toBe(0)
 })
 
-test('opens to the recent-files home and starts a new document', async ({ page }) => {
+test('someone without files starts from Home and finds it again beside their documents', async ({
+  page
+}) => {
   await page.goto('/?recent-files')
-
-  await expect(page.getByTestId('recent-files-home')).toBeVisible()
-  await expect(page.getByText('No recent files yet')).toBeVisible()
-  // Home is the fixed first tab; the row after it holds documents only.
-  await expect(page.getByTestId('tabbar-dashboard')).toHaveAttribute('data-active')
-  await expect(page.getByTestId('tabbar-tab')).toHaveCount(0)
+  const documents = new OpenDocuments(page)
+  await expect(documents.home).toContainText('You haven’t opened a file yet')
+  await expect(page.getByTestId('tabbar-home')).toHaveAttribute('aria-current', 'page')
+  await expect(documents.all).toHaveCount(0)
 
   await page.getByTestId('home-new-document').click()
+  await expect(documents.home).toBeHidden()
+  await expect(documents.all).toHaveCount(1)
+  await expect(documents.front).toContainText('Untitled')
 
-  await expect(page.getByTestId('recent-files-home')).toBeHidden()
-  const tab = page.getByTestId('tabbar-tab')
-  await expect(tab).toHaveCount(1)
-  await expect(tab).toContainText('Untitled')
-  await expect(page.getByTestId('tabbar-close')).toHaveCount(1)
+  // The plus starts another one straight away.
+  await documents.startNew()
+  await expect(documents.home).toBeHidden()
 
-  // The plus starts another design straight away.
-  await page.getByTestId('tabbar-new').click()
-  await expect(page.getByTestId('tabbar-tab')).toHaveCount(2)
-  await expect(page.getByTestId('recent-files-home')).toBeHidden()
+  await documents.goHome()
+  await expect(documents.all).toHaveCount(2)
+  await expect(documents.front).toHaveCount(0)
 
-  // Home is one click away, and takes no document tab.
-  await page.getByTestId('tabbar-dashboard').click()
-  await expect(page.getByTestId('recent-files-home')).toBeVisible()
-  await expect(page.getByTestId('tabbar-tab')).toHaveCount(2)
-
-  await page.getByTestId('tabbar-tab').first().click()
-  await page.getByTestId('tabbar-tab').first().hover()
-  await page.locator('[data-slot="tab-item"]').first().getByTestId('tabbar-close').click()
-  await expect(page.getByTestId('tabbar-tab')).toHaveCount(1)
+  await documents.all.first().click()
+  await expect(documents.home).toBeHidden()
+  await documents.close()
+  await expect(documents.all).toHaveCount(1)
 })

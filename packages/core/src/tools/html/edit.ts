@@ -1,7 +1,12 @@
 import * as v from 'valibot'
 
-import { nodeIdInput } from '#core/tools/input'
-import { defineTool } from '#core/tools/schema'
+import { findPageId } from '#core/io/subgraph'
+import { computeAllLayouts } from '#core/layout'
+import { codePlace, writeCode } from '#core/tools/html/code'
+import { withRemoteFiles } from '#core/tools/html/remote'
+import { nodeIdInput, text } from '#core/tools/input'
+import { notFound } from '#core/tools/layers'
+import { RUN, defineTool } from '#core/tools/schema'
 
 import { layerHTML } from './read'
 import { writeHTML } from './write'
@@ -21,15 +26,15 @@ export const editHTML = defineTool({
   description:
     'Change part of a layer with an exact find and replace in its HTML, as get_html returns it (inline style): copy, a color, one element, a spacing value. find must occur exactly once: include enough surrounding markup to make it unique. The layer is rewritten in place, so its layers get new ids, listed in layers. Prefer it to resending the whole section with write_html for small changes.',
   requiresCanvasKit: false,
-  execution: { kind: 'async', mutation: 'document' },
+  execution: RUN.editAsync,
   input: v.strictObject({
     id: nodeIdInput,
     find: v.pipe(v.string(), v.minLength(1), v.description('Exact text to find, once')),
-    replace: v.pipe(v.string(), v.description('Text to put in its place'))
+    replace: text('Text to put in its place')
   }),
   execute: async (figma, { id, find, replace }) => {
     const node = figma.getNodeById(id)
-    if (!node) return { error: `Node "${id}" not found` }
+    if (!node) return notFound(id)
     const { html } = await layerHTML(figma, id, 'inline')
     const count = occurrences(html, find)
     if (count === 0)
@@ -38,6 +43,17 @@ export const editHTML = defineTool({
       return {
         error: `find occurs ${count} times: include more surrounding markup so it occurs once.`
       }
-    return writeHTML.execute(figma, { html: html.replace(find, () => replace), replace_id: id })
+    const { html: edited } = await withRemoteFiles(figma.graph, {
+      html: html.replace(find, () => replace)
+    })
+    const layers = codePlace(figma.graph, { replace: id })
+      ? await writeCode(figma.graph, { replace: id }, edited)
+      : null
+    if (layers) {
+      const pageId = findPageId(figma.graph, layers[0]?.id ?? id)
+      if (pageId) computeAllLayouts(figma.graph, pageId)
+      return { layers: layers.map(({ id, name, type }) => ({ id, name, type })) }
+    }
+    return writeHTML.execute(figma, { html: edited, replace_id: id })
   }
 })

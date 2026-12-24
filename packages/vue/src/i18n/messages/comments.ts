@@ -1,16 +1,14 @@
 import { count, params } from '@nanostores/i18n'
 
-import { i18n } from '#vue/i18n/create'
-
-export const commentsMessageDefaults = {
+export const comments = {
   tool: 'Comment',
   commentOnLayer: 'Comment',
   askAgent: 'Ask the agent about this',
   title: 'Comments',
-  showPins: 'Show comments',
-  hidePins: 'Hide comments',
   open: 'Open',
   resolved: 'Resolved',
+  showPins: 'Show comments',
+  hidePins: 'Hide comments',
   empty: 'No comments yet. Press C and click the design to leave one.',
   emptyResolved: 'No resolved comments.',
   placeHint: 'Click a layer or a spot to comment',
@@ -23,6 +21,8 @@ export const commentsMessageDefaults = {
   delete: 'Delete thread',
   close: 'Close',
   ask: params('Ask @{name}'),
+  askName: params('Ask {name}'),
+  reply: 'Reply',
   willPickUp: params('@{name} will pick this up'),
   waiting: params('Waiting for {name}'),
   working: params('{name} is on it'),
@@ -33,18 +33,16 @@ export const commentsMessageDefaults = {
   pageLabel: params('On {page}'),
   openCount: params('{count} open'),
   pin: params('Comment by {name}: {text}'),
-  tasks: 'Agents',
-  noTasks: 'Nothing yet. What agents say they work on shows here, newest first.',
+  tasks: 'What agents work on',
   taskRunning: 'Working',
   taskDone: 'Done',
   markReady: 'Mark ready for dev',
   moveToDraft: 'Move to draft',
-  ready: params('Ready for dev · {name}'),
+  ready: params('Ready for dev: {name}'),
   needsReview: 'Changed since approval: needs review',
-  changes: 'Changes',
-  noChanges: 'No agent changes yet. Each agent change can be put back from here.',
+  agentChanges: 'What agents changed',
   changeLabel: params('{name} changed {page}'),
-  edits: params('{count} edits'),
+  edits: count({ one: '{count} edit', many: '{count} edits' }),
   replies: count({ one: '{count} reply', many: '{count} replies' }),
   restoreBefore: 'Restore before this',
   restoreUndo: 'Restore before an agent change',
@@ -108,8 +106,7 @@ export const commentsMessageDefaults = {
   statusReady: 'Ready for dev',
   statusCompleted: 'Completed',
   statusChanged: 'Changed',
-  completedBadge: params('Completed · {name}'),
-  statusNote: 'Note for developers',
+  completedBadge: params('Completed: {name}'),
   filterAll: 'All',
   noReady:
     'Nothing has a dev status yet. Mark a frame or section ready for dev from its context menu or the Code tab.',
@@ -126,5 +123,3 @@ export const commentsMessageDefaults = {
   clientLabel: 'Client',
   clientLabelTip: 'Left through the client link, without a Kalka account'
 } as const
-
-export const commentsMessages = i18n('comments', commentsMessageDefaults)

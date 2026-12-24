@@ -1,124 +1,101 @@
-import { describe, test, expect } from 'bun:test'
+import { afterEach, describe, expect, jest, test } from 'bun:test'
 
-import { createEditor } from '@kalka/core/editor'
+import { at, box, doAndUndo, stage } from '#core-tests/helpers/stage'
 
-import { getNodeOrThrow } from '../helpers/assert'
+afterEach(() => {
+  jest.useRealTimers()
+})
 
-describe('nudgeSelected', () => {
-  function setup() {
-    const editor = createEditor()
-    const pageId = editor.graph.getPages()[0].id
-    const rect = editor.graph.createNode('RECTANGLE', pageId, {
-      name: 'Rect',
-      x: 100,
-      y: 200,
-      width: 50,
-      height: 50
-    })
-    editor.select([rect.id])
-    return { editor, rect }
+describe('nudging with the arrow keys', () => {
+  const two = (look = {}) => {
+    const drawn = stage([box('A', { ...at(100, 200), ...look }), box('B', at(300, 400))])
+    const { editor, layer, select } = drawn
+    select('A')
+    const press = (...moves: [number, number][]) => {
+      for (const [dx, dy] of moves) editor.nudgeSelected(dx, dy)
+    }
+    const places = () => ['A', 'B'].map((name) => [layer(name).x, layer(name).y])
+    return { ...drawn, press, places }
   }
 
-  test('nudge moves selected node by 1px', () => {
-    const { editor, rect } = setup()
-
-    editor.nudgeSelected(1, 0)
-    expect(getNodeOrThrow(editor.graph, rect.id).x).toBe(101)
-    expect(getNodeOrThrow(editor.graph, rect.id).y).toBe(200)
-
-    editor.nudgeSelected(0, -1)
-    expect(getNodeOrThrow(editor.graph, rect.id).x).toBe(101)
-    expect(getNodeOrThrow(editor.graph, rect.id).y).toBe(199)
-  })
-
-  test('shift nudge moves by 10px', () => {
-    const { editor, rect } = setup()
-
-    editor.nudgeSelected(10, 0)
-    expect(getNodeOrThrow(editor.graph, rect.id).x).toBe(110)
-
-    editor.nudgeSelected(0, 10)
-    expect(getNodeOrThrow(editor.graph, rect.id).y).toBe(210)
-  })
-
-  test('nudge is undoable as a single entry', () => {
-    const { editor, rect } = setup()
-
-    editor.nudgeSelected(1, 0)
-    editor.nudgeSelected(1, 0)
-    editor.nudgeSelected(1, 0)
+  test('moves the selection at each press, and undoes the run as one', () => {
+    const { editor, press, places } = two()
+    press([1, 0])
+    expect(places()[0]).toEqual([101, 200])
+    press([0, -1], [10, 10])
     editor.flushNudge()
-
-    expect(getNodeOrThrow(editor.graph, rect.id).x).toBe(103)
-    expect(editor.undo.canUndo).toBe(true)
-
-    editor.undo.undo()
-    expect(getNodeOrThrow(editor.graph, rect.id).x).toBe(100)
-    expect(getNodeOrThrow(editor.graph, rect.id).y).toBe(200)
-
-    editor.undo.redo()
-    expect(getNodeOrThrow(editor.graph, rect.id).x).toBe(103)
-  })
-
-  test('nudge skips locked nodes', () => {
-    const { editor, rect } = setup()
-
-    editor.graph.updateNode(rect.id, { locked: true })
-    editor.nudgeSelected(10, 10)
-    editor.flushNudge()
-    expect(getNodeOrThrow(editor.graph, rect.id).x).toBe(100)
-    expect(getNodeOrThrow(editor.graph, rect.id).y).toBe(200)
+    expect(places()).toEqual([
+      [111, 209],
+      [300, 400]
+    ])
+    editor.undoAction()
+    expect(places()[0]).toEqual([100, 200])
     expect(editor.undo.canUndo).toBe(false)
+    editor.redoAction()
+    expect(places()[0]).toEqual([111, 209])
   })
 
-  test('nudge does nothing with no selection', () => {
-    const { editor } = setup()
-
-    editor.clearSelection()
-    editor.nudgeSelected(10, 10)
-    editor.flushNudge()
-    expect(editor.undo.canUndo).toBe(false)
+  test('undoes the run right after it, before its pause ends', () => {
+    const { editor, press, places } = two()
+    press([10, 0], [10, 0])
+    editor.undoAction()
+    expect(places()[0]).toEqual([100, 200])
+    editor.redoAction()
+    expect(places()[0]).toEqual([120, 200])
   })
 
-  test('nudge moves multiple selected nodes', () => {
-    const { editor, rect } = setup()
-    const pageId = editor.graph.getPages()[0].id
-    const rect2 = editor.graph.createNode('RECTANGLE', pageId, {
-      name: 'Rect2',
-      x: 300,
-      y: 400,
-      width: 50,
-      height: 50
+  test('starts another run after a pause', () => {
+    jest.useFakeTimers()
+    const { editor, press, places } = two()
+    press([5, 0])
+    jest.advanceTimersByTime(200)
+    press([5, 0])
+    jest.advanceTimersByTime(400)
+    press([0, 5])
+    jest.advanceTimersByTime(400)
+    editor.undoAction()
+    expect(places()[0]).toEqual([110, 200])
+    editor.undoAction()
+    expect(places()[0]).toEqual([100, 200])
+  })
+
+  test('moves several layers in one step', () => {
+    const { editor, press, places, select } = two()
+    select('A', 'B')
+    const moved = doAndUndo(editor, places, () => {
+      press([-5, 3])
+      editor.flushNudge()
     })
-    editor.select([rect.id, rect2.id])
-
-    editor.nudgeSelected(-5, 3)
-    editor.flushNudge()
-
-    expect(getNodeOrThrow(editor.graph, rect.id).x).toBe(95)
-    expect(getNodeOrThrow(editor.graph, rect.id).y).toBe(203)
-    expect(getNodeOrThrow(editor.graph, rect2.id).x).toBe(295)
-    expect(getNodeOrThrow(editor.graph, rect2.id).y).toBe(403)
+    expect(moved).toEqual([
+      [95, 203],
+      [295, 403]
+    ])
   })
 
-  test('separate nudge sequences create separate undo entries', () => {
-    const { editor, rect } = setup()
-
-    editor.nudgeSelected(5, 0)
+  test('a layer selected during a run is undone with the rest of it', () => {
+    const { editor, press, places, select } = two()
+    const before = places()
+    press([1, 0])
+    select('B')
+    press([0, 1])
     editor.flushNudge()
+    expect(places()).toEqual([
+      [101, 200],
+      [300, 401]
+    ])
+    editor.undoAction()
+    expect(places()).toEqual(before)
+    expect(editor.undo.canUndo).toBe(false)
+  })
 
-    editor.nudgeSelected(0, 5)
-    editor.flushNudge()
-
-    expect(getNodeOrThrow(editor.graph, rect.id).x).toBe(105)
-    expect(getNodeOrThrow(editor.graph, rect.id).y).toBe(205)
-
-    editor.undo.undo()
-    expect(getNodeOrThrow(editor.graph, rect.id).x).toBe(105)
-    expect(getNodeOrThrow(editor.graph, rect.id).y).toBe(200)
-
-    editor.undo.undo()
-    expect(getNodeOrThrow(editor.graph, rect.id).x).toBe(100)
-    expect(getNodeOrThrow(editor.graph, rect.id).y).toBe(200)
+  test('leaves alone a locked layer, and the page when nothing is selected', () => {
+    for (const { editor, press, places, select } of [two({ locked: true }), two()]) {
+      if (!editor.graph.getChildren(editor.state.currentPageId)[0].locked) select()
+      const before = places()
+      press([10, 10])
+      editor.flushNudge()
+      expect(places()).toEqual(before)
+      expect(editor.undo.canUndo).toBe(false)
+    }
   })
 })

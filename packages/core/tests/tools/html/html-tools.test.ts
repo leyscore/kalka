@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'bun:test'
 
 import { expectDefined } from '#core-tests/helpers/assert'
+import { paintOf, pictureOf } from '#core-tests/helpers/sketch'
 
 import { FigmaAPI } from '@kalka/core/figma-api'
 import { ALL_TOOLS } from '@kalka/core/tools'
 import { findCSSClass, SceneGraph } from '@kalka/scene-graph'
 import { computeImageHash } from '@kalka/scene-graph/images'
 
-import type { HTMLImageReference } from '#core/tools/html/images'
+import { resolveHTMLImageReferences, type HTMLImageReference } from '#core/tools/html/images'
 
 interface HTMLWithImages {
   html: string
@@ -40,7 +41,7 @@ describe('HTML tools', () => {
     expect(section.parentId).toBe(frame.id)
     expect(section.layoutMode).toBe('HORIZONTAL')
     expect(section.itemSpacing).toBe(16)
-    const texts = [...graph.nodes.values()]
+    const texts = [...graph.getAllNodes()]
       .filter((node) => node.type === 'TEXT')
       .map((node) => node.text)
     expect(texts).toContain('Ship faster')
@@ -64,31 +65,32 @@ describe('HTML tools', () => {
 
   it('write_html keeps a class name two pages use apart, and each page beside the last', async () => {
     const { graph, figma } = setup()
-    const write = async (html: string, replace_id?: string) => {
+    const named = (name: string) =>
+      expectDefined(
+        [...graph.getAllNodes()].find((node) => node.name === name),
+        name
+      )
+    const write = async (html: string, replaced?: string) => {
+      const replace_id = replaced && named(replaced).id
       const result = (await tool('write_html').execute(figma, { html, replace_id })) as {
         layers: { id: string }[]
       }
       return expectDefined(graph.getNode(result.layers[0].id), 'written layer')
     }
-    const bar = (name: string) =>
-      expectDefined(
-        [...graph.nodes.values()].find((node) => node.name === name),
-        name
-      )
     await write(
       '<style>.track{width:800px;height:20px;padding:30px;background:#f00}</style><div style="width:900px;height:100px"><div class="track"></div></div>'
     )
     const second = await write(
-      '<div style="width:300px;height:200px"><div data-kalka-name="First" style="height:100px"></div><div data-kalka-name="Second" style="height:100px"></div></div>'
+      '<div style="width:300px;height:200px"><div id="First" style="height:100px"></div><div id="Second" style="height:100px"></div></div>'
     )
     await write(
-      '<style>.track, .row{height:40px}</style><div><div data-kalka-name="A" class="track"></div></div>',
+      '<style>.track, .row{height:40px}</style><div><div id="A" class="track"></div></div>',
       'First'
     )
-    await write('<div><div data-kalka-name="B" class="track"></div></div>', 'Second')
+    await write('<div><div id="B" class="track"></div></div>', 'Second')
     expect(second).toMatchObject({ x: 1000, y: 0 })
     for (const name of ['A', 'B'])
-      expect(bar(name)).toMatchObject({ height: 40, paddingLeft: 0, fills: [] })
+      expect(named(name)).toMatchObject({ height: 40, paddingLeft: 0, fills: [] })
   })
 
   it('write_html names layers with data-kalka-name', async () => {
@@ -197,7 +199,7 @@ describe('HTML tools', () => {
       width: 200,
       height: 100,
       opacity: 0.5,
-      fills: [{ type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 }, opacity: 1, visible: true }]
+      fills: [paintOf({ r: 1, g: 1, b: 1, a: 1 })]
     })
     const result = (await tool('update_styles').execute(figma, {
       id: card.id,
@@ -274,16 +276,7 @@ describe('HTML tools', () => {
       name: 'Photo',
       width: 30,
       height: 20,
-      fills: [
-        {
-          type: 'IMAGE',
-          imageHash: hash,
-          imageScaleMode: 'FILL',
-          color: { r: 0, g: 0, b: 0, a: 1 },
-          opacity: 1,
-          visible: true
-        }
-      ]
+      fills: [pictureOf(hash)]
     })
 
     const result = (await tool('get_html').execute(figma, { id: photo.id })) as HTMLWithImages
@@ -299,6 +292,29 @@ describe('HTML tools', () => {
     })) as { layers: { id: string }[] }
     const copy = expectDefined(graph.getNode(written.layers[0].id), 'copy')
     expect(copy.fills[0]).toMatchObject({ type: 'IMAGE', imageHash: hash })
+  })
+
+  it('get_html names the picture inside a faded background, and the name reads back', async () => {
+    const { graph, figma } = setup()
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0xff, 0xfe, 0xfb])
+    const hash = computeImageHash(png)
+    graph.images.set(hash, png)
+    const card = graph.createNode('FRAME', graph.getPages()[0].id, {
+      width: 30,
+      height: 20,
+      fills: [
+        { type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true },
+        { ...pictureOf(hash), opacity: 0.5 }
+      ]
+    })
+
+    const result = (await tool('get_html').execute(figma, { id: card.id })) as HTMLWithImages
+    expect(result.html).toContain(`kalka-image%3A${hash}`)
+    expect(result.html).not.toContain('base64')
+    expect(result.images).toMatchObject([{ src: `kalka-image:${hash}`, byteLength: 7 }])
+    const whole = resolveHTMLImageReferences(graph, result.html)
+    expect(whole).toContain('data%3Aimage%2Fpng%3Bbase64%2C')
+    expect(whole).not.toContain('kalka-image')
   })
 
   it('write_html keeps every class of its stylesheet, and later HTML naming one is styled by it', async () => {
@@ -318,7 +334,7 @@ describe('HTML tools', () => {
     const card = expectDefined(graph.getNode(result.layers[0].id), 'card')
     expect(card.paddingTop).toBe(16)
     const heading = expectDefined(
-      [...graph.nodes.values()].find((node) => node.type === 'TEXT' && node.text === 'Later'),
+      [...graph.getAllNodes()].find((node) => node.type === 'TEXT' && node.text === 'Later'),
       'heading'
     )
     expect(heading.fontSize).toBe(40)
@@ -331,7 +347,7 @@ describe('HTML tools', () => {
       html: '&lt;div style="padding: 8px"&gt;&lt;p&gt;Fish &amp;amp; chips&lt;/p&gt;&lt;/div&gt;'
     })) as { layers: { id: string }[]; note?: string }
     expect(result.note).toBeDefined()
-    const texts = [...graph.nodes.values()].filter((node) => node.type === 'TEXT')
+    const texts = [...graph.getAllNodes()].filter((node) => node.type === 'TEXT')
     expect(texts.map((node) => node.text)).toEqual(['Fish & chips'])
   })
 
@@ -361,8 +377,9 @@ describe('HTML tools', () => {
     })) as { layers: { id: string }[] }
     const row = expectDefined(graph.getNode(edited.layers[0].id), 'row')
     expect(row.layoutMode).toBe('HORIZONTAL')
-    expect(graph.getNode(id)).toBeUndefined()
-    const texts = [...graph.nodes.values()]
+    // The page's own code is edited, so the layer is still the one it was.
+    expect(row.id).toBe(id)
+    const texts = [...graph.getAllNodes()]
       .filter((node) => node.type === 'TEXT')
       .map((node) => node.text)
     expect(texts).toEqual(['Order today', 'Learn more', 'Learn more'])

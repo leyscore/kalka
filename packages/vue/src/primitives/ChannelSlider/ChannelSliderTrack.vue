@@ -7,7 +7,5 @@ const { as = 'span', asChild = false } = defineProps<ChannelSliderPartProps>()
 </script>
 
 <template>
-  <SliderTrack :as="as" :as-child="asChild" data-slot="track">
-    <slot />
-  </SliderTrack>
+  <SliderTrack v-bind="{ as, asChild }" data-slot="track"><slot /></SliderTrack>
 </template>

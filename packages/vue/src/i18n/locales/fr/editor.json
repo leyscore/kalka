@@ -7,7 +7,6 @@
   "leavePreview": "Quitter l’aperçu ({shortcut})",
   "startPreview": "Aperçu ({shortcut})",
   "openPreviewWindow": "Ouvrir dans une nouvelle fenêtre",
-  "startPreviewWindow": "Aperçu dans une nouvelle fenêtre",
   "previewWindowBlocked": "Le navigateur a bloqué la fenêtre d’aperçu. Autorisez les fenêtres pop-up pour ce site, puis réessayez.",
   "previewWindowTitle": "{name} (aperçu)",
   "workspaceLayout": "Disposition",
@@ -22,13 +21,14 @@
   "panelFloating": "Flottant",
   "panelHidden": "Caché",
   "moveToolbar": "Glisser pour déplacer la barre d’outils",
+  "moreTools": "Plus d’outils",
   "movePanel": "Glisser pour déplacer",
   "dockPanel": "Rattacher",
-  "floatPanel": "Détacher",
   "hidePanel": "Cacher",
   "resizePanel": "Glisser pour redimensionner",
   "resetLayout": "Rétablir la disposition",
   "islandsHint": "{shortcut} pour revenir à l’interface complète",
+  "leaveFullCanvas": "Quitter le canvas plein écran ({shortcut})",
   "properties": "Propriétés",
   "keepPropertiesOpen": "Garder les propriétés ouvertes"
 }

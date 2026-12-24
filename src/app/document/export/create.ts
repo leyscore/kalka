@@ -1,174 +1,179 @@
-import type { Editor, EditorState } from '@kalka/core/editor'
+import type { Editor } from '@kalka/core/editor'
 import {
   documentFrames,
+  findPageId,
   renderFramesToPDF,
   type BuiltinIOFormatId,
   type ExportRequest,
-  type IORegistry
+  type IOFormatAdapter,
+  type IORegistry,
+  type RasterExportFormat
 } from '@kalka/core/io'
+import { renderNodesToImage } from '@kalka/core/io/formats/raster'
+import type { SceneGraph } from '@kalka/scene-graph'
 import { loadCanvasKit } from '@kalka/vue'
 
-import { domPrintPDF, domRasterize } from '@/app/document/export/dom-raster'
-import {
-  bundleExportFiles,
-  createExportTargetActions,
-  getExportBaseName,
-  getExportBytes,
-  getExportFileName,
-  getExportOptions,
-  hasExportAssets,
-  sanitizeZipEntryName,
-  saveExportedFile,
-  type ExportedFile
-} from '@/app/document/export/files'
-import type { ExportOptions } from '@/app/document/export/types'
+import { downloadBlob } from '@/app/document/io/download'
 import { IS_TAURI } from '@/constants'
+
+import { safeFileName, zipFiles, type ExportedFile } from './bundle'
+import { deliverFile, type FileToSave } from './deliver'
+import { domPrintPDF, domRasterize } from './dom-raster'
+
+type ExportTarget = ExportRequest['target']
+
+export interface ExportOptions {
+  scale?: number
+  quality?: number
+  /**
+   * HTML only: images linked as files beside the page, saved together as a zip (the default), or
+   * embedded so the page is one self-contained file.
+   */
+  htmlImages?: 'files' | 'embedded'
+}
+
+export interface ExportTargetRequest {
+  target: ExportTarget
+  formatId: string
+  options?: ExportOptions
+}
 
 /** Formats written as text, which never draw with Skia. */
 const TEXT_FORMATS = new Set(['svg', 'html', 'jsx', 'tailwind-jsx', 'kalka', 'pen'])
 /** Formats the desktop app draws and prints from an offscreen window rather than with Skia. */
 const DESKTOP_DRAWN_FORMATS = new Set(['png', 'jpg', 'pdf'])
+const BROWSER_DRAWING = { rasterize: domRasterize, printPDF: domPrintPDF }
+const ZIP = { label: 'ZIP', extension: 'zip', mime: 'application/zip' }
+const PDF = { label: 'PDF', extension: 'pdf', mime: 'application/pdf' }
 
 /** Whether exporting `formatId` draws with CanvasKit, which then loads first. */
-function exportNeedsCanvasKit(formatId: string): boolean {
-  if (TEXT_FORMATS.has(formatId)) return false
-  return !(IS_TAURI && DESKTOP_DRAWN_FORMATS.has(formatId))
+function drawsWithCanvasKit(formatId: string): boolean {
+  return !TEXT_FORMATS.has(formatId) && !(IS_TAURI && DESKTOP_DRAWN_FORMATS.has(formatId))
 }
 
-type DownloadBlob = (data: Uint8Array, filename: string, mime: string) => void
-
-export interface ExportTargetRequest {
-  target: ExportRequest['target']
-  formatId: string
-  options?: ExportOptions
+/** The name of the one layer or page exported; a selection of several has none. */
+function targetName(graph: SceneGraph, target: ExportTarget): string {
+  if (target.scope === 'page') return graph.getNode(target.pageId)?.name ?? 'Page'
+  const ids = target.scope === 'node' ? [target.nodeId] : []
+  if (target.scope === 'selection') ids.push(...target.nodeIds)
+  return (ids.length === 1 && graph.getNode(ids[0])?.name) || 'Export'
 }
 
+/** What the format is asked for, of the options the person chose. */
+function formatOptions(format: IOFormatAdapter, options: ExportOptions): unknown {
+  const { scale = 1, quality, htmlImages } = options
+  if (format.id !== 'html') return format.exportOptions?.scale ? { scale, quality } : undefined
+  // A page to open from disk, which links its images as files unless one self-contained file is
+  // asked for. It carries the fonts its text uses, so it draws the same on another machine.
+  return {
+    html: 'standalone',
+    assets: htmlImages === 'embedded' ? 'inline' : 'external',
+    fonts: 'used'
+  }
+}
+
+interface ExportSetup {
+  /** The formats there are. */
+  io: IORegistry
+  download?: typeof downloadBlob
+}
+
+/** Everything that saves the document, or a part of it, in another format. */
 export function createDocumentExportActions(
   editor: Editor,
-  state: EditorState,
-  io: IORegistry,
-  downloadBlob: DownloadBlob
+  { io, download = downloadBlob }: ExportSetup
 ) {
-  const { renderExportImage, getSelectionExportTarget, listSelectionExportFormats } =
-    createExportTargetActions(editor, state, io)
+  const { state } = editor
 
-  async function renderExportFile(
-    target: ExportRequest['target'],
-    formatId: string,
-    options?: ExportOptions
-  ): Promise<ExportedFile> {
+  /** A picture of some layers, on whichever page holds them, or of all that `pageId` holds. */
+  async function renderExportImage(
+    nodeIds: string[],
+    scale: number,
+    format: RasterExportFormat,
+    pageId = state.currentPageId
+  ): Promise<Uint8Array | null> {
+    const { graph } = editor
+    const drawn = nodeIds.length > 0 ? nodeIds : graph.getChildren(pageId).map(({ id }) => id)
+    if (drawn.length === 0) return null
+    const page = findPageId(graph, drawn[0]) ?? pageId
+    const layers = { graph, pageId: page, nodeIds: drawn }
+    const byBrowser = await domRasterize({ ...layers, scale, format })
+    if (byBrowser) return byBrowser
+    // Where the canvas cannot draw these layers itself, Skia does, loaded for it.
+    const skia = await loadCanvasKit(editor)
+    return skia ? renderNodesToImage(skia, layers, { scale, format }) : null
+  }
+
+  async function exportFile({
+    target,
+    formatId,
+    options = {}
+  }: ExportTargetRequest): Promise<ExportedFile> {
     const format = io.getFormat(formatId)
     if (!format) throw new Error(`Unknown export format: ${formatId}`)
+    const name = targetName(editor.graph, target)
+    const nameWith = (extension: string) =>
+      safeFileName(
+        format.exportOptions?.scale
+          ? `${name}@${options.scale ?? 1}x.${extension}`
+          : `${name}.${extension}`
+      )
 
-    const exportOptions = getExportOptions(format, options)
-    const baseName = getExportBaseName(editor.graph, target)
-    // A page is told the name it is saved under, which names the folder of the files it links.
-    const fileName =
-      format.id === 'html'
-        ? sanitizeZipEntryName(getExportFileName(baseName, format, 'html', options))
-        : undefined
-
-    const browser = { rasterize: domRasterize, printPDF: domPrintPDF }
-    if (exportNeedsCanvasKit(format.id)) await loadCanvasKit(editor)
-    const result = await io.exportContent(
+    if (drawsWithCanvasKit(format.id)) await loadCanvasKit(editor)
+    const { renderer } = editor
+    const { data, extension, mimeType, assets } = await io.exportContent(
       formatId,
-      { graph: editor.graph, target, fileName },
-      exportOptions,
-      editor.renderer
-        ? { canvasKit: editor.renderer.ck, renderer: editor.renderer, ...browser }
-        : browser
+      {
+        graph: editor.graph,
+        target,
+        // A page is told the name it is saved under, which names the folder of the files it links.
+        fileName: format.id === 'html' ? nameWith('html') : undefined
+      },
+      formatOptions(format, options),
+      renderer ? { canvasKit: renderer.ck, renderer, ...BROWSER_DRAWING } : BROWSER_DRAWING
     )
-
-    return {
-      bytes: getExportBytes(result.data),
-      fileName: sanitizeZipEntryName(
-        getExportFileName(baseName, format, result.extension, options)
-      ),
-      format: format.label,
-      ext: `.${result.extension}`,
-      mime: result.mimeType,
-      assets: result.assets
-    }
+    const type = { label: format.label, extension, mime: mimeType }
+    return { name: nameWith(extension), type, content: data, assets }
   }
 
-  async function saveZip(files: ExportedFile[], baseName: string) {
-    await saveExportedFile(
-      bundleExportFiles(files),
-      `${baseName}.zip`,
-      'ZIP',
-      '.zip',
-      'application/zip',
-      downloadBlob
-    )
+  /** Files that belong together travel as one: a page beside the images it links, or several. */
+  function packed(files: readonly ExportedFile[], archiveName: string): FileToSave {
+    const [first] = files
+    if (files.length === 1 && !first.assets?.length) return first
+    const name = files.length === 1 ? first.name.replace(/\.[^.]*$/, '') : archiveName
+    return { name: `${name}.zip`, type: ZIP, content: zipFiles(files) }
   }
 
-  async function saveExportFile(file: ExportedFile) {
-    // A page and the images it links travel together, so opening it from disk shows them.
-    if (hasExportAssets(file)) {
-      await saveZip([file], file.fileName.replace(/\.[^.]*$/, ''))
-      return
-    }
-    await saveExportedFile(
-      file.bytes,
-      file.fileName,
-      file.format,
-      file.ext,
-      file.mime,
-      downloadBlob
-    )
-  }
-
-  async function exportTarget(
-    target: ExportRequest['target'],
-    formatId: string,
-    options?: ExportOptions
-  ) {
-    await saveExportFile(await renderExportFile(target, formatId, options))
-  }
-
-  // Export a batch of targets. A single file downloads directly; multiple files, or a
-  // page with the images it links, are bundled into one zip so the user gets a single download.
-  async function exportTargets(requests: ExportTargetRequest[]) {
+  /** Exports each target in its format, all saved as one file. */
+  async function exportTargets(requests: readonly ExportTargetRequest[]): Promise<void> {
     if (requests.length === 0) return
-
     const files: ExportedFile[] = []
-    for (const request of requests) {
-      files.push(await renderExportFile(request.target, request.formatId, request.options))
-    }
-
-    if (files.length === 1) {
-      await saveExportFile(files[0])
-      return
-    }
-
-    const baseNames = new Set(requests.map((r) => getExportBaseName(editor.graph, r.target)))
-    const zipBaseName = baseNames.size === 1 ? [...baseNames][0] : 'export'
-    await saveZip(files, sanitizeZipEntryName(zipBaseName))
-  }
-
-  async function exportSelection(scale: number, formatId: BuiltinIOFormatId) {
-    await exportTarget(getSelectionExportTarget(), formatId, { scale })
-  }
-
-  /**
-   * Every top-level frame of every page in one PDF, a frame to a page, as Figma's File › Export
-   * frames to PDF. False when the document has no frame to print.
-   */
-  async function exportFramesToPDF(): Promise<boolean> {
-    const name = sanitizeZipEntryName(state.documentName || 'Untitled')
-    const data = await renderFramesToPDF(editor.graph, documentFrames(editor.graph), {
-      title: name
-    })
-    if (!data) return false
-    return saveExportedFile(data, `${name}.pdf`, 'PDF', '.pdf', 'application/pdf', downloadBlob)
+    for (const request of requests) files.push(await exportFile(request))
+    const names = new Set(requests.map(({ target }) => targetName(editor.graph, target)))
+    const archiveName = names.size === 1 ? safeFileName([...names][0]) : 'export'
+    await deliverFile(packed(files, archiveName), download)
   }
 
   return {
     renderExportImage,
-    listSelectionExportFormats,
-    exportTarget,
     exportTargets,
-    exportSelection,
-    exportFramesToPDF
+    /** Exports the selected layers, or the page when none is. */
+    exportSelection(scale: number, formatId: BuiltinIOFormatId): Promise<void> {
+      const nodeIds = [...state.selectedIds]
+      const target: ExportTarget =
+        nodeIds.length > 0
+          ? { scope: 'selection', nodeIds }
+          : { scope: 'page', pageId: state.currentPageId }
+      return exportTargets([{ target, formatId, options: { scale } }])
+    },
+    /**
+     * Every top-level frame of every page in one PDF, a frame to a page, as Figma's File › Export
+     * frames to PDF. False when the document has no frame to print.
+     */
+    async exportFramesToPDF(): Promise<boolean> {
+      const title = safeFileName(state.documentName || 'Untitled')
+      const content = await renderFramesToPDF(editor.graph, documentFrames(editor.graph), { title })
+      return content !== null && deliverFile({ name: `${title}.pdf`, type: PDF, content }, download)
+    }
   }
 }

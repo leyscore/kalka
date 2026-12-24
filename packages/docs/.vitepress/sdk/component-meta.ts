@@ -1,107 +1,84 @@
-import { existsSync, readFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import path from 'node:path'
 
-import { createChecker } from 'vue-component-meta'
 import type { Loader } from 'vitepress'
+import { createChecker, type ComponentMetaChecker } from 'vue-component-meta'
 
-export interface SdkComponentPropMeta {
-  name: string
-  type: string
-  description: string
-  required: boolean
-  default?: string
-}
+import { readExports, type SdkFunction } from './exports.ts'
 
-export interface SdkComponentEventMeta {
-  name: string
-  payload: string
-  description: string
-}
+const REPOSITORY = path.resolve(process.cwd(), '../..')
+const SDK = path.join(REPOSITORY, 'packages/vue')
+const INDEX = path.join(SDK, 'src/index.ts')
 
-export interface SdkComponentSlotMeta {
-  name: string
-  props: string
-  description: string
-}
-
-export interface SdkComponentExposeMeta {
-  name: string
-  type: string
-  description: string
-}
-
-export interface SdkComponentMeta {
-  name: string
-  source: string
-  props: SdkComponentPropMeta[]
-  events: SdkComponentEventMeta[]
-  slots: SdkComponentSlotMeta[]
-  exposed: SdkComponentExposeMeta[]
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
-
-function findWorkspaceRoot(start: string): string {
-  let directory = start
-  while (true) {
-    const packagePath = join(directory, 'package.json')
-    if (existsSync(packagePath)) {
-      const packageJSON: unknown = JSON.parse(readFileSync(packagePath, 'utf8'))
-      if (isObject(packageJSON) && Array.isArray(packageJSON.workspaces)) return directory
-    }
-    const parent = dirname(directory)
-    if (parent === directory) throw new Error('Unable to locate workspace root')
-    directory = parent
-  }
-}
-
-const repoRoot = findWorkspaceRoot(fileURLToPath(new URL('.', import.meta.url)))
-const checker = createChecker(resolve(repoRoot, 'packages/vue/tsconfig.json'), { schema: false })
-
-export interface SdkComponentData {
-  components: SdkComponentMeta[]
-}
-
-export function defineComponentMetaLoader(sources: string[]): Loader<SdkComponentData> {
+/** What a component's sources say about it, by the name it is imported with. */
+function describe(checker: ComponentMetaChecker, name: string, source: string) {
+  const { props, events, slots, exposed } = checker.getComponentMeta(path.join(REPOSITORY, source))
   return {
-    watch: sources.map((source) => resolve(repoRoot, source)),
-    load: () => ({ components: sources.map(readComponentMeta) })
-  }
-}
-
-export function readComponentMeta(source: string): SdkComponentMeta {
-  const absoluteSource = resolve(repoRoot, source)
-  const meta = checker.getComponentMeta(absoluteSource)
-
-  return {
-    name: meta.name ?? source.split('/').at(-1)?.replace(/\.vue$/, '') ?? source,
+    name,
     source,
-    props: meta.props
+    props: props
       .filter((prop) => !prop.global)
-      .map((prop) => ({
-        name: prop.name,
-        type: prop.type,
-        description: prop.description,
-        required: prop.required,
-        default: prop.default
+      .map(({ name, type, description, required, default: fallback }) => ({
+        name,
+        type,
+        description,
+        required,
+        default: fallback
       })),
-    events: meta.events.map((event) => ({
-      name: event.name,
-      payload: event.type,
-      description: event.description
-    })),
-    slots: meta.slots.map((slot) => ({
-      name: slot.name,
-      props: slot.type,
-      description: slot.description
-    })),
-    exposed: meta.exposed.map((entry) => ({
-      name: entry.name,
-      type: entry.type,
-      description: entry.description
-    }))
+    events: events.map(({ name, type, description }) => ({ name, payload: type, description })),
+    slots: slots.map(({ name, type, description }) => ({ name, props: type, description })),
+    exposed: exposed.map(({ name, type, description }) => ({ name, type, description }))
+  }
+}
+
+export type SdkComponent = ReturnType<typeof describe>
+
+/** Components that work together, by the folder their sources share. */
+export interface SdkFamily {
+  name: string
+  components: SdkComponent[]
+}
+
+export interface SdkFunctionGroup {
+  title: string
+  functions: SdkFunction[]
+}
+
+export interface SdkReference {
+  families: SdkFamily[]
+  groups: SdkFunctionGroup[]
+}
+
+function read(): SdkReference {
+  const checker = createChecker(path.join(SDK, 'tsconfig.json'), { schema: false })
+  const program = checker.getProgram()
+  if (!program) throw new Error('The sources of the SDK could not be read')
+  const sections = readExports(program, INDEX, REPOSITORY)
+  const families = new Map<string, SdkComponent[]>()
+  for (const { name, source } of sections.flatMap(({ components }) => components)) {
+    const family = path.basename(path.dirname(source))
+    const members = families.get(family) ?? []
+    families.set(family, [...members, describe(checker, name, source)])
+  }
+  return {
+    families: Array.from(families, ([name, components]) => ({ name, components })),
+    groups: sections.filter(({ functions }) => functions.length > 0)
+  }
+}
+
+const shared = globalThis as { kalkaSdkReference?: SdkReference }
+
+/**
+ * Loads a part of the reference for a page. Type checking `packages/vue` takes some 700 MB and
+ * VitePress bundles this module into the loader of each page, so the pages share one reading
+ * through the global scope, until a source changes.
+ */
+export function reference<Part extends keyof SdkReference>(part: Part): Loader<SdkReference[Part]> {
+  return {
+    watch: [path.join(SDK, 'src/**/*.{ts,vue}')],
+    load: (changed) => {
+      if (changed.length > 0) shared.kalkaSdkReference = undefined
+      shared.kalkaSdkReference ??= read()
+      return shared.kalkaSdkReference[part]
+    }
   }
 }

@@ -1,21 +1,23 @@
 import { compact } from 'es-toolkit/array'
 import { omit } from 'es-toolkit/object'
 
-/** Tools whose `path` argument names a file the server writes their result to. */
-const FILE_OUTPUT_TOOLS: ReadonlySet<string> = new Set([
-  'export_svg',
-  'export_image',
-  'export_pdf',
-  'get_jsx'
-])
+// The app loads this module in the browser: writing the file itself is in `write-output`.
+
+/** Tools whose `path` names a file for the server to write, and where their result holds it. */
+export const FILE_FIELDS: Readonly<Partial<Record<string, 'svg' | 'jsx' | 'base64'>>> = {
+  export_svg: 'svg',
+  export_image: 'base64',
+  export_pdf: 'base64',
+  get_jsx: 'jsx'
+}
+
+const FILE_OUTPUT_HINTS: Readonly<Partial<Record<string, string>>> = {
+  get_jsx: 'Pass path to write the complete JSX to a file.'
+}
 
 /** Whether a tool can write its result to a file, on a server that has a root for files. */
 export function writesFiles(toolName: string): boolean {
-  return FILE_OUTPUT_TOOLS.has(toolName)
-}
-
-const FILE_OUTPUT_HINTS: Partial<Record<string, string>> = {
-  get_jsx: 'Pass path to write the complete JSX to a file.'
+  return FILE_FIELDS[toolName] !== undefined
 }
 
 /** A server without a root writes no file, so it does not pass a tool its output path. */
@@ -23,7 +25,7 @@ export function withoutOutputPath(
   toolName: string,
   args: Record<string, unknown>
 ): Record<string, unknown> {
-  return FILE_OUTPUT_TOOLS.has(toolName) ? omit(args, ['path']) : args
+  return writesFiles(toolName) ? omit(args, ['path']) : args
 }
 
 /** A cut result names the argument that gets all of it, when the server can write files. */

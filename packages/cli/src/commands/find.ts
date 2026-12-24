@@ -1,44 +1,20 @@
-import { defineCommand } from 'citty'
-
 import type { FindNodeResult } from '@kalka/core/rpc'
 
-import { appTargetOptions } from '#cli/app/target'
-import { printNodeResults } from '#cli/format'
-import { loadRPCData } from '#cli/rpc-data'
+import { documentCommand } from '#cli/document-command'
+import { option } from '#cli/options'
 
-export default defineCommand({
-  meta: { description: 'Find nodes by name or type' },
-  args: {
-    file: {
-      type: 'positional',
-      description: 'Document file path (omit to connect to running app)',
-      required: false
-    },
-    name: { type: 'string', description: 'Node name (partial match, case-insensitive)' },
-    type: { type: 'string', description: 'Node type: FRAME, TEXT, RECTANGLE, INSTANCE, etc.' },
-    page: { type: 'string', description: 'Page name (default: all pages)' },
-    limit: { type: 'string', description: 'Max results (default: 100)', default: '100' },
-    ...appTargetOptions,
-    json: { type: 'boolean', description: 'Output as JSON' }
-  },
-  async run({ args }) {
-    const results = await loadRPCData<FindNodeResult[]>(
-      args.file,
-      'find',
-      {
-        name: args.name,
-        type: args.type,
-        page: args.page,
-        limit: args.limit ? Number(args.limit) : undefined
-      },
-      args
-    )
+import { layersFound, searchOptions, searchRequest } from './found'
 
-    if (args.json) {
-      console.log(JSON.stringify(results, null, 2))
-      return
-    }
+const options = {
+  name: option('Node name (partial match, case-insensitive)'),
+  type: option('Node type: FRAME, TEXT, RECTANGLE, INSTANCE, etc.'),
+  ...searchOptions('100')
+} as const
 
-    printNodeResults(results)
-  }
+export default documentCommand({
+  description: 'Find nodes by name or type',
+  options,
+  rpc: 'find',
+  request: (args) => ({ name: args.name, type: args.type, ...searchRequest(args) }),
+  report: (layers: FindNodeResult[]) => layersFound(layers)
 })

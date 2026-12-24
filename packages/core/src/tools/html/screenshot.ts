@@ -7,7 +7,7 @@ import type { FigmaAPI } from '#core/figma-api'
 import { createLinter } from '#core/lint'
 import { layerLine } from '#core/tools/document-summary'
 import { nodeIdInput } from '#core/tools/input'
-import { defineTool } from '#core/tools/schema'
+import { RUN, defineTool } from '#core/tools/schema'
 import { exportImage, rasterScaleInputs } from '#core/tools/vector/export'
 
 /** How many layers and problems come with a picture; more would cost more than they save. */
@@ -18,7 +18,7 @@ const MAX_ISSUES = 12
  * The layers of `rootIds` as an indented outline, so a fix can name the layer it sees without
  * reading the tree. When there are too many, the deepest are left out.
  */
-function layerOutline(graph: SceneGraph, rootIds: readonly string[]) {
+export function layerOutline(graph: SceneGraph, rootIds: readonly string[]) {
   const layers = rootIds.flatMap((id) => {
     const root = graph.getNode(id)
     return root ? [{ node: root, depth: 0 }, ...graph.flattenTree(id, 1)] : []
@@ -33,7 +33,7 @@ function layerOutline(graph: SceneGraph, rootIds: readonly string[]) {
 }
 
 /** The errors and warnings the lint finds in `rootIds`, each with the layer to fix. */
-function lintFindings(figma: FigmaAPI, rootIds: string[]) {
+export function lintFindings(figma: FigmaAPI, rootIds: string[]) {
   const { messages } = createLinter({ preset: 'recommended' }).lintGraph(figma.graph, rootIds)
   const serious = [
     ...messages.filter((message) => message.severity === 'error'),
@@ -54,7 +54,7 @@ export const getScreenshot = defineTool({
   name: 'get_screenshot',
   description:
     'See a layer as it looks: a PNG of the layer, or of the whole current page when no id is given, with the lint errors and warnings and an outline of its layers (id, name, size). One call after writing is the whole check: the next call can fix what it shows, with no lint or tree read between.',
-  execution: { kind: 'async', mutation: 'none' },
+  execution: RUN.readAsync,
   output: 'file',
   exposure: { webmcp: false },
   input: v.strictObject({

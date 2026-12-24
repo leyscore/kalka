@@ -1,4 +1,4 @@
-import { pick } from 'es-toolkit/object'
+import { clamp, pick } from 'es-toolkit'
 
 import {
   styleDetachmentChanges,
@@ -12,6 +12,7 @@ import { reconcileVariableLayouts } from '#core/layout/variables'
 
 import { applyBoundVisibilityEdit, bindsVisibility } from './components/authoring/visibility-edit'
 import { createLayoutModeActions } from './layout-mode'
+import { runMovedLayout } from './moved-layout'
 import { createNodePreviewActions } from './node-preview'
 import { createNudgeActions } from './nudge'
 import { recordWithGroupFit } from './structure/group-bounds'
@@ -21,13 +22,11 @@ import type { EditorContext } from './types'
 import { createVariableBindingActions } from './variable-bindings'
 import { loadBoundFontFamilies } from './variable-fonts'
 
-export function opacityFromBuffer(buffer: string): number {
-  if (buffer === '0') return 1
-  if (!/^\d+$/.test(buffer)) return 1
-  const n = Number.parseInt(buffer, 10)
-  if (!Number.isFinite(n)) return 1
-  const percent = buffer.length === 1 ? n * 10 : n
-  return Math.min(100, Math.max(0, percent)) / 100
+/** The opacity digits typed on the canvas give, as in Figma: 5 is 50 %, 05 is 5 % and 0 is 100 %. */
+export function opacityFromBuffer(digits: string): number {
+  if (digits === '0' || !/^\d+$/.test(digits)) return 1
+  const percent = digits.length === 1 ? Number(digits) * 10 : Number(digits)
+  return Math.min(percent, 100) / 100
 }
 
 export function createNodeActions(ctx: EditorContext) {
@@ -36,98 +35,89 @@ export function createNodeActions(ctx: EditorContext) {
   const variableBindingActions = createVariableBindingActions(ctx)
 
   function runChangedLayout(id: string, changes: Partial<SceneNode>) {
-    // A layer's modes reach the layers inside it.
+    // Its children may read variables in the mode set here.
     if (changes.variableModes)
       loadBoundFontFamilies(ctx, reconcileVariableLayouts(ctx.graph, { subtrees: [id] }))
-    ctx.runLayoutForNode(id)
+    const isMove = Object.keys(changes).every((field) => field === 'x' || field === 'y')
+    if (isMove) runMovedLayout(ctx, id)
+    else ctx.runLayoutForNode(id)
+  }
+
+  /** The changes and what goes with them: a text's size, a path's glyphs, a style that no longer holds. */
+  function withConsequences(node: SceneNode, changes: Partial<SceneNode>): Partial<SceneNode> {
+    return styleDetachmentChanges(node, {
+      ...changes,
+      ...textAutoResizeChanges(node, changes),
+      // Last: resizing a text drops its glyphs, and a text on a path has just got new ones.
+      ...pathTextEditChanges(node, changes)
+    })
+  }
+
+  /** Writes fields of a layer, as the instance's own when it is in one, and lays it out. */
+  function writeEdit(id: string, fields: Partial<SceneNode>) {
+    ctx.graph.updateNode(id, fields)
+    recordInstanceOverride(ctx.graph, id, Object.keys(fields))
+    runChangedLayout(id, fields)
   }
 
   function updateNode(id: string, changes: Partial<SceneNode>) {
     const node = ctx.graph.getNode(id)
-    if (!node) return
-    // Path-edit last so its reflowed glyphs win over auto-resize's glyph clear
-    // (path text is textAutoResize NONE so they don't collide today).
-    const nextChanges = styleDetachmentChanges(node, {
-      ...changes,
-      ...textAutoResizeChanges(node, changes),
-      ...pathTextEditChanges(node, changes)
-    })
-    ctx.graph.updateNode(id, nextChanges)
-    recordInstanceOverride(ctx.graph, id, Object.keys(nextChanges))
-    runChangedLayout(id, nextChanges)
+    if (node) writeEdit(id, withConsequences(node, changes))
   }
 
   function updateNodeWithUndo(id: string, changes: Partial<SceneNode>, label = 'Update') {
     const node = ctx.graph.getNode(id)
     if (!node) return
+    const record = () => recordEdit(node, changes, label)
+    const { visible } = changes
+    if (visible === undefined || !bindsVisibility(node))
+      return recordWithGroupFit(ctx, id, label, Object.keys(changes), record)
     // A layer a boolean property shows or hides sets the property too, in the same undo step.
     // It takes the value even where the layer already shows it, so the two agree.
-    const visible = changes.visible
-    if (visible !== undefined && bindsVisibility(node)) {
-      ctx.undo.runBatch(label, () => {
-        recordNodeUpdate(node, changes, label)
-        applyBoundVisibilityEdit(ctx, id, visible)
-      })
-      return
-    }
-    recordWithGroupFit(ctx, id, label, Object.keys(changes), () =>
-      recordNodeUpdate(node, changes, label)
-    )
+    ctx.undo.runBatch(label, () => {
+      record()
+      applyBoundVisibilityEdit(ctx, id, visible)
+    })
   }
 
-  function recordNodeUpdate(node: SceneNode, changes: Partial<SceneNode>, label: string) {
+  function recordEdit(node: SceneNode, changes: Partial<SceneNode>, label: string) {
     const { id } = node
-    // Same ordering rationale as updateNode: reflowed path-text glyphs win.
-    const nextChanges = styleDetachmentChanges(node, {
-      ...changes,
-      ...textAutoResizeChanges(node, changes),
-      ...pathTextEditChanges(node, changes)
-    })
-    const owner = findInstanceAncestor(ctx.graph, id)
-    const previousOverrides = owner
-      ? cloneInstanceOverrideState(owner.instanceOverrides)
-      : undefined
+    const after = withConsequences(node, changes)
     // The graph may let CSS written as is give way to the fields (`styleAfterFieldChanges`).
-    const previous = pick(node, [
-      ...(Object.keys(nextChanges) as (keyof SceneNode)[]),
-      'style'
-    ]) as Partial<SceneNode>
-    ctx.graph.updateNode(id, nextChanges)
-    recordInstanceOverride(ctx.graph, id, Object.keys(nextChanges))
-    runChangedLayout(id, nextChanges)
+    const touched = [...Object.keys(after), 'style'] as (keyof SceneNode)[]
+    const before: Partial<SceneNode> = pick(node, touched)
+    const instance = findInstanceAncestor(ctx.graph, id)
+    const overrides = instance && cloneInstanceOverrideState(instance.instanceOverrides)
+    writeEdit(id, after)
     ctx.undo.push({
       label,
-      forward: () => {
-        ctx.graph.updateNode(id, nextChanges)
-        recordInstanceOverride(ctx.graph, id, Object.keys(nextChanges))
-        runChangedLayout(id, nextChanges)
-      },
+      forward: () => writeEdit(id, after),
       inverse: () => {
-        ctx.graph.updateNode(id, previous)
-        if (owner && previousOverrides)
-          ctx.graph.updateNode(owner.id, {
-            instanceOverrides: cloneInstanceOverrideState(previousOverrides)
+        ctx.graph.updateNode(id, before)
+        if (instance && overrides)
+          ctx.graph.updateNode(instance.id, {
+            instanceOverrides: cloneInstanceOverrideState(overrides)
           })
-        runChangedLayout(id, nextChanges)
+        runChangedLayout(id, after)
       }
     })
     ctx.requestRender()
   }
 
-  function setOpacity(opacity: number, coalesceKey?: string) {
-    if (!Number.isFinite(opacity)) return
-    const clamped = Math.max(0, Math.min(1, opacity))
-    const ids = [...ctx.state.selectedIds]
-    if (ids.length === 0) return
-    const targets = ids.map((id) => ctx.graph.getNode(id)).filter((n): n is SceneNode => n != null)
-    const changed = targets.filter((t) => t.opacity !== clamped)
+  /** Gives every selected layer the opacity, as one undo step. */
+  function setOpacity(value: number, coalesceKey?: string) {
+    if (!Number.isFinite(value)) return
+    const opacity = clamp(value, 0, 1)
+    const changed = [...ctx.state.selectedIds].filter((id) => {
+      const node = ctx.graph.getNode(id)
+      return node && node.opacity !== opacity
+    })
     if (changed.length === 0) return
+    const label = 'Set opacity'
     ctx.undo.runBatch(
-      'Set opacity',
+      label,
       () => {
-        for (const target of changed) {
-          updateNodeWithUndo(target.id, { opacity: clamped }, 'Set opacity')
-        }
+        for (const id of changed) updateNodeWithUndo(id, { opacity }, label)
       },
       coalesceKey
     )

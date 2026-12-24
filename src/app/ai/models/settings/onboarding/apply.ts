@@ -1,8 +1,10 @@
 import { AI_PROVIDERS } from '@kalka/core/constants'
 
+import { DEFAULT_MAX_OUTPUT_TOKENS } from '@/app/ai/models/shape'
 import type {
   AIModelConnection,
   AIModelProfile,
+  AIModelProfileDraft,
   AIModelProfileId,
   AIModelSettings
 } from '@/app/ai/models/types'
@@ -13,179 +15,149 @@ import {
   ONBOARDING_SERVER_PROVIDER,
   type OnboardingAccess,
   type OnboardingPlan,
-  type PlannedModel
+  type PlannedModel,
+  type PlannedRole
 } from './plan'
 
-const DEFAULT_MAX_OUTPUT_TOKENS = 16_384
-/** The profile a fresh install starts with before anything is configured. */
-const PLACEHOLDER_PROFILE_ID = 'model-default'
+/** Kalka starts out with one model that leads nowhere, for its settings to have a design model. */
+const EMPTY_PROFILE: AIModelProfileId = 'model-default'
 
-/** Details entered while connecting; only a server needs an address and its own model ID. */
-export interface OnboardingConnectionDetails {
-  customBaseURL: string
-  customModelID: string
+type PerWay<T> = Partial<Record<OnboardingAccess, T>>
+
+/** What a server needs besides a key: where it is, and which of its models to use. */
+export type OnboardingServer = Pick<AIModelProfileDraft, 'customBaseURL' | 'customModelID'>
+
+function findOrAdd<T>(items: T[], matches: (item: T) => boolean, create: () => T): T {
+  const found = items.find(matches)
+  if (found) return found
+  const created = create()
+  items.push(created)
+  return created
 }
 
-export interface ApplyOnboardingInput {
-  settings: AIModelSettings
-  /** The final model for every role; a `null` design keeps the current design model. */
-  plan: OnboardingPlan
-  details: Partial<Record<OnboardingAccess, OnboardingConnectionDetails>>
-  createId: () => string
+const runs = (profile: AIModelProfile) => profile.customModelID || profile.modelID
+
+function connectionOf(settings: AIModelSettings, profile: AIModelProfile) {
+  return settings.connections.find(({ id }) => id === profile.connectionId)
 }
 
-export interface ApplyOnboardingResult {
-  settings: AIModelSettings
-  /** Connection used for each planned provider, so the caller can store its API key. */
-  connectionIds: Partial<Record<OnboardingAccess, string>>
+/** The model of a fresh install, as long as nobody filled it in. */
+function findEmptyProfile(settings: AIModelSettings): AIModelProfile | undefined {
+  return settings.models.find((profile) => {
+    const connection = connectionOf(settings, profile)
+    return (
+      profile.id === EMPTY_PROFILE &&
+      !runs(profile) &&
+      connection?.providerID === ONBOARDING_SERVER_PROVIDER &&
+      !connection.customBaseURL
+    )
+  })
 }
 
-function effectiveModelID(profile: Pick<AIModelProfile, 'modelID' | 'customModelID'>): string {
-  return profile.customModelID || profile.modelID
-}
-
-function recommendedMaxOutputTokens(providerID: string, modelID: string): number {
-  const provider = AI_PROVIDERS.find((definition) => definition.id === providerID)
-  const model = provider?.models.find((candidate) => candidate.id === modelID)
-  return model?.recommendedMaxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS
-}
-
-function isPlaceholder(settings: AIModelSettings, profile: AIModelProfile): boolean {
-  if (profile.id !== PLACEHOLDER_PROFILE_ID || effectiveModelID(profile)) return false
-  const connection = settings.connections.find((candidate) => candidate.id === profile.connectionId)
-  return connection?.providerID === ONBOARDING_SERVER_PROVIDER && !connection.customBaseURL
-}
-
-function isUnusedPlaceholder(settings: AIModelSettings, profile: AIModelProfile): boolean {
-  return (
-    isPlaceholder(settings, profile) && !Object.values(settings.assignments).includes(profile.id)
-  )
-}
-
-/** True while the settings hold only the empty profile a fresh install starts with. */
+/** Nothing was ever set up: the settings are those of a fresh install. */
 export function isUnconfiguredModelSettings(settings: AIModelSettings): boolean {
-  return settings.models.length === 1 && isPlaceholder(settings, settings.models[0])
+  return settings.models.length === 1 && findEmptyProfile(settings) !== undefined
 }
 
-function isAgentConnection(
-  settings: AIModelSettings,
-  profile: AIModelProfile | undefined
-): boolean {
-  const connection = settings.connections.find(
-    (candidate) => candidate.id === profile?.connectionId
-  )
-  return !connection || isOnboardingAgent(connection.providerID)
+/** Once no role uses it, the empty model of a fresh install only clutters the list. */
+function dropEmptyProfile(settings: AIModelSettings): void {
+  const empty = findEmptyProfile(settings)
+  if (!empty || Object.values(settings.assignments).includes(empty.id)) return
+  settings.models = settings.models.filter((profile) => profile !== empty)
+  if (settings.models.some(({ connectionId }) => connectionId === empty.connectionId)) return
+  settings.connections = settings.connections.filter(({ id }) => id !== empty.connectionId)
 }
 
-/**
- * Clears assignments the model settings would reject: agents only take the design role, and
- * vision needs a model that accepts images, whether assigned directly or through the design model.
- */
-function enforceRoleRules(settings: AIModelSettings): void {
-  const profileOf = (id: string | null) => settings.models.find((profile) => profile.id === id)
-  const design = profileOf(settings.assignments.design)
-  for (const role of ['review', 'fast', 'vision'] as const) {
-    const assignment = settings.assignments[role]
-    if (assignment === null) continue
-    const profile = assignment === 'design' ? design : profileOf(assignment)
+/** Unsets the roles whose model cannot do them, which the settings would refuse to save. */
+function unsetImpossibleRoles(settings: AIModelSettings): void {
+  const { assignments, models } = settings
+  for (const role of ['team', 'review', 'fast', 'vision'] as const) {
+    const assigned = assignments[role] === 'design' ? assignments.design : assignments[role]
+    const profile = models.find(({ id }) => id === assigned)
     if (!profile) continue
-    if (
-      isAgentConnection(settings, profile) ||
-      (role === 'vision' && !profile.capabilities.includes('vision'))
-    ) {
-      settings.assignments[role] = null
-    }
-  }
-}
-
-function removeUnusedPlaceholder(settings: AIModelSettings): void {
-  const placeholder = settings.models.find((profile) => isUnusedPlaceholder(settings, profile))
-  if (!placeholder) return
-  settings.models = settings.models.filter((profile) => profile !== placeholder)
-  if (!settings.models.some((profile) => profile.connectionId === placeholder.connectionId)) {
-    settings.connections = settings.connections.filter(
-      (connection) => connection.id !== placeholder.connectionId
-    )
+    const connection = connectionOf(settings, profile)
+    const possible =
+      connection &&
+      !isOnboardingAgent(connection.providerID) &&
+      (role !== 'vision' || profile.capabilities.includes('vision'))
+    if (!possible) assignments[role] = null
   }
 }
 
 /**
- * Merges a confirmed onboarding plan into the current settings. Matching connections and
- * profiles are reused, and anything configured in the advanced settings is kept.
+ * Writes a plan into a copy of the settings. Connections and models that already do what the plan
+ * needs are used as they are, so applying it twice adds nothing, and the rest is left alone.
  */
-export function applyOnboardingPlan({
-  settings: current,
-  plan,
-  details,
-  createId
-}: ApplyOnboardingInput): ApplyOnboardingResult {
-  const settings = structuredClone(current)
-  const connectionIds: ApplyOnboardingResult['connectionIds'] = {}
+export function applyOnboardingPlan(
+  saved: AIModelSettings,
+  plan: OnboardingPlan,
+  servers: PerWay<OnboardingServer> = {}
+) {
+  const settings = structuredClone(saved)
+  /** The connection each way in ended up with, under which its key is to be stored. */
+  const connectionIds: PerWay<string> = {}
 
-  function connectionFor(providerID: OnboardingAccess): AIModelConnection {
-    const customBaseURL = details[providerID]?.customBaseURL.trim() ?? ''
-    const existing = settings.connections.find(
-      (connection) =>
-        connection.providerID === providerID && connection.customBaseURL === customBaseURL
+  function connect(providerID: OnboardingAccess): AIModelConnection {
+    const customBaseURL = servers[providerID]?.customBaseURL.trim() ?? ''
+    const connection = findOrAdd<AIModelConnection>(
+      settings.connections,
+      (entry) => entry.providerID === providerID && entry.customBaseURL === customBaseURL,
+      () => {
+        const id = `connection-${crypto.randomUUID()}`
+        return {
+          id,
+          providerID,
+          customBaseURL,
+          customAPIType: 'completions',
+          credentialProfileId: id
+        }
+      }
     )
-    const connection = existing ?? {
-      id: `connection-${createId()}`,
-      providerID,
-      customBaseURL,
-      customAPIType: 'completions' as const,
-      credentialProfileId: ''
-    }
-    if (!existing) {
-      connection.credentialProfileId = connection.id
-      settings.connections.push(connection)
-    }
     connectionIds[providerID] = connection.id
     return connection
   }
 
-  function profileFor(model: PlannedModel): AIModelProfileId | null {
-    if (model.profileId) {
-      return settings.models.some((profile) => profile.id === model.profileId)
-        ? model.profileId
-        : null
-    }
-    if (!isOnboardingAccess(model.providerID)) return null
-    const connection = connectionFor(model.providerID)
-    const customModelID = details[model.providerID]?.customModelID.trim() ?? ''
-    const wanted = customModelID || model.modelID
-    // Reuse only a profile that can do everything the plan relies on.
-    const existing = settings.models.find(
+  function addModel(model: PlannedModel): AIModelProfileId | null {
+    const { providerID, modelID, profileId, capabilities } = model
+    if (profileId) return settings.models.find(({ id }) => id === profileId)?.id ?? null
+    if (!isOnboardingAccess(providerID)) return null
+
+    const connectionId = connect(providerID).id
+    const customModelID = servers[providerID]?.customModelID.trim() ?? ''
+    const catalog = AI_PROVIDERS.find(({ id }) => id === providerID)?.models
+    return findOrAdd<AIModelProfile>(
+      settings.models,
       (profile) =>
-        profile.connectionId === connection.id &&
-        effectiveModelID(profile) === wanted &&
-        model.capabilities.every((capability) => profile.capabilities.includes(capability))
-    )
-    if (existing) return existing.id
-    const profile: AIModelProfile = {
-      id: `model-${createId()}`,
-      name: customModelID || model.name,
-      connectionId: connection.id,
-      modelID: model.modelID,
-      customModelID,
-      maxOutputTokens: recommendedMaxOutputTokens(model.providerID, model.modelID),
-      thinkingLevel: 'default',
-      capabilities: [...model.capabilities]
-    }
-    settings.models.push(profile)
-    return profile.id
+        profile.connectionId === connectionId &&
+        runs(profile) === (customModelID || modelID) &&
+        // One that was told it cannot see, say, is not the model the plan counts on.
+        capabilities.every((capability) => profile.capabilities.includes(capability)),
+      () => ({
+        id: `model-${crypto.randomUUID()}`,
+        name: customModelID || model.name,
+        connectionId,
+        modelID,
+        customModelID,
+        maxOutputTokens:
+          catalog?.find(({ id }) => id === modelID)?.recommendedMaxOutputTokens ??
+          DEFAULT_MAX_OUTPUT_TOKENS,
+        thinkingLevel: 'default',
+        capabilities: [...capabilities]
+      })
+    ).id
   }
 
-  if (plan.design) {
-    settings.assignments.design = profileFor(plan.design) ?? settings.assignments.design
+  const assign = (choice: PlannedRole) =>
+    choice === null || choice === 'design' ? choice : addModel(choice)
+  const design = plan.design && addModel(plan.design)
+  settings.assignments = {
+    design: design ?? settings.assignments.design,
+    team: settings.assignments.team ?? 'design',
+    vision: assign(plan.vision),
+    review: assign(plan.review),
+    fast: assign(plan.fast)
   }
-  for (const role of ['vision', 'review', 'fast'] as const) {
-    const choice = plan[role]
-    settings.assignments[role] =
-      choice === null || choice === 'design' ? choice : profileFor(choice)
-  }
-
-  enforceRoleRules(settings)
-  removeUnusedPlaceholder(settings)
-
+  unsetImpossibleRoles(settings)
+  dropEmptyProfile(settings)
   return { settings, connectionIds }
 }

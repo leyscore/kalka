@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import { paintOf, strokeOf } from '#core-tests/helpers/sketch'
+
 import { createEditor } from '@kalka/core/editor'
 import { getSharedStyles, SceneGraph } from '@kalka/scene-graph'
 
@@ -140,7 +142,7 @@ describe('shared colour, effect and grid styles', () => {
     const page = editor.state.currentPageId
     const card = graph.createNode('FRAME', page, {
       name: 'Card',
-      fills: [{ type: 'SOLID', color: red, opacity: 1, visible: true }],
+      fills: [paintOf(red)],
       strokes: [
         { type: 'SOLID', color: blue, opacity: 0.5, visible: true, weight: 3, align: 'INSIDE' }
       ],
@@ -149,9 +151,7 @@ describe('shared colour, effect and grid styles', () => {
     })
     const badge = graph.createNode('RECTANGLE', page, {
       name: 'Badge',
-      strokes: [
-        { type: 'SOLID', color: red, opacity: 1, visible: true, weight: 2, align: 'OUTSIDE' }
-      ]
+      strokes: [strokeOf(red, 2, { align: 'OUTSIDE' })]
     })
     return { graph, editor, card, badge }
   }
@@ -185,7 +185,7 @@ describe('shared colour, effect and grid styles', () => {
 
     editor.updateNodeWithUndo(badge.id, { strokeStyleId: style.id })
     editor.updateSharedStyle(style.nodeId, {
-      fills: [{ type: 'SOLID', color: red, opacity: 1, visible: true }]
+      fills: [paintOf(red)]
     })
     expect(graph.getNode(card.id)?.strokes[0]).toMatchObject({
       color: red,
@@ -254,7 +254,7 @@ describe('shared colour, effect and grid styles', () => {
     editor.updateNodeWithUndo(badge.id, { strokeStyleId: style.id })
 
     editor.updateSharedStyle(style.nodeId, {
-      fills: [{ type: 'SOLID', color: blue, opacity: 1, visible: true }],
+      fills: [paintOf(blue)],
       effects: [shadow]
     })
     expect(graph.getNode(style.nodeId)?.effects).toEqual([])
@@ -329,7 +329,7 @@ describe('colour styles over variables', () => {
     const frame = graph.createNode('FRAME', page, { name: 'Frame', width: 300, height: 300 })
     const rect = graph.createNode('RECTANGLE', frame.id, {
       name: 'Rect',
-      fills: [{ type: 'SOLID', color: blue, opacity: 1, visible: true }]
+      fills: [paintOf(blue)]
     })
     graph.bindVariable(rect.id, 'fills/0/color', brand.id)
     return { graph, editor, frame, rect, brand }
@@ -349,7 +349,7 @@ describe('colour styles over variables', () => {
     const style = editor.createSharedStyle('fill', 'Brand/Primary', [rect.id])
     if (!style) throw new Error('No style')
     editor.updateSharedStyle(style.nodeId, {
-      fills: [{ type: 'SOLID', color: green, opacity: 1, visible: true }]
+      fills: [paintOf(green)]
     })
     expect(graph.getNode(rect.id)?.boundVariables['fills/0/color']).toBeUndefined()
 
@@ -375,7 +375,11 @@ describe('colour styles over variables', () => {
     const { graph, editor, rect, brand } = setupBound()
     const style = editor.createSharedStyle('fill', 'Brand/Primary', [rect.id])
     if (!style) throw new Error('No style')
-    editor.updateVariableValue(brand.id, graph.variableCollections.get(brand.collectionId)?.defaultModeId ?? '', green)
+    editor.updateVariableValue(
+      brand.id,
+      graph.variableCollections.get(brand.collectionId)?.defaultModeId ?? '',
+      green
+    )
     expect(graph.getNode(rect.id)?.fills[0]?.color).toEqual(green)
     expect(graph.getNode(rect.id)?.fillStyleId).toBe(style.id)
   })

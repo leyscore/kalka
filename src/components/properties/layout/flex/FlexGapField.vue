@@ -1,114 +1,85 @@
 <script setup lang="ts">
-import {
-  SelectRoot,
-  SelectTrigger,
-  SelectPortal,
-  SelectContent,
-  SelectViewport,
-  SelectItem,
-  SelectItemText,
-  SelectItemIndicator
-} from 'reka-ui'
-import { computed, ref } from 'vue'
+import { computed, useTemplateRef } from 'vue'
+import IconAcross from '~icons/hugeicons/align-horizontal-space-between'
+import IconDown from '~icons/hugeicons/align-vertical-space-between'
 
-import { useI18n, useLayoutControlsContext, useRetainedPopup } from '@kalka/vue'
+import { useI18n, useLayoutControlsContext, vTestId } from '@kalka/vue'
 
+import FieldMenu from '@/components/properties/fields/FieldMenu.vue'
+import FieldMenuTrigger from '@/components/properties/fields/FieldMenuTrigger.vue'
 import VariableNumberField from '@/components/properties/VariableNumberField.vue'
-import { useSelectUI } from '@/components/ui/select/select'
 
-const { axis = 'primary' } = defineProps<{ axis?: 'primary' | 'counter' }>()
+/** The gap between the layers of a flow, or between its lines once it wraps. */
+const { axis } = defineProps<{ axis: 'primary' | 'counter' }>()
+
 const ctx = useLayoutControlsContext()
-const { open: popupOpen, portalActive } = useRetainedPopup()
 const { panels } = useI18n()
-const anchor = ref<HTMLElement | null>(null)
-const prop = computed(() => (axis === 'primary' ? 'itemSpacing' : 'counterAxisSpacing'))
-const horizontal = computed(() => (ctx.node.layoutMode === 'HORIZONTAL') === (axis === 'primary'))
+const field = useTemplateRef('field')
+
+const SPACING = {
+  primary: { prop: 'itemSpacing', testId: 'layout-gap-input' },
+  counter: { prop: 'counterAxisSpacing', testId: 'layout-cross-gap-input' }
+} as const
+const spacing = computed(() => SPACING[axis])
+
+const runsAcross = computed(() => (ctx.node.layoutMode === 'HORIZONTAL') === (axis === 'primary'))
+const icon = computed(() => (runsAcross.value ? IconAcross : IconDown))
 const label = computed(() =>
-  horizontal.value ? panels.value.horizontalGap : panels.value.verticalGap
+  runsAcross.value ? panels.value.horizontalGap : panels.value.verticalGap
 )
-const auto = computed(() => axis === 'primary' && ctx.gapAuto && ctx.node.layoutWrap !== 'WRAP')
-const allowAuto = computed(() => axis === 'primary' && ctx.node.layoutWrap !== 'WRAP')
-const menu = useSelectUI({ item: 'rounded py-1.5 pr-2 pl-6 text-xs' })
-function setMode(value: string) {
-  ctx.setGapAuto(value === 'AUTO')
-}
+
+/** Only the gap of a flow that does not wrap can spread the layers over the whole frame. */
+const canSpread = computed(() => axis === 'primary' && ctx.node.layoutWrap !== 'WRAP')
+const spreads = computed(() => canSpread.value && ctx.gapAuto)
+const choices = computed(() => [
+  { value: 'FIXED' as const, label: String(Math.round(ctx.node.itemSpacing)) },
+  // Named as Figma's Space between, which someone coming from Figma looks for.
+  { value: 'AUTO' as const, label: panels.value.gapSpaceBetween }
+])
 </script>
 
 <template>
-  <SelectRoot
-    v-model:open="popupOpen"
-    :model-value="auto ? 'AUTO' : 'FIXED'"
-    @update:model-value="setMode"
+  <FieldMenu
+    :options="choices"
+    :current="spreads ? 'AUTO' : 'FIXED'"
+    :disabled="!canSpread"
+    @choose="ctx.setGapAuto($event === 'AUTO')"
   >
-    <div ref="anchor" class="min-w-0">
+    <div ref="field" class="min-w-0">
       <div
-        v-if="auto"
-        data-test-id="layout-gap-input"
-        class="flex h-[26px] items-center rounded border border-border bg-input focus-within:border-panel-focus"
+        v-if="spreads"
+        class="flex h-[26px] items-center rounded border border-border bg-input tab-within:border-panel-focus"
+        v-test-id="spacing.testId"
       >
-        <span class="px-[5px] text-muted">
-          <icon-hugeicons-align-horizontal-space-between v-if="horizontal" class="size-3.5" />
-          <icon-hugeicons-align-vertical-space-between v-else class="size-3.5" />
-        </span>
+        <span class="px-[5px] text-muted"><component :is="icon" class="size-3.5" /></span>
         <span class="min-w-0 flex-1 truncate text-xs text-surface">{{ panels.auto }}</span>
-        <SelectTrigger
+        <FieldMenuTrigger
           data-test-id="layout-gap-menu"
-          :aria-label="label"
-          :reference="anchor ?? undefined"
-          class="flex shrink-0 items-center self-stretch px-1 text-muted"
-          @pointerdown.stop
-        >
-          <icon-hugeicons-chevron-down class="size-3" />
-        </SelectTrigger>
+          :label="label"
+          :anchor="field ?? undefined"
+        />
       </div>
       <VariableNumberField
         v-else
-        :data-test-id="axis === 'primary' ? 'layout-gap-input' : 'layout-cross-gap-input'"
+        :data-test-id="spacing.testId"
         :aria-label="label"
-        :model-value="Math.round(ctx.node[prop])"
         :min="0"
+        :model-value="Math.round(ctx.node[spacing.prop])"
         :node-id="ctx.node.id"
-        :binding-path="prop"
-        @update:model-value="ctx.updateProp(prop, $event)"
-        @commit="(value, previous) => ctx.commitProp(prop, value, previous)"
+        :binding-path="spacing.prop"
+        @update:model-value="ctx.updateProp(spacing.prop, $event)"
+        @commit="(value, previous) => ctx.commitProp(spacing.prop, value, previous)"
         @cancel="ctx.cancelPreview"
       >
-        <template #icon>
-          <icon-hugeicons-align-horizontal-space-between v-if="horizontal" class="size-3.5" />
-          <icon-hugeicons-align-vertical-space-between v-else class="size-3.5" />
-        </template>
-        <template v-if="allowAuto" #after-variable>
-          <SelectTrigger
+        <template #icon><component :is="icon" class="size-3.5" /></template>
+        <template v-if="canSpread" #after-variable>
+          <FieldMenuTrigger
             data-test-id="layout-gap-menu"
-            :aria-label="label"
-            :reference="anchor ?? undefined"
-            class="flex shrink-0 items-center self-stretch px-1 text-muted"
-            @pointerdown.stop
-          >
-            <icon-hugeicons-chevron-down class="size-3" />
-          </SelectTrigger>
+            :label="label"
+            :anchor="field ?? undefined"
+          />
         </template>
       </VariableNumberField>
     </div>
-    <SelectPortal v-if="allowAuto && portalActive">
-      <SelectContent position="popper" align="start" :side-offset="4" :class="menu.content">
-        <SelectViewport class="p-0.5">
-          <SelectItem
-            v-for="mode in ['FIXED', 'AUTO']"
-            :key="mode"
-            :value="mode"
-            :class="menu.item"
-          >
-            <SelectItemIndicator class="absolute left-1.5 inline-flex items-center justify-center"
-              ><icon-hugeicons-check class="size-3 text-primary"
-            /></SelectItemIndicator>
-            <!-- Named as Figma's Space between, which someone coming from Figma looks for. -->
-            <SelectItemText>{{
-              mode === 'AUTO' ? panels.gapSpaceBetween : Math.round(ctx.node.itemSpacing)
-            }}</SelectItemText>
-          </SelectItem>
-        </SelectViewport>
-      </SelectContent>
-    </SelectPortal>
-  </SelectRoot>
+  </FieldMenu>
 </template>

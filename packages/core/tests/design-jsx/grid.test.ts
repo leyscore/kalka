@@ -1,24 +1,27 @@
 import { expect, test } from 'bun:test'
 
-import { getNodeOrThrow } from '#core-tests/helpers/assert'
-
 import { renderJSX } from '@kalka/core/design-jsx'
 import { SceneGraph } from '@kalka/scene-graph'
 
 test('a repeat() grid places its cells in equal columns, not collapsed ones', async () => {
+  const [columns, gap, side] = [7, 4, 36]
   const graph = new SceneGraph()
-  const cells = Array.from({ length: 14 }, (_, i) => `<Frame name="C${i}" w={20} h={36} />`)
-  const [root] = await renderJSX(
+  const [calendar] = await renderJSX(
     graph,
-    `<Frame grid columns="repeat(7, 1fr)" gap={4} w={280}>${cells.join('')}</Frame>`
+    `<Frame grid columns="repeat(${columns}, 1fr)" gap={${gap}} w={280}>
+      ${`<Frame w={20} h={${side}} />`.repeat(2 * columns)}
+    </Frame>`
   )
+  const days = graph.getChildren(calendar.id)
+  const rows = [days.slice(0, columns), days.slice(columns)]
+  expect(rows.map((row) => row.length)).toEqual([columns, columns])
 
-  // The browser lays boxes out in sixty-fourths of a pixel.
-  const column = (280 - 6 * 4) / 7
-  const children = getNodeOrThrow(graph, root.id).childIds.map((id) => getNodeOrThrow(graph, id))
-  for (const [index, cell] of children.entries()) {
-    expect(cell.x).toBeCloseTo((index % 7) * (column + 4), 1)
-    expect(cell.y).toBe(Math.floor(index / 7) * 40)
-    expect(cell.height).toBe(36)
+  const step = (280 + gap) / columns
+  for (const [index, row] of rows.entries()) {
+    for (const [column, day] of row.entries()) {
+      // The browser lays boxes out in sixty-fourths of a pixel.
+      expect(day.x).toBeCloseTo(column * step, 1)
+      expect([day.y, day.height]).toEqual([index * (side + gap), side])
+    }
   }
 })

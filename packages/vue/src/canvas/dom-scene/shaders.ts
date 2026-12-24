@@ -47,8 +47,7 @@ export class ShaderLayers {
     const graph = this.getGraph()
     if (sceneVersion !== this.scannedVersion) {
       this.scannedVersion = sceneVersion
-      this.layerIds = []
-      for (const node of graph.nodes.values()) if (node.shader) this.layerIds.push(node.id)
+      this.layerIds = graph.nodesSetting('shader').map((node) => node.id)
     }
     const live = new Set<string>()
     for (const id of this.layerIds) {

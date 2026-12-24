@@ -1,262 +1,185 @@
 <script setup lang="ts">
-import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
-import { onMounted } from 'vue'
+import { computed, onMounted, reactive } from 'vue'
 
-import { WEB_FONT_PROVIDER_IDS, WEB_FONT_PROVIDER_LABELS } from '@kalka/core/text'
-import type { WebFontProviderId } from '@kalka/core/text'
-import { useI18n, useRetainedPopup, vTestId } from '@kalka/vue'
+import { useI18n, useRetainedPopup } from '@kalka/vue'
 
 import { isTauri } from '@/app/tauri/env'
 import AppButton from '@/components/ui/button/AppButton.vue'
+import AppPopover from '@/components/ui/overlay/AppPopover.vue'
 import { usePopoverUI } from '@/components/ui/overlay/popover'
 import Tip from '@/components/ui/overlay/Tip.vue'
 
+import FontProviders from './FontProviders.vue'
+import SettingLine from './SettingLine.vue'
 import { useFontSettings } from './use'
 
+/** Fonts are only kept on disk by the desktop app, so a browser has no cache to manage. */
+const keepsFonts = isTauri()
+const card = 'rounded-lg border border-hairline bg-group p-2.5'
+const quiet = { type: 'button', color: 'neutral', variant: 'soft', size: 'xs' } as const
+const strong = { ...quiet, color: 'primary', variant: 'solid' } as const
+
 const { fonts, common } = useI18n()
-const cls = usePopoverUI({ content: 'isolate z-[51] w-80 p-3' })
-const trigger = 'shrink-0'
-const secondaryButton = {
-  color: 'neutral' as const,
-  variant: 'soft' as const,
-  size: 'xs' as const
-}
-const primaryButton = {
-  color: 'primary' as const,
-  variant: 'solid' as const,
-  size: 'xs' as const
-}
-const showDownloadedFonts = isTauri()
-const webFontProviderIds = WEB_FONT_PROVIDER_IDS
-const { open: popoverOpen, portalActive } = useRetainedPopup()
+const { content } = usePopoverUI({ content: 'isolate z-[51] w-80 p-3' })
+const { open, portalActive } = useRetainedPopup()
+const settings = reactive(useFontSettings())
+const busy = computed(() => settings.busyAction !== null)
 
-const {
-  accessState,
-  accessStateLabel,
-  busyAction,
-  cacheCount,
-  cacheSize,
-  cacheUpdatedLabel,
-  canRequestLocalFonts,
-  status,
-  onlineFontsEnabled,
-  fontProviderSettings,
-  clearCache,
-  downloadFallbacks,
-  refreshSummary,
-  requestAccess,
-  setFontProviderEnabled,
-  setOnlineFontsEnabled
-} = useFontSettings()
-
-function setPopoverOpen(value: boolean) {
-  popoverOpen.value = value
-  if (value) void refreshSummary()
-}
-
-function isProviderEnabled(provider: WebFontProviderId) {
-  return fontProviderSettings.value[provider]
-}
-
-function onProviderToggle(provider: WebFontProviderId, event: Event) {
-  const input = event.target
-  if (!(input instanceof HTMLInputElement)) return
-  setFontProviderEnabled(provider, input.checked)
-}
-
-onMounted(() => {
-  void refreshSummary()
+/** The state of things, one line each. */
+const facts = computed(() => {
+  const { downloadedCache, localFonts, onlineFonts } = fonts.value
+  const { disabled, enabled, lastUpdated } = common.value
+  const lines: [string, string][] = [
+    [localFonts, settings.accessStateLabel],
+    [onlineFonts, settings.onlineFontsEnabled ? enabled : disabled]
+  ]
+  if (keepsFonts)
+    lines.push(
+      [downloadedCache, `${settings.cacheCount} fonts, ${settings.cacheSize}`],
+      [lastUpdated, settings.cacheUpdatedLabel]
+    )
+  return lines
 })
+
+function onOpenChange(next: boolean) {
+  open.value = next
+  if (next) void settings.refreshSummary()
+}
+
+onMounted(() => void settings.refreshSummary())
 </script>
 
 <template>
-  <PopoverRoot v-model:open="popoverOpen" @update:open="setPopoverOpen">
-    <Tip :label="fonts.settingsTitle" :disabled="popoverOpen">
-      <PopoverTrigger
-        data-test-id="font-settings-trigger"
-        :aria-label="fonts.settingsTitle"
-        :class="trigger"
-      >
-        <icon-hugeicons-settings-01 class="size-3.5" />
-      </PopoverTrigger>
-    </Tip>
-
-    <PopoverPortal v-if="portalActive">
-      <PopoverContent
-        data-test-id="font-settings-panel"
-        side="left"
-        :side-offset="8"
-        align="start"
-        :collision-padding="16"
-        :avoid-collisions="true"
-        :class="cls.content"
-      >
-        <div class="flex flex-col gap-3">
-          <div class="flex items-start gap-2">
-            <div
-              class="flex size-8 shrink-0 items-center justify-center rounded bg-input text-muted"
-            >
-              <icon-hugeicons-type class="size-4" />
-            </div>
-            <div>
-              <h3 class="text-[11px] font-semibold text-surface">{{ fonts.settingsTitle }}</h3>
-              <p class="mt-0.5 text-[10px] leading-relaxed text-muted">
-                {{
-                  showDownloadedFonts
-                    ? fonts.settingsDesktopDescription
-                    : fonts.settingsBrowserDescription
-                }}
-              </p>
-            </div>
-          </div>
-
-          <div class="grid gap-1.5 rounded-lg border border-hairline bg-group p-2.5 text-[11px]">
-            <div class="flex justify-between gap-3 text-muted">
-              <span>{{ fonts.localFonts }}</span>
-              <span class="text-surface">{{ accessStateLabel }}</span>
-            </div>
-            <div class="flex justify-between gap-3 text-muted">
-              <span>{{ fonts.onlineFonts }}</span>
-              <span class="text-surface">{{
-                onlineFontsEnabled ? common.enabled : common.disabled
-              }}</span>
-            </div>
-            <div v-if="showDownloadedFonts" class="flex justify-between gap-3 text-muted">
-              <span>{{ fonts.downloadedCache }}</span>
-              <span class="text-surface">{{ cacheCount }} fonts · {{ cacheSize }}</span>
-            </div>
-            <div v-if="showDownloadedFonts" class="flex justify-between gap-3 text-muted">
-              <span>{{ common.lastUpdated }}</span>
-              <span class="text-surface">{{ cacheUpdatedLabel }}</span>
-            </div>
-          </div>
-
-          <div class="space-y-1.5">
-            <div
-              class="grid grid-cols-[1fr_auto] gap-2 rounded-lg border border-hairline bg-group p-2.5"
-            >
-              <div>
-                <p class="text-[10px] font-medium text-surface">{{ fonts.systemFontAccess }}</p>
-                <p class="mt-0.5 text-[10px] leading-relaxed text-muted">
-                  {{
-                    accessState === 'granted'
-                      ? fonts.systemFontsAvailable
-                      : fonts.allowBrowserFontAccess
-                  }}
-                </p>
-              </div>
-              <AppButton
-                type="button"
-                data-test-id="font-settings-request-access"
-                :color="secondaryButton.color"
-                :variant="secondaryButton.variant"
-                :size="secondaryButton.size"
-                :disabled="busyAction !== null || !canRequestLocalFonts"
-                @click="requestAccess"
-              >
-                {{ busyAction === 'access' ? common.requesting : common.allow }}
-              </AppButton>
-            </div>
-
-            <div class="grid gap-2 rounded-lg border border-hairline bg-group p-2.5">
-              <div class="grid grid-cols-[1fr_auto] gap-2">
-                <div>
-                  <p class="text-[10px] font-medium text-surface">
-                    {{ fonts.onlineFontProviders }}
-                  </p>
-                  <p class="mt-0.5 text-[10px] leading-relaxed text-muted">
-                    {{ fonts.downloadMissingWebFonts }}
-                  </p>
-                </div>
-                <AppButton
-                  type="button"
-                  data-test-id="font-settings-toggle-online-fonts"
-                  :color="secondaryButton.color"
-                  :variant="secondaryButton.variant"
-                  :size="secondaryButton.size"
-                  :disabled="busyAction !== null"
-                  @click="setOnlineFontsEnabled(!onlineFontsEnabled)"
-                >
-                  {{ onlineFontsEnabled ? common.disable : common.enable }}
-                </AppButton>
-              </div>
-
-              <div class="grid gap-1 border-t border-border pt-2">
-                <label
-                  v-for="provider in webFontProviderIds"
-                  :key="provider"
-                  class="flex items-center justify-between gap-2 text-[10px] text-muted"
-                >
-                  <span>{{ WEB_FONT_PROVIDER_LABELS[provider] }}</span>
-                  <input
-                    type="checkbox"
-                    class="size-3 accent-accent disabled:opacity-50"
-                    :checked="isProviderEnabled(provider)"
-                    :disabled="busyAction !== null || !onlineFontsEnabled"
-                    v-test-id="`font-settings-provider-${provider}`"
-                    @change="onProviderToggle(provider, $event)"
-                  />
-                </label>
-              </div>
-            </div>
-
-            <div
-              v-if="showDownloadedFonts"
-              class="grid grid-cols-[1fr_auto] gap-2 rounded-lg border border-hairline bg-group p-2.5"
-            >
-              <div>
-                <p class="text-[10px] font-medium text-surface">{{ fonts.fallbackPacks }}</p>
-                <p class="mt-0.5 text-[10px] leading-relaxed text-muted">
-                  {{ fonts.downloadFallbackPacksDescription }}
-                </p>
-              </div>
-              <AppButton
-                type="button"
-                data-test-id="font-settings-download-fallbacks"
-                :color="primaryButton.color"
-                :variant="primaryButton.variant"
-                :size="primaryButton.size"
-                :disabled="busyAction !== null"
-                @click="downloadFallbacks"
-              >
-                {{ busyAction === 'download' ? common.downloading : common.download }}
-              </AppButton>
-            </div>
-          </div>
-
-          <div v-if="showDownloadedFonts" class="grid grid-cols-2 gap-1.5">
-            <AppButton
-              type="button"
-              data-test-id="font-settings-refresh-cache"
-              :color="secondaryButton.color"
-              :variant="secondaryButton.variant"
-              :size="secondaryButton.size"
-              :disabled="busyAction !== null"
-              @click="refreshSummary"
-            >
-              {{ common.refresh }}
-            </AppButton>
-            <AppButton
-              type="button"
-              data-test-id="font-settings-clear-cache"
-              :color="secondaryButton.color"
-              :variant="secondaryButton.variant"
-              :size="secondaryButton.size"
-              :disabled="busyAction !== null || cacheCount === 0"
-              @click="clearCache"
-            >
-              {{ fonts.clearCache }}
-            </AppButton>
-          </div>
-
-          <p
-            v-if="status"
-            class="rounded bg-input px-2 py-1.5 text-[10px] leading-relaxed text-muted"
+  <Tip :label="fonts.settingsTitle" :disabled="open">
+    <AppPopover
+      :open="open"
+      side="left"
+      align="start"
+      :present="portalActive"
+      :collision-padding="16"
+      :surface="content"
+      data-test-id="font-settings-panel"
+      @update:open="onOpenChange"
+    >
+      <template #trigger>
+        <button
+          type="button"
+          data-test-id="font-settings-trigger"
+          class="shrink-0"
+          :aria-label="fonts.settingsTitle"
+        >
+          <icon-hugeicons-settings-01 class="size-3.5" />
+        </button>
+      </template>
+      <div class="flex flex-col gap-3">
+        <header class="flex items-start gap-2">
+          <span
+            class="flex size-8 shrink-0 items-center justify-center rounded bg-input text-muted"
           >
-            {{ status }}
-          </p>
+            <icon-hugeicons-type class="size-4" />
+          </span>
+          <div>
+            <h3 class="text-2xs font-semibold text-surface">{{ fonts.settingsTitle }}</h3>
+            <p class="mt-0.5 text-3xs leading-relaxed text-muted">
+              {{ keepsFonts ? fonts.settingsDesktopDescription : fonts.settingsBrowserDescription }}
+            </p>
+          </div>
+        </header>
+
+        <dl
+          class="grid gap-1.5 text-2xs *:flex *:justify-between *:gap-3 *:text-muted [&_dd]:text-surface"
+          :class="card"
+        >
+          <div v-for="[label, value] in facts" :key="label">
+            <dt>{{ label }}</dt>
+            <dd>{{ value }}</dd>
+          </div>
+        </dl>
+
+        <div class="space-y-1.5">
+          <SettingLine
+            :class="card"
+            :label="fonts.systemFontAccess"
+            :description="
+              settings.accessState === 'granted'
+                ? fonts.systemFontsAvailable
+                : fonts.allowBrowserFontAccess
+            "
+          >
+            <AppButton
+              v-bind="quiet"
+              data-test-id="font-settings-request-access"
+              :disabled="busy || !settings.canRequestLocalFonts"
+              @click="settings.requestAccess"
+            >
+              {{ settings.busyAction === 'access' ? common.requesting : common.allow }}
+            </AppButton>
+          </SettingLine>
+
+          <div class="grid gap-2" :class="card">
+            <SettingLine
+              :label="fonts.onlineFontProviders"
+              :description="fonts.downloadMissingWebFonts"
+            >
+              <AppButton
+                v-bind="quiet"
+                data-test-id="font-settings-toggle-online-fonts"
+                :disabled="busy"
+                @click="settings.setOnlineFontsEnabled(!settings.onlineFontsEnabled)"
+              >
+                {{ settings.onlineFontsEnabled ? common.disable : common.enable }}
+              </AppButton>
+            </SettingLine>
+            <FontProviders
+              :enabled="settings.fontProviderSettings"
+              :disabled="busy || !settings.onlineFontsEnabled"
+              @toggle="settings.setFontProviderEnabled"
+            />
+          </div>
+
+          <SettingLine
+            v-if="keepsFonts"
+            :class="card"
+            :label="fonts.fallbackPacks"
+            :description="fonts.downloadFallbackPacksDescription"
+          >
+            <AppButton
+              v-bind="strong"
+              data-test-id="font-settings-download-fallbacks"
+              :disabled="busy"
+              @click="settings.downloadFallbacks"
+            >
+              {{ settings.busyAction === 'download' ? common.downloading : common.download }}
+            </AppButton>
+          </SettingLine>
         </div>
-      </PopoverContent>
-    </PopoverPortal>
-  </PopoverRoot>
+
+        <div v-if="keepsFonts" class="grid grid-cols-2 gap-1.5">
+          <AppButton
+            v-bind="quiet"
+            data-test-id="font-settings-refresh-cache"
+            :disabled="busy"
+            @click="settings.refreshSummary"
+          >
+            {{ common.refresh }}
+          </AppButton>
+          <AppButton
+            v-bind="quiet"
+            data-test-id="font-settings-clear-cache"
+            :disabled="busy || settings.cacheCount === 0"
+            @click="settings.clearCache"
+          >
+            {{ fonts.clearCache }}
+          </AppButton>
+        </div>
+
+        <p
+          v-if="settings.status"
+          class="rounded bg-input px-2 py-1.5 text-3xs leading-relaxed text-muted"
+        >
+          {{ settings.status }}
+        </p>
+      </div>
+    </AppPopover>
+  </Tip>
 </template>

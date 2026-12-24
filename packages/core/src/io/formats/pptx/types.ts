@@ -2,37 +2,38 @@ import type { CanvasKit } from 'canvaskit-wasm'
 
 import type { SkiaRenderer } from '#core/canvas'
 
+/** How much of a document became PowerPoint's own elements. */
 export interface PPTXExportStats {
   editable: number
+  /** Layers drawn as pictures because PowerPoint has nothing that draws them. */
   fallback: number
+  /** Layers with nothing to show. */
   skipped: number
-  /** Fallback reason → count, for fidelity measurement. */
+  /** How many layers fell back to a picture for each reason. */
   fallbackReasons: Record<string, number>
 }
 
-export interface PPTXRasterizeOptions {
-  /** Render only the nodes' own paint, dropping their children. */
+/** A picture that stands for a layer on its slide, `scale` pixels to each one of the page. */
+export interface PPTXPicture {
+  nodeId: string
+  scale: number
+  /** Leaves out the layers inside, for a frame's own fills, strokes, and effects. */
   paintOnly?: boolean
 }
 
-/** Renders the given nodes to a PNG byte array (used for fallback images). */
-export type PPTXRasterize = (
-  nodeIds: string[],
-  scale: number,
-  options?: PPTXRasterizeOptions
-) => Promise<Uint8Array | null>
+/** Draws a picture as a PNG; null when it would show nothing. */
+export type PPTXRasterize = (picture: PPTXPicture) => Promise<Uint8Array | null>
 
 export interface PPTXExportOptions {
-  /** Raster scale for fallback images. Defaults to 2. */
+  /** Pixels per scene unit in fallback pictures; 2 unless set. */
   fallbackScale?: number
   /**
-   * Custom rasterizer for fallback images. Defaults to an isolated render of
-   * the node subtree (ancestor backgrounds cleared) through the raster
-   * pipeline — headless, or renderer-bound when `context` provides one.
+   * Draws fallback pictures. Without one, layers are drawn alone, clear of what is behind them,
+   * by `context`'s renderer or else a headless one.
    */
   rasterize?: PPTXRasterize
-  /** Live renderer to reuse for fallback rasterization (browser contexts). */
+  /** The app's own renderer, which already has its fonts and images. */
   context?: { canvasKit?: CanvasKit; renderer?: SkiaRenderer }
-  /** Receives conversion statistics after the export completes. */
+  /** Told how the export went once the file is written. */
   onStats?: (stats: PPTXExportStats) => void
 }

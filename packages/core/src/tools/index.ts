@@ -23,28 +23,22 @@ export type {
   ComponentCatalogLibraryAsset
 } from './component-catalog'
 export { ALL_TOOLS, CORE_TOOLS, EXTENDED_TOOLS } from './registry'
+export { dropOwnStyles, moveStylesToClass, pageClassValues } from './html/page-classes'
+export { codeLayer, editPageCode, layerCode } from './html/code'
+export { readForWidth } from './html/reading'
+export {
+  importWritten,
+  insertWritten,
+  readWrittenImport,
+  type WrittenImportOptions
+} from './html/import'
+export { loadRemoteFiles, missingRemoteFiles, setRemoteFileFetch } from './html/remote'
 export { exportImage } from './vector'
-export {
-  defineTool,
-  nodeToResult,
-  nodeSummary,
-  requireNode,
-  NodeNotFoundError,
-  toolChangesDocument
-} from './schema'
-export type { ToolDef, ToolExecution, ToolCapability, ToolOutput } from './schema'
-export {
-  isAtomicTool,
-  isToolExposed,
-  toolInputFor,
-  returnsFile,
-  parseToolArgs,
-  type ToolInterface,
-  type ToolExposure
-} from './schema'
+export * from './schema'
+export { NodeNotFoundError, nodeSummary, nodeToResult, requireNode } from './layers'
 export { toolNumber } from './input'
-export { toolsToAI, buildDebugLog } from './ai-adapter'
-export type { ToolLogEntry, ToolDebugLog, AIAdapterOptions, StepBudget } from './ai-adapter'
+export { toolsToAI } from './ai-adapter'
+export type { ToolLogEntry, AIAdapterOptions, StepBudget } from './ai-adapter'
 export {
   calcClusterConfidence,
   compileScript,
@@ -61,7 +55,13 @@ export type {
   ScriptLogEntry,
   ScriptOptions
 } from './analyze'
-export type { DocumentDiff, DocumentDiffOptions, LayerJSXChange } from './analyze'
+export type {
+  DocumentDiff,
+  DocumentDiffOptions,
+  LayerJSXChange,
+  PatchedLayer,
+  VisualDiff
+} from './analyze'
 export {
   VALID_OVERLAP_CATEGORIES,
   VALID_OVERLAP_SCOPES,
@@ -72,7 +72,13 @@ export {
 } from './analyze/overlaps/params'
 export { setPexelsAPIKey, setUnsplashAccessKey } from './stock-photo'
 export { importSVG } from './create'
-export { editCSSClass, setHTMLElement } from './html'
+export {
+  editCSSClass,
+  finishesScreen,
+  setHTMLElement,
+  showFinishedScreen,
+  type FinishedScreen
+} from './html'
 export {
   ASK_USER_MAX_SENT_PICTURES,
   askUser,

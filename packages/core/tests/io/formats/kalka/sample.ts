@@ -1,3 +1,5 @@
+import { BLUE, effect, fade, INK, RED } from '#core-tests/helpers/canvas/stage'
+
 import { createShaderLayer, SceneGraph, type Fill } from '@kalka/scene-graph'
 import { computeImageHash } from '@kalka/scene-graph/images'
 
@@ -19,7 +21,7 @@ export function sampleDocument(): SceneGraph {
   graph.updateNode(home.id, { name: 'Home' })
   const second = graph.addPage('Pricing & plans')
   const internal = graph.addPage('Internal Only Canvas')
-  internal.internalOnly = true
+  graph.setNodeFieldsRaw(internal.id, { internalOnly: true })
 
   const colors = graph.createCollection('Colors')
   const light = colors.defaultModeId
@@ -61,14 +63,7 @@ export function sampleDocument(): SceneGraph {
     fills: [solid(1, 1, 1)],
     strokes: [{ ...solid(0, 0, 0, 0.1), weight: 1, align: 'INSIDE' }],
     effects: [
-      {
-        type: 'DROP_SHADOW',
-        color: { r: 0, g: 0, b: 0, a: 0.25 },
-        offset: { x: 0, y: 4 },
-        radius: 12,
-        spread: 0,
-        visible: true
-      }
+      effect('DROP_SHADOW', { color: { ...INK, a: 0.25 }, offset: { x: 0, y: 4 }, radius: 12 })
     ]
   })
   graph.bindVariable(card.id, 'itemSpacing', gap.id)
@@ -88,26 +83,22 @@ export function sampleDocument(): SceneGraph {
     height: 40,
     layoutGrow: 1,
     layoutAlignSelf: 'STRETCH',
-    fills: [
-      {
-        type: 'GRADIENT_LINEAR',
-        color: { r: 0, g: 0, b: 0, a: 1 },
-        opacity: 1,
-        visible: true,
-        gradientStops: [
-          { color: { r: 1, g: 0, b: 0, a: 1 }, position: 0 },
-          { color: { r: 0, g: 0, b: 1, a: 1 }, position: 1 }
-        ],
-        gradientTransform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
-      },
-      { ...solid(0, 1, 0), visible: false }
-    ]
+    fills: [fade(RED, BLUE), { ...solid(0, 1, 0), visible: false }]
   })
   graph.createNode('RECTANGLE', card.id, {
     name: 'Photo',
     width: 120,
     height: 80,
-    fills: [{ type: 'IMAGE', imageHash, imageScaleMode: 'FIT', color: { r: 0, g: 0, b: 0, a: 0 }, opacity: 1, visible: true }]
+    fills: [
+      {
+        type: 'IMAGE',
+        imageHash,
+        imageScaleMode: 'FIT',
+        color: { r: 0, g: 0, b: 0, a: 0 },
+        opacity: 1,
+        visible: true
+      }
+    ]
   })
   graph.createNode('ELLIPSE', card.id, {
     name: 'Hidden dot',
@@ -232,4 +223,3 @@ export function sampleDocument(): SceneGraph {
   graph.setActiveMode(colors.id, dark)
   return graph
 }
-

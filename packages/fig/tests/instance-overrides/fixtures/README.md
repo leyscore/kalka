@@ -1,21 +1,28 @@
-# Instance interpreter fixtures
+# Where these records come from
 
-These JSON files contain decoded Figma NodeChanges, not SceneGraph snapshots.
+Records as Figma saved them, decoded to JSON and cut down to what a test needs. The expected
+values were read in Figma through its plugin API. They show how components, texts, names and
+bindings resolve, and nothing about pixels.
 
-- `accordion-instance-paths.json`: semantic-field reduction of the source closure for instance `7:283` from `shadcn Figma kit (Community).fig`. Tests component selection, distinct repeated labels and outer typography.
-- `accordion-source-closure.json`: all decoded fields on the 23 source records reachable through that instance's component references, explicit swaps and children. Blob indexes refer to the original archive; this fixture is for semantic interpretation, not raster or geometry decoding. It retains the stale `7:93` override.
-- `stale-chevron-override.json`: source records `7:95`, `7:94`, `94:5438` from the same archive. Figma reports the old `I7:95;7:93` stroke override but its actual vector is `I7:95;94:5438`, with no strokes. The interpreter must not retarget the stale override.
-- `saved-swap-paths.json`: semantic fields from a controlled probe exported using Figma's **Save local copy** command. Source component `10965:1259`, replacement `10965:1261`, host `10965:1269`. Instances `10965:1263` and `10965:1266` cover untouched/edited top-level swaps; `10965:1272` and `10965:1276` distinguish nested `swapComponent()` from assigning `mainComponent`. Preserved text is explicitly encoded against the replacement child's GUID.
-- `name-provenance.json`: reduced Figma save records and live observations for untouched, explicitly equal-to-default, and custom instance names, plus variant-set versus unrelated-component swaps. All store a name; only explicit renames carry a root-targeted name claim. Untouched variant instances use the component-set name. Temporary probe pages were removed after capture.
+| File                            | From                                                             | Shows                                                          |
+| ------------------------------- | ---------------------------------------------------------------- | -------------------------------------------------------------- |
+| `accordion-instance-paths.json` | shadcn Figma kit (Community), instance `7:283`, some fields only | the same label used several times, each with its own text      |
+| `accordion-source-closure.json` | the 23 records that instance needs, all fields                   | a claim for `7:93`, a layer no longer there                    |
+| `stale-chevron-override.json`   | the same kit, `7:95`, `7:94` and `94:5438`                       | a stroke claimed for `7:93`, which must not go to `94:5438`    |
+| `saved-swap-paths.json`         | a file made for it, saved from Figma with Save local copy        | swaps at the top and nested, with and without a text edited    |
+| `name-provenance.json`          | another such file                                                | instances never renamed, renamed, and renamed to the same name |
 
-Oracle checks use the actual Figma Plugin API via figma-use. These reduced fixtures establish specific component/text/binding contracts; they do not establish complete rendering or document-editing parity. Derived-geometry and full-document behavior have separate tests.
+- Blob indexes in `accordion-source-closure.json` are those of the kit, and lead nowhere here.
+- Figma still lists the stroke of the chevron under `I7:95;7:93`, while the vector it draws is
+  `I7:95;94:5438` and has none.
+- In `saved-swap-paths.json` the component `10965:1259` is swapped for `10965:1261` in the host
+  `10965:1269`. `10965:1263` was swapped as it was and `10965:1266` after an edit. Nested, `10965:1272`
+  used `swapComponent()` and `10965:1276` set `mainComponent`. A text that was kept is saved
+  under the GUID of the new component's layer.
 
-## Gold Preview source evidence
+## The badges of `gold-preview.fig`
 
-The archive-backed gold preview test, now in `tests/engine/io/fig/instance/gold/`, uses
-`tests/fixtures/gold-preview.fig`. In original
-Figma file `NmoHzskYNiSKOaRX14bMdw`, source badges `1:1820`, `1:1821`, and `1:1822` report
-`characters` overrides. Their placed occurrences under input `1:3503` inherit those claims
-without reporting additional local overrides. The badge component `1:935` is remote/read-only.
-A separate local probe confirmed equal-to-default text stays overridden after a component edit.
-This is why the untouched sibling labels remain `Badge` in the editing test.
+The tests in `packages/core/tests/io/formats/fig/instance/gold/` edit one of three badges in the input
+`1:3503`. The two others go on saying "Badge" because the badges they come from, `1:1820` to
+`1:1822`, claim that text. Figma lists no change on the placed ones. A probe in Figma confirmed
+that a text claimed equal to its component's stays when the component changes.

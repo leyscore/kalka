@@ -3,8 +3,6 @@
   "commentOnLayer": "Kommentieren",
   "askAgent": "Den Agenten dazu fragen",
   "title": "Kommentare",
-  "showPins": "Kommentare anzeigen",
-  "hidePins": "Kommentare ausblenden",
   "open": "Offen",
   "resolved": "Erledigt",
   "empty": "Noch keine Kommentare. Drücken Sie C und klicken Sie ins Design, um einen zu hinterlassen.",
@@ -19,6 +17,8 @@
   "delete": "Thread löschen",
   "close": "Schließen",
   "ask": "@{name} fragen",
+  "askName": "{name} fragen",
+  "reply": "Antworten",
   "willPickUp": "@{name} kümmert sich darum",
   "waiting": "Wartet auf {name}",
   "working": "{name} arbeitet daran",
@@ -29,18 +29,19 @@
   "pageLabel": "Auf {page}",
   "openCount": "{count} offen",
   "pin": "Kommentar von {name}: {text}",
-  "tasks": "Agenten",
-  "noTasks": "Noch nichts. Woran Agenten arbeiten, erscheint hier, das Neueste zuerst.",
+  "tasks": "Woran Agenten arbeiten",
   "taskRunning": "In Arbeit",
   "taskDone": "Fertig",
   "markReady": "Als bereit für die Entwicklung markieren",
   "moveToDraft": "Zurück zum Entwurf",
-  "ready": "Bereit für die Entwicklung · {name}",
+  "ready": "Bereit für die Entwicklung: {name}",
   "needsReview": "Seit der Freigabe geändert: erneut prüfen",
-  "changes": "Änderungen",
-  "noChanges": "Noch keine Änderungen von Agenten. Jede lässt sich hier zurücksetzen.",
+  "agentChanges": "Was Agenten geändert haben",
   "changeLabel": "{name} hat {page} geändert",
-  "edits": "{count} Bearbeitungen",
+  "edits": {
+    "one": "{count} Änderung",
+    "many": "{count} Änderungen"
+  },
   "replies": {
     "one": "{count} Antwort",
     "many": "{count} Antworten"
@@ -107,8 +108,7 @@
   "statusReady": "Bereit für die Entwicklung",
   "statusCompleted": "Abgeschlossen",
   "statusChanged": "Geändert",
-  "completedBadge": "Abgeschlossen · {name}",
-  "statusNote": "Notiz für Entwickler",
+  "completedBadge": "Abgeschlossen: {name}",
   "filterAll": "Alle",
   "noReady": "Noch nichts hat einen Entwicklungsstatus. Markieren Sie einen Rahmen oder Abschnitt im Kontextmenü oder im Code-Tab.",
   "devResources": "Entwicklerressourcen",
@@ -122,5 +122,7 @@
   "inheritedFrom": "Von {name}",
   "handoff": "Übergabe",
   "clientLabel": "Kunde",
-  "clientLabelTip": "Über den Kundenlink hinterlassen, ohne Kalka-Konto"
+  "clientLabelTip": "Über den Kundenlink hinterlassen, ohne Kalka-Konto",
+  "showPins": "Kommentare anzeigen",
+  "hidePins": "Kommentare ausblenden"
 }

@@ -1,70 +1,43 @@
 import type { Editor } from '@kalka/core/editor'
-import type { SceneNode } from '@kalka/scene-graph'
 import type { Rect, Vector } from '@kalka/scene-graph/primitives'
 
 import { explicitSnapTargets } from '#vue/shared/input/explicit-snap-targets'
-import {
-  resolveObjectPixelSnap,
-  type GeometrySnapTarget,
-  worldBoundsNode
-} from '#vue/shared/input/snap'
+import { resolveObjectPixelSnap, type GeometrySnapTarget } from '#vue/shared/input/snap'
+import { siblingTargets } from '#vue/shared/input/snap/surroundings'
 import type { DragEditNode } from '#vue/shared/input/types'
-import type { NodeEditState } from '#vue/shared/input/vector/hit-test'
+import type { NodeEditState } from '#vue/shared/input/vector/state'
 
-function draggedVertexBounds(drag: DragEditNode, dx: number, dy: number): Rect | null {
-  if (drag.origPositions.size === 0) return null
-
-  let minX = Infinity
-  let minY = Infinity
-  let maxX = -Infinity
-  let maxY = -Infinity
-  for (const position of drag.origPositions.values()) {
-    const x = position.x + dx
-    const y = position.y + dy
-    minX = Math.min(minX, x)
-    minY = Math.min(minY, y)
-    maxX = Math.max(maxX, x)
-    maxY = Math.max(maxY, y)
+/** The box around the dragged points once they have moved. */
+function draggedBounds(drag: DragEditNode, dx: number, dy: number): Rect | null {
+  const points = [...drag.points.values()]
+  if (points.length === 0) return null
+  const xs = points.map((point) => point.x)
+  const ys = points.map((point) => point.y)
+  const [left, top] = [Math.min(...xs), Math.min(...ys)]
+  return {
+    x: left + dx,
+    y: top + dy,
+    width: Math.max(...xs) - left,
+    height: Math.max(...ys) - top
   }
-
-  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY }
 }
 
-function siblingSnapTargets(editor: Editor, editedNode: SceneNode): SceneNode[] {
-  const parentId = editedNode.parentId ?? editor.state.currentPageId
-  return editor.graph
-    .getChildren(parentId)
-    .filter((node) => node.id !== editedNode.id && node.visible)
-    .map((node) => worldBoundsNode(node, editor))
-}
-
-function geometrySnapTargets(
-  editor: Editor,
-  editState: NodeEditState,
-  movingIndices: Set<number>
+/** The lines through the points of the path that stay put. */
+function pointLines(
+  { vertices }: NodeEditState,
+  moving: ReadonlyMap<number, Vector>
 ): GeometrySnapTarget[] {
-  if (!editor.state.snappingPreferences.geometry) return []
-  return editState.vertices.flatMap((vertex, index) => {
-    if (movingIndices.has(index)) return []
-    return [
-      {
-        kind: 'geometry',
-        axis: 'x',
-        position: vertex.x,
-        from: vertex.y,
-        to: vertex.y
-      },
-      {
-        kind: 'geometry',
-        axis: 'y',
-        position: vertex.y,
-        from: vertex.x,
-        to: vertex.x
-      }
-    ]
-  })
+  return vertices.flatMap(({ x, y }, index) =>
+    moving.has(index)
+      ? []
+      : [
+          { kind: 'geometry', axis: 'x', position: x, from: y, to: y },
+          { kind: 'geometry', axis: 'y', position: y, from: x, to: x }
+        ]
+  )
 }
 
+/** Where dragged points land: on another point of the path, a guide, a nearby layer or a pixel. */
 export function applyNodeEditSnap(
   drag: DragEditNode,
   dx: number,
@@ -72,22 +45,23 @@ export function applyNodeEditSnap(
   editor: Editor,
   editState: NodeEditState
 ): Vector {
-  const bounds = draggedVertexBounds(drag, dx, dy)
-  const editedNode = editor.graph.getNode(editState.nodeId)
-  if (!bounds || !editedNode) {
+  const edited = editor.graph.getNode(editState.nodeId)
+  const bounds = edited && draggedBounds(drag, dx, dy)
+  if (!bounds) {
     editor.setSnapGuides([])
     return { x: dx, y: dy }
   }
 
-  const parentId = editedNode.parentId ?? editor.state.currentPageId
-  const snap = resolveObjectPixelSnap(
-    new Set([editedNode.id]),
+  const parentId = edited.parentId ?? editor.state.currentPageId
+  const moving = new Set([edited.id])
+  const { correction, guides } = resolveObjectPixelSnap(
+    moving,
     bounds,
-    siblingSnapTargets(editor, editedNode),
+    siblingTargets(parentId, editor, moving),
     editor,
     explicitSnapTargets(parentId, editor),
-    geometrySnapTargets(editor, editState, new Set(drag.origPositions.keys()))
+    editor.state.snappingPreferences.geometry ? pointLines(editState, drag.points) : []
   )
-  editor.setSnapGuides(snap.guides)
-  return { x: dx + snap.correction.x, y: dy + snap.correction.y }
+  editor.setSnapGuides(guides)
+  return { x: dx + correction.x, y: dy + correction.y }
 }

@@ -1,6 +1,8 @@
 import valueParser from 'postcss-value-parser'
 
 import { fontFamilyFromCSS, parseCSSNumber } from '../css'
+import { FONT_FIELDS } from '../fields/families'
+import { SPACING_FIELDS } from '../fields/text'
 import { pixelsFromPercent, spacingPercent } from '../paragraphs'
 import type { SceneNode } from '../types'
 import { edgeFromCSS } from './edges'
@@ -29,16 +31,7 @@ function readFontRelative(value: string | undefined, fontSize: number, unitless:
 
 export const font: PropertyFamily = {
   name: 'font',
-  fields: [
-    'fontFamily',
-    'fontSize',
-    'fontWeight',
-    'italic',
-    'lineHeight',
-    'lineHeightUnit',
-    'letterSpacing',
-    'letterSpacingUnit'
-  ],
+  fields: [...FONT_FIELDS, ...SPACING_FIELDS],
   properties: [
     'font-family',
     'font-size',
@@ -219,12 +212,4 @@ export const textWrap: PropertyFamily = {
     if (clamp !== null) node.maxLines = clamp
     if (clamp !== null || style['text-overflow'] === 'ellipsis') node.textTruncation = 'ENDING'
   }
-}
-
-const INHERITED_PROPERTY =
-  /^(?:--.+|color|font(?:-(?:family|size|weight|style|stretch|variant.*|feature-settings|variation-settings))?|line-height|letter-spacing|word-spacing|text-align|text-transform|white-space)$/
-
-/** Whether text takes a property from the elements around it, as it takes a CSS variable. */
-export function isInheritedProperty(property: string): boolean {
-  return INHERITED_PROPERTY.test(property)
 }

@@ -26,6 +26,12 @@ function unescapeIdentifier(text: string): string {
   )
 }
 
+/** The class a selector names when it names nothing else. */
+function classNamed(selector: string): string | null {
+  const match = CLASS_SELECTOR.exec(selector)
+  return match ? unescapeIdentifier(match[1]) : null
+}
+
 /** The end of the block opened at `start`, past nested blocks and strings. */
 function blockEnd(css: string, start: number): number {
   let depth = 0
@@ -42,24 +48,28 @@ function blockEnd(css: string, start: number): number {
   return css.length
 }
 
-/** The top-level rules of a stylesheet, each selector with its block. */
-function* styleRules(css: string): Generator<{ selector: string; body: string }> {
+interface TopLevelRule {
+  selector: string
+  declarations: DesignStyleDeclaration
+}
+
+/** The rules at the top level of a stylesheet, in order; an `@media` block comes as one. */
+function topLevelRules(css: string): TopLevelRule[] {
   const text = css.replaceAll(/\/\*[\s\S]*?\*\//g, '')
+  const rules: TopLevelRule[] = []
   let cursor = 0
   while (cursor < text.length) {
     const open = text.indexOf('{', cursor)
-    if (open === -1) return
+    if (open === -1) break
     const end = blockEnd(text, open)
-    // A statement before the rule, such as `@import`, is not part of its selector.
-    const selector = text.slice(cursor, open).split(';').at(-1)?.trim() ?? ''
-    yield { selector, body: text.slice(open + 1, end) }
+    rules.push({
+      // A statement before the rule, such as `@import`, is not part of its selector.
+      selector: text.slice(cursor, open).split(';').at(-1)?.trim() ?? '',
+      declarations: parseStyleDeclarations(text.slice(open + 1, end))
+    })
     cursor = end + 1
   }
-}
-
-function classNamed(selector: string): string | null {
-  const match = CLASS_SELECTOR.exec(selector)
-  return match ? unescapeIdentifier(match[1]) : null
+  return rules
 }
 
 /**
@@ -67,20 +77,16 @@ function classNamed(selector: string): string | null {
  * its `styles.css`. Other rules, such as the tag reset or `@media` blocks, are skipped.
  */
 export function parseClassRules(css: string): ClassRule[] {
-  const rules: ClassRule[] = []
-  for (const { selector, body } of styleRules(css)) {
+  return topLevelRules(css).flatMap(({ selector, declarations }) => {
     const name = classNamed(selector)
-    if (name !== null) rules.push({ name, declarations: parseStyleDeclarations(body) })
-  }
-  return rules
+    return name === null ? [] : [{ name, declarations }]
+  })
 }
 
 /** The classes a stylesheet has a rule for, alone or in a list such as `.card, .panel`. */
 export function classesStyledBy(css: string): Set<string> {
-  const names = [...styleRules(css)].flatMap(({ selector }) =>
-    selector.split(',').flatMap((part) => classNamed(part.trim()) ?? [])
-  )
-  return new Set(names)
+  const selectors = topLevelRules(css).flatMap(({ selector }) => selector.split(','))
+  return new Set(selectors.flatMap((selector) => classNamed(selector.trim()) ?? []))
 }
 
 /** What a stylesheet says of the page itself, which no element of its body holds. */
@@ -95,11 +101,11 @@ export function parsePageRules(css: string): PageRules {
   const variables: DesignStyleDeclaration = {}
   const html: DesignStyleDeclaration = {}
   const body: DesignStyleDeclaration = {}
-  for (const { selector, body: block } of styleRules(css)) {
+  for (const { selector, declarations } of topLevelRules(css)) {
     const names = new Set(selector.split(',').map((name) => name.trim().toLowerCase()))
     const forBody = names.has('body')
     if (!forBody && !names.has('html') && !names.has(':root')) continue
-    for (const [property, value] of Object.entries(parseStyleDeclarations(block))) {
+    for (const [property, value] of Object.entries(declarations)) {
       if (property.startsWith('--')) variables[property] = value
       else if (forBody) body[property] = value
       // The root's font size is the page's rem, not its text's size.

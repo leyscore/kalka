@@ -1,109 +1,59 @@
 import { expect, test } from 'bun:test'
+import path from 'node:path'
 
 import { resolveWorkspaceRoot } from '@kalka/package-artifacts-tools'
 
-import {
-  isHeavyUnitTest,
-  LARGE_FIXTURES,
-  listHeavyUnitTests,
-  listUnitTests,
-  pathsForUnitTestGroup,
-  unitTestGroupNames
-} from '../src/shards'
+import { groupFolders, isHeavy, LARGE_FIXTURES, unitTests } from '../src/shards.ts'
 
-const REPO_ROOT = await resolveWorkspaceRoot(import.meta.dir)
+const root = await resolveWorkspaceRoot(import.meta.dir)
+const all = await unitTests('all')
 
-async function discover(pattern: string): Promise<string[]> {
-  return Array.fromAsync(new Bun.Glob(pattern).scan({ cwd: REPO_ROOT }))
-}
-
-test('every app, engine, desktop and package-local test belongs to exactly one shard', async () => {
-  const discovered = [
-    ...(await discover('tests/app/**/*.test.ts')),
-    ...(await discover('electron/tests/**/*.test.ts')),
-    ...(await discover('extension/tests/**/*.test.ts')),
-    ...(await discover('tests/integration/**/*.test.ts')),
-    ...(await discover('tests/engine/**/*.test.ts')),
-    ...(await discover('packages/*/tests/**/*.test.ts'))
-  ].filter((file) => !file.startsWith('packages/harness/'))
-  const paths = pathsForUnitTestGroup('all')
-  const invalidAssignments = discovered.flatMap((file) => {
-    const owners = paths.filter((path) => file.startsWith(`${path}/`))
-    return owners.length === 1 ? [] : [{ file, owners }]
-  })
-
-  expect(discovered.length).toBeGreaterThan(0)
-  expect(invalidAssignments).toEqual([])
-  expect((await listUnitTests('all', { includeHeavy: true })).sort()).toEqual(discovered.sort())
-})
-
-test('canonical destinations are registered before they hold files', async () => {
-  const paths = pathsForUnitTestGroup('all')
-  expect(paths).toContain('tests/app')
-  expect(paths).toContain('tests/integration')
-  for (const owner of [
-    'core',
-    'scene-graph',
-    'vue',
-    'fig',
-    'kiwi',
-    'dom-css',
-    'design-jsx',
-    'emit',
-    'pen',
-    'cli',
-    'mcp'
-  ]) {
-    expect(paths).toContain(`packages/${owner}/tests`)
-  }
-  await expect(listUnitTests('all')).resolves.toBeArray()
-})
-
-test('quick and explicit heavy tests partition the full engine suite', async () => {
-  const quick = await listUnitTests('all')
-  const heavy = await listHeavyUnitTests()
-  const all = await listUnitTests('all', { includeHeavy: true })
-
-  expect(quick.filter((file) => heavy.includes(file))).toEqual([])
-  expect([...quick, ...heavy].sort()).toEqual(all)
-})
-
-test('unit test groups cover all declared shards', () => {
-  expect(unitTestGroupNames()).toContain('all')
-  expect(pathsForUnitTestGroup('dom')).toContain('tests/engine/dom-css')
-  expect(pathsForUnitTestGroup('fig')).toContain('packages/fig/tests')
-  expect(pathsForUnitTestGroup('all')).toContain('tests/engine/io')
-})
-
-test('heavy unit test matcher excludes fixture-heavy tests', () => {
-  expect(isHeavyUnitTest('tests/engine/io/fig/heavy/fixtures.test.ts')).toBe(true)
-  expect(isHeavyUnitTest('packages/core/tests/io/formats/fig/roundtrip/glyph-blob.test.ts')).toBe(
-    true
+test('every unit test has one group', async () => {
+  const homes = ['tests/app', 'tests/integration', 'tests/engine', 'electron/tests']
+  const found = await Promise.all(
+    [...homes, 'extension/tests', 'packages/*/tests'].map((home) =>
+      Array.fromAsync(new Bun.Glob(`${home}/**/*.test.ts`).scan({ cwd: root }))
+    )
   )
-  expect(isHeavyUnitTest('tests/engine/dom-css/runtime.test.ts')).toBe(false)
-})
-
-test('quick unit test listing excludes heavy tests', async () => {
-  const quickFiles = await listUnitTests('all')
-  expect(quickFiles).toContain('tests/engine/dom-css/runtime.test.ts')
-  expect(quickFiles).not.toContain('tests/engine/io/fig/heavy/fixtures.test.ts')
-  expect(quickFiles).not.toContain('tests/engine/io/fig/roundtrip/glyph-blob.test.ts')
-})
-
-test('heavy unit test listing contains only heavy tests', async () => {
-  const heavyFiles = await listHeavyUnitTests()
-  expect(heavyFiles).toContain('tests/engine/io/fig/heavy/fixtures.test.ts')
-  expect(heavyFiles.every(isHeavyUnitTest)).toBe(true)
-})
-
-test('every test that reads a large fixture is heavy', async () => {
-  const quick = await listUnitTests('all')
-  const readers = await Promise.all(
-    quick.map(async (file) => {
-      const source = await Bun.file(`${REPO_ROOT}/${file}`).text()
-      return LARGE_FIXTURES.some((fixture) => source.includes(fixture)) ? [file] : []
-    })
+  // The harness runs its tests with its own command.
+  const written = found.flat().filter((file) => !file.startsWith('packages/harness/'))
+  const folders = groupFolders('all')
+  const misplaced = written.filter(
+    (file) => folders.filter((folder) => file.startsWith(`${folder}/`)).length !== 1
   )
-  // One of these can take several gigabytes; add it to HEAVY_UNIT_TEST_PATTERNS.
-  expect(readers.flat()).toEqual([])
+
+  expect(misplaced).toEqual([])
+  expect([...all.light, ...all.heavy].sort()).toEqual(written.sort())
+})
+
+test.each([
+  'core',
+  'scene-graph',
+  'vue',
+  'fig',
+  'kiwi',
+  'dom-css',
+  'design-jsx',
+  'emit',
+  'pen',
+  'cli',
+  'mcp'
+])('the home of %s has a group', (owner) => {
+  expect(groupFolders('all')).toContain(`packages/${owner}/tests`)
+})
+
+test('only what needs a process of its own is heavy', () => {
+  expect(all.heavy).toContain('packages/core/tests/io/formats/fig/import/large-files.test.ts')
+  expect(all.heavy).toContain('packages/core/tests/io/formats/fig/roundtrip/glyph-blob.test.ts')
+  expect(all.light).toContain('packages/dom-css/tests/runtime/headless.test.ts')
+  expect(isHeavy('tests/engine/render/canvas/cache.test.ts.snap')).toBe(false)
+})
+
+test('no light test reads a large fixture', async () => {
+  const sources = await Promise.all(
+    all.light.map(async (file) => ({ file, text: await Bun.file(path.join(root, file)).text() }))
+  )
+  const readers = sources.filter(({ text }) => LARGE_FIXTURES.some((name) => text.includes(name)))
+  // A file listed here belongs in HEAVY, where it gets a process and its memory to itself.
+  expect(readers.map(({ file }) => file)).toEqual([])
 })

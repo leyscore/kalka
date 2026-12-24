@@ -1,180 +1,169 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createEditor } from '@kalka/core/editor'
+import { component, doAndUndo, frame, oval, stage, words, box } from '#core-tests/helpers/stage'
 
-function childByName(editor: ReturnType<typeof createEditor>, parentId: string, name: string) {
-  return editor.graph.getChildren(parentId).find((node) => node.name === name)
-}
+import type { ComponentPropertyDefinition, ComponentPropertyReference } from '@kalka/scene-graph'
 
-function setupComponentProperties() {
-  const editor = createEditor()
-  const pageId = editor.state.currentPageId
-  const iconA = editor.graph.createNode('COMPONENT', pageId, { name: 'Icon A' })
-  editor.graph.createNode('RECTANGLE', iconA.id, { name: 'A shape' })
-  const iconB = editor.graph.createNode('COMPONENT', pageId, { name: 'Icon B' })
-  editor.graph.createNode('ELLIPSE', iconB.id, { name: 'B shape' })
-  const component = editor.graph.createNode('COMPONENT', pageId, {
-    name: 'Card',
+const property = (
+  id: string,
+  type: ComponentPropertyDefinition['type'],
+  defaultValue: string
+): ComponentPropertyDefinition => ({ id, name: id, type, defaultValue })
+const shows = (propertyId: string, field: ComponentPropertyReference['field']) => ({
+  componentPropertyReferences: [{ propertyId, field }]
+})
+
+/**
+ * A card with a property for its title, for whether its badge and dot are seen, and for its icon,
+ * and an instance of it.
+ */
+function card() {
+  const drawn = stage([
+    component('Star', {}, box('Star shape')),
+    component('Moon', {}, oval('Moon shape')),
+    component(
+      'Card',
+      {},
+      words('Title', { text: 'Hello', ...shows('title', 'TEXT') }),
+      frame('Badge', shows('marked', 'VISIBLE')),
+      frame('Dot', shows('marked', 'VISIBLE'))
+    )
+  ])
+  const { editor, id, place } = drawn
+  const { graph } = editor
+  graph.updateNode(id('Card'), {
     componentPropertyDefinitions: [
-      { id: '10:1', name: 'Label', type: 'TEXT', defaultValue: 'Default' },
-      { id: '10:2', name: 'Show icon', type: 'BOOLEAN', defaultValue: 'true' },
-      { id: '10:3', name: 'Icon', type: 'INSTANCE_SWAP', defaultValue: iconA.id }
+      property('title', 'TEXT', 'Hello'),
+      property('marked', 'BOOLEAN', 'true'),
+      property('icon', 'INSTANCE_SWAP', id('Star'))
     ]
   })
-  editor.graph.createNode('TEXT', component.id, {
-    name: 'Label',
-    text: 'Default',
-    componentPropertyReferences: [{ propertyId: '10:1', field: 'TEXT' }]
-  })
-  editor.graph.createNode('FRAME', component.id, {
-    name: 'Badge',
-    componentPropertyReferences: [{ propertyId: '10:2', field: 'VISIBLE' }]
-  })
-  const sourceIcon = editor.graph.createInstance(iconA.id, component.id, { name: 'Icon' })
-  if (!sourceIcon) throw new Error('Expected nested source instance')
-  editor.graph.updateNode(sourceIcon.id, {
-    componentPropertyReferences: [{ propertyId: '10:3', field: 'INSTANCE_SWAP' }]
-  })
-  const instance = editor.graph.createInstance(component.id, pageId)
-  if (!instance) throw new Error('Expected card instance')
-  return { editor, component, instance, iconA, iconB }
+  graph.updateNode(place('Star', 'Icon', 'Card').id, shows('icon', 'INSTANCE_SWAP'))
+  const placed = place('Card', 'Placed')
+
+  const inside = () => graph.getChildren(placed.id)
+  const part = (name: string) => {
+    const found = inside().find((layer) => layer.name === name)
+    if (!found) throw new Error(`the card shows no ${name}`)
+    return found
+  }
+  return {
+    ...drawn,
+    placed: placed.id,
+    part,
+    set: (propertyId: string, value: string) =>
+      editor.setInstanceComponentProperty(placed.id, propertyId, value),
+    given: () => graph.getNode(placed.id)?.componentPropertyAssignments ?? {},
+    /** The title, whether the badge and the dot are seen, and what is drawn as the icon. */
+    look: () => [
+      part('Title').text,
+      part('Badge').visible,
+      part('Dot').visible,
+      ...inside()
+        .filter(({ type }) => type === 'INSTANCE')
+        .flatMap(({ childIds }) => childIds.map((each) => graph.getNode(each)?.name))
+    ]
+  }
 }
 
-describe('component property actions', () => {
-  test('hiding a layer a boolean property shows sets the property, as Figma does', () => {
-    const { editor, component, instance } = setupComponentProperties()
-    editor.graph.createNode('FRAME', component.id, {
-      name: 'Dot',
-      componentPropertyReferences: [{ propertyId: '10:2', field: 'VISIBLE' }]
+describe('setting a property of an instance', () => {
+  type Look = [title: string, badge: boolean, dot: boolean, icon: string]
+  const cases: [string, string, Look][] = [
+    ['title', 'Bye', ['Bye', true, true, 'Star shape']],
+    ['marked', 'false', ['Hello', false, false, 'Star shape']],
+    ['icon', 'Moon', ['Hello', true, true, 'Moon shape']]
+  ]
+  test.each(cases)('%s to %s changes the layers it drives, both ways', (name, to, expected) => {
+    const { editor, id, set, look, given } = card()
+    const value = name === 'icon' ? id(to) : to
+    expect(doAndUndo(editor, look, () => set(name, value))).toEqual(expected)
+    expect(given()).toEqual({ [name]: value })
+  })
+
+  test('swaps back and forth through its history', () => {
+    const { editor, id, set, look } = card()
+    set('icon', id('Moon'))
+    set('icon', id('Star'))
+    const seen = (['undoAction', 'undoAction', 'redoAction', 'undoAction'] as const).map((go) => {
+      editor[go]()
+      return look().at(-1)
     })
-    editor.graph.syncInstance(instance.id)
-    const badge = childByName(editor, instance.id, 'Badge')
-    if (!badge) throw new Error('Expected badge copy')
-
-    editor.updateNodeWithUndo(badge.id, { visible: false }, 'Hide')
-    expect(editor.graph.getNode(instance.id)?.componentPropertyAssignments['10:2']).toBe('false')
-    // Every layer the property drives follows it.
-    expect(childByName(editor, instance.id, 'Dot')?.visible).toBe(false)
-
-    editor.undo.undo()
-    expect(editor.graph.getNode(instance.id)?.componentPropertyAssignments['10:2']).toBeUndefined()
-    expect(childByName(editor, instance.id, 'Badge')?.visible).toBe(true)
-    expect(childByName(editor, instance.id, 'Dot')?.visible).toBe(true)
-
-    editor.toggleNodeVisibility(badge.id)
-    expect(editor.graph.getNode(instance.id)?.componentPropertyAssignments['10:2']).toBe('false')
-    expect(childByName(editor, instance.id, 'Dot')?.visible).toBe(false)
-    editor.undo.undo()
-    expect(childByName(editor, instance.id, 'Badge')?.visible).toBe(true)
-    expect(childByName(editor, instance.id, 'Dot')?.visible).toBe(true)
-
-    // A layer showing what its property does not still sets the property when shown again.
-    editor.updateNodeWithUndo(badge.id, { visible: false }, 'Hide')
-    editor.updateNode(badge.id, { visible: true })
-    editor.updateNodeWithUndo(badge.id, { visible: true }, 'Show')
-    expect(editor.graph.getNode(instance.id)?.componentPropertyAssignments['10:2']).toBe('true')
-    expect(childByName(editor, instance.id, 'Dot')?.visible).toBe(true)
-
-    // Layers the property drives together, selected together, set it once.
-    const dot = childByName(editor, instance.id, 'Dot')
-    editor.select([badge.id, dot?.id ?? ''])
-    editor.toggleVisibility()
-    expect(editor.graph.getNode(instance.id)?.componentPropertyAssignments['10:2']).toBe('false')
-    expect(childByName(editor, instance.id, 'Badge')?.visible).toBe(false)
-    expect(childByName(editor, instance.id, 'Dot')?.visible).toBe(false)
+    expect(seen).toEqual(['Moon shape', 'Star shape', 'Moon shape', 'Star shape'])
   })
 
-  test('applies and undoes text, boolean, and instance-swap properties', () => {
-    const { editor, instance, iconA, iconB } = setupComponentProperties()
-
-    editor.setInstanceComponentProperty(instance.id, '10:1', 'Changed')
-    expect(childByName(editor, instance.id, 'Label')?.text).toBe('Changed')
-    expect(editor.graph.getNode(instance.id)?.componentPropertyAssignments['10:1']).toBe('Changed')
-    editor.undo.undo()
-    expect(childByName(editor, instance.id, 'Label')?.text).toBe('Default')
-
-    editor.setInstanceComponentProperty(instance.id, '10:2', 'false')
-    expect(childByName(editor, instance.id, 'Badge')?.visible).toBe(false)
-    editor.undo.undo()
-    expect(childByName(editor, instance.id, 'Badge')?.visible).toBe(true)
-
-    editor.setInstanceComponentProperty(instance.id, '10:3', iconB.id)
-    const swapped = childByName(editor, instance.id, 'Icon B')
-    expect(swapped?.componentId).toBe(iconB.id)
-    expect(swapped?.childIds.map((id) => editor.graph.getNode(id)?.name)).toEqual(['B shape'])
-    editor.setInstanceComponentProperty(instance.id, '10:3', iconA.id)
-    editor.undo.undo()
-    expect(childByName(editor, instance.id, 'Icon B')?.componentId).toBe(iconB.id)
-    editor.undo.undo()
-    const restored = childByName(editor, instance.id, 'Icon A')
-    expect(restored?.componentId).toBe(iconA.id)
-    editor.undo.redo()
-    expect(childByName(editor, instance.id, 'Icon B')?.componentId).toBe(iconB.id)
-    editor.undo.undo()
-    expect(childByName(editor, instance.id, 'Icon A')?.componentId).toBe(iconA.id)
-    expect(restored?.childIds.map((id) => editor.graph.getNode(id)?.name)).toEqual(['A shape'])
+  test('holds when the component is edited', () => {
+    const { editor, id, set, look } = card()
+    set('title', 'Bye')
+    set('marked', 'false')
+    set('icon', id('Moon'))
+    const before = look()
+    editor.graph.updateNode(id('Title'), { text: 'Good morning' })
+    editor.graph.syncInstances(id('Card'))
+    expect(look()).toEqual(before)
+    expect(before).toEqual(['Bye', false, false, 'Moon shape'])
   })
 
-  test('preserves assignments when the main component synchronizes', () => {
-    const { editor, component, instance, iconB } = setupComponentProperties()
-    editor.setInstanceComponentProperty(instance.id, '10:1', 'Custom')
-    editor.setInstanceComponentProperty(instance.id, '10:2', 'false')
-    editor.setInstanceComponentProperty(instance.id, '10:3', iconB.id)
-
-    const sourceLabel = childByName(editor, component.id, 'Label')
-    if (!sourceLabel) throw new Error('Expected source label')
-    editor.graph.updateNode(sourceLabel.id, { text: 'Updated default' })
-    editor.graph.syncInstances(component.id)
-
-    expect(childByName(editor, instance.id, 'Label')?.text).toBe('Custom')
-    expect(childByName(editor, instance.id, 'Badge')?.visible).toBe(false)
-    const nestedInstances = editor.graph
-      .getChildren(instance.id)
-      .filter((node) => node.type === 'INSTANCE')
-    expect(nestedInstances).toHaveLength(1)
-    expect(nestedInstances[0].name).toBe('Icon B')
-    expect(nestedInstances[0].childIds.map((id) => editor.graph.getNode(id)?.name)).toEqual([
-      'B shape'
-    ])
-  })
-
-  test('reapplies non-variant assignments after variant swaps and undo', () => {
-    const editor = createEditor()
-    const pageId = editor.state.currentPageId
-    const componentSet = editor.graph.createNode('COMPONENT_SET', pageId, {
+  test('holds when the instance becomes another variant, and after undo', () => {
+    const { editor, page } = stage([])
+    const { graph } = editor
+    const set = graph.createNode('COMPONENT_SET', page, {
       componentPropertyDefinitions: [
-        { id: '20:1', name: 'State', type: 'VARIANT', defaultValue: 'A' },
-        { id: '20:2', name: 'Label', type: 'TEXT', defaultValue: 'Default' }
+        property('State', 'VARIANT', 'Rest'),
+        property('label', 'TEXT', '')
       ]
     })
-    const variantA = editor.graph.createNode('COMPONENT', componentSet.id, {
-      name: 'State=A',
-      componentPropertyValues: { State: 'A' }
+    const [rest, busy] = ['Rest', 'Busy'].map((State) => {
+      const variant = graph.createNode('COMPONENT', set.id, {
+        name: `State=${State}`,
+        componentPropertyValues: { State }
+      })
+      graph.createNode('TEXT', variant.id, { text: State, ...shows('label', 'TEXT') })
+      return variant.id
     })
-    editor.graph.createNode('TEXT', variantA.id, {
-      name: 'Label',
-      text: 'A default',
-      componentPropertyReferences: [{ propertyId: '20:2', field: 'TEXT' }]
-    })
-    const variantB = editor.graph.createNode('COMPONENT', componentSet.id, {
-      name: 'State=B',
-      componentPropertyValues: { State: 'B' }
-    })
-    editor.graph.createNode('TEXT', variantB.id, {
-      name: 'Label',
-      text: 'B default',
-      componentPropertyReferences: [{ propertyId: '20:2', field: 'TEXT' }]
-    })
-    const instance = editor.graph.createInstance(variantA.id, pageId)
-    if (!instance) throw new Error('Expected variant instance')
+    const placed = graph.createInstance(rest, page)?.id ?? ''
+    const look = () => [
+      graph.getNode(placed)?.componentId,
+      graph.getChildren(placed).map(({ text }) => text)
+    ]
+    editor.setInstanceComponentProperty(placed, 'label', 'Send')
+    expect(look()).toEqual([rest, ['Send']])
+    const swap = () => editor.setInstanceComponentProperty(placed, 'State', 'Busy')
+    expect(doAndUndo(editor, look, swap)).toEqual([busy, ['Send']])
+  })
+})
 
-    editor.setInstanceComponentProperty(instance.id, '20:2', 'Custom')
-    editor.setInstanceComponentProperty(instance.id, '20:1', 'B')
-    expect(editor.graph.getNode(instance.id)?.componentId).toBe(variantB.id)
-    expect(childByName(editor, instance.id, 'Label')?.text).toBe('Custom')
+// As in Figma: the layer is not hidden on its own, the property is turned off.
+describe('hiding a layer that a property shows', () => {
+  type Card = ReturnType<typeof card>
+  const ways: [string, (on: Card) => void][] = [
+    [
+      'by its field',
+      ({ editor, part }) => editor.updateNodeWithUndo(part('Badge').id, { visible: false }, 'Hide')
+    ],
+    ['in the layers panel', ({ editor, part }) => editor.toggleNodeVisibility(part('Badge').id)],
+    [
+      'with all the property shows',
+      ({ editor, part }) => {
+        editor.select([part('Badge').id, part('Dot').id])
+        editor.toggleVisibility()
+      }
+    ]
+  ]
+  test.each(ways)('%s turns the property off, for every layer it shows', (_, hide) => {
+    const on = card()
+    const look = () => ({ seen: on.look().slice(1, 3), given: on.given() })
+    const hidden = doAndUndo(on.editor, look, () => hide(on))
+    expect(hidden).toEqual({ seen: [false, false], given: { marked: 'false' } })
+  })
 
-    editor.undo.undo()
-    expect(editor.graph.getNode(instance.id)?.componentId).toBe(variantA.id)
-    expect(childByName(editor, instance.id, 'Label')?.text).toBe('Custom')
+  test('and showing one that got out of step turns it on', () => {
+    const { editor, part, given, look } = card()
+    const show = (visible: boolean) =>
+      editor.updateNodeWithUndo(part('Badge').id, { visible }, 'Visibility')
+    show(false)
+    editor.updateNode(part('Badge').id, { visible: true })
+    show(true)
+    expect(given()).toEqual({ marked: 'true' })
+    expect(look().slice(1, 3)).toEqual([true, true])
   })
 })

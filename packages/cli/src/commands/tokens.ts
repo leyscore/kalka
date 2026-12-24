@@ -1,14 +1,29 @@
-import { mkdir, writeFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
-
 import { defineCommand } from 'citty'
 
 import type { TokensResult } from '@kalka/core/rpc'
 
-import { fmtList } from '#cli/format'
-import { loadRPCData } from '#cli/rpc-data'
+import { appOptions, documentArg } from '#cli/args'
+import { list } from '#cli/format'
+import { writeFolderFiles } from '#cli/kalka-folder'
+import { option } from '#cli/options'
+import { printJSON } from '#cli/output'
+import { readDocument } from '#cli/read-document'
 
-import { variableCommandArgs } from './variables'
+import { variableFilters } from './variables'
+
+type TokenFiles = NonNullable<TokensResult['files']>
+
+async function writeTokenFiles(files: TokenFiles, folder: string | undefined): Promise<void> {
+  if (!folder) throw new Error('The dtcg format writes several files: pass --out <folder>.')
+  await writeFolderFiles(
+    folder,
+    files.map(({ path, content }) => ({
+      path,
+      content: `${JSON.stringify(content, null, 2)}\n`
+    }))
+  )
+  console.error(`Wrote ${files.length} files to ${folder}`)
+}
 
 export default defineCommand({
   meta: {
@@ -16,54 +31,31 @@ export default defineCommand({
       'Print design variables as a stylesheet of CSS custom properties or a Tailwind v4 theme, or write them as W3C design token files'
   },
   args: {
-    ...variableCommandArgs,
-    format: {
-      type: 'string',
-      description:
-        'css (:root and mode scopes), tailwind (@theme, mode scopes and variants), or dtcg (W3C design token files: one per collection mode, styles, and a resolver; needs --out)',
-      default: 'css'
-    },
-    out: {
-      type: 'string',
-      alias: 'o',
-      description: 'Folder to write dtcg token files into'
-    }
+    ...documentArg,
+    ...variableFilters,
+    ...appOptions,
+    format: option(
+      'css (:root and mode scopes), tailwind (@theme, mode scopes and variants), or dtcg (W3C design token files: one per collection mode, styles, and a resolver; needs --out)',
+      { default: 'css' }
+    ),
+    out: option('Folder to write dtcg token files into', { alias: 'o' })
   },
   async run({ args }) {
-    const data = await loadRPCData<TokensResult>(
-      args.file,
+    const { file, format, collection, type } = args
+    const tokens = await readDocument<TokensResult>(
+      file,
       'tokens',
-      { format: args.format, collection: args.collection, type: args.type },
+      { format, collection, type },
       args
     )
+    if (args.json) return printJSON(tokens)
 
-    if (args.json) {
-      console.log(JSON.stringify(data, null, 2))
-      return
-    }
+    // Messages go to stderr, which leaves stdout to the CSS.
+    if (tokens.files) await writeTokenFiles(tokens.files, args.out)
+    else if (tokens.tokenCount === 0) return console.error('No variables found.')
+    else process.stdout.write(tokens.css)
 
-    if (data.files) {
-      if (!args.out) throw new Error('The dtcg format writes several files: pass --out <folder>.')
-      for (const file of data.files) {
-        const path = join(args.out, file.path)
-        await mkdir(dirname(path), { recursive: true })
-        await writeFile(path, `${JSON.stringify(file.content, null, 2)}\n`)
-      }
-      console.error(`Wrote ${data.files.length} files to ${args.out}`)
-    } else if (data.tokenCount === 0) {
-      console.error('No variables found.')
-      return
-    }
-
-    // The stylesheet goes to stdout so it can be redirected; what was left out goes to stderr.
-    if (!data.files) process.stdout.write(data.css)
-    if (data.issues.length > 0) {
-      console.error(
-        fmtList(
-          data.issues.map((issue) => ({ header: issue })),
-          { compact: true }
-        )
-      )
-    }
+    const leftOut = tokens.issues.map((issue) => ({ header: issue }))
+    if (leftOut.length > 0) console.error(list(leftOut, { compact: true }))
   }
 })

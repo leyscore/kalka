@@ -11,7 +11,7 @@ export default {
       'flex shrink-0 items-start justify-between gap-3 border-b border-hairline px-5 pt-4 pb-3.5',
     heading: 'min-w-0',
     title:
-      'font-display text-[15px] font-semibold tracking-[-0.01em] text-surface data-[visually-hidden=true]:sr-only',
+      'font-display text-base font-semibold tracking-[-0.01em] text-surface data-[visually-hidden=true]:sr-only',
     description: 'mt-0.5 text-xs text-muted',
     close:
       'flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-muted transition-colors hover:bg-panel-field hover:text-surface focus-visible:ring-1 focus-visible:ring-panel-focus focus-visible:outline-none',
@@ -20,11 +20,7 @@ export default {
   },
   variants: {
     size: {
-      sm: { content: 'w-[min(24rem,92vw)]' },
-      md: { content: 'w-[min(32rem,94vw)]' },
-      lg: { content: 'w-[min(46rem,94vw)]' },
-      xl: { content: 'w-[min(64rem,96vw)]' },
-      /** Nearly the whole window, for editors such as the variables dialog when expanded. */
+      /** For windows that hold a whole editor, such as the enlarged variables window. */
       screen: { content: 'w-[98vw]' },
       /** A panel along the left edge, full height, such as the app's sidebar on a phone. */
       drawer: {
@@ -42,7 +38,12 @@ export default {
         overlay: 'bg-canvas',
         content:
           'top-0 left-0 h-dvh max-h-dvh w-screen translate-x-0 translate-y-0 rounded-none bg-panel shadow-none backdrop-blur-none data-[state=closed]:zoom-out-100 data-[state=open]:zoom-in-100'
-      }
+      },
+      /** From a form that compares things side by side down to a question with two answers. */
+      xl: { content: 'w-[min(64rem,96vw)]' },
+      lg: { content: 'w-[min(46rem,94vw)]' },
+      md: { content: 'w-[min(32rem,94vw)]' },
+      sm: { content: 'w-[min(24rem,92vw)]' }
     },
     height: {
       auto: {},

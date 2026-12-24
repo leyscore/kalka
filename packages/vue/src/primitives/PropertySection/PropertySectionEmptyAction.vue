@@ -1,31 +1,29 @@
 <script setup lang="ts">
 import { Primitive } from 'reka-ui'
+import { mergeProps } from 'vue'
 
-import { usePropertySection } from '#vue/primitives/PropertySection/context'
+import { buttonElement } from '#vue/internal/part-attrs'
+import { usePropertySectionPart } from '#vue/primitives/PropertySection/context'
 import type { PropertySectionPartProps } from '#vue/primitives/PropertySection/types'
 
-const { as = 'button', asChild = false } = defineProps<PropertySectionPartProps>()
+const { as = 'button', asChild } = defineProps<PropertySectionPartProps>()
 const emit = defineEmits<{ activate: [] }>()
-const ctx = usePropertySection()
 defineOptions({ inheritAttrs: false })
 
+const { section, attrs, slotProps } = usePropertySectionPart('empty-action', () =>
+  buttonElement({ as, asChild })
+)
+const { empty } = section
+
 function activate() {
-  if (ctx.disabled.value) return
-  ctx.actions.open()
+  if (section.disabled.value) return
+  section.actions.open()
   emit('activate')
 }
 </script>
 
 <template>
-  <Primitive
-    v-if="ctx.empty.value"
-    v-bind="{ ...$attrs, ...ctx.stateAttrs.value }"
-    :as="as"
-    :as-child="asChild"
-    :type="!asChild && as === 'button' ? 'button' : undefined"
-    data-slot="empty-action"
-    @click="activate"
-  >
-    <slot v-bind="ctx.slotProps.value" />
+  <Primitive v-if="empty" v-bind="mergeProps($attrs, attrs, { onClick: activate })">
+    <slot v-bind="slotProps" />
   </Primitive>
 </template>

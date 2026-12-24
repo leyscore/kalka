@@ -2,47 +2,42 @@ import { IS_TAURI } from '@kalka/core/constants'
 
 import { missingSupportSentinels } from './baseline'
 import { describeEnvironment, type DesktopFacts, type SupportEnvironment } from './detect'
-import { bootFailureNotice, unsupportedNotice } from './guidance'
+import { bootFailureNotice, unsupportedNotice, type SupportNotice } from './guidance'
 import { renderSupportNotice } from './render'
 
-async function desktopFacts(): Promise<DesktopFacts> {
-  try {
-    const [{ platform, version }, { invoke }] = await Promise.all([
-      import('@tauri-apps/plugin-os'),
-      import('@tauri-apps/api/core')
-    ])
-    const webviewVersion = await invoke<string | null>('webview_version').catch(() => null)
-    return {
-      platform: platform(),
-      osVersion: version(),
-      webviewVersion: webviewVersion ?? undefined
-    }
-  } catch (error) {
-    // The notice still helps without native facts; fall back to the user agent.
-    console.warn('[support] desktop facts unavailable', error)
-    return { platform: 'unknown' }
-  }
+async function readDesktopFacts(): Promise<DesktopFacts> {
+  const [os, core] = await Promise.all([
+    import('@tauri-apps/plugin-os'),
+    import('@tauri-apps/api/core')
+  ])
+  const engine = await core.invoke<string | null>('webview_version').catch(() => null)
+  return { platform: os.platform(), osVersion: os.version(), webviewVersion: engine ?? undefined }
 }
 
-async function detectEnvironment(): Promise<SupportEnvironment> {
-  const facts = { userAgent: navigator.userAgent, maxTouchPoints: navigator.maxTouchPoints }
-  return describeEnvironment(facts, IS_TAURI ? await desktopFacts() : undefined)
+/** The notice still helps without what only the desktop app knows: the user agent stands in. */
+function withoutDesktopFacts(error: unknown): DesktopFacts {
+  console.warn('[support] desktop facts unavailable', error)
+  return { platform: 'unknown' }
+}
+
+/** Replaces the page with a notice written for the machine it shows on. */
+async function explain(notice: (env: SupportEnvironment) => SupportNotice): Promise<void> {
+  const desktop = IS_TAURI ? await readDesktopFacts().catch(withoutDesktopFacts) : undefined
+  renderSupportNotice(notice(describeEnvironment(navigator, desktop)))
 }
 
 /**
- * Check the engine against the support baseline before the app bundle loads.
- * Returns `true` when the app may boot; otherwise the app root now shows
- * platform-specific update guidance and the caller must stop.
+ * Runs before the app is downloaded. On false, the page already shows how to update and nothing
+ * else may start.
  */
 export async function runSupportGate(): Promise<boolean> {
   const missing = missingSupportSentinels()
-  if (missing.length === 0) return true
-  renderSupportNotice(unsupportedNotice(await detectEnvironment(), missing))
-  return false
+  if (missing.length > 0) await explain((env) => unsupportedNotice(env, missing))
+  return missing.length === 0
 }
 
-/** Replace a blank window with an explanation after the app failed to load. */
+/** Without this, an app that fails to load would leave an empty window. */
 export async function reportBootFailure(error: unknown): Promise<void> {
   console.error('[support] boot failed', error)
-  renderSupportNotice(bootFailureNotice(await detectEnvironment(), error))
+  await explain((env) => bootFailureNotice(env, error))
 }

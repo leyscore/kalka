@@ -1,87 +1,44 @@
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { test } from '@playwright/test'
 
-const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
+import { box } from '#tests/helpers/editor/layout'
+import { solidPaint } from '#tests/helpers/editor/paint'
+import { expectPicture, SHAPES_ONLY } from '#tests/helpers/editor/picture'
+import { useEditor } from '#tests/helpers/editor/session'
+import { savedOutline } from '#tests/helpers/vector-network'
 
-test('vector paths render their resolved style fills', async () => {
-  await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
+const editor = useEditor('/?test&no-chrome&no-rulers')
 
-    const rectangleBlob = (x: number, y: number, width: number, height: number) => {
-      const blob = new Uint8Array(38)
-      const view = new DataView(blob.buffer)
-      const points = [
-        { command: 1, x, y },
-        { command: 2, x: x + width, y },
-        { command: 2, x: x + width, y: y + height },
-        { command: 2, x, y: y + height }
-      ]
-      let offset = 0
-      for (const point of points) {
-        blob[offset] = point.command
-        view.setFloat32(offset + 1, point.x, true)
-        view.setFloat32(offset + 5, point.y, true)
-        offset += 9
-      }
-      return blob
+/** An upright band of the vector, as tall as it is. */
+const band = (left: number, right: number) =>
+  savedOutline('NONZERO', [
+    [left, 0],
+    [right, 0],
+    [right, 140],
+    [left, 140]
+  ])
+
+test('a shape of a vector with its own color keeps it, in a pattern too', async () => {
+  const { Flag } = await editor.arrange([
+    {
+      ...box('Flag', 440, 140, 180, 110),
+      type: 'VECTOR',
+      fills: [solidPaint(0.3, 0.06, 0.52)],
+      fillGeometry: [band(0, 260), { ...band(260, 440), fills: [solidPaint(1, 0.32, 0)] }]
     }
-
-    const source = store.graph.createNode('VECTOR', store.state.currentPageId, {
-      name: 'Multi-color vector',
-      x: 180,
-      y: 110,
-      width: 440,
-      height: 140,
+  ])
+  await editor.arrange([
+    {
+      ...box('Papered with flags', 440, 140, 180, 330),
       fills: [
         {
-          type: 'SOLID',
-          color: { r: 0.3, g: 0.06, b: 0.52, a: 1 },
-          opacity: 1,
-          visible: true
-        }
-      ],
-      fillGeometry: [
-        { windingRule: 'NONZERO', commandsBlob: rectangleBlob(0, 0, 260, 140) },
-        {
-          windingRule: 'NONZERO',
-          commandsBlob: rectangleBlob(260, 0, 180, 140),
-          fills: [
-            {
-              type: 'SOLID',
-              color: { r: 1, g: 0.32, b: 0, a: 1 },
-              opacity: 1,
-              visible: true
-            }
-          ]
-        }
-      ]
-    })
-
-    store.graph.createNode('RECTANGLE', store.state.currentPageId, {
-      name: 'Multi-color vector pattern',
-      x: 180,
-      y: 330,
-      width: 440,
-      height: 140,
-      fills: [
-        {
+          ...solidPaint(1, 1, 1),
           type: 'PATTERN',
-          sourceNodeId: source.id,
+          sourceNodeId: Flag,
           patternTileType: 'RECTANGULAR',
-          scale: 0.5,
-          color: { r: 1, g: 1, b: 1, a: 1 },
-          opacity: 1,
-          visible: true
+          scale: 0.5
         }
       ]
-    })
-
-    store.clearSelection()
-    store.requestRender()
-  })
-  await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot(
-    'vector-path-style-fills.png'
-  )
+    }
+  ])
+  await expectPicture(editor, 'vector-path-style-fills', SHAPES_ONLY)
 })

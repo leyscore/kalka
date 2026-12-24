@@ -1,93 +1,102 @@
-import type { SceneNode } from '@kalka/scene-graph'
+import type { Editor } from '@kalka/core/editor'
+import { drawnLayers, type SceneNode } from '@kalka/scene-graph'
+import { getAbsolutePosition } from '@kalka/scene-graph/coordinate'
+import type { Vector } from '@kalka/scene-graph/primitives'
 
 import {
   autoLayoutInsertIndex,
   computeAutoLayoutIndicator,
   computeAutoLayoutIndicatorForFrame
 } from '#vue/shared/input/auto-layout'
-import {
-  isPastPointerDragThreshold,
-  POINTER_DRAG_START_THRESHOLD_PX
-} from '#vue/shared/input/drag-threshold'
-import { findMoveDropTarget, reparentDroppedNodes } from '#vue/shared/input/drop-target'
-export { duplicateAndDrag } from '#vue/shared/input/duplicate-drag'
-import { AUTO_LAYOUT_BREAK_THRESHOLD } from '@kalka/core/constants'
-import type { Editor } from '@kalka/core/editor'
-
-import { applyMoveSnap } from '#vue/shared/input/move-snap'
+import { findMoveDropTarget } from '#vue/shared/input/drop-target'
+import { carriesPage, showCarried } from '#vue/shared/input/move/carry'
+import { dropMovedLayers } from '#vue/shared/input/move/drop'
+import { startsDrag } from '#vue/shared/input/press'
+import { applyMoveSnap } from '#vue/shared/input/snap/move'
 import type { DragMove } from '#vue/shared/input/types'
 
-const AUTO_LAYOUT_REORDER_CLICK_SLOP = 3
-const AUTO_LAYOUT_CROSS_AXIS_DRAG_TOLERANCE = 96
-export const MOVE_DRAG_START_THRESHOLD_PX = POINTER_DRAG_START_THRESHOLD_PX
+const MAIN_AXIS_REACH = 8
 
-function isInsideAutoLayoutDragBounds(parentId: string, cx: number, cy: number, editor: Editor) {
-  const parent = editor.graph.getNode(parentId)
-  if (!parent) return false
-  const abs = editor.graph.getAbsolutePosition(parentId)
-  const isRow = parent.layoutMode === 'HORIZONTAL'
-  const mainStart = isRow ? abs.x : abs.y
-  const mainSize = isRow ? parent.width : parent.height
-  const crossStart = isRow ? abs.y : abs.x
-  const crossSize = isRow ? parent.height : parent.width
-  const main = isRow ? cx : cy
-  const cross = isRow ? cy : cx
+export { MOVE_DRAG_START_THRESHOLD_PX } from '#vue/shared/input/press'
+
+/** How far across its flow a layer is dragged before it leaves its auto layout frame. */
+const CROSS_AXIS_REACH = 96
+
+/**
+ * Modifiers read on every pointer move. Shift allows one axis only, the longer one so far. Control
+ * disables snapping, and makes layers absolute inside auto layout.
+ */
+export type MoveModifiers = Partial<Pick<MouseEvent, 'ctrlKey' | 'shiftKey'>>
+
+function lockToAxis({ x, y }: Vector): Vector {
+  return Math.abs(x) >= Math.abs(y) ? { x, y: 0 } : { x: 0, y }
+}
+
+/** Whether the pointer is still over the frame, or near enough to only reorder its layers. */
+function staysInFlow(frameId: string, cx: number, cy: number, editor: Editor): boolean {
+  const frame = editor.graph.getNode(frameId)
+  if (!frame) return false
+  const { x, y } = getAbsolutePosition(frame, drawnLayers(editor.graph))
+  const isRow = frame.layoutMode === 'HORIZONTAL'
+  const reachX = isRow ? MAIN_AXIS_REACH : CROSS_AXIS_REACH
+  const reachY = isRow ? CROSS_AXIS_REACH : MAIN_AXIS_REACH
   return (
-    main >= mainStart - AUTO_LAYOUT_BREAK_THRESHOLD &&
-    main <= mainStart + mainSize + AUTO_LAYOUT_BREAK_THRESHOLD &&
-    cross >= crossStart - AUTO_LAYOUT_CROSS_AXIS_DRAG_TOLERANCE &&
-    cross <= crossStart + crossSize + AUTO_LAYOUT_CROSS_AXIS_DRAG_TOLERANCE
+    cx >= x - reachX &&
+    cx <= x + frame.width + reachX &&
+    cy >= y - reachY &&
+    cy <= y + frame.height + reachY
   )
 }
 
-export function detectAutoLayoutParent(editor: Editor): string | undefined {
-  if (editor.state.selectedIds.size !== 1) return undefined
-  const selectedId = [...editor.state.selectedIds][0]
-  const selectedNode = editor.graph.getNode(selectedId)
-  if (!selectedNode?.parentId) return undefined
-  const parent = editor.graph.getNode(selectedNode.parentId)
-  if (parent && parent.layoutMode !== 'NONE' && selectedNode.layoutPositioning !== 'ABSOLUTE') {
-    return parent.id
-  }
-  return undefined
-}
-
-/** Keys held during a move. Figma maps Control to both, Shift to an axis lock. */
-export interface MoveModifiers {
-  /** Turns off snapping and drops into auto layout as an absolute-positioned layer. */
-  ctrlKey?: boolean
-  /** Locks the move to the axis it has travelled furthest along. */
-  shiftKey?: boolean
-}
-
-function lockToAxis(dx: number, dy: number, lock: boolean) {
-  if (!lock) return { dx, dy }
-  return Math.abs(dx) >= Math.abs(dy) ? { dx, dy: 0 } : { dx: 0, dy }
-}
-
 /**
- * Where Control drops layers among an auto layout frame's children. Like Figma, layers from
- * elsewhere go in at the cursor; layers already in the frame go on top.
+ * Child index for a layer dropped as absolute. A newcomer is inserted at the pointer; a layer from
+ * this same frame is raised above its siblings.
  */
-function absoluteInsertIndex(
+function absoluteIndex(
   d: DragMove,
   target: SceneNode | null,
   cx: number,
   cy: number,
   editor: Editor,
   moving: ReadonlySet<string>
-) {
+): number | undefined {
   if (!d.ignoreAutoLayout || !target || target.layoutMode === 'NONE') return undefined
-  // The graph clamps an index past the end, which puts the layers on top.
-  if ([...d.originals.values()].some((orig) => orig.parentId === target.id))
-    return target.childIds.length
-  return autoLayoutInsertIndex(target, cx, cy, editor, moving)
+  const alreadyThere = [...d.originals.values()].some(({ parentId }) => parentId === target.id)
+  // One past the last child, counting the moved layers themselves: the graph limits it to the end.
+  return alreadyThere
+    ? target.childIds.length
+    : autoLayoutInsertIndex(target, cx, cy, editor, moving)
 }
 
-function isPastDragStartThreshold(d: DragMove, sx: number, sy: number) {
-  return isPastPointerDragThreshold(d.startScreenX, d.startScreenY, sx, sy)
+function shifted({ x, y }: Vector, by: Vector): Vector {
+  return { x: x + by.x, y: y + by.y }
 }
 
+function onPixels({ x, y }: Vector): Vector {
+  return { x: Math.round(x), y: Math.round(y) }
+}
+
+/** Shows each layer where `place` puts it, from where it was pressed. */
+function showLayers(d: DragMove, editor: Editor, place: (pressed: Vector) => Vector) {
+  for (const [id, pressed] of d.originals) {
+    const { x, y } = place(pressed)
+    editor.graph.updateNodePositionPreview(id, x, y)
+  }
+}
+
+/** What the layers would go into, if they may change parents and something on the page stays. */
+function dropTarget(
+  d: DragMove,
+  cx: number,
+  cy: number,
+  editor: Editor,
+  moving: ReadonlySet<string>
+): SceneNode | null {
+  if (d.keepParents || carriesPage(d, editor)) return null
+  return findMoveDropTarget(cx, cy, editor, moving)
+}
+
+/** Follows the pointer: shows the layers where they would land, and what they would land in. */
 export function handleMoveMove(
   d: DragMove,
   cx: number,
@@ -95,211 +104,66 @@ export function handleMoveMove(
   sx: number,
   sy: number,
   editor: Editor,
-  modifiers: MoveModifiers = {}
+  { ctrlKey = false, shiftKey = false }: MoveModifiers = {}
 ) {
-  d.currentX = cx
-  d.currentY = cy
-  d.ignoreAutoLayout = modifiers.ctrlKey === true
+  d.pointer = { x: cx, y: cy }
+  d.ignoreAutoLayout = ctrlKey
+  d.dragging ||= startsDrag(sx - d.pressed.x, sy - d.pressed.y)
+  if (!d.dragging) return
 
-  if (!d.dragStarted) {
-    if (!isPastDragStartThreshold(d, sx, sy)) return
-    d.dragStarted = true
-  }
-
-  let { dx, dy } = lockToAxis(cx - d.startX, cy - d.startY, modifiers.shiftKey === true)
-
-  if (d.autoLayoutParentId && !d.brokeFromAutoLayout) {
-    if (!d.ignoreAutoLayout && isInsideAutoLayoutDragBounds(d.autoLayoutParentId, cx, cy, editor)) {
+  if (d.flowId) {
+    if (!ctrlKey && staysInFlow(d.flowId, cx, cy, editor)) {
       computeAutoLayoutIndicator(d, cx, cy, editor)
       return
     }
-    d.brokeFromAutoLayout = true
-    editor.setLayoutInsertIndicator(null)
+    d.flowId = undefined
   }
 
+  const travelled = { x: cx - d.start.x, y: cy - d.start.y }
+  const wanted = shiftKey ? lockToAxis(travelled) : travelled
   const moving = new Set(d.originals.keys())
-  const dropTarget = d.keepParents ? null : findMoveDropTarget(cx, cy, editor, moving)
-  d.absoluteInsertIndex = absoluteInsertIndex(d, dropTarget, cx, cy, editor, moving)
+  const target = dropTarget(d, cx, cy, editor, moving)
+  d.absoluteInsertIndex = absoluteIndex(d, target, cx, cy, editor, moving)
 
-  if (dropTarget && dropTarget.layoutMode !== 'NONE' && !d.ignoreAutoLayout) {
-    computeAutoLayoutIndicatorForFrame(dropTarget, cx, cy, editor)
-    editor.setDropTarget(dropTarget.id)
-    let firstApplied: { dx: number; dy: number } | null = null
-    for (const [id, orig] of d.originals) {
-      const previewX = Math.round(orig.x + dx)
-      const previewY = Math.round(orig.y + dy)
-      firstApplied ??= { dx: previewX - orig.x, dy: previewY - orig.y }
-      editor.graph.updateNodePositionPreview(id, previewX, previewY)
-    }
-    if (firstApplied) {
-      d.appliedDx = firstApplied.dx
-      d.appliedDy = firstApplied.dy
-    }
-    editor.requestRepaint()
-    return
+  if (target && target.layoutMode !== 'NONE' && !ctrlKey) {
+    // The frame will place the layers, so nothing snaps: they only stay on whole pixels.
+    computeAutoLayoutIndicatorForFrame(target, cx, cy, editor)
+    showLayers(d, editor, (pressed) => onPixels(shifted(pressed, wanted)))
+    // The drop moves them all as far as the first one is shown to go.
+    const first = d.originals.values().next().value
+    const landed = first && onPixels(shifted(first, wanted))
+    if (landed) d.offset = { x: landed.x - first.x, y: landed.y - first.y }
+  } else {
+    editor.setLayoutInsertIndicator(null)
+    const snapped = applyMoveSnap(d, wanted, editor, ctrlKey)
+    // Snapping must not pull the layers off a locked axis.
+    const offset = shiftKey ? lockToAxis(snapped) : snapped
+    d.offset = offset
+    if (!showCarried(d, editor)) showLayers(d, editor, (pressed) => shifted(pressed, offset))
   }
-
-  editor.setLayoutInsertIndicator(null)
-
-  const snapped = applyMoveSnap(d, dx, dy, editor, modifiers.ctrlKey === true)
-  // Snapping must not pull the layer off a locked axis.
-  ;({ dx, dy } = lockToAxis(snapped.dx, snapped.dy, modifiers.shiftKey === true))
-  d.appliedDx = dx
-  d.appliedDy = dy
-
-  for (const [id, orig] of d.originals) {
-    editor.graph.updateNodePositionPreview(id, orig.x + dx, orig.y + dy)
-  }
-
-  editor.setDropTarget(dropTarget?.id ?? null)
+  editor.setDropTarget(target?.id ?? null)
   editor.requestRepaint()
 }
 
-function getMoveDistance(d: DragMove) {
-  return Math.hypot(d.currentX - d.startX, d.currentY - d.startY)
-}
-
-function hasMoved(d: DragMove, editor: Editor) {
-  return [...d.originals].some(([id, orig]) => {
-    const node = editor.graph.getNode(id)
-    return node && (node.x !== orig.x || node.y !== orig.y)
-  })
-}
-
-function restoreOriginalPositions(d: DragMove, editor: Editor) {
-  for (const [id, orig] of d.originals) {
-    editor.graph.updateNodePreview(id, {
-      x: orig.x,
-      y: orig.y,
-      ...(orig.style && { style: { ...orig.style } })
-    })
-  }
-}
-
-function isLeavingAutoLayout(d: DragMove, id: string, editor: Editor) {
-  const node = editor.graph.getNode(id)
-  const parent = editor.graph.getNode(node?.parentId ?? '')
-  if (d.keepParents || !parent || parent.layoutMode === 'NONE') return false
-  if (node?.layoutPositioning === 'ABSOLUTE') return false
-  return (editor.state.dropTargetId ?? editor.state.currentPageId) !== parent.id
-}
-
-function applyFinalPositions(d: DragMove, editor: Editor) {
-  for (const [id, orig] of d.originals) {
-    const position = { x: orig.x + d.appliedDx, y: orig.y + d.appliedDy }
-    // Laying out now would snap the layer back into its slot before it leaves the frame.
-    if (isLeavingAutoLayout(d, id, editor)) editor.graph.updateNode(id, position)
-    else editor.updateNode(id, position)
-  }
-}
-
-/** Closes the gaps moved layers leave in auto layout frames. */
-function layOutOriginalParents(d: DragMove, editor: Editor) {
-  for (const parentId of new Set([...d.originals.values()].map((orig) => orig.parentId))) {
-    if (editor.graph.getNode(parentId)?.layoutMode !== 'NONE') editor.runLayoutForNode(parentId)
-  }
-}
-
-/** Control into auto layout: absolute first, so layout keeps the positions the move writes. */
-function ignoreTargetAutoLayout(d: DragMove, editor: Editor) {
-  const targetId = editor.state.dropTargetId
-  const target = targetId ? editor.graph.getNode(targetId) : null
-  if (d.keepParents || !d.ignoreAutoLayout || !target || target.layoutMode === 'NONE') return
-  for (const id of d.originals.keys()) {
-    if (editor.graph.getNode(id)?.layoutPositioning === 'ABSOLUTE') continue
-    editor.updateNodeWithUndo(id, { layoutPositioning: 'ABSOLUTE' }, 'Ignore auto layout')
-  }
-}
-
-function dropMovedNodes(d: DragMove, editor: Editor) {
-  const ids = [...d.originals.keys()]
-  reparentDroppedNodes(editor, ids, editor.state.dropTargetId)
-  for (const id of ids) {
-    if (editor.graph.getNode(id)?.type === 'SECTION') editor.adoptCoveredLayers(id)
-  }
-}
-
-function movedParentIds(d: DragMove, editor: Editor) {
-  const ids = new Set<string>()
-  for (const [id, orig] of d.originals) {
-    ids.add(orig.parentId)
-    const parentId = editor.graph.getNode(id)?.parentId
-    if (parentId) ids.add(parentId)
-  }
-  return ids
-}
-
-function placeAbsoluteDrop(d: DragMove, editor: Editor) {
-  const targetId = editor.state.dropTargetId
-  const index = d.absoluteInsertIndex
-  if (!targetId || index === undefined) return
-  const ids = [...d.originals.keys()].filter(
-    (id) => editor.graph.getNode(id)?.parentId === targetId
-  )
-  for (const [offset, id] of ids.entries())
-    editor.reorderChildWithUndo(id, targetId, index + offset)
-}
-
+/** Ends a move: a click selects, a reorder takes its slot, and layers drop where they are shown. */
 export function handleMoveUp(d: DragMove, editor: Editor) {
-  if (!d.dragStarted) {
-    editor.setLayoutInsertIndicator(null)
-    editor.setSnapGuides([])
-    editor.setDropTarget(null)
-    if (d.selectOnClick) editor.select([d.selectOnClick])
-    return
-  }
-
-  const indicator = editor.state.layoutInsertIndicator
+  const slot = editor.state.layoutInsertIndicator
   editor.setLayoutInsertIndicator(null)
   editor.setSnapGuides([])
-
-  if (indicator) {
-    if (getMoveDistance(d) < AUTO_LAYOUT_REORDER_CLICK_SLOP) {
-      editor.setDropTarget(null)
-      return
+  if (!d.dragging) {
+    if (d.selectOnClick) editor.select([d.selectOnClick])
+  } else if (slot) {
+    // Shaking a layer in place is not a reorder.
+    if (startsDrag(d.pointer.x - d.start.x, d.pointer.y - d.start.y)) {
+      // Reordering inside an instance first makes its slot editable, which would add an undo step.
+      editor.undo.runBatch('Reorder', () => {
+        for (const id of d.originals.keys())
+          editor.reorderInAutoLayout(id, slot.parentId, slot.index)
+      })
     }
-    // Claiming a slot records its own step; the batch makes it one undo with the reorder.
-    editor.undo.runBatch('Reorder', () => {
-      for (const id of d.originals.keys()) {
-        editor.reorderInAutoLayout(id, indicator.parentId, indicator.index)
-      }
-    })
-    editor.setDropTarget(null)
-    return
+  } else {
+    dropMovedLayers(d, editor)
   }
-
-  const moved = hasMoved(d, editor)
-
-  if (d.duplicated && !moved) {
-    const previousSelection = d.duplicatedPreviousSelection ?? new Set<string>()
-    for (const id of [...d.originals.keys()].toReversed()) editor.graph.deleteNode(id)
-    editor.select([...previousSelection])
-    editor.requestRender()
-    editor.setDropTarget(null)
-    return
-  }
-
-  // The batch keeps a slot claim in the same undo step; it carries the edit's own name.
-  editor.undo.runBatch(d.duplicated ? 'Duplicate' : 'Move', () => {
-    if (moved) {
-      ignoreTargetAutoLayout(d, editor)
-      restoreOriginalPositions(d, editor)
-      applyFinalPositions(d, editor)
-      if (!d.keepParents) dropMovedNodes(d, editor)
-      layOutOriginalParents(d, editor)
-    }
-    if (d.duplicated) {
-      editor.commitDuplicateMove(
-        [...d.originals.keys()],
-        d.duplicatedPreviousSelection ?? new Set<string>()
-      )
-    } else if (moved) {
-      editor.commitMoveWithReparent(d.originals)
-    }
-    // After the move is recorded, so undo restores the order before taking the layers back out.
-    if (moved && !d.keepParents) placeAbsoluteDrop(d, editor)
-    // Groups and booleans the layers left or moved inside fit their children again.
-    if (moved) editor.fitEnclosingGroups(movedParentIds(d, editor))
-  })
+  editor.setCarried(null)
   editor.setDropTarget(null)
 }

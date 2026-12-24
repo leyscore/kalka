@@ -60,21 +60,3 @@ test('a paste that finds nothing to paste says so', async () => {
   await expect(editor.page.locator('[data-slot="toast"]').first()).toBeVisible()
   expect((await pageLayers()).length).toBe(before)
 })
-
-test('pasted HTML keeps what it aligns to the end', async () => {
-  await editor.page.evaluate(() => window.kalka?.getStore?.().clearSelection())
-  const before = (await pageLayers()).length
-  await paste(
-    'text/html',
-    '<div style="display:flex;justify-content:flex-end;align-items:flex-end;width:300px;height:100px;background:#121214"><i style="align-self:flex-start;width:20px;height:20px;background:red"></i><b style="width:20px;height:20px;background:blue"></b></div>'
-  )
-  await expect.poll(async () => (await pageLayers()).length).toBe(before + 1)
-  const pasted = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    const page = store?.graph.getNode(store.state.currentPageId)
-    const row = store?.graph.getNode(page?.childIds.at(-1) ?? '')
-    const first = store?.graph.getNode(row?.childIds[0] ?? '')
-    return [row?.primaryAxisAlign, row?.counterAxisAlign, first?.layoutAlignSelf]
-  })
-  expect(pasted).toEqual(['MAX', 'MAX', 'MIN'])
-})

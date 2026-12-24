@@ -3,11 +3,17 @@ import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
 import * as v from 'valibot'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
-import { expect, test } from '#tests/helpers/chat/fixture'
+import { expect, test as base } from '#tests/helpers/chat/fixture'
+import type { ChatHarness } from '#tests/helpers/chat/harness'
+import { EditorSession } from '#tests/helpers/editor/session'
+import { SettingsDesk, test as fresh } from '#tests/helpers/editor/settings'
 
-/** The JSON that Copy diagnostics puts on the clipboard, as far as these tests read it. */
-const ReportJSON = v.pipe(
+const test = base.extend<{ settings: SettingsDesk }>({
+  settings: async ({ page }, use) => use(new SettingsDesk(new EditorSession(page)))
+})
+
+/** What these tests read of a report, whether it was copied or saved as a file. */
+const Report = v.pipe(
   v.string(),
   v.parseJson(),
   v.object({
@@ -15,147 +21,138 @@ const ReportJSON = v.pipe(
     events: v.array(
       v.object({
         name: v.string(),
-        sessionId: v.optional(v.string()),
+        attributes: v.record(v.string(), v.unknown()),
         runId: v.optional(v.string()),
-        attributes: v.record(v.string(), v.unknown())
+        sessionId: v.optional(v.string())
       })
     )
   })
 )
 
-test('Settings exports correlated chat telemetry without conversation content', async ({
-  configuredChat: chat,
-  page,
-  context
-}) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
-  await chat.submit('Private conversation content must not enter diagnostics')
-  await expect(chat.assistantMessage()).toBeVisible()
-  await expect(chat.input).toBeEnabled()
-  await chat.submit('A second request in the same conversation')
-  await expect(page.getByTestId('chat-message-assistant')).toHaveCount(2)
-  await page.getByTestId('app-settings-trigger').click()
-  await page.getByTestId('settings-section-diagnostics').click()
-  await page.getByRole('button', { name: 'Copy diagnostics', exact: true }).click()
-  await expect(page.getByText('Diagnostics copied to clipboard.', { exact: true })).toBeVisible()
-  const text = await page.evaluate(() => navigator.clipboard.readText())
-  const { environment, events } = v.parse(ReportJSON, text)
-  expect(environment).toMatchObject({ app: expect.any(String), shell: 'browser' })
-  const completed = events.filter((event) => event.name === 'chat.completed')
-  expect(completed).toHaveLength(2)
-  expect(completed[0].sessionId).toEqual(expect.any(String))
-  expect(completed[1].sessionId).toBe(completed[0].sessionId)
-  expect(completed[0].runId).toEqual(expect.any(String))
-  expect(completed[1].runId).toEqual(expect.any(String))
-  expect(completed[1].runId).not.toBe(completed[0].runId)
-  expect(text).not.toContain('Private conversation content')
-  expect(text).not.toContain('A second request')
-})
+test.describe('the diagnostics report', () => {
+  test('ties the answers of a conversation together without what was said', async ({
+    configuredChat: chat,
+    settings
+  }) => {
+    const said = ['Private conversation content', 'A second request']
+    await ask(chat, `${said[0]} must not enter diagnostics`, 1)
+    await ask(chat, `${said[1]} in the same conversation`, 2)
+    await settings.open('Diagnostics')
 
-test('Settings saves the diagnostics report as a file', async ({ configuredChat: chat, page }) => {
-  // Without a save picker the browser downloads the file.
-  await page.evaluate(() => Reflect.deleteProperty(window, 'showSaveFilePicker'))
-  await chat.submit('A request to record')
-  await expect(chat.assistantMessage()).toBeVisible()
-  await openDiagnostics(page)
+    const text = await copyReport(settings)
+    for (const words of said) expect(text).not.toContain(words)
+    const { environment, events } = v.parse(Report, text)
+    expect(environment.shell).toBe('browser')
+    const answers = events.filter(({ name }) => name === 'chat.completed')
+    expect(answers).toHaveLength(2)
+    const sessions = new Set(answers.map(({ sessionId }) => sessionId))
+    const runs = new Set(answers.map(({ runId }) => runId))
+    expect(sessions.size).toBe(1)
+    expect(runs.size).toBe(2)
+    expect([...sessions, ...runs]).not.toContain(undefined)
+  })
 
-  const [download] = await Promise.all([
-    page.waitForEvent('download'),
-    page.getByRole('button', { name: 'Save diagnostics…', exact: true }).click()
-  ])
+  test('is saved as a file', async ({ configuredChat: chat, page, settings }) => {
+    // A browser that cannot ask where to save downloads the file.
+    await page.evaluate(() => Reflect.deleteProperty(window, 'showSaveFilePicker'))
+    await ask(chat, 'A request to record', 1)
+    await settings.open('Diagnostics')
 
-  expect(download.suggestedFilename()).toMatch(/\.json$/)
-  const { environment, events } = v.parse(ReportJSON, await readFile(await download.path(), 'utf8'))
-  expect(environment).toMatchObject({ shell: 'browser' })
-  expect(events.map((event) => event.name)).toContain('chat.completed')
-})
+    const download = page.waitForEvent('download')
+    await settings.button('Save diagnostics…').click()
+    const file = await download
+    expect(file.suggestedFilename()).toMatch(/\.json$/)
+    const report = v.parse(Report, await readFile(await file.path(), 'utf8'))
+    expect(report.environment.shell).toBe('browser')
+    expect(report.events.map(({ name }) => name)).toContain('chat.completed')
+  })
 
-async function openDiagnostics(page: Page) {
-  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,')
-  await page.getByTestId('settings-section-diagnostics').click()
-}
+  test('lists a crash with where it came from, apart from what went well', async ({
+    configuredChat: chat,
+    page,
+    settings
+  }) => {
+    const crash = 'Attempting to define property on object that is not extensible.'
+    const events = page.locator('[data-slot="diagnostics-events"]')
+    const failed = events.getByRole('button', { name: /Error: TypeError/ })
+    const answered = events.getByRole('button', { name: /AI chat completed/ })
+    await ask(chat, 'A request that records info events', 1)
+    await crashLater(page, crash)
+    await settings.open('Diagnostics')
 
-async function reloadAndOpenDiagnostics(page: Page) {
-  await page.reload()
-  await new CanvasHelper(page).waitForInit()
-  await openDiagnostics(page)
-}
+    // What happened before Settings opened counts too.
+    await expect(page.getByText(/^[1-9]\d* events, /)).toBeVisible()
+    await expect(failed).toContainText(crash)
+    await failed.click()
+    await expect(events.locator('pre')).toContainText('TypeError')
 
-test('diagnostics retention offers presets and accepts a bounded custom value', async ({
-  page
-}) => {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
-  await openDiagnostics(page)
-  const row = page
-    .locator('[data-slot="settings-row"]')
-    .filter({ hasText: 'Diagnostics retention' })
-  await expect(row).toContainText('Keep up to this many recent events locally.')
-  const retention = row.getByRole('combobox', { name: 'Diagnostics retention' })
-  await expect(retention).toHaveText('500')
+    await expect(answered).toBeVisible()
+    await events.getByRole('button', { name: 'Errors and warnings' }).click()
+    await expect(answered).toHaveCount(0)
+    await expect(failed).toBeVisible()
 
-  // A custom value is validated against the supported range before it is kept.
-  await retention.click()
-  await page.getByRole('option', { name: 'Custom…' }).click()
-  const custom = row.getByRole('spinbutton', { name: /Diagnostics retention/ })
-  await custom.fill('10')
-  await custom.press('Enter')
-  await expect(custom).toHaveAttribute('aria-invalid', 'true')
-  await expect(custom).toHaveAccessibleDescription(/Enter a whole number from 50 to 20000/)
-
-  await custom.fill('750')
-  await custom.press('Enter')
-  await expect(custom).toHaveAttribute('aria-invalid', 'false')
-
-  await reloadAndOpenDiagnostics(page)
-  await expect(retention).toHaveText('Custom…')
-  await expect(row.getByRole('spinbutton', { name: /Diagnostics retention/ })).toHaveValue('750')
-
-  // Presets remain one click and persist without revealing the field.
-  await retention.click()
-  await page.getByRole('option', { name: '1000', exact: true }).click()
-  await expect(retention).toHaveText('1000')
-  await reloadAndOpenDiagnostics(page)
-  await expect(retention).toHaveText('1000')
-  await expect(row.getByRole('spinbutton')).toHaveCount(0)
-})
-
-test('uncaught errors are listed with their stack and can be filtered and copied', async ({
-  configuredChat: chat,
-  page,
-  context
-}) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
-  await chat.submit('A request that records info events')
-  await expect(chat.assistantMessage()).toBeVisible()
-  await page.evaluate(() => {
-    setTimeout(() => {
-      throw new TypeError('Attempting to define property on object that is not extensible.')
+    const report = v.parse(Report, await copyReport(settings))
+    const recorded = report.events.find(({ name }) => name === 'runtime.error')?.attributes
+    expect(recorded).toMatchObject({
+      source: 'window',
+      errorName: 'TypeError',
+      stack: expect.stringContaining('TypeError')
     })
   })
-  await openDiagnostics(page)
-
-  const events = page.locator('[data-slot="diagnostics-events"]')
-  const failure = events.getByRole('button', { name: /Error: TypeError/ })
-  await expect(failure).toContainText(
-    'Attempting to define property on object that is not extensible.'
-  )
-  await failure.click()
-  await expect(events.locator('pre')).toContainText('TypeError')
-  // Events recorded before Settings opened are counted.
-  await expect(page.getByText(/^[1-9]\d* events · /)).toBeVisible()
-
-  // Info events such as the completed chat drop out when only problems are shown.
-  await expect(events.getByRole('button', { name: /AI chat completed/ })).toBeVisible()
-  await events.getByRole('button', { name: 'Errors and warnings' }).click()
-  await expect(events.getByRole('button', { name: /AI chat completed/ })).toHaveCount(0)
-  await expect(failure).toBeVisible()
-
-  await page.getByRole('button', { name: 'Copy diagnostics', exact: true }).click()
-  // The clipboard outlives the test's page, so read it only once this copy has finished.
-  await expect(page.getByText('Diagnostics copied to clipboard.', { exact: true })).toBeVisible()
-  const report = v.parse(ReportJSON, await page.evaluate(() => navigator.clipboard.readText()))
-  const runtime = report.events.find((event) => event.name === 'runtime.error')
-  expect(runtime?.attributes).toMatchObject({ source: 'window', errorName: 'TypeError' })
-  expect(String(runtime?.attributes.stack)).toContain('TypeError')
 })
+
+fresh('how many events are kept is one of a few, or a number in range', async ({ settings }) => {
+  const name = 'Diagnostics retention'
+  const row = settings.setting(name)
+  const kept = row.getByRole('combobox', { name })
+  const typed = row.getByRole('spinbutton', { name })
+  const enter = async (count: string, accepted: boolean) => {
+    await typed.fill(count)
+    await typed.press('Enter')
+    await expect(typed).toHaveAttribute('aria-invalid', String(!accepted))
+  }
+  await settings.open('Diagnostics')
+  await expect(row).toContainText('How many recent events this device keeps at most.')
+  await expect(kept).toHaveText('500')
+
+  await settings.pick(kept, 'Custom…')
+  await enter('10', false)
+  await expect(typed).toHaveAccessibleDescription(/Pick a whole number between 50 and 20000/)
+  await enter('750', true)
+  await settings.comeBack('Diagnostics')
+  await expect(kept).toHaveText('Custom…')
+  await expect(typed).toHaveValue('750')
+
+  await settings.pick(kept, '1000')
+  await expect(kept).toHaveText('1000')
+  await settings.comeBack('Diagnostics')
+  await expect(kept).toHaveText('1000')
+  await expect(typed).toHaveCount(0)
+})
+
+/** Asks the agent something and waits for its answer, the `nth` of the conversation. */
+async function ask(chat: ChatHarness, words: string, nth: number): Promise<void> {
+  await chat.submit(words)
+  await expect(chat.page.getByTestId('chat-message-assistant')).toHaveCount(nth)
+  await expect(chat.input).toBeEnabled()
+}
+
+/** Throws in the app, outside of anything that would catch it. */
+function crashLater(page: Page, message: string): Promise<void> {
+  return page.evaluate((words) => {
+    setTimeout(() => {
+      throw new TypeError(words)
+    })
+  }, message)
+}
+
+async function copyReport(settings: SettingsDesk): Promise<string> {
+  const { page } = settings
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  await settings.button('Copy diagnostics').click()
+  // The clipboard outlives a test's page, so it is read once this copy is done.
+  await expect(
+    page.getByText('The diagnostics are on your clipboard.', { exact: true })
+  ).toBeVisible()
+  return page.evaluate(() => navigator.clipboard.readText())
+}

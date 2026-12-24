@@ -1,16 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 
+import { paintOf } from '#core-tests/helpers/sketch'
+
 import { FigmaAPI, type FigmaNodeProxy } from '@kalka/core/figma-api'
 import { SceneGraph } from '@kalka/scene-graph'
 
 // Each case repeats a script run in Figma desktop 126; the lists are what Figma returned.
 
-const solid = (r: number, g: number, b: number) => ({
-  type: 'SOLID' as const,
-  color: { r, g, b, a: 1 },
-  opacity: 1,
-  visible: true
-})
+const solid = (r: number, g: number, b: number) => paintOf({ r, g, b, a: 1 })
 
 function setup() {
   const figma = new FigmaAPI(new SceneGraph())

@@ -11,7 +11,7 @@ The self-hosted server for [Kalka](https://kalka.design), the design editor whos
 [![Fly.io](https://img.shields.io/badge/Fly.io-fly%20launch-7B3BE2?logo=flydotio&logoColor=white)](#one-click-platforms)
 
 - **Shared files and real-time collaboration.** Each file is a room; Kalka windows edit it together and the server keeps it.
-- **A console in Kalka's style.** Files, people, invitations and settings (single sign-on, email, license) in one page, by day or by night.
+- **A console in Kalka's style.** Files, people, invitations and settings (single sign-on, email, GitHub, license), with the look of the Kalka app, light or dark, in English, French, German, Spanish, Italian, Polish, Russian, Japanese or Chinese.
 - **Accounts.** The first administrator, then people you invite by link or email, as administrators, editors or viewers. Password reset, profile, deactivation and deletion.
 - **Share to edit or to view.** Whoever made a file, or an administrator, chooses whether members who open it can edit it or only view it; the server turns their edits away, in open rooms and over WebDAV. Viewers still comment, reply and react, as in Figma: the server keeps what they write, under their own name, until an editor's Kalka writes it into the file. The console shows which files are shared to view only.
 - **Client links.** An editor turns on a public link for a file's page; anyone with it opens the prototype in a browser without an account, clicks through it and comments. Their comments wait with the viewers' until an editor's Kalka writes them into the file, labelled Client. Turning the link off deletes the prototype and the address.
@@ -30,7 +30,7 @@ The self-hosted server for [Kalka](https://kalka.design), the design editor whos
 2. Keep or change the names Cloudflare suggests. In **KALKA_SETUP_CODE**, type a code of your own (for example the output of `openssl rand -hex 16`) and keep it.
 3. Click **Create and deploy**. Cloudflare copies the `server/` folder into a repository of your own GitHub account, creates the server and gives it an address such as `https://kalka-server.your-name.workers.dev`.
 4. Open that address, enter the setup code, and create the first administrator.
-5. In Kalka, open **Settings › Server**, enter the address and sign in.
+5. In Kalka, open **Settings › Account**, enter the address and sign in.
 
 Every push to your copy of the repository redeploys the server. To get updates, sync your copy with this repository on GitHub.
 
@@ -63,7 +63,7 @@ Put the container behind your reverse proxy (Caddy, Traefik, nginx) for HTTPS, a
 
 ## Configuration
 
-Most settings can be changed in the console, under Settings. Each one can also be an environment variable, which then wins and shows as locked in the console: on Cloudflare in the Worker's **Settings › Variables and Secrets**, in Docker with `-e` or the `.env` file.
+Most settings can be changed in the console, under Server in the sidebar. Each one can also be an environment variable, which then wins and shows as locked in the console: on Cloudflare in the Worker's **Settings › Variables and Secrets**, in Docker with `-e` or the `.env` file.
 
 | Variable | Purpose |
 | --- | --- |
@@ -104,7 +104,7 @@ AI agents that run elsewhere, such as a hosted assistant or an agent on a cloud 
 
 The server's files are also one folder at `https://<your server>/dav/`, where each file is its `.kalka` archive. It works with macOS Finder (Go › Connect to Server), Windows (Map network drive), Nextcloud (External storage, WebDAV), rclone (`vendor = other`) and other WebDAV clients. It is part of the free server.
 
-- **Sign in** with your email and an app password. Create app passwords in the console, under your portrait › Your account; each is shown once and can be revoked there. People who sign in with single sign-on use app passwords too.
+- **Sign in** with your email and an app password. Create app passwords in the console, on your account's page (your name, at the bottom of the sidebar), under Files folder; each is shown once and can be revoked there. People who sign in with single sign-on use app passwords too.
 - **Reading** a file gives the archive Kalka last saved on the server.
 - **Saving** a `.kalka` file creates a server file holding that archive, or replaces the archive of an existing one. Since the live document is what Kalka windows edit together, an uploaded archive does not overwrite it: it waits as a new version (shown in the console), which a Kalka client applies or dismisses (`GET` and `DELETE /api/documents/<id>/pending`).
 - **Renaming, copying and deleting** work as in any folder. There are no subfolders, and other kinds of file are refused; the files desktops write beside others (`._name`, `.DS_Store`, `Thumbs.db`) are accepted and dropped.
@@ -120,7 +120,7 @@ rclone copy kalka: ./kalka-backup
 
 A file can be linked to a folder of a GitHub repository, so a file edited in the browser lands in Git as a [Kalka folder](https://github.com/leyscore/kalka/blob/main/packages/docs/reference/kalka-folder.md) does on the desktop: pages as HTML, `styles.css`, tokens as JSON. It is part of the free server and goes through GitHub's REST API; no Git runs on the server.
 
-- **Setting it up**: in the console, Server › GitHub, give a token that can write the repositories' contents (a fine-grained token with Contents read and write, or a classic token with `repo`). Optionally, add a webhook in the repository's settings to `https://<your server>/api/git/webhook`, content type `application/json`, push events, with the secret you set as the webhook secret. `KALKA_GITHUB_API` points the server at GitHub Enterprise Server (`https://github.example.com/api/v3`).
+- **Setting it up**: on the console's **GitHub** page, give a token that can write the repositories' contents (a fine-grained token with Contents read and write, or a classic token with `repo`). Optionally, add a webhook in the repository's settings to `https://<your server>/api/git/webhook`, content type `application/json`, push events, with the secret you set as the webhook secret. `KALKA_GITHUB_API` points the server at GitHub Enterprise Server (`https://github.example.com/api/v3`).
 - **Linking a file**: on the Files page, a file's menu › GitHub…, then the repository (`owner/name`), the branch and the folder. Whoever made the file, or an administrator, links and unlinks it. If the folder already holds a Kalka folder, the file takes it, and keeps what it was as a version; otherwise the file is committed there.
 - **Pushing**: after Kalka saves the file, the server commits it once saves have been quiet for two minutes, and at least every ten minutes of editing. A commit sends only the files that changed and deletes only the files Kalka writes (`project.json`, `styles.css`, `pages/`, `design-system/`, `assets/images/`, `fonts/`) that the file no longer has; the rest of the repository and of the folder stays as it is. Commits are made with the token's account.
 - **Pulling**: when the webhook says the branch changed, or when someone chooses Pull in the file's menu, the folder becomes a new version of the file, which Kalka applies as it does an upload; the file as it was is kept as a version first. While GitHub has changes the server has not pulled, it does not push, so a push never undoes a commit.
@@ -174,13 +174,13 @@ These come with the Kalka enterprise module, like single sign-on, and a Business
 
 The server records sign-ins and failed attempts (password, single sign-on and WebDAV), accounts created, role changes, deactivations and deletions, password resets, invitations, files created, renamed, deleted and exported, settings changes (which settings, never their values) and app passwords, each with who, when, the address and country it came from, and the browser or client.
 
-In the console, open **Server › Audit log** to filter by kind of event, person, text and dates, and export the result as CSV (the newest 10,000 events matching the filters; cells that look like formulas are quoted). Events are kept for a year by default; change it there or with `KALKA_AUDIT_RETENTION_DAYS`. Administrators can also read it through `GET /api/ee/audit` and `GET /api/ee/audit/export`, with the filters `action` (an action or a category such as `auth.`), `actor`, `q`, `from`, `to` (milliseconds) and `before` (for the next page).
+In the console, open **Audit log** to filter by kind of event, person, text and dates, and export the result as CSV (the newest 10,000 events matching the filters; cells that look like formulas are quoted). Events are kept for a year by default; change it there or with `KALKA_AUDIT_RETENTION_DAYS`. Administrators can also read it through `GET /api/ee/audit` and `GET /api/ee/audit/export`, with the filters `action` (an action or a category such as `auth.`), `actor`, `q`, `from`, `to` (milliseconds) and `before` (for the next page).
 
 ### Managed backups
 
 Once a day, the server copies every file's `.kalka` archive and the directory's data (accounts, invitations, the list of files, settings without their secrets, app password hashes and the audit log) to S3-compatible storage you own: Cloudflare R2, Backblaze B2, MinIO, Amazon S3 or any other. Each backup is a folder, `<folder>/<time>/`, holding `directory.json`, `manifest.json` and `documents/<id>.kalka`. Backups older than the number of days you choose are deleted from the bucket.
 
-Set it up in the console under **Server › Backups** (or with the variables below): the endpoint, bucket, keys (the secret key is write-only), folder, time of day and how long to keep backups. **Check the storage** writes, reads and deletes a small file. The page lists every backup; **Back up now** starts one, and opening a backup restores any of its files, as a copy or into the original file (where it waits as a version for Kalka to apply, so the live file is never overwritten). When a backup fails three times, administrators get an email.
+Set it up on the console's **Backups** page (or with the variables below): the endpoint, bucket, keys (the secret key is write-only), folder, time of day and how long to keep backups. **Check the storage** writes, reads and deletes a small file. The page lists every backup; **Back up now** starts one, and opening a backup restores any of its files, as a copy or into the original file (where it waits as a version for Kalka to apply, so the live file is never overwritten). When a backup fails three times, administrators get an email.
 
 How it runs: a backup is a series of short steps driven by the directory's Durable Object alarm, a few files each, so no step runs long on the free plan. On Cloudflare, an hourly Cron Trigger (in `wrangler.jsonc`) starts the daily run when it is due; in Docker, the same alarm wakes the server at the chosen hour. The first backup runs as soon as the storage is saved. Restoring a single file is built in; bringing a whole server back from `directory.json` is a manual job for now.
 
@@ -196,7 +196,7 @@ How it runs: a backup is a series of short steps driven by the directory's Durab
 
 ### User provisioning (SCIM)
 
-Identity providers create, update and deactivate accounts, and push groups, through SCIM 2.0 at `https://<your server>/scim/v2` (`/Users`, `/Groups`, `/ServiceProviderConfig`, `/ResourceTypes`, `/Schemas`). In the console, open **Server › Provisioning** to make the bearer token (shown once; a new one replaces it) and see the groups pushed and the role each gives.
+Identity providers create, update and deactivate accounts, and push groups, through SCIM 2.0 at `https://<your server>/scim/v2` (`/Users`, `/Groups`, `/ServiceProviderConfig`, `/ResourceTypes`, `/Schemas`). In the console, open **Directory** to make the bearer token (shown once; a new one replaces it) and see the groups pushed and the role each gives.
 
 - **Accounts** are created as single sign-on accounts and link to the person's first single sign-on by email. They take a seat only once they sign in. Deactivating one (`active: false`) disables it and signs it out everywhere (its app passwords stop working too); deleting it deletes the account, never its files.
 - **Roles come from groups**, with the same settings as single sign-on: a group whose name (or ID, for Entra) is in `KALKA_OIDC_ADMIN_GROUPS`, `KALKA_OIDC_EDITOR_GROUPS` or `KALKA_OIDC_VIEWER_GROUPS` gives that role, the highest one wins, and people in none get `KALKA_OIDC_DEFAULT_ROLE`. The last administrator is never demoted or deactivated.

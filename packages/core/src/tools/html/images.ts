@@ -1,8 +1,18 @@
 import { fromUint8Array } from 'js-base64'
 
-import { replaceHTMLDataImages, rewriteHTMLImageSources } from '@kalka/dom-css/export'
+import {
+  mediaURL,
+  replaceDataImages,
+  replaceHTMLDataImages,
+  rewriteHTMLImageSources
+} from '@kalka/dom-css/export'
 import type { SceneGraph } from '@kalka/scene-graph'
-import { computeImageHash, imageDimensions, imageExtension } from '@kalka/scene-graph/images'
+import {
+  computeImageHash,
+  imageDimensions,
+  imageExtension,
+  videoType
+} from '@kalka/scene-graph/images'
 
 /**
  * How HTML for agents names a document image instead of embedding its bytes:
@@ -10,10 +20,13 @@ import { computeImageHash, imageDimensions, imageExtension } from '@kalka/scene-
  */
 export const IMAGE_REFERENCE_SCHEME = 'kalka-image:'
 
-const IMAGE_REFERENCE = /kalka-image:([0-9A-Za-z_-]+)/g
+/** A reference; inside the data URL of an SVG file its colon is encoded. */
+const IMAGE_REFERENCE = /kalka-image(:|%3A)([0-9A-Za-z_-]+)/g
+/** An embedded image as the data URL of an SVG file around it spells it. */
+const NESTED_IMAGE = /data%3Aimage%2F(?:[\w.-]|%2B)+%3Bbase64%2C(?:[\w.-]|%2B|%2F|%3D)*/g
 const REFERENCE_HASH = /^[0-9A-Za-z_-]+$/
 
-const MIME_TYPES: Readonly<Record<string, string>> = {
+const MIME_TYPES: Readonly<Partial<Record<string, string>>> = {
   png: 'image/png',
   jpg: 'image/jpeg',
   gif: 'image/gif',
@@ -46,7 +59,7 @@ export function referenceHTMLImages(
 ): { html: string; images: HTMLImageReference[] } {
   const images = new Map<string, HTMLImageReference>()
   let hashes: Map<string, string> | undefined
-  const referenced = replaceHTMLDataImages(html, (bytes) => {
+  const reference = (bytes: Uint8Array) => {
     hashes ??= storedHashes(graph)
     const hash = hashes.get(computeImageHash(bytes))
     // A name a reference cannot spell, from an older document, keeps the image embedded.
@@ -56,28 +69,46 @@ export function referenceHTMLImages(
       const size = imageDimensions(bytes)
       images.set(src, {
         src,
-        mimeType: MIME_TYPES[imageExtension(bytes)] ?? 'application/octet-stream',
+        mimeType:
+          MIME_TYPES[imageExtension(bytes)] ?? videoType(bytes) ?? 'application/octet-stream',
         ...size,
         byteLength: bytes.length
       })
     }
     return src
-  })
-  return { html: referenced, images: [...images.values()] }
+  }
+  const referenced = replaceHTMLDataImages(html, reference)
+  // A faded or adjusted picture is inside an SVG file, itself in the page's CSS.
+  const nested = referenced.includes('data%3Aimage')
+    ? rewriteHTMLImageSources(referenced, (text) =>
+        text.replace(NESTED_IMAGE, (url) =>
+          encodeURIComponent(replaceDataImages(decodeURIComponent(url), reference))
+        )
+      )
+    : referenced
+  return { html: nested, images: [...images.values()] }
 }
 
 /**
  * `html` with each `kalka-image:<hash>` reference to an image the document holds embedded again,
- * so HTML read with `get_html` can be written back with its images.
+ * so HTML read with `get_html` can be written back with its images. HTML to be `shown` here only
+ * points to its clips.
  */
-export function resolveHTMLImageReferences(graph: SceneGraph, html: string): string {
-  if (!html.includes(IMAGE_REFERENCE_SCHEME)) return html
+export function resolveHTMLImageReferences(
+  graph: SceneGraph,
+  html: string,
+  { shown = false } = {}
+): string {
+  if (!html.includes('kalka-image')) return html
   return rewriteHTMLImageSources(html, (text) =>
-    text.replace(IMAGE_REFERENCE, (reference, hash: string) => {
+    text.replace(IMAGE_REFERENCE, (reference, colon: string, hash: string) => {
       const bytes = graph.images.get(hash)
       if (!bytes) return reference
-      const mimeType = MIME_TYPES[imageExtension(bytes)] ?? 'image/png'
-      return `data:${mimeType};base64,${fromUint8Array(bytes)}`
+      const nested = colon !== ':'
+      if (shown && !nested && videoType(bytes)) return mediaURL(bytes)
+      const mimeType = MIME_TYPES[imageExtension(bytes)] ?? videoType(bytes) ?? 'image/png'
+      const url = `data:${mimeType};base64,${fromUint8Array(bytes)}`
+      return nested ? encodeURIComponent(url) : url
     })
   )
 }

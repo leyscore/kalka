@@ -1,10 +1,11 @@
+import { drawnLayers } from '@kalka/scene-graph'
 import { getWorldMatrix } from '@kalka/scene-graph/coordinate'
 import Matrix from '@kalka/scene-graph/matrix'
 import type { Color } from '@kalka/scene-graph/primitives'
 
 import { fitLabel } from '#vue/canvas/svg-overlay/layers/presence'
 import type { OverlayContext } from '#vue/canvas/svg-overlay/layers/selection'
-import { css, type OverlayShape } from '#vue/canvas/svg-overlay/shapes'
+import { css, type OverlayShape, WHITE } from '#vue/canvas/svg-overlay/shapes'
 
 /** A layer an agent is building, marked with its name until it lets go. */
 export interface AgentWorkMark {
@@ -20,6 +21,8 @@ export interface AgentWorkMark {
    * pixel loader, so the build has one calm place that says it is still going.
    */
   busy?: boolean
+  /** The agent's pixel creature, row by row: true where it is drawn. It leads the name. */
+  creature?: readonly (readonly boolean[])[]
 }
 
 /** How the loader on a busy mark's tag moves: one step this often, on the overlay's clock. */
@@ -51,6 +54,10 @@ export interface AgentWorkClock {
   still?: boolean
 }
 
+/** Screen pixels a creature's pixel takes on a tag, and the gap before what follows it. */
+const CREATURE_PIXEL = 1.25
+const CREATURE_GAP = 4
+
 /** Marks drawn per frame; an agent rarely holds more, and the rest wait for it to let go. */
 export const MAX_DRAWN_WORK_MARKS = 48
 /** Name tags drawn per frame, so a crowd of agents does not fill the view with text. */
@@ -68,8 +75,6 @@ const LABEL_RADIUS = 4
 const LABEL_MAX_WIDTH = 120
 /** Baseline below the tag's vertical center for 10px Inter. */
 const LABEL_TEXT_BASELINE = 3.5
-
-const WHITE = css({ r: 1, g: 1, b: 1, a: 1 })
 
 /** Which step the loaders are at `now`; the overlay redraws only when it changes. */
 export function loaderStep(now: number): number {
@@ -99,12 +104,25 @@ export function pixelLoader(x: number, y: number, clock: AgentWorkClock): Overla
   return shapes
 }
 
+/** A creature with its top-left at `x`, `y`, as one white path. */
+function creaturePath(rows: readonly (readonly boolean[])[], x: number, y: number): OverlayShape {
+  const size = CREATURE_PIXEL
+  const d = rows
+    .flatMap((row, line) =>
+      row.flatMap((on, column) =>
+        on ? [`M${x + column * size} ${y + line * size}h${size}v${size}h${-size}z`] : []
+      )
+    )
+    .join('')
+  return { type: 'path', d, fill: WHITE }
+}
+
 /** The layer's corners on screen, through its world matrix, so the mark turns with it. */
 function screenCorners(context: OverlayContext, nodeId: string): number[] | null {
   const { graph, view } = context
   const node = graph.getNode(nodeId)
   if (!node) return null
-  const corners = Matrix.mapPoints(getWorldMatrix(node, graph), [
+  const corners = Matrix.mapPoints(getWorldMatrix(node, drawnLayers(graph)), [
     0,
     0,
     node.width,
@@ -129,7 +147,9 @@ function nameTag(
 ): OverlayShape[] {
   const fitted = fitLabel(context.measureText, mark.name, LABEL_FONT_SIZE, LABEL_MAX_WIDTH)
   const loader = mark.busy ? LOADER_SIZE + LOADER_TEXT_GAP : 0
-  const width = loader + fitted.width + LABEL_PADDING_X * 2
+  const face = mark.creature ? mark.creature.length * CREATURE_PIXEL : 0
+  const lead = face > 0 ? face + CREATURE_GAP : 0
+  const width = lead + loader + fitted.width + LABEL_PADDING_X * 2
   const x = right - width
   const y = top - LABEL_GAP - LABEL_HEIGHT
   const shapes: OverlayShape[] = [
@@ -144,7 +164,7 @@ function nameTag(
     },
     {
       type: 'text',
-      x: x + LABEL_PADDING_X + loader,
+      x: x + LABEL_PADDING_X + lead + loader,
       y: y + LABEL_HEIGHT / 2 + LABEL_TEXT_BASELINE,
       text: fitted.text,
       fill: WHITE,
@@ -153,7 +173,11 @@ function nameTag(
     }
   ]
   if (mark.busy)
-    shapes.push(...pixelLoader(x + LABEL_PADDING_X, y + (LABEL_HEIGHT - LOADER_SIZE) / 2, clock))
+    shapes.push(
+      ...pixelLoader(x + LABEL_PADDING_X + lead, y + (LABEL_HEIGHT - LOADER_SIZE) / 2, clock)
+    )
+  if (mark.creature)
+    shapes.push(creaturePath(mark.creature, x + LABEL_PADDING_X, y + (LABEL_HEIGHT - face) / 2))
   return shapes
 }
 

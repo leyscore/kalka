@@ -1,170 +1,126 @@
-import {
-  AUTO_LAYOUT_HOVER_GAP_REGION_TOLERANCE,
-  AUTO_LAYOUT_HOVER_PADDING_REGION_TOLERANCE,
-  AUTO_LAYOUT_HOVER_TICK_HIT_TOLERANCE
-} from '@kalka/core/constants'
 import type { Editor } from '@kalka/core/editor'
-import type { SceneNode, Vector } from '@kalka/scene-graph'
+import { drawnLayers, type SceneNode, type Vector } from '@kalka/scene-graph'
+import { getAbsolutePosition } from '@kalka/scene-graph/coordinate'
+
+/** How far the pointer still finds a spacing: from its line, inside a padding, and from a gap. */
+const REACH = { tick: 8, padding: 20, gap: 12 }
 
 type AutoLayoutHover = NonNullable<Editor['state']['autoLayoutHover']>
+type PaddingSide = NonNullable<AutoLayoutHover['side']>
 
-function visibleLayoutChildren(node: SceneNode, editor: Editor) {
-  return node.childIds
-    .map((id) => editor.graph.getNode(id))
-    .filter(
-      (child): child is SceneNode =>
-        !!child && child.visible && child.layoutPositioning !== 'ABSOLUTE'
-    )
+/** The children a frame lays out, which its gaps run between. */
+function flowChildren(frame: SceneNode, editor: Editor): SceneNode[] {
+  const children: SceneNode[] = []
+  for (const id of frame.childIds) {
+    const child = editor.graph.getNode(id)
+    if (child?.visible && child.layoutPositioning !== 'ABSOLUTE') children.push(child)
+  }
+  return children
 }
 
-function isNear(value: number, target: number, tolerance = AUTO_LAYOUT_HOVER_TICK_HIT_TOLERANCE) {
-  return Math.abs(value - target) <= tolerance
+/** Whether a point is on the tick drawn in the middle of a padding or a gap. */
+function isOnTick(point: Vector, tick: Vector): boolean {
+  const reach = REACH.tick
+  return Math.abs(point.x - tick.x) <= reach && Math.abs(point.y - tick.y) <= reach
 }
 
-function resolvePaddingHover(
-  node: SceneNode,
-  localX: number,
-  localY: number
-): AutoLayoutHover | null {
-  const centerX = node.width / 2
-  const centerY = node.height / 2
-
-  if (node.paddingTop > 0) {
-    const tickY = node.paddingTop / 2
-    if (isNear(localX, centerX) && isNear(localY, tickY)) {
-      return { nodeId: node.id, kind: 'padding-value', side: 'top' }
-    }
-    if (localY <= Math.min(node.paddingTop, AUTO_LAYOUT_HOVER_PADDING_REGION_TOLERANCE)) {
-      return { nodeId: node.id, kind: 'padding', side: 'top' }
-    }
-  }
-
-  if (node.paddingBottom > 0) {
-    const tickY = node.height - node.paddingBottom / 2
-    if (isNear(localX, centerX) && isNear(localY, tickY)) {
-      return { nodeId: node.id, kind: 'padding-value', side: 'bottom' }
-    }
-    if (
-      localY >=
-      node.height - Math.min(node.paddingBottom, AUTO_LAYOUT_HOVER_PADDING_REGION_TOLERANCE)
-    ) {
-      return { nodeId: node.id, kind: 'padding', side: 'bottom' }
-    }
-  }
-
-  if (node.paddingLeft > 0) {
-    const tickX = node.paddingLeft / 2
-    if (isNear(localX, tickX) && isNear(localY, centerY)) {
-      return { nodeId: node.id, kind: 'padding-value', side: 'left' }
-    }
-    if (localX <= Math.min(node.paddingLeft, AUTO_LAYOUT_HOVER_PADDING_REGION_TOLERANCE)) {
-      return { nodeId: node.id, kind: 'padding', side: 'left' }
-    }
-  }
-
-  if (node.paddingRight > 0) {
-    const tickX = node.width - node.paddingRight / 2
-    if (isNear(localX, tickX) && isNear(localY, centerY)) {
-      return { nodeId: node.id, kind: 'padding-value', side: 'right' }
-    }
-    if (
-      localX >=
-      node.width - Math.min(node.paddingRight, AUTO_LAYOUT_HOVER_PADDING_REGION_TOLERANCE)
-    ) {
-      return { nodeId: node.id, kind: 'padding', side: 'right' }
-    }
-  }
-
-  return null
-}
-
-function resolveSpacingHover(
-  node: SceneNode,
-  children: SceneNode[],
-  localX: number,
-  localY: number
-): AutoLayoutHover | null {
-  if (children.length < 2 || node.itemSpacing <= 0) return null
-  const isRow = node.layoutMode === 'HORIZONTAL'
-  const contentCrossStart = isRow ? node.paddingTop : node.paddingLeft
-  const contentCrossEnd = isRow ? node.height - node.paddingBottom : node.width - node.paddingRight
-  const cross = isRow ? localY : localX
-  if (cross < contentCrossStart || cross > contentCrossEnd) return null
-
-  for (let i = 0; i < children.length - 1; i++) {
-    const prev = children[i]
-    const next = children[i + 1]
-    const gapStart = isRow ? prev.x + prev.width : prev.y + prev.height
-    const gapEnd = isRow ? next.x : next.y
-    if (gapEnd < gapStart) continue
-
-    const cursor = isRow ? localX : localY
-    const tickMain = (gapStart + gapEnd) / 2
-    const tickCross = (contentCrossStart + contentCrossEnd) / 2
-    if (isNear(cursor, tickMain) && isNear(cross, tickCross)) {
-      return { nodeId: node.id, kind: 'spacing-value', index: i }
-    }
-    if (
-      cursor >= gapStart - AUTO_LAYOUT_HOVER_GAP_REGION_TOLERANCE &&
-      cursor <= gapEnd + AUTO_LAYOUT_HOVER_GAP_REGION_TOLERANCE
-    ) {
-      return { nodeId: node.id, kind: 'spacing', index: i }
-    }
+/** The padding under a point in the frame's axes: its tick, or the band along its side. */
+function hoveredPadding(frame: SceneNode, point: Vector): AutoLayoutHover | null {
+  const { width, height } = frame
+  const sides: [side: PaddingSide, padding: number, depth: number, tick: Vector][] = [
+    ['top', frame.paddingTop, point.y, { x: width / 2, y: frame.paddingTop / 2 }],
+    [
+      'bottom',
+      frame.paddingBottom,
+      height - point.y,
+      { x: width / 2, y: height - frame.paddingBottom / 2 }
+    ],
+    ['left', frame.paddingLeft, point.x, { x: frame.paddingLeft / 2, y: height / 2 }],
+    [
+      'right',
+      frame.paddingRight,
+      width - point.x,
+      { x: width - frame.paddingRight / 2, y: height / 2 }
+    ]
+  ]
+  for (const [side, padding, depth, tick] of sides) {
+    if (padding <= 0) continue
+    if (isOnTick(point, tick)) return { nodeId: frame.id, kind: 'padding-value', side }
+    if (depth <= Math.min(padding, REACH.padding))
+      return { nodeId: frame.id, kind: 'padding', side }
   }
   return null
 }
 
-function resolveChildrenHover(
-  node: SceneNode,
-  children: SceneNode[],
-  localX: number,
-  localY: number
+/** The gap under a point in the frame's axes: its tick, or the band between two children. */
+function hoveredGap(
+  frame: SceneNode,
+  children: readonly SceneNode[],
+  point: Vector
 ): AutoLayoutHover | null {
-  for (let i = 0; i < children.length; i++) {
-    const child = children[i]
-    if (
-      localX >= child.x &&
-      localX <= child.x + child.width &&
-      localY >= child.y &&
-      localY <= child.y + child.height
-    ) {
-      return { nodeId: node.id, kind: 'children', index: i }
-    }
+  if (frame.itemSpacing <= 0) return null
+  const isRow = frame.layoutMode === 'HORIZONTAL'
+  const top = isRow ? frame.paddingTop : frame.paddingLeft
+  const bottom = isRow ? frame.height - frame.paddingBottom : frame.width - frame.paddingRight
+  const across = isRow ? point.y : point.x
+  if (across < top || across > bottom) return null
+  const along = isRow ? point.x : point.y
+  const middle = (top + bottom) / 2
+
+  for (const [index, next] of children.entries()) {
+    const previous = index > 0 ? children[index - 1] : undefined
+    if (!previous) continue
+    const from = isRow ? previous.x + previous.width : previous.y + previous.height
+    const to = isRow ? next.x : next.y
+    if (to < from) continue
+    const tick = (from + to) / 2
+    if (isOnTick(point, isRow ? { x: tick, y: middle } : { x: middle, y: tick }))
+      return { nodeId: frame.id, kind: 'spacing-value', index: index - 1 }
+    const reach = REACH.gap
+    if (along >= from - reach && along <= to + reach)
+      return { nodeId: frame.id, kind: 'spacing', index: index - 1 }
   }
   return null
 }
 
+function childIndexAt(children: readonly SceneNode[], { x, y }: Vector): number {
+  return children.findIndex(
+    (child) =>
+      x >= child.x && y >= child.y && x <= child.x + child.width && y <= child.y + child.height
+  )
+}
+
+/** What of the one selected auto layout frame is under a point: a gap, a padding or a child. */
 export function resolveAutoLayoutHover(
   cx: number,
   cy: number,
   editor: Editor
 ): AutoLayoutHover | null {
-  if (editor.state.selectedIds.size !== 1) return null
-  const nodeId = [...editor.state.selectedIds][0]
-  const node = editor.graph.getNode(nodeId)
-  if (!node || (node.layoutMode !== 'HORIZONTAL' && node.layoutMode !== 'VERTICAL')) return null
+  const [selectedId, other] = editor.state.selectedIds
+  const frame = selectedId && !other ? editor.graph.getNode(selectedId) : undefined
+  if (frame?.layoutMode !== 'HORIZONTAL' && frame?.layoutMode !== 'VERTICAL') return null
 
-  const abs = editor.graph.getAbsolutePosition(node.id)
-  const localX = cx - abs.x
-  const localY = cy - abs.y
-  if (localX < 0 || localY < 0 || localX > node.width || localY > node.height) return null
+  const origin = getAbsolutePosition(frame, drawnLayers(editor.graph))
+  const point = { x: cx - origin.x, y: cy - origin.y }
+  if (point.x < 0 || point.y < 0 || point.x > frame.width || point.y > frame.height) return null
 
-  const children = visibleLayoutChildren(node, editor)
-  return (
-    resolveSpacingHover(node, children, localX, localY) ??
-    resolvePaddingHover(node, localX, localY) ??
-    resolveChildrenHover(node, children, localX, localY) ?? { nodeId: node.id, kind: 'frame' }
-  )
+  const children = flowChildren(frame, editor)
+  const value = hoveredGap(frame, children, point) ?? hoveredPadding(frame, point)
+  if (value) return value
+  const index = childIndexAt(children, point)
+  return index < 0
+    ? { nodeId: frame.id, kind: 'frame' }
+    : { nodeId: frame.id, kind: 'children', index }
 }
 
 /**
  * Whether a canvas point lies on one of the frame's laid-out children. The gap's hover band
  * reaches over its neighbours, which a press there should still move rather than resize.
  */
-export function isOnLayoutChild(cx: number, cy: number, node: SceneNode, editor: Editor): boolean {
-  const abs = editor.graph.getAbsolutePosition(node.id)
-  const children = visibleLayoutChildren(node, editor)
-  return resolveChildrenHover(node, children, cx - abs.x, cy - abs.y) !== null
+export function isOnLayoutChild(cx: number, cy: number, frame: SceneNode, editor: Editor): boolean {
+  const origin = getAbsolutePosition(frame, drawnLayers(editor.graph))
+  const point = { x: cx - origin.x, y: cy - origin.y }
+  return childIndexAt(flowChildren(frame, editor), point) >= 0
 }
 
 /** An auto layout frame's value the canvas edits in place: a padding or the gap. */
@@ -180,7 +136,7 @@ const PADDING_FIELDS = {
   right: 'paddingRight',
   bottom: 'paddingBottom',
   left: 'paddingLeft'
-} as const satisfies Record<NonNullable<AutoLayoutHover['side']>, AutoLayoutValueField>
+} as const satisfies Record<PaddingSide, AutoLayoutValueField>
 
 /** The value a hover over a padding or a gap edits, as Figma opens it on a double-click. */
 export function autoLayoutValueField(hover: AutoLayoutHover): AutoLayoutValueField | null {
@@ -202,7 +158,7 @@ export function autoLayoutValueAnchor(
 ): Vector | null {
   const node = editor.graph.getNode(nodeId)
   if (!node) return null
-  const abs = editor.graph.getAbsolutePosition(node.id)
+  const abs = getAbsolutePosition(node, drawnLayers(editor.graph))
   const middle = { x: abs.x + node.width / 2, y: abs.y + node.height / 2 }
   if (field === 'paddingTop') return { x: middle.x, y: abs.y + node.paddingTop / 2 }
   if (field === 'paddingBottom')
@@ -210,7 +166,7 @@ export function autoLayoutValueAnchor(
   if (field === 'paddingLeft') return { x: abs.x + node.paddingLeft / 2, y: middle.y }
   if (field === 'paddingRight')
     return { x: abs.x + node.width - node.paddingRight / 2, y: middle.y }
-  const children = visibleLayoutChildren(node, editor)
+  const children = flowChildren(node, editor)
   const prev = children.at(gap)
   const next = children.at(gap + 1)
   if (!prev || !next) return middle

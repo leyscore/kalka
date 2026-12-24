@@ -1,15 +1,11 @@
-import {
-  AUTO_LAYOUT_HOVER_GAP_PILL,
-  AUTO_LAYOUT_HOVER_MAGENTA,
-  AUTO_LAYOUT_HOVER_MAGENTA_FILL,
-  SELECTION_COLOR
-} from '@kalka/core/constants'
+import { SELECTION_COLOR } from '@kalka/core/constants'
 import type { SmartGap } from '@kalka/core/editor'
 import type { Rect, Vector } from '@kalka/scene-graph/primitives'
 
 import { stripedRect, valuePill } from '#vue/canvas/svg-overlay/layers/auto-layout-hover'
 import type { OverlayContext } from '#vue/canvas/svg-overlay/layers/selection'
-import { css, type OverlayShape } from '#vue/canvas/svg-overlay/shapes'
+import { GAP_LOOK } from '#vue/canvas/svg-overlay/look'
+import { css, type OverlayShape, WHITE } from '#vue/canvas/svg-overlay/shapes'
 import {
   CENTER_HANDLE_RADIUS,
   GAP_HANDLE_LENGTH,
@@ -17,8 +13,7 @@ import {
   type SmartSelectionHandles
 } from '#vue/shared/input/smart-selection/geometry'
 
-const WHITE = css({ r: 1, g: 1, b: 1, a: 1 })
-const MAGENTA = css({ ...AUTO_LAYOUT_HOVER_MAGENTA, a: 1 })
+const MAGENTA = css({ ...GAP_LOOK.line, a: 1 })
 const ACCENT = css(SELECTION_COLOR)
 /** Screen pixels between the pill and the gap's centre, as auto layout's gap pill sits. */
 const PILL_OFFSET = 14
@@ -100,12 +95,7 @@ function handleShapes(
   const activeAxis = handle?.kind === 'gap' ? handle.axis : undefined
   const active = handles.gaps.filter((gap) => gap.axis === activeAxis)
   const shapes: OverlayShape[] = active.flatMap((gap) =>
-    stripedRect(
-      context,
-      [gap.x, gap.y, gap.width, gap.height],
-      AUTO_LAYOUT_HOVER_MAGENTA,
-      AUTO_LAYOUT_HOVER_MAGENTA_FILL
-    )
+    stripedRect(context, [gap.x, gap.y, gap.width, gap.height], GAP_LOOK.line, GAP_LOOK.tint)
   )
   for (const gap of handles.gaps) shapes.push(gapHandle(context, gap, gap.axis === activeAxis))
   for (const { id, point } of handles.centers) {
@@ -118,7 +108,7 @@ function handleShapes(
   const label = String(Math.round(value))
   return [
     ...shapes,
-    ...valuePill(context, label, c.x + PILL_OFFSET, c.y - PILL_OFFSET, AUTO_LAYOUT_HOVER_GAP_PILL)
+    ...valuePill(context, label, c.x + PILL_OFFSET, c.y - PILL_OFFSET, GAP_LOOK.pill)
   ]
 }
 

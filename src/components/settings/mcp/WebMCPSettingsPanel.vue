@@ -11,74 +11,62 @@ import SettingsRow from '@/components/settings/layout/SettingsRow.vue'
 import SettingsSection from '@/components/settings/layout/SettingsSection.vue'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
+import { browserAccess } from '@/theme/settings/mcp'
 
-const mode = defineModel<WebMCPMode>({ required: true })
+/** What the browser's own assistant may do in Kalka, where the browser has one. */
+const GUIDE =
+  'https://github.com/leyscore/kalka/blob/main/packages/docs/programmable/mcp-server.md#webmcp'
 const { state } = defineProps<{ state: WebMCPRuntimeState }>()
+const mode = defineModel<WebMCPMode>({ required: true })
 const automation = useAutomationMessages()
-const options = computed(() => [
-  { value: 'off' as const, label: automation.value.accessOff },
-  { value: 'inspect' as const, label: automation.value.accessInspect },
-  { value: 'edit' as const, label: automation.value.accessEdit }
-])
-const descriptions = computed(() => ({
-  off: automation.value.accessOffDescription,
-  inspect: automation.value.accessInspectDescription,
-  edit: automation.value.accessEditDescription
-}))
-const tone = computed(
-  () =>
-    (
-      ({
-        off: 'info',
-        starting: 'info',
-        ready: 'success',
-        // Most browsers lack WebMCP: that is information, not a problem to fix.
-        unsupported: 'info',
-        error: 'error'
-      }) as const
-    )[state.status]
-)
-const detail = computed(() => {
-  if (state.error) return state.error
-  if (state.status === 'ready') return `${automation.value.tools}: ${state.toolCount}`
-  return undefined
+const ui = browserAccess()
+
+const levels = computed(() => {
+  const say = automation.value
+  return [
+    { value: 'off' as const, label: say.accessOff, words: say.accessOffDescription },
+    { value: 'inspect' as const, label: say.accessInspect, words: say.accessInspectDescription },
+    { value: 'edit' as const, label: say.accessEdit, words: say.accessEditDescription }
+  ]
 })
-const status = computed(
-  () =>
-    ({
-      off: automation.value.statusStopped,
-      starting: automation.value.statusStarting,
-      ready: automation.value.statusRunning,
-      unsupported: automation.value.webmcpUnsupported,
-      error: automation.value.statusError
-    })[state.status]
-)
+const level = computed(() => levels.value.find(({ value }) => value === mode.value))
+
+const status = computed(() => {
+  const say = automation.value
+  switch (state.status) {
+    case 'off':
+      return { text: say.statusStopped }
+    case 'starting':
+      return { text: say.statusStarting }
+    case 'ready':
+      return { text: say.statusRunning, detail: `${say.tools}: ${state.toolCount}` }
+    // Few browsers have it, so its absence is worth knowing but is nothing to fix.
+    case 'unsupported':
+      return { text: say.webmcpUnsupported, tone: 'info' as const }
+    case 'error':
+      return { text: say.statusError, tone: 'error' as const }
+  }
+})
+const detail = computed(() => state.error || status.value.detail)
 </script>
 
 <template>
-  <SettingsSection data-slot="webmcp-settings">
-    <template #title>WebMCP</template>
-    <template #description>{{ automation.webmcpDescription }}</template>
+  <SettingsSection
+    data-slot="webmcp-settings"
+    heading="WebMCP"
+    :description="automation.webmcpDescription"
+  >
     <SettingsGroup>
       <SettingsRow :label="automation.browserAccess">
-        <AppSelect v-model="mode" :options="options" :label="automation.browserAccess" />
+        <AppSelect v-model="mode" :options="levels" :label="automation.browserAccess" />
       </SettingsRow>
-      <p class="px-4 py-2.5 text-xs leading-relaxed text-muted">{{ descriptions[mode] }}</p>
+      <p :class="ui.words()">{{ level?.words }}</p>
     </SettingsGroup>
-    <AppAlert
-      v-if="state.status === 'unsupported' || state.status === 'error'"
-      :tone="tone"
-      :heading="status"
-      :description="detail"
-    />
-    <div v-else class="text-xs leading-relaxed text-surface" role="status">
-      <p>{{ status }}</p>
-      <p v-if="detail" class="mt-1 text-muted">{{ detail }}</p>
+    <AppAlert v-if="status.tone" :tone="status.tone" :heading="status.text" :description="detail" />
+    <div v-else :class="ui.state()" role="status">
+      <p>{{ status.text }}</p>
+      <p v-if="detail" :class="ui.detail()">{{ detail }}</p>
     </div>
-    <SettingsLink
-      href="https://github.com/leyscore/kalka/blob/main/packages/docs/programmable/mcp-server.md#webmcp"
-    >
-      {{ automation.webmcpSetup }}
-    </SettingsLink>
+    <SettingsLink :href="GUIDE">{{ automation.webmcpSetup }}</SettingsLink>
   </SettingsSection>
 </template>

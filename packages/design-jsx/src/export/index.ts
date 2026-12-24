@@ -1,170 +1,148 @@
-import { compact } from 'es-toolkit/array'
-
 import { jsx, type SyntaxNode } from '@kalka/emit'
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
-import { rekaExport, type RekaExport } from './behaviours'
+import type { JSXAttributeSource } from '../source/attributes'
 import { iconProps } from './icons'
-import { collectProps, NODE_TYPE_TO_TAG, type JSXProp } from './props'
-import { valueSyntax } from './value'
+import { layerProps, layerTag, PropSheet } from './props'
+import { RekaNames } from './reka'
+import { ExportSource } from './source'
+import { attribute, type JSXProp } from './value'
 
-function propValue(value: JSXProp[1]): SyntaxNode | null {
-  if (value === true) return null
-  if (typeof value === 'string') return jsx.stringValue(value)
-  return jsx.container(valueSyntax(value))
-}
-
-/**
- * A prop as a JSX attribute: `true` prints the bare name, strings as attribute strings, and
- * other values as expressions, with paint and effect helpers as calls.
- */
-function propAttribute([name, value]: JSXProp): SyntaxNode {
-  return jsx.attribute(name, propValue(value))
-}
-
-/** Design JSX with the layer behind each element, in the order elements open. */
+/** Code for some layers, and which layer each element in it draws. */
 export interface DesignJSXWithLayers {
   code: string
-  /** One id per JSX element, in pre-order, so editors can link elements to layers. */
+  /** A layer id for each element, in the order they open. */
   layerIds: string[]
 }
 
-const NO_REKA: RekaExport = { tags: new Map(), props: new Map(), flatten: new Set() }
-
-function mergeReka(outer: RekaExport, inner: RekaExport | null): RekaExport {
-  if (!inner) return outer
-  return {
-    tags: new Map([...outer.tags, ...inner.tags]),
-    props: new Map([...outer.props, ...inner.props]),
-    flatten: new Set([...outer.flatten, ...inner.flatten])
-  }
-}
-
 /**
- * A layer and the layers below it as JSX elements. A component with a behaviour is written as
- * Reka UI elements; a container JSX leaves implicit is written as its children alone.
- */
-function nodeToJSX(
-  node: SceneNode,
-  graph: SceneGraph,
-  depth: number,
-  layerIds?: string[],
-  outer: RekaExport = NO_REKA
-): SyntaxNode[] {
-  const reka = mergeReka(outer, rekaExport(graph, node))
-  // Hidden children export with `visible={false}` rather than disappearing.
-  const children = (childDepth: number) =>
-    graph
-      .getChildren(node.id)
-      .flatMap((child) => nodeToJSX(child, graph, childDepth, layerIds, reka))
-  if (reka.flatten.has(node.id)) return children(depth)
-  // An icon is written by name; its paths are the icon set's to draw again.
-  const icon = iconProps(node, graph)
-  if (icon) {
-    layerIds?.push(node.id)
-    return [jsx.element('Icon', icon.map(propAttribute), [], depth)]
-  }
-  const tag = reka.tags.get(node.id) ?? NODE_TYPE_TO_TAG[node.type]
-  if (!tag) return []
-  layerIds?.push(node.id)
-  const ownProps = reka.props.get(node.id)
-  // An item names its component; the instance's own layers are the component's to write.
-  if (ownProps?.some(([name]) => name === 'of'))
-    return [jsx.element(tag, ownProps.map(propAttribute), [], depth)]
-  const attributes = [...collectProps(node, graph), ...(ownProps ?? [])].map(propAttribute)
-  if (node.type === 'TEXT') {
-    return [jsx.element(tag, attributes, node.text ? [jsx.text(node.text)] : [], depth, true)]
-  }
-  return [jsx.element(tag, attributes, children(depth + 1), depth)]
-}
-
-/** A JSX attribute as the export prints it: its name and its source, such as `w={320}`. */
-export interface JSXAttributeSource {
-  name: string
-  source: string
-}
-
-/** Printed values break lines only between tokens, never inside a string, so joining is lossless. */
-function oneLine(source: string): string {
-  return source.replace(/\s*\n\s*/g, ' ')
-}
-
-/**
- * The attributes `sceneNodeToJSX` prints for a node, each on one line, with a text node's
- * content as a `text` attribute. `null` for a node the export does not write.
- */
-export function sceneNodeAttributes(
-  nodeId: string,
-  graph: SceneGraph
-): JSXAttributeSource[] | null {
-  const node = graph.getNode(nodeId)
-  if (!node || !NODE_TYPE_TO_TAG[node.type]) return null
-  const props = collectProps(node, graph)
-  if (node.type === 'TEXT') props.push(['text', node.text])
-  return props.map((prop) => ({
-    name: prop[0],
-    source: oneLine(jsx.printJSX(propAttribute(prop)))
-  }))
-}
-
-/**
- * One layer as Design JSX writes it, so an editor can patch the code a person has edited
- * instead of writing it again.
+ * A layer on its own, the way design JSX writes it, for an editor that changes the code someone
+ * has edited rather than writing it afresh.
  */
 export interface DesignJSXElement {
   tag: string
-  /** Each attribute as `sceneNodeAttributes` prints it, keyed by name: `w={320}`. */
+  /** By name, each written out in full: `w={320}`. */
   attributes: Record<string, string>
-  /** Text content of a text layer as JSX writes it, else `null`. */
+  /** What a text layer says, as JSX text. Null when it says nothing, and on other layers. */
   text: string | null
-  /** The layers written as child elements, in order. */
+  /** The layers inside it that are written as elements, in order. */
   childIds: string[]
 }
 
+function written(sheet: PropSheet): SyntaxNode[] {
+  return sheet.entries().map(([name, value]) => attribute(name, value))
+}
+
+function sheetOf(props: Iterable<JSXProp>): PropSheet {
+  const sheet = new PropSheet()
+  sheet.add(props)
+  return sheet
+}
+
+/** Writes layers as elements with their children, noting each layer as its element opens. */
+class ElementWriter {
+  readonly layerIds: string[] = []
+  private readonly reka: RekaNames
+
+  constructor(private readonly source: ExportSource) {
+    this.reka = new RekaNames(source.graph)
+  }
+
+  /** The code of one layer; empty for one that JSX has no element for. */
+  print(layerId: string): string {
+    const layer = this.source.graph.getNode(layerId)
+    const element = layer && this.write(layer, 0).at(0)
+    return element ? jsx.printJSX(element) : ''
+  }
+
+  private write(layer: SceneNode, depth: number): SyntaxNode[] {
+    this.reka.add(layer)
+    if (this.reka.isImplied(layer)) return this.writeChildren(layer, depth)
+
+    const icon = iconProps(this.source.graph, layer)
+    const tag = icon ? 'Icon' : (this.reka.tagOf(layer) ?? layerTag(layer))
+    if (!tag) return []
+    this.layerIds.push(layer.id)
+    if (icon) return [jsx.element(tag, written(sheetOf(icon)), [], depth)]
+    // An item only names its component, which is where its layers are written.
+    const component = this.reka.itemComponent(layer)
+    if (component) return [jsx.element(tag, [attribute('of', component)], [], depth)]
+
+    const sheet = layerProps(this.source, layer)
+    sheet.add(this.reka.propsOf(layer))
+    if (layer.type !== 'TEXT')
+      return [jsx.element(tag, written(sheet), this.writeChildren(layer, depth + 1), depth)]
+    const text = layer.text ? [jsx.text(layer.text)] : []
+    return [jsx.element(tag, written(sheet), text, 'inline')]
+  }
+
+  private writeChildren(layer: SceneNode, depth: number): SyntaxNode[] {
+    return this.source.graph.getChildren(layer.id).flatMap((child) => this.write(child, depth))
+  }
+}
+
+/** An attribute on a single line. Only the space between tokens has line breaks to lose. */
+function onOneLine(node: SyntaxNode): string {
+  return jsx.printJSX(node).replace(/\s*\n\s*/g, ' ')
+}
+
+function attributeSources(graph: SceneGraph, layer: SceneNode): JSXAttributeSource[] {
+  return layerProps(new ExportSource(graph), layer)
+    .entries()
+    .map(([name, value]) => ({ name, source: onOneLine(attribute(name, value)) }))
+}
+
+/**
+ * The attributes a layer is written with, each on one line, and what a text layer says as
+ * `text`. Null for a layer that JSX has no element for.
+ */
+export function sceneNodeAttributes(nodeId: string, graph: SceneGraph) {
+  const layer = graph.getNode(nodeId)
+  if (!layer || !layerTag(layer)) return null
+  const attributes = attributeSources(graph, layer)
+  if (layer.type === 'TEXT')
+    attributes.push({ name: 'text', source: onOneLine(attribute('text', layer.text)) })
+  return attributes
+}
+
+/** One layer as an element, without the elements inside it. Null when JSX has none for it. */
 export function designJSXElement(nodeId: string, graph: SceneGraph): DesignJSXElement | null {
-  const node = graph.getNode(nodeId)
-  const tag = node && NODE_TYPE_TO_TAG[node.type]
-  const printed = sceneNodeAttributes(nodeId, graph)
-  if (!node || !tag || !printed) return null
-  // A text layer's content is written as its children, not as the `text` attribute.
-  const isText = node.type === 'TEXT'
+  const layer = graph.getNode(nodeId)
+  const tag = layer && layerTag(layer)
+  if (!tag) return null
   const attributes = Object.fromEntries(
-    printed
-      .filter(({ name }) => !isText || name !== 'text')
-      .map(({ name, source }) => [name, source])
+    attributeSources(graph, layer).map(({ name, source }) => [name, source])
   )
-  if (isText) {
-    const text = node.text ? jsx.printJSX(jsx.text(node.text)) : null
+  if (layer.type === 'TEXT') {
+    const text = layer.text ? jsx.printJSX(jsx.text(layer.text)) : null
     return { tag, attributes, text, childIds: [] }
   }
-  const childIds = graph
-    .getChildren(node.id)
-    .filter((child) => NODE_TYPE_TO_TAG[child.type])
-    .map((child) => child.id)
-  return { tag, attributes, text: null, childIds }
+  const children = graph.getChildren(layer.id).filter((child) => layerTag(child))
+  return { tag, attributes, text: null, childIds: children.map((child) => child.id) }
 }
 
-export function sceneNodeToJSX(nodeId: string, graph: SceneGraph): string {
-  const node = graph.getNode(nodeId)
-  const syntax = node ? nodeToJSX(node, graph, 0).at(0) : undefined
-  return syntax ? jsx.printJSX(syntax) : ''
+/** Writes layers with everything inside them, a blank line apart. */
+export function selectionToJSXWithLayers(
+  nodeIds: readonly string[],
+  graph: SceneGraph
+): DesignJSXWithLayers {
+  const source = new ExportSource(graph)
+  const layerIds: string[] = []
+  const elements: string[] = []
+  for (const id of nodeIds) {
+    // One selected layer may be inside another, where it can be a part of a control.
+    const writer = new ElementWriter(source)
+    const code = writer.print(id)
+    if (code) elements.push(code)
+    layerIds.push(...writer.layerIds)
+  }
+  return { code: elements.join('\n\n'), layerIds }
 }
 
-export function selectionToJSX(nodeIds: string[], graph: SceneGraph): string {
+export function selectionToJSX(nodeIds: readonly string[], graph: SceneGraph): string {
   return selectionToJSXWithLayers(nodeIds, graph).code
 }
 
-export function selectionToJSXWithLayers(
-  nodeIds: string[],
-  graph: SceneGraph
-): DesignJSXWithLayers {
-  const layerIds: string[] = []
-  const code = compact(
-    nodeIds.map((id) => {
-      const node = graph.getNode(id)
-      const syntax = node ? nodeToJSX(node, graph, 0, layerIds).at(0) : undefined
-      return syntax ? jsx.printJSX(syntax) : ''
-    })
-  ).join('\n\n')
-  return { code, layerIds }
+export function sceneNodeToJSX(nodeId: string, graph: SceneGraph): string {
+  return selectionToJSX([nodeId], graph)
 }

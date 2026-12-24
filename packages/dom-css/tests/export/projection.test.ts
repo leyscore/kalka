@@ -1,102 +1,126 @@
 import { describe, expect, test } from 'bun:test'
 
-import {
-  sceneNodeToDesignDocument,
-  type DesignElement,
-  type DesignNode
-} from '@kalka/dom-css/export'
-import { SceneGraph } from '@kalka/scene-graph'
+import { at, draw, ellipse, frame, size, words } from '#dom-css-tests/drawing'
 
-function element(node: DesignNode | undefined): DesignElement {
-  if (node?.type !== 'element') throw new Error('Expected an element')
-  return node
-}
+import { SceneGraph, type GridTrack } from '@kalka/scene-graph'
 
-describe('DOM projection', () => {
-  test('a frame without auto layout places its layers at their coordinates', () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const toggle = graph.createNode('FRAME', page.id, { name: 'Switch', width: 44, height: 24 })
-    graph.createNode('ELLIPSE', toggle.id, { name: 'Knob', x: 22, y: 2, width: 20, height: 20 })
+import { exported, exportNode } from './exported'
 
-    const root = element(sceneNodeToDesignDocument(graph, toggle.id).children[0])
-    expect(root.inlineStyle).toMatchObject({ position: 'relative', width: '44px' })
-    expect(element(root.children[0]).inlineStyle).toMatchObject({
+describe('where a layer is', () => {
+  test('is where it was put, in a frame that has no layout', () => {
+    const { element, at: elementOf } = exported(
+      frame('Switch', size(44, 24), ellipse('Knob', at(22, 2, 20, 20)))
+    )
+    expect(element.inlineStyle).toMatchObject({ position: 'relative', width: '44px' })
+    expect(elementOf('Knob').inlineStyle).toMatchObject({
       position: 'absolute',
       left: '22px',
       top: '2px'
     })
   })
 
-  test('a layer placed in an imported grid drops its grid area, which would offset its left', () => {
+  test('is left to the layout, in a frame that has one', () => {
+    const row = frame('Row', { layoutMode: 'HORIZONTAL' }, frame('Item', at(30, 0, 10, 10)))
+    const { element, at: elementOf } = exported(row)
+    expect(element.inlineStyle).not.toHaveProperty('position')
+    expect(elementOf('Item').inlineStyle).not.toHaveProperty('position')
+    // Flexbox would stretch the item, and auto layout does not.
+    expect(element.inlineStyle).toMatchObject({ 'align-items': 'flex-start' })
+  })
+
+  // `left` is measured from the area that the layer has in the grid.
+  test('has no grid area on top, when it was put somewhere in a grid that a page had', () => {
     const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const hero = graph.createNode('FRAME', page.id, { name: 'Hero', width: 1440, height: 900 })
-    hero.style = { display: 'grid', 'grid-template-columns': '[full-start] 1fr [main-start] 1fr' }
-    const content = graph.createNode('FRAME', hero.id, {
-      name: 'Content',
-      x: 187,
-      y: 40,
-      width: 600,
-      height: 200
+    const hero = draw(
+      graph,
+      graph.getPages()[0].id,
+      frame('Hero', size(1440, 900), frame('Content', at(187, 40, 600, 200)))
+    )
+    const [content] = graph.getChildren(hero.id)
+    graph.setNodeFieldsRaw(hero.id, {
+      style: { display: 'grid', 'grid-template-columns': '[full-start] 1fr [main-start] 1fr' }
     })
-    content.style = { 'grid-column': 'main', 'grid-row-start': '1', 'row-gap': '8px' }
-
-    const root = element(sceneNodeToDesignDocument(graph, hero.id).children[0])
-    const style = element(root.children[0]).inlineStyle
-    expect(style).toMatchObject({ position: 'absolute', left: '187px', 'row-gap': '8px' })
-    expect(style?.['grid-column']).toBeUndefined()
-    expect(style?.['grid-row-start']).toBeUndefined()
-  })
-
-  test('an auto layout frame leaves its layers to flexbox', () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const row = graph.createNode('FRAME', page.id, { name: 'Row', layoutMode: 'HORIZONTAL' })
-    graph.createNode('FRAME', row.id, { name: 'Item', x: 30, width: 10, height: 10 })
-
-    const root = element(sceneNodeToDesignDocument(graph, row.id).children[0])
-    expect(root.inlineStyle?.position).toBeUndefined()
-    expect(element(root.children[0]).inlineStyle?.position).toBeUndefined()
-  })
-
-  test('children start at the cross-axis start, as auto layout places them, not stretched', () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const column = graph.createNode('FRAME', page.id, { name: 'Column', layoutMode: 'VERTICAL' })
-
-    const root = element(sceneNodeToDesignDocument(graph, column.id).children[0])
-    expect(root.inlineStyle?.['align-items']).toBe('flex-start')
+    graph.setNodeFieldsRaw(content.id, {
+      style: { 'grid-column': 'main', 'grid-row-start': '1', 'row-gap': '8px' }
+    })
+    const { inlineStyle } = exportNode(graph, hero).at('Content')
+    expect(inlineStyle).toMatchObject({ position: 'absolute', left: '187px', 'row-gap': '8px' })
+    expect(inlineStyle).not.toHaveProperty('grid-column')
+    expect(inlineStyle).not.toHaveProperty('grid-row-start')
   })
 })
 
-describe('DOM projection sizes', () => {
-  test('a hugging auto layout frame and auto-sizing text leave their size to the content', () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const card = graph.createNode('FRAME', page.id, {
-      name: 'Card',
-      width: 240,
-      height: 72,
-      layoutMode: 'VERTICAL',
-      primaryAxisSizing: 'HUG',
-      counterAxisSizing: 'FIXED'
-    })
-    graph.createNode('TEXT', card.id, {
-      name: 'Title',
-      text: 'Details',
-      width: 60,
-      height: 16,
-      textAutoResize: 'WIDTH_AND_HEIGHT'
-    })
-    graph.createNode('ELLIPSE', card.id, { name: 'Knob', width: 20, height: 20 })
+describe('the size of a layer', () => {
+  test('is left to what is in it, where the layer hugs that', () => {
+    const { element, at: elementOf } = exported(
+      frame(
+        'Card',
+        {
+          ...size(240, 72),
+          layoutMode: 'VERTICAL',
+          primaryAxisSizing: 'HUG',
+          counterAxisSizing: 'FIXED'
+        },
+        words('Title', 'Details', { ...size(60, 16), textAutoResize: 'WIDTH_AND_HEIGHT' }),
+        ellipse('Knob', size(20, 20))
+      )
+    )
+    expect(element.inlineStyle).toMatchObject({ width: '240px' })
+    expect(element.inlineStyle).not.toHaveProperty('height')
+    const title = elementOf('Title').inlineStyle
+    expect(title).not.toHaveProperty('width')
+    expect(title).not.toHaveProperty('height')
+    expect(elementOf('Knob').inlineStyle).toMatchObject({ width: '20px', 'border-radius': '50%' })
+  })
 
-    const root = element(sceneNodeToDesignDocument(graph, card.id).children[0])
-    expect(root.inlineStyle).toMatchObject({ width: '240px' })
-    expect(root.inlineStyle?.height).toBeUndefined()
-    const [title, dot] = root.children.map(element)
-    expect(title.inlineStyle?.width).toBeUndefined()
-    expect(title.inlineStyle?.height).toBeUndefined()
-    expect(dot.inlineStyle).toMatchObject({ width: '20px', 'border-radius': '50%' })
+  const box = size(40, 50)
+  const fr = (value: number): GridTrack => ({ sizing: 'FR', value })
+
+  test('is a share of the row, or all of its height, where the layer fills it', () => {
+    const { at: elementOf } = exported(
+      frame(
+        'Row',
+        { ...size(300, 200), layoutMode: 'HORIZONTAL' },
+        frame('Tall', { ...box, layoutAlignSelf: 'STRETCH' }),
+        frame('Wide', { ...box, layoutGrow: 1 })
+      )
+    )
+    const tall = elementOf('Tall').inlineStyle
+    expect(tall).toMatchObject({ width: '40px', 'align-self': 'stretch', 'flex-shrink': '0' })
+    // A height would keep it from stretching.
+    expect(tall).not.toHaveProperty('height')
+    // It takes its share of all the room, and not of what is left past its own width.
+    const wide = elementOf('Wide').inlineStyle
+    expect(wide).toMatchObject({
+      height: '50px',
+      'flex-grow': '1',
+      'flex-basis': '0px',
+      'min-width': '0px'
+    })
+    expect(wide).not.toHaveProperty('width')
+  })
+
+  test('is that of its cell on each axis that the layer fills, in a grid', () => {
+    const { at: elementOf } = exported(
+      frame(
+        'Grid',
+        { ...size(300, 200), layoutMode: 'GRID', gridTemplateColumns: [fr(1), fr(1)] },
+        frame('Wide', { ...box, layoutGrow: 1 }),
+        frame('Tall', { ...box, layoutAlignSelf: 'STRETCH' })
+      )
+    )
+    expect(elementOf('Wide').inlineStyle).toMatchObject({ height: '50px' })
+    expect(elementOf('Wide').inlineStyle).not.toHaveProperty('width')
+    expect(elementOf('Tall').inlineStyle).toMatchObject({ width: '40px' })
+    expect(elementOf('Tall').inlineStyle).not.toHaveProperty('height')
+  })
+
+  test('is the width of its column, for text that fills it', () => {
+    const body = { ...size(40, 18), textAutoResize: 'HEIGHT', layoutAlignSelf: 'STRETCH' } as const
+    const { at: elementOf } = exported(
+      frame('Column', { ...size(300, 200), layoutMode: 'VERTICAL' }, words('Body', 'Text', body))
+    )
+    expect(elementOf('Body').inlineStyle).toMatchObject({ 'align-self': 'stretch' })
+    expect(elementOf('Body').inlineStyle).not.toHaveProperty('width')
   })
 })

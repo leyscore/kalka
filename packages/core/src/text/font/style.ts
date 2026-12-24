@@ -1,48 +1,36 @@
-import { normalizeFontFamily } from '@kalka/scene-graph'
-import type { FontFamilyStyle } from '@kalka/scene-graph'
+import { normalizeFontFamily, parseFontStyle, type FontFamilyStyle } from '@kalka/scene-graph'
 
 export {
   FONT_WEIGHT_NAMES,
   normalizeFontFamily,
+  normalizeFontStyleName,
+  parseFontStyle,
   styleToVariant,
   styleToWeight,
-  weightToStyle
+  weightToStyle,
+  type ParsedFontStyle
 } from '@kalka/scene-graph'
+export { weightToFigmaStyle } from '@kalka/scene-graph'
 
-import { parseFontStyle } from '#core/text/face'
-
+/**
+ * The installed font to draw `family` with: the style by its name, or else one of the same weight
+ * and slant. Without a style, any face of the family will do, the nearest to Regular first.
+ */
 export function chooseLocalFontMatch<T extends FontFamilyStyle>(
   fonts: T[],
-  family: string,
-  style?: string
+  { family, style }: { family: string; style?: string }
 ): T | undefined {
-  const families = [family]
-  const normalized = normalizeFontFamily(family)
-  if (normalized !== family) families.push(normalized)
-  const requested = parseFontStyle(style)
-
-  for (const candidateFamily of families) {
-    const exact = style
-      ? fonts.find((font) => font.family === candidateFamily && font.style === style)
-      : undefined
-    if (exact) return exact
-
-    const candidates = fonts.filter((font) => font.family === candidateFamily)
-    const sameStyle = candidates.find((font) => {
-      const parsed = parseFontStyle(font.style)
-      return parsed.weight === requested.weight && parsed.italic === requested.italic
-    })
-    if (sameStyle) return sameStyle
-    if (style) continue
-
-    const sameSlant = candidates.filter(
-      (font) => parseFontStyle(font.style).italic === requested.italic
-    )
-    if (sameSlant.length > 0) return sameSlant[0]
-    if (candidates.length > 0) return candidates[0]
+  const wanted = parseFontStyle(style)
+  for (const name of new Set([family, normalizeFontFamily(family)])) {
+    const faces = fonts
+      .filter((font) => font.family === name)
+      .map((font) => ({ font, ...parseFontStyle(font.style) }))
+    const upright = faces.filter(({ italic }) => italic === wanted.italic)
+    const face =
+      faces.find(({ font }) => font.style === style) ??
+      upright.find(({ weight }) => weight === wanted.weight) ??
+      (style ? undefined : (upright.at(0) ?? faces.at(0)))
+    if (face) return face.font
   }
-
   return undefined
 }
-
-export { weightToFigmaStyle } from '@kalka/fig/node-change'

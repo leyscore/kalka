@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import { useIconSet, usePanelMessages } from '@kalka/vue'
 
@@ -8,7 +8,7 @@ import { toast } from '@/app/shell/ui'
 import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
 import AppCombobox from '@/components/ui/select/AppCombobox.vue'
-import type { AppComboboxOption } from '@/components/ui/select/AppCombobox.vue'
+import type { AppComboboxOption } from '@/components/ui/select/options'
 
 /** Sets most designs use, offered first; the rest follow by Iconify category. */
 const SUGGESTED_SETS = [
@@ -28,7 +28,9 @@ const panels = usePanelMessages()
 const { icons, prefixes, wholePage, loneIcon, sets, setsLoading, loadSets, swapping, swap } =
   useIconSet()
 
-onMounted(() => void loadSets())
+const shown = computed(() => icons.value.length > 0 && !loneIcon.value)
+// The sets come from the Internet, so nothing is asked for until there are icons to change.
+watch(shown, (isShown) => isShown && void loadSets(), { immediate: true })
 
 /** The set every icon comes from, or none when they mix sets. */
 const MIXED = ''
@@ -87,13 +89,9 @@ async function change(prefix: string) {
 </script>
 
 <template>
-  <PanelSection
-    v-if="icons.length > 0 && !loneIcon"
-    :label="panels.iconsSection"
-    data-test-id="icon-set-section"
-  >
+  <PanelSection v-if="shown" :label="panels.iconsSection" data-test-id="icon-set-section">
     <template #actions>
-      <span class="mr-1 text-[11px] whitespace-nowrap text-muted tabular-nums">
+      <span class="mr-1 text-2xs whitespace-nowrap text-muted tabular-nums">
         {{ panels.iconsInScope(icons.length) }}
       </span>
     </template>
@@ -116,7 +114,7 @@ async function change(prefix: string) {
         </template>
       </AppCombobox>
     </PanelFieldGroup>
-    <p class="mt-1 text-[11px] text-muted">
+    <p class="mt-1 text-2xs text-muted">
       {{
         swapping
           ? panels.changingIconSet

@@ -1,50 +1,52 @@
 import {
-  resolvedNumericBindingUpdate,
-  numericVariableBindingScales
+  numericVariableBindingScales,
+  resolvedNumericBindingUpdate
 } from '#fig/node-change/variable/bindings'
 
-import { forEachInstanceOverride } from '@kalka/scene-graph'
-import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
+import { forEachInstanceOverride, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
-/** Apply resolved scalar layout values after hierarchy and explicit modes exist. */
+const SIZES = new Set(['width', 'height'])
+
+/** The sizes that instances set on themselves and on layers in them, as `id/field`. */
+function claimedSizes(layers: readonly SceneNode[]): ReadonlySet<string> {
+  const claimed = new Set<string>()
+  for (const { id: ownerId, type, instanceOverrides } of layers)
+    if (type === 'INSTANCE')
+      forEachInstanceOverride(instanceOverrides, (id, field) => {
+        if (SIZES.has(field)) claimed.add(`${id || ownerId}/${field}`)
+      })
+  return claimed
+}
+
+/**
+ * Gives layers the numbers that variables have for them, once the modes around them are known.
+ * A size that Figma saved for a layer, or that an instance set, stays. An instance is loaded with
+ * all in it, so whatever sets a size of these layers is one of them.
+ */
 export function applyDocumentLayoutBindings(
   graph: SceneGraph,
   savedSizeNodes: ReadonlySet<string>,
-  materialized: readonly SceneNode[],
+  layers: readonly SceneNode[],
   layoutScales: ReadonlyMap<string, number> = new Map()
 ): void {
-  // An instance and the descendants its overrides name materialize together, so the owners
-  // that matter for these nodes are among them.
-  const sizesOverridden = new Map<string, Set<string>>()
-  for (const owner of materialized) {
-    if (owner.type !== 'INSTANCE') continue
-    forEachInstanceOverride(owner.instanceOverrides, (id, field) => {
-      if (field !== 'width' && field !== 'height') return
-      const target = id || owner.id
-      const fields = sizesOverridden.get(target) ?? new Set<string>()
-      fields.add(field)
-      sizesOverridden.set(target, fields)
-    })
-  }
-  for (const node of materialized) {
-    const scales = numericVariableBindingScales(
-      node.boundVariables,
-      layoutScales.get(node.id) ?? 1,
-      node.variableBindingScales
+  const claimed = claimedSizes(layers)
+  for (const layer of layers) {
+    const { id, boundVariables } = layer
+    const variableBindingScales = numericVariableBindingScales(
+      boundVariables,
+      layoutScales.get(id) ?? 1,
+      layer.variableBindingScales
     )
-    graph.updateNode(node.id, { variableBindingScales: scales })
-    for (const field in node.boundVariables) {
-      if ((field === 'width' || field === 'height') && savedSizeNodes.has(node.id)) continue
-      if (sizesOverridden.get(node.id)?.has(field)) continue
-      const variableId = node.boundVariables[field]
-      const variable = graph.variables.get(variableId)
-      if (!variable) continue
-      const modeId = graph.getNodeVariableModeId(node.id, variable.collectionId)
-      const value = graph.resolveVariable(variableId, modeId)
+    graph.updateNode(id, { variableBindingScales })
+    for (const [field, variableId] of Object.entries(boundVariables)) {
+      const isSettled = SIZES.has(field) && savedSizeNodes.has(id)
+      if (isSettled || claimed.has(`${id}/${field}`)) continue
+      const value = graph.resolveVariableForNode(id, variableId)
       if (typeof value !== 'number') continue
-      const effectiveValue = field === 'opacity' ? value : value * (scales[field] ?? 1)
-      const updates = resolvedNumericBindingUpdate(field, effectiveValue)
-      if (updates) graph.updateNode(node.id, updates)
+      // Opacity is resolved as a fraction already.
+      const scale = field === 'opacity' ? 1 : (variableBindingScales[field] ?? 1)
+      const changes = resolvedNumericBindingUpdate(field, value * scale)
+      if (changes) graph.updateNode(id, changes)
     }
   }
 }

@@ -4,84 +4,58 @@ import {
   type DesignIssueSeverity,
   type PlacedIssueMarker
 } from '@kalka/core/canvas'
-import {
-  ISSUE_EDGE_ARROW,
-  ISSUE_ERROR_COLOR,
-  ISSUE_HIGHLIGHT_FILL_ALPHA,
-  ISSUE_HIGHLIGHT_STROKE_WIDTH,
-  ISSUE_INFO_COLOR,
-  ISSUE_MARKER_RING_WIDTH,
-  ISSUE_WARNING_COLOR,
-  SIZE_FONT_SIZE
-} from '@kalka/core/constants'
-import { createSceneGeometry } from '@kalka/core/geometry'
+import { ISSUE_EDGE_PIN, ISSUE_MARKER } from '@kalka/core/constants'
 import type { Color, Rect } from '@kalka/scene-graph/primitives'
 
+import { box, nodeBox, nodesOf, onNodes, pointIn } from '#vue/canvas/svg-overlay/draw'
 import { nodeShape, type OverlayContext } from '#vue/canvas/svg-overlay/layers/selection'
-import { css, type OverlayShape } from '#vue/canvas/svg-overlay/shapes'
+import { READOUT } from '#vue/canvas/svg-overlay/look'
+import { css, WHITE, type OverlayShape } from '#vue/canvas/svg-overlay/shapes'
 
-/** Half the base of an edge pin's chevron. */
-const EDGE_ARROW_HALF_WIDTH = 4
-const MARKER_SHADOW_OFFSET_Y = 1
-const MARKER_SHADOW_ALPHA = 0.3
-/** SVG shapes cannot blur; the shadow is faked with a soft outer band of this width. */
-const MARKER_SHADOW_SPREAD = 1.5
-const MARKER_HOVER_HALO = 3
-const MARKER_HOVER_HALO_ALPHA = 0.28
-/** Baseline below the vertical center for 10px Inter digits and the exclamation mark. */
-const MARKER_TEXT_BASELINE = 3.5
-const MARKER_FONT_WEIGHT = 700
+/** The layer whose issue is under the pointer or open. */
+const HIGHLIGHT = { tint: 0.08, width: 1.5 }
+
+/** An edge pin's chevron: half its base. */
+const CHEVRON = { half: 4 }
+/** Under a pill. SVG shapes cannot blur, so a second, wider band stands for a soft edge. */
+const SHADOW = { drop: 1, spread: 1.5, fill: css({ r: 0, g: 0, b: 0, a: 0.15 }) }
+/** Around the pill under the pointer. */
+const HALO = { grow: 3, alpha: 0.28 }
+/** The count or exclamation mark; `drop` puts its baseline below the pill's middle. */
+const DIGITS = { drop: 3.5, weight: 700 }
 const TARGET_DASH = 3
 
-const WHITE = css({ r: 1, g: 1, b: 1, a: 1 })
+const COLORS: Record<DesignIssueSeverity, Color> = {
+  error: { r: 0.949, g: 0.282, b: 0.133, a: 1 },
+  warning: { r: 1, g: 0.702, b: 0.078, a: 1 },
+  info: { r: 0.55, g: 0.55, b: 0.55, a: 1 }
+}
+/** White is hard to read on the warning color, so its count is drawn in black. */
+const ON_WARNING = css({ r: 0, g: 0, b: 0, a: 0.85 })
 
 export function issueSeverityColor(severity: DesignIssueSeverity): Color {
-  if (severity === 'error') return ISSUE_ERROR_COLOR
-  if (severity === 'warning') return ISSUE_WARNING_COLOR
-  return ISSUE_INFO_COLOR
-}
-
-/** Amber needs dark text; red and gray read best with white. */
-function issueSeverityForeground(severity: DesignIssueSeverity): Color {
-  return severity === 'warning' ? { r: 0, g: 0, b: 0, a: 0.85 } : { r: 1, g: 1, b: 1, a: 1 }
+  return COLORS[severity]
 }
 
 /** The layer an issue row or marker points at: a tint, its outline, and its minimum size. */
 export function issueHighlightLayer(context: OverlayContext): OverlayShape[] {
-  const { graph, overlays, view } = context
-  const highlight = overlays.designIssues?.highlight
-  const node = highlight ? graph.getNode(highlight.nodeId) : undefined
-  if (!highlight || !node) return []
-  const color = issueSeverityColor(highlight.severity)
+  const highlight = context.overlays.designIssues?.highlight
+  if (!highlight) return []
+  const color = COLORS[highlight.severity]
   const stroke = css(color)
-  const children: OverlayShape[] = [
-    {
-      type: 'rect',
-      x: 0,
-      y: 0,
-      width: node.width,
-      height: node.height,
-      fill: css(color, ISSUE_HIGHLIGHT_FILL_ALPHA)
-    },
-    nodeShape(node, { stroke, strokeWidth: ISSUE_HIGHLIGHT_STROKE_WIDTH })
-  ]
-  const minSize = highlight.minSize
-  if (minSize && (node.width < minSize.width || node.height < minSize.height)) {
-    const width = Math.max(node.width, minSize.width)
-    const height = Math.max(node.height, minSize.height)
-    children.push({
-      type: 'rect',
-      x: (node.width - width) / 2,
-      y: (node.height - height) / 2,
-      width,
-      height,
-      stroke,
-      strokeWidth: 1,
-      dash: [TARGET_DASH, TARGET_DASH]
-    })
-  }
-  const geometry = createSceneGeometry(graph, overlays.rotationPreview)
-  return [{ type: 'group', matrix: geometry.screenMatrix(node, view), children }]
+  return onNodes(context, nodesOf(context.graph, [highlight.nodeId]), (node) => {
+    const shapes = [
+      nodeBox(node, { fill: css(color, HIGHLIGHT.tint) }),
+      nodeShape(node, { stroke, strokeWidth: HIGHLIGHT.width })
+    ]
+    // The size it should have at least, around its middle, where it falls short.
+    const width = Math.max(node.width, highlight.minSize?.width ?? 0)
+    const height = Math.max(node.height, highlight.minSize?.height ?? 0)
+    if (width === node.width && height === node.height) return shapes
+    const target = { x: (node.width - width) / 2, y: (node.height - height) / 2, width, height }
+    const dash = [TARGET_DASH, TARGET_DASH] as const
+    return [...shapes, box(target, { stroke, strokeWidth: 1, dash })]
+  })
 }
 
 export interface IssueViewport {
@@ -93,128 +67,98 @@ export interface IssueViewport {
 }
 
 /**
- * Lays out this frame's markers in screen pixels, as the Skia pass does. Keep the result: draw
- * it with `issueLayer` and hit test pointer events against it with `hitTestIssueMarkers`, so the
- * pointer always targets what is drawn. Markers hide while drawing a path and over the layer
- * being edited.
+ * This frame's markers in screen pixels. Keep the result: draw it with `issueLayer` and hit test
+ * pointer events against it with `hitTestIssueMarkers`, so the pointer always targets what is
+ * drawn. Markers hide while drawing a path and over the layer being edited.
  */
 export function issueMarkersLayout(
-  context: OverlayContext,
-  viewport: IssueViewport,
+  { graph, overlays, view, measureText }: OverlayContext,
+  { pageId, width, height }: IssueViewport,
   obstacles: readonly Rect[] = [],
   inset: { top: number; left: number } = { top: 0, left: 0 }
 ): PlacedIssueMarker[] {
-  const { graph, overlays, view, measureText } = context
-  const markers = overlays.designIssues?.markers
-  if (!markers || markers.length === 0 || overlays.penState) return []
-  const suppressedIds = new Set<string>()
-  if (overlays.editingTextId) suppressedIds.add(overlays.editingTextId)
-  if (overlays.nodeEditState) suppressedIds.add(overlays.nodeEditState.nodeId)
+  const markers = overlays.designIssues?.markers ?? []
+  if (markers.length === 0 || overlays.penState) return []
+  const edited = [overlays.editingTextId, overlays.nodeEditState?.nodeId]
   return layoutIssueMarkers(graph, markers, {
-    pageId: viewport.pageId,
-    view: {
-      panX: view.panX,
-      panY: view.panY,
-      zoom: view.zoom,
-      width: viewport.width,
-      height: viewport.height,
-      insetTop: inset.top,
-      insetLeft: inset.left
-    },
-    suppressedIds,
+    pageId,
+    view: { ...view, width, height, clear: { x: inset.left, y: inset.top } },
+    suppressedIds: new Set(edited.filter((id) => typeof id === 'string')),
     preview: overlays.rotationPreview,
-    // Sized by the regular face, as Skia measures before emboldening.
-    measureText: (text) => measureText(text, SIZE_FONT_SIZE),
+    // Sized by the regular face, so the bold digits keep the room they had.
+    measureText: (text) => measureText(text, READOUT.fontSize),
     obstacles
   })
 }
 
-function pill(rect: Rect, grow: number, paint: { fill: string }, dy = 0): OverlayShape {
-  return {
-    type: 'rect',
-    x: rect.x - grow,
-    y: rect.y - grow + dy,
-    width: rect.width + grow * 2,
-    height: rect.height + grow * 2,
-    rx: rect.height / 2 + grow,
-    ...paint
-  }
+/** A box as round as it is tall, grown by some pixels on every side. */
+function capsule({ x, y, width, height }: Rect, grow: number, fill: string): OverlayShape {
+  const grown = { x: x - grow, y: y - grow, width: width + grow * 2, height: height + grow * 2 }
+  return box(grown, { rx: height / 2 + grow, fill })
 }
 
 /**
- * The chevron an edge pin points with: a triangle from the pill's border toward the issues,
- * outlined in white like the pill so it reads on any canvas.
+ * A small triangle on the pill's edge, aimed at issues outside the view. Its white outline matches
+ * the pill's.
  */
-function edgeArrow(marker: PlacedIssueMarker, color: Color, ring: number): OverlayShape[] {
-  const { rect, direction } = marker
+function edgeArrow({ rect, direction }: PlacedIssueMarker, fill: string): OverlayShape[] {
   if (!direction) return []
-  const center = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
-  const tx = direction.x === 0 ? Infinity : rect.width / 2 / Math.abs(direction.x)
-  const ty = direction.y === 0 ? Infinity : rect.height / 2 / Math.abs(direction.y)
-  const border = Math.min(tx, ty)
-  const normal = { x: -direction.y, y: direction.x }
-  const base = border - 1
-  const triangle = (reach: number, half: number): number[] => [
-    center.x + direction.x * (border + reach),
-    center.y + direction.y * (border + reach),
-    center.x + direction.x * base + normal.x * half,
-    center.y + direction.y * base + normal.y * half,
-    center.x + direction.x * base - normal.x * half,
-    center.y + direction.y * base - normal.y * half
+  const center = pointIn(rect)
+  // How far the pill's border is from its middle, along the way the arrow points.
+  const border = Math.min(
+    rect.width / 2 / Math.abs(direction.x),
+    rect.height / 2 / Math.abs(direction.y)
+  )
+  const at = (ahead: number, aside: number) => [
+    center.x + direction.x * ahead - direction.y * aside,
+    center.y + direction.y * ahead + direction.x * aside
   ]
+  const triangle = (reach: number, half: number, paint: string): OverlayShape => ({
+    type: 'polygon',
+    points: [...at(border + reach, 0), ...at(border - 1, half), ...at(border - 1, -half)],
+    fill: paint
+  })
+  const { ring } = ISSUE_MARKER
   return [
-    {
-      type: 'polygon',
-      points: triangle(ISSUE_EDGE_ARROW + ring * 2, EDGE_ARROW_HALF_WIDTH + ring),
-      fill: WHITE
-    },
-    { type: 'polygon', points: triangle(ISSUE_EDGE_ARROW, EDGE_ARROW_HALF_WIDTH), fill: css(color) }
+    triangle(ISSUE_EDGE_PIN.arrow + ring * 2, CHEVRON.half + ring, WHITE),
+    triangle(ISSUE_EDGE_PIN.arrow, CHEVRON.half, fill)
   ]
 }
 
-function markerShapes(marker: PlacedIssueMarker, hovered: boolean): OverlayShape[] {
-  const { rect } = marker
-  const color = issueSeverityColor(marker.severity)
-  const ring = ISSUE_MARKER_RING_WIDTH
-  const shadowAlpha = MARKER_SHADOW_ALPHA / 2
-  const shapes: OverlayShape[] = [
-    pill(
-      rect,
-      ring + MARKER_SHADOW_SPREAD,
-      { fill: css({ r: 0, g: 0, b: 0, a: shadowAlpha }) },
-      MARKER_SHADOW_OFFSET_Y
-    ),
-    pill(rect, ring, { fill: css({ r: 0, g: 0, b: 0, a: shadowAlpha }) }, MARKER_SHADOW_OFFSET_Y)
-  ]
-  if (hovered)
-    shapes.push(pill(rect, ring + MARKER_HOVER_HALO, { fill: css(color, MARKER_HOVER_HALO_ALPHA) }))
-  shapes.push(
-    ...edgeArrow(marker, color, ring),
-    pill(rect, ring, { fill: WHITE }),
-    pill(rect, 0, { fill: css(color) }),
+function markerShapes(marker: PlacedIssueMarker, isHovered: boolean): OverlayShape[] {
+  const { rect, severity, count } = marker
+  const color = COLORS[severity]
+  const { ring } = ISSUE_MARKER
+  const under = { ...rect, y: rect.y + SHADOW.drop }
+  const halo = capsule(rect, ring + HALO.grow, css(color, HALO.alpha))
+  const center = pointIn(rect)
+  return [
+    capsule(under, ring + SHADOW.spread, SHADOW.fill),
+    capsule(under, ring, SHADOW.fill),
+    ...(isHovered ? [halo] : []),
+    ...edgeArrow(marker, css(color)),
+    capsule(rect, ring, WHITE),
+    capsule(rect, 0, css(color)),
     {
       type: 'text',
-      x: rect.x + rect.width / 2,
-      y: rect.y + rect.height / 2 + MARKER_TEXT_BASELINE,
-      text: issueMarkerLabel(marker.count),
-      fill: css(issueSeverityForeground(marker.severity)),
-      fontSize: SIZE_FONT_SIZE,
-      fontWeight: MARKER_FONT_WEIGHT,
+      x: center.x,
+      y: center.y + DIGITS.drop,
+      text: issueMarkerLabel(count),
+      fill: severity === 'warning' ? ON_WARNING : WHITE,
+      fontSize: READOUT.fontSize,
+      fontWeight: DIGITS.weight,
       anchor: 'middle'
     }
-  )
-  return shapes
+  ]
 }
 
-/** Draws placed markers so the first placed, most severe marker ends up on top. */
+/**
+ * Markers arrive most severe first and SVG paints the last on top, so they are drawn in reverse.
+ */
 export function issueLayer(
   _context: OverlayContext,
   markers: readonly PlacedIssueMarker[],
   hoveredKey: string | null | undefined
 ): OverlayShape[] {
-  const shapes: OverlayShape[] = []
-  for (let index = markers.length - 1; index >= 0; index--) {
-    shapes.push(...markerShapes(markers[index], markers[index].key === hoveredKey))
-  }
-  return shapes
+  return markers.toReversed().flatMap((marker) => markerShapes(marker, marker.key === hoveredKey))
 }

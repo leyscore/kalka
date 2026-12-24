@@ -1,99 +1,78 @@
 <script setup lang="ts">
-import { useCollabPanelContext } from '@/components/collab-panel/context'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppInput from '@/components/ui/input/AppInput.vue'
+import SubmitField from '@/components/ui/input/SubmitField.vue'
+import { slotClasses } from '@/components/ui/styles'
+import { sharePanel } from '@/theme/collaboration/share'
 
+import { useCollabPanelContext } from './context'
+import RoomName from './RoomName.vue'
 import SharePermission from './SharePermission.vue'
 
-const collab = useCollabPanelContext()
-const JOIN_ERROR_ID = 'collab-join-error'
+/**
+ * The Share panel outside a room: put the file on your server or in a live room, or join someone
+ * else's. The first of these on offer is the main action.
+ */
+const panel = useCollabPanelContext()
+const classes = slotClasses(sharePanel())
 </script>
 
 <template>
-  <div class="mb-3">
-    <label for="collab-name-input" class="mb-1 block text-xs text-muted">
-      {{ collab.messages.yourName }}
-    </label>
-    <AppInput
-      id="collab-name-input"
-      v-model="collab.nameDraft"
-      data-test-id="collab-name-input"
-      :placeholder="collab.state.localName"
-      @enter="collab.share"
-    />
-  </div>
-
-  <template v-if="collab.serverName">
+  <h2 :class="classes.title">{{ panel.messages.shareThisFile }}</h2>
+  <template v-if="panel.serverName">
     <AppButton
-      size="md"
-      color="primary"
-      variant="solid"
       class="w-full"
+      variant="solid"
+      color="primary"
+      size="md"
       data-test-id="collab-share-server"
-      @click="collab.shareOnServer"
+      @click="panel.shareOnServer"
     >
       <template #leading><icon-hugeicons-server-stack-01 class="size-3.5" /></template>
-      {{ collab.messages.serverShareOn({ server: collab.serverName }) }}
+      {{ panel.messages.serverShareOn({ server: panel.serverName }) }}
     </AppButton>
-    <p class="mt-1 text-[11px] text-muted">{{ collab.messages.serverShareOnDescription }}</p>
+    <p :class="classes.note" class="mt-1.5">{{ panel.messages.serverShareOnDescription }}</p>
     <SharePermission
-      v-model:link-role="collab.linkRoleDraft"
+      v-model:link-role="panel.linkRoleDraft"
       class="mt-1 mb-3"
-      :server="collab.serverName"
+      :server="panel.serverName"
       editable
     />
   </template>
 
-  <AppButton
-    size="md"
-    :color="collab.serverName ? undefined : 'primary'"
-    :variant="collab.serverName ? 'outline' : 'solid'"
-    class="w-full"
-    data-test-id="collab-share-file"
-    @click="collab.share"
-  >
-    <template #leading><icon-hugeicons-share-01 class="size-3.5" /></template>
-    {{ collab.messages.shareThisFile }}
-  </AppButton>
-  <p class="mt-1 text-[11px] text-muted">{{ collab.messages.shareThisFileDescription }}</p>
-  <SharePermission class="mt-1 mb-3" />
-
-  <div class="mb-2 flex items-center gap-2">
-    <div class="h-px flex-1 bg-border" />
-    <span class="text-[11px] text-muted">{{ collab.messages.orJoinRoom }}</span>
-    <div class="h-px flex-1 bg-border" />
-  </div>
-
-  <div class="flex items-center gap-1.5">
+  <div :class="classes.field">
     <AppInput
-      v-model="collab.joinInput"
-      data-test-id="collab-join-input"
-      :placeholder="collab.messages.pasteRoomLinkOrId"
-      :aria-label="collab.messages.pasteRoomLinkOrId"
-      :state="collab.joinError ? 'invalid' : 'idle'"
-      :aria-invalid="collab.joinError"
-      :aria-describedby="collab.joinError ? JOIN_ERROR_ID : undefined"
       class="min-w-0 flex-1"
-      @update:model-value="collab.clearJoinError"
-      @enter="collab.join"
+      readonly
+      model-value=""
+      :placeholder="panel.messages.roomLink"
+      :aria-label="panel.messages.roomLink"
     />
     <AppButton
-      color="primary"
-      variant="solid"
-      data-test-id="collab-join-room-button"
-      :disabled="!collab.joinInput.trim()"
-      @click="collab.join"
+      :variant="panel.serverName ? 'soft' : 'solid'"
+      :color="panel.serverName ? 'neutral' : 'primary'"
+      data-test-id="collab-share-file"
+      @click="panel.share"
     >
-      {{ collab.messages.join }}
+      {{ panel.messages.copyLink }}
     </AppButton>
   </div>
-  <p
-    v-if="collab.joinError"
-    :id="JOIN_ERROR_ID"
-    data-test-id="collab-join-error"
-    class="mt-1.5 text-xs text-error"
-    role="alert"
-  >
-    {{ collab.messages.invalidRoomLink }}
-  </p>
+  <p :class="classes.note" class="mt-1.5">{{ panel.messages.shareThisFileDescription }}</p>
+  <SharePermission class="mt-1" />
+  <RoomName input-id="collab-name-input" />
+
+  <section :class="classes.section">
+    <p :class="classes.lead">{{ panel.messages.orJoinRoom }}</p>
+    <SubmitField
+      v-model="panel.joinInput"
+      look="soft"
+      data-test-id="collab-join-input"
+      :action="panel.messages.join"
+      :placeholder="panel.messages.pasteRoomLinkOrId"
+      :aria-label="panel.messages.pasteRoomLinkOrId"
+      :problem="panel.joinError ? panel.messages.invalidRoomLink : undefined"
+      :problem-class="classes.problem"
+      @submit="panel.join"
+    />
+  </section>
 </template>

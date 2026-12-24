@@ -44,7 +44,7 @@ describe('HTML tags and classes in export and import', () => {
     expect(child(element, 1).attrs.class).toBeUndefined()
 
     const imported = designDocumentToSceneGraph({ type: 'document', children: [element] })
-    const nodes = [...imported.nodes.values()]
+    const nodes = [...imported.getAllNodes()]
     const read = nodes.find((node) => node.htmlTag === 'nav')
     expect(read?.htmlClasses).toEqual(['site-nav', 'md:px-4'])
     expect(nodes.some((node) => node.htmlTag === 'h1')).toBe(true)
@@ -102,7 +102,7 @@ describe('HTML tags and classes in export and import', () => {
         }
       ]
     })
-    const node = [...imported.nodes.values()].find((candidate) => candidate.htmlTag)
+    const node = [...imported.getAllNodes()].find((candidate) => candidate.htmlTag)
     expect(node?.htmlTag).toBe('section')
     expect(node?.htmlClasses).toEqual(['hero'])
   })

@@ -19,6 +19,7 @@ import type { Editor, EditorState } from '@kalka/core/editor'
 import type { Color } from '@kalka/scene-graph'
 import type { Rect } from '@kalka/scene-graph/primitives'
 
+import { carriedOn, carriedView } from '#vue/canvas/carried-view'
 import { createFrameRequest } from '#vue/canvas/frame-request'
 import { composeOverlay } from '#vue/canvas/svg-overlay/compose'
 import type { AgentWorkMark } from '#vue/canvas/svg-overlay/layers/agent-work'
@@ -43,10 +44,13 @@ export interface UseSVGOverlayOptions {
    * redraws when they change; return the same array while nothing changed.
    */
   getAgentWork?: (pageId: string) => readonly AgentWorkMark[]
+  /** Whether to mark the selection, which is not where it says in a page shown another way. */
+  showSelection?: () => boolean
 }
 
 /** The same empty list every frame, so a pane without agents never redraws for it. */
 const NO_AGENT_WORK: readonly AgentWorkMark[] = []
+const NOTHING_SELECTED: ReadonlySet<string> = new Set()
 
 /**
  * Editor chrome over the DOM scene, drawn as SVG: labels, selection, guides, rulers. It draws a
@@ -85,6 +89,12 @@ export function useSVGOverlay(
     return options.getAgentWork?.(pageId) ?? NO_AGENT_WORK
   }
 
+  /** The selection to mark; the scene draws the box of one that a drag carries. */
+  function markedIds(state: EditorState): ReadonlySet<string> {
+    const isMarked = options.showSelection?.() !== false && !carriedOn(state, editor)
+    return isMarked ? state.selectedIds : NOTHING_SELECTED
+  }
+
   /** Draws one requested frame; true while flashes or AI marks animate and need the next. */
   function tick(): boolean {
     const element = host.value
@@ -98,16 +108,16 @@ export function useSVGOverlay(
     const showRulers = options.showRulers?.() ?? false
     const obstacles = options.getOverlayObstacles?.() ?? []
     const canvasColor = canvasColorOf(state)
-    const width = element.clientWidth
-    const height = element.clientHeight
+    const { clientWidth: width, clientHeight: height } = element
     const key = [
       state.renderVersion,
       state.sceneVersion,
       state.panX,
       state.panY,
       state.zoom,
+      editor.state.carried,
       state.currentPageId,
-      state.selectedIds,
+      markedIds(state),
       state.hoveredNodeId,
       state.designIssues,
       state.presenceCursors,
@@ -130,8 +140,9 @@ export function useSVGOverlay(
     const composed = composeOverlay({
       graph: editor.graph,
       view: { panX: state.panX, panY: state.panY, zoom: state.zoom },
+      layersView: carriedView(state, editor),
       overlays,
-      selectedIds: overlays.playing ? new Set() : state.selectedIds,
+      selectedIds: overlays.playing ? NOTHING_SELECTED : markedIds(state),
       measureText,
       pageId: state.currentPageId,
       viewportSize: { width, height },
@@ -174,8 +185,9 @@ export function useSVGOverlay(
         state.panX,
         state.panY,
         state.zoom,
+        editor.state.carried,
         state.currentPageId,
-        state.selectedIds,
+        markedIds(state),
         state.hoveredNodeId,
         state.designIssues,
         state.presenceCursors,

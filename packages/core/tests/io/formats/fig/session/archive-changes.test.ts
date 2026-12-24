@@ -1,48 +1,46 @@
 import { expect, test } from 'bun:test'
 
-import { computeAllLayouts, exportFigFile, initCodec, parseFigFile, SceneGraph } from '@kalka/core'
+import { bufferOf, draw } from '#core-tests/helpers/fig/file'
+import { add, box } from '#core-tests/helpers/sketch'
+
+import { parseFigFile } from '@kalka/core/io'
+import { computeAllLayouts } from '@kalka/core/layout'
 
 import { archiveChanges } from '#core/kiwi/fig/session/archive-changes'
 
-/** A row whose saved child positions are not where auto layout puts them. */
+import { named } from '../roundtrip/reopen'
+
+const LAYERS = ['First', 'Second', 'Third']
+
+/** Opens a row whose layers are all at its start in the file, and lays it out as the app does. */
 async function openRow() {
-  await initCodec()
-  const source = new SceneGraph()
-  const row = source.createNode('FRAME', source.getPages()[0].id, {
-    name: 'Row',
-    layoutMode: 'HORIZONTAL',
-    itemSpacing: 10,
-    width: 300,
-    height: 40
+  const file = await draw((graph) => {
+    const row = add(graph, 'FRAME', 'Row', {
+      ...box(0, 0, 300, 40),
+      layoutMode: 'HORIZONTAL',
+      itemSpacing: 10
+    })
+    for (const name of LAYERS) add(graph, 'RECTANGLE', name, box(0, 0, 50, 20), row)
   })
-  for (const name of ['First', 'Second', 'Third'])
-    source.createNode('RECTANGLE', row.id, { name, x: 0, width: 50, height: 20 })
-  const graph = await parseFigFile((await exportFigFile(source)).slice().buffer as ArrayBuffer)
-  const page = graph.getPages()[0]
-  const layer = (name: string) => {
-    const found = [...graph.nodes.values()].find((node) => node.name === name)
-    if (!found) throw new Error(`Missing ${name}`)
-    return found
+  const graph = await parseFigFile(bufferOf(file))
+  const pageId = graph.getPages()[0].id
+  graph.applyDerivedLayoutDuring(() => computeAllLayouts(graph, pageId))
+  const changed = () => {
+    const touched = new Set(archiveChanges(graph)?.touched)
+    return LAYERS.filter((name) => touched.has(named(graph, name).id))
   }
-  return { graph, page, layer }
+  return { graph, pageId, changed }
 }
 
-test('the layout a page gets as it loads is no change to its archive', async () => {
-  const { graph, page, layer } = await openRow()
-  graph.applyDerivedLayoutDuring(() => computeAllLayouts(graph, page.id))
-  expect(layer('Second').x).toBe(60)
+test('laying a page out as it opens is no change to its file', async () => {
+  const { graph } = await openRow()
+  expect(named(graph, 'Second').x).toBe(60)
   expect([...(archiveChanges(graph)?.touched ?? [])]).toEqual([])
 })
 
-test('the layout an edit causes changes the layers it moves', async () => {
-  const { graph, page, layer } = await openRow()
-  graph.applyDerivedLayoutDuring(() => computeAllLayouts(graph, page.id))
-  graph.updateNode(layer('First').id, { width: 80 })
-  computeAllLayouts(graph, page.id)
-  const touched = new Set(archiveChanges(graph)?.touched)
-  expect(['First', 'Second', 'Third'].filter((name) => touched.has(layer(name).id))).toEqual([
-    'First',
-    'Second',
-    'Third'
-  ])
+test('laying it out after an edit changes the layers that move', async () => {
+  const { graph, pageId, changed } = await openRow()
+  graph.updateNode(named(graph, 'First').id, { width: 80 })
+  computeAllLayouts(graph, pageId)
+  expect(changed()).toEqual(LAYERS)
 })

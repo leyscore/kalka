@@ -2,19 +2,23 @@ import type { Chat } from '@ai-sdk/vue'
 import type { UIMessage } from 'ai'
 import { shallowRef, type ShallowRef } from 'vue'
 
-import type { AgentToolset } from '@/app/ai/chat/transports'
+import { classifyAIChatError, type AIChatFailure } from '@/app/ai/chat/failure'
+import { agentsAtOnce } from '@/app/ai/chat/preferences'
+import type { AgentToolset } from '@/app/ai/chat/tool-loop'
+import type { DirectAIModelRuntime } from '@/app/ai/models/runtime'
 import type { AIModelRole } from '@/app/ai/models/types'
 import { BUILT_IN_AGENT_MENTION } from '@/app/comments/service'
 import type { EditorStore } from '@/app/editor/active-store'
+import type { AgentAccess, WebAccess } from '@/app/settings/preferences/choices'
 
-/** Agents that work in one document at once, the main chat's included. */
-export const MAX_AGENTS = 3
+/** Agents that work in one document at once, the main chat's included, as the person chose. */
+export const maxAgents = () => agentsAtOnce.value
 
 /**
  * Named agents beside the main chat. One that has finished stays, idle, and takes the next task
  * rather than a new agent joining.
  */
-export const MAX_TEAM = MAX_AGENTS - 1
+export const maxTeam = () => maxAgents() - 1
 
 /** The first named agent that is not working, to hand a new task to. */
 export function idleTeamAgent(store: EditorStore): TeamAgent | undefined {
@@ -35,6 +39,8 @@ export function workingTeamAgents(store: EditorStore): number {
 export interface TeamAgent {
   name: string
   chat: Chat<UIMessage>
+  /** Why its last reply failed; null once it is asked again. */
+  failure: Readonly<ShallowRef<AIChatFailure | null>>
 }
 
 const teams = new WeakMap<EditorStore, ShallowRef<readonly TeamAgent[]>>()
@@ -47,6 +53,21 @@ export function teamOf(store: EditorStore): ShallowRef<readonly TeamAgent[]> {
     teams.set(store, team)
   }
   return team
+}
+
+const shownAgents = new WeakMap<EditorStore, ShallowRef<string | null>>()
+
+/**
+ * Whose conversation a document's chat shows: a named agent's, or the main chat's when null. The
+ * chat's tabs and the agents' faces over the full-screen canvas choose it.
+ */
+export function shownAgent(store: EditorStore): ShallowRef<string | null> {
+  let shown = shownAgents.get(store)
+  if (!shown) {
+    shown = shallowRef<string | null>(null)
+    shownAgents.set(store, shown)
+  }
+  return shown
 }
 
 /** A name such as Fern or Orbit-2: a letter, then letters, digits, `-` or `_`. */
@@ -79,6 +100,25 @@ export function teamInstructions(systemPrompt: string, name: string): string {
 
 export type JoinTeamResult = { agent: TeamAgent } | { error: 'full' } | { error: 'unsupported' }
 
+/** The model a named agent talks to: its own, else the role's, else the Design model. */
+async function teamRuntime(
+  role: AIModelRole,
+  modelId: string | undefined
+): Promise<DirectAIModelRuntime | null> {
+  const { createAIModelRuntime, createProfileRuntime } = await import('@/app/ai/models')
+  const tries = [
+    () => (modelId === undefined ? null : createProfileRuntime(modelId)),
+    () => createAIModelRuntime(role)
+  ]
+  for (const read of tries) {
+    const runtime = await Promise.resolve(read()).catch(() => null)
+    if (runtime?.kind === 'direct' && runtime.role.profile.capabilities.includes('tools'))
+      return runtime
+  }
+  const design = await createAIModelRuntime('design')
+  return design?.kind === 'direct' ? design : null
+}
+
 /**
  * Add a named agent to the document, or return the one already there. It talks to the Design
  * model the person set up, through a direct connection, in a conversation kept in memory.
@@ -90,7 +130,10 @@ export async function joinTeam(
     onError,
     role = 'design',
     instructions,
-    toolset
+    toolset,
+    access,
+    web,
+    modelId
   }: {
     onError: (error: unknown) => void
     /**
@@ -102,60 +145,64 @@ export async function joinTeam(
     instructions?: string
     /** What it may call, when its job is narrower than designing. */
     toolset?: AgentToolset
+    /** Its own rights, for an agent the person set up apart from the chat's. */
+    access?: AgentAccess
+    /** Whether it goes online, when that was chosen for it. */
+    web?: WebAccess
+    /** A model of its own, before the role's; one that is gone or cannot draw is passed over. */
+    modelId?: string
   }
 ): Promise<JoinTeamResult> {
   const existing = findTeamAgent(store, name)
   if (existing) return { agent: existing }
   const team = teamOf(store)
-  if (team.value.length >= MAX_TEAM) return { error: 'full' }
+  if (team.value.length >= maxTeam()) return { error: 'full' }
 
-  const [{ Chat }, { createAIModelRuntime }, transports, comments, { default: systemPrompt }] =
+  const [{ Chat }, runtime, toolLoop, { settleReply }, { default: systemPrompt }] =
     await Promise.all([
       import('@ai-sdk/vue'),
-      import('@/app/ai/models'),
-      import('@/app/ai/chat/transports'),
-      import('@/app/comments/agent-run'),
+      teamRuntime(role, modelId),
+      import('@/app/ai/chat/tool-loop'),
+      import('@/app/ai/chat/ended'),
       import('@/app/ai/chat/system-prompt')
     ])
-  const preferred = role === 'design' ? null : await createAIModelRuntime(role).catch(() => null)
-  const runtime =
-    preferred?.kind === 'direct' && preferred.role.profile.capabilities.includes('tools')
-      ? preferred
-      : await createAIModelRuntime('design')
-  if (runtime?.kind !== 'direct') return { error: 'unsupported' }
+  if (!runtime) return { error: 'unsupported' }
   // Another call may have added the same agent while the model loaded.
   const raced = findTeamAgent(store, name)
   if (raced) return { agent: raced }
-  if (team.value.length >= MAX_TEAM) return { error: 'full' }
+  if (team.value.length >= maxTeam()) return { error: 'full' }
 
-  const transport = transports.createToolLoopTransport({
+  // The transport says why a reply failed, then the chat only that it did: the first one tells.
+  const failure = shallowRef<AIChatFailure | null>(null)
+  const report = (error: unknown) => {
+    if (failure.value) return
+    failure.value = classifyAIChatError(error)
+    onError(error)
+  }
+  const transport = toolLoop.createToolLoopTransport({
     store,
-    ...transports.directModelOptions(runtime),
-    onError,
+    ...toolLoop.directModelOptions(runtime),
+    onError: report,
     lane: name,
     instructions: [teamInstructions(systemPrompt, name), instructions]
       .filter((part) => part !== undefined)
       .join('\n\n'),
-    toolset
+    toolset,
+    access,
+    web
   })
   const chat: Chat<UIMessage> = new Chat<UIMessage>({
-    transport,
-    onError,
-    onFinish: (event) => {
-      if (
-        comments.settleAgentComments(store.graph, {
-          failed: event.isAbort || event.isDisconnect || event.isError,
-          message: event.message,
-          agentName: name
-        }).length > 0
-      )
-        store.requestRender()
-      if (event.isAbort || event.isDisconnect || event.isError) {
-        void transports.settleEndedReply(chat, store, event.message.id, event.isAbort, name)
+    transport: {
+      reconnectToStream: (options) => transport.reconnectToStream(options),
+      sendMessages(options) {
+        failure.value = null
+        return transport.sendMessages(options)
       }
-    }
+    },
+    onError: report,
+    onFinish: (end) => void settleReply(chat, store, end, { name, lane: name })
   })
-  const agent: TeamAgent = { name, chat }
+  const agent: TeamAgent = { name, chat, failure }
   team.value = [...team.value, agent]
   return { agent }
 }

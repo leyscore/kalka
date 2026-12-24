@@ -1,225 +1,115 @@
 <script setup lang="ts">
-import {
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuPortal,
-  DropdownMenuRoot,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger
-} from 'reka-ui'
-import { nextTick, ref, watch } from 'vue'
+import { DropdownMenuItem, DropdownMenuSeparator } from 'reka-ui'
+import { computed } from 'vue'
 
-import { useEditorCommands, useI18n } from '@kalka/vue'
+import { useEditorCommands, useI18n, type EditorCommandId } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
-import { setDesignIssuesOnCanvas, setSnappingPreference } from '@/app/settings/preferences/apply'
 import { appPreferences } from '@/app/settings/preferences/store'
+import { createEditorMenuActions } from '@/app/shell/menu/actions'
+import { appMenuChecked } from '@/app/shell/menu/checked'
 import { appMenuShortcutLabel } from '@/app/shell/menu/shortcut'
+import { getAppTheme } from '@/app/shell/theme'
+import ZoomLevelField from '@/components/editor/ZoomLevelField.vue'
 import AppShortcutText from '@/components/ui/menu/AppShortcutText.vue'
+import ButtonMenu from '@/components/ui/menu/ButtonMenu.vue'
 import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
 
+/** The zoom at the end of the top bar: its menu sets it and says what the canvas shows. */
+interface Row {
+  /** The app menu's item of the same name, whose key the row shows. */
+  id: string
+  label: string
+  checked?: boolean
+  disabled?: boolean
+  run: () => void
+}
+
 const store = useEditorStore()
-const { getCommand } = useEditorCommands()
-const zoomSelection = getCommand('view.zoomSelection')
-const { menu: menuText, commands, panels } = useI18n()
+const { commands } = useEditorCommands()
+const { menu: menuText, commands: commandText, panels } = useI18n()
+const percent = computed(() => Math.round(store.state.zoom * 100))
 
-const open = ref(false)
-const editing = ref(false)
-const inputRef = ref<HTMLInputElement | null>()
-const inputValue = ref('')
-
-const menuCls = useMenuUI({ content: 'min-w-52' })
-const itemCls = menuItem({ justify: 'start', class: 'relative pl-7' })
-
-function zoomPercent() {
-  return Math.round(store.state.zoom * 100)
+/** Zooms about the middle of the canvas on show, which the side panels leave off centre. */
+function zoomBy(delta: number) {
+  const { x, y } = store.viewportScreenCenter()
+  store.applyZoom(delta, x, y)
 }
 
-function startEditing() {
-  editing.value = true
-  inputValue.value = String(zoomPercent())
-  void nextTick(() => inputRef.value?.select())
+function command(id: EditorCommandId, label: string): Row {
+  const { enabled, run } = commands[id]
+  return { id, label, disabled: !enabled.value, run }
 }
 
-function commitInput() {
-  const parsed = Number.parseInt(inputValue.value, 10)
-  if (!Number.isNaN(parsed) && parsed > 0) {
-    store.zoomToLevel(parsed / 100)
-  }
-  editing.value = false
+function preset(id: string, label: string, level: number): Row {
+  const checked = Math.abs(store.state.zoom - level) < 0.005
+  return { id, label, checked, run: () => store.zoomToLevel(level) }
 }
 
-function cancelInput() {
-  editing.value = false
+const zooms = computed((): Row[] => [
+  { id: 'zoom-in', label: menuText.value.zoomIn, run: () => zoomBy(-100) },
+  { id: 'zoom-out', label: menuText.value.zoomOut, run: () => zoomBy(100) },
+  { ...command('view.zoomFit', commandText.value.zoomToFit), disabled: false },
+  command('view.zoomSelection', commandText.value.zoomToSelection),
+  preset('zoom-50', commandText.value.zoomTo50, 0.5),
+  preset('view.zoom100', commandText.value.zoomTo100, 1),
+  preset('zoom-200', commandText.value.zoomTo200, 2)
+])
+
+const actions = createEditorMenuActions(store)
+function option(id: string, label: string): Row {
+  const checked = appMenuChecked(id, {
+    state: store.state,
+    theme: getAppTheme(),
+    designIssuesOnCanvas: appPreferences.value.designCheck.showOnCanvas
+  })
+  return { id, label, checked, run: () => actions[id]?.() }
 }
 
-function toggleRulers() {
-  store.state.showRulers = !store.state.showRulers
-  store.requestRepaint()
+const options = computed((): Row[] => [
+  option('view-pixel-grid', menuText.value.pixelGrid),
+  option('snap-pixel-grid', menuText.value.snapToPixelGrid),
+  option('view-rulers', panels.value.rulers),
+  option('view-multiplayer-cursors', panels.value.multiplayerCursors),
+  option('view-design-issues', menuText.value.designIssues)
+])
+
+/** Several options can be turned at once, so the menu stays open for them. */
+function turn(row: Row, event: Event) {
+  event.preventDefault()
+  row.run()
 }
 
-function togglePixelGrid() {
-  store.state.showPixelGrid = store.state.showPixelGrid === false
-  store.requestRepaint()
-}
-
-function toggleRemoteCursors() {
-  store.state.showRemoteCursors = !store.state.showRemoteCursors
-  store.requestRepaint()
-}
-
-function zoomIn() {
-  const center = store.viewportScreenCenter()
-  store.applyZoom(-100, center.x, center.y)
-}
-
-function zoomOut() {
-  const center = store.viewportScreenCenter()
-  store.applyZoom(100, center.x, center.y)
-}
-
-const ZOOM_PRESETS = [
-  { level: 0.5, label: () => commands.value.zoomTo50 },
-  {
-    level: 1,
-    label: () => commands.value.zoomTo100,
-    shortcut: appMenuShortcutLabel('view.zoom100')
-  },
-  { level: 2, label: () => commands.value.zoomTo200 }
-]
-
-function isActivePreset(level: number) {
-  return Math.abs(store.state.zoom - level) < 0.005
-}
-
-watch(open, (v) => {
-  if (!v) editing.value = false
-})
+const { separator } = useMenuUI()
+const rowClass = menuItem({ justify: 'start', class: 'relative pl-7' })
 </script>
 
 <template>
-  <DropdownMenuRoot v-model:open="open">
-    <DropdownMenuTrigger as-child>
+  <ButtonMenu :ui="{ content: 'min-w-52' }">
+    <template #trigger>
       <button
         data-test-id="zoom-dropdown-trigger"
-        class="ml-auto shrink-0 cursor-pointer rounded-md px-1 py-0.5 font-mono text-[11px] text-muted tabular-nums transition-colors hover:bg-(--pill-hover-bg) hover:text-surface"
+        class="ml-auto shrink-0 cursor-pointer rounded-md px-1 py-0.5 font-mono text-2xs text-muted tabular-nums transition-colors hover:bg-(--pill-hover-bg) hover:text-surface"
       >
-        {{ zoomPercent() }}%
+        {{ percent }}%
       </button>
-    </DropdownMenuTrigger>
-
-    <DropdownMenuPortal>
-      <DropdownMenuContent
-        side="bottom"
-        :side-offset="4"
-        align="end"
-        :class="menuCls.content"
-        @escape-key-down="cancelInput"
+    </template>
+    <ZoomLevelField :percent="percent" @zoom="store.zoomToLevel" />
+    <template v-for="rows in [zooms, options]" :key="rows[0].id">
+      <DropdownMenuSeparator :class="separator" />
+      <DropdownMenuItem
+        v-for="row in rows"
+        :key="row.id"
+        :disabled="row.disabled"
+        :class="rowClass"
+        @select="rows === options ? turn(row, $event) : row.run()"
       >
-        <div class="px-1 py-1">
-          <input
-            v-if="editing"
-            ref="inputRef"
-            v-model="inputValue"
-            data-test-id="zoom-input"
-            class="w-full rounded border border-accent bg-input px-2 py-1 text-xs text-surface outline-none"
-            @blur="commitInput"
-            @keydown.enter="commitInput"
-            @keydown.escape.stop="cancelInput"
-          />
-          <button
-            v-else
-            data-test-id="zoom-input-trigger"
-            class="w-full cursor-pointer rounded border border-border bg-input px-2 py-1 text-left text-xs text-surface hover:border-muted"
-            @click="startEditing"
-          >
-            {{ zoomPercent() }}%
-          </button>
-        </div>
-
-        <DropdownMenuSeparator :class="menuCls.separator" />
-
-        <DropdownMenuItem :class="itemCls" @select="zoomIn">
-          <span class="flex-1">{{ menuText.zoomIn }}</span>
-          <AppShortcutText>{{ appMenuShortcutLabel('zoom-in') }}</AppShortcutText>
-        </DropdownMenuItem>
-        <DropdownMenuItem :class="itemCls" @select="zoomOut">
-          <span class="flex-1">{{ menuText.zoomOut }}</span>
-          <AppShortcutText>{{ appMenuShortcutLabel('zoom-out') }}</AppShortcutText>
-        </DropdownMenuItem>
-        <DropdownMenuItem :class="itemCls" @select="getCommand('view.zoomFit').run()">
-          <span class="flex-1">{{ commands.zoomToFit }}</span>
-          <AppShortcutText>{{ appMenuShortcutLabel('view.zoomFit') }}</AppShortcutText>
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          :class="itemCls"
-          :disabled="!zoomSelection.enabled.value"
-          @select="zoomSelection.run()"
-        >
-          <span class="flex-1">{{ commands.zoomToSelection }}</span>
-          <AppShortcutText>{{ appMenuShortcutLabel('view.zoomSelection') }}</AppShortcutText>
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          v-for="preset in ZOOM_PRESETS"
-          :key="preset.level"
-          :class="itemCls"
-          @select="store.zoomToLevel(preset.level)"
-        >
-          <icon-hugeicons-check
-            v-if="isActivePreset(preset.level)"
-            class="absolute left-2 size-3.5"
-          />
-          <span class="flex-1">{{ preset.label() }}</span>
-          <AppShortcutText v-if="preset.shortcut">{{ preset.shortcut }}</AppShortcutText>
-        </DropdownMenuItem>
-
-        <DropdownMenuSeparator :class="menuCls.separator" />
-
-        <DropdownMenuItem :class="itemCls" @select.prevent="togglePixelGrid">
-          <icon-hugeicons-check
-            v-if="store.state.showPixelGrid !== false"
-            class="absolute left-2 size-3.5"
-          />
-          <span class="flex-1">{{ menuText.pixelGrid }}</span>
-          <AppShortcutText>{{ appMenuShortcutLabel('view-pixel-grid') }}</AppShortcutText>
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          :class="itemCls"
-          @select.prevent="
-            setSnappingPreference('pixelGrid', !store.state.snappingPreferences.pixelGrid)
-          "
-        >
-          <icon-hugeicons-check
-            v-if="store.state.snappingPreferences.pixelGrid"
-            class="absolute left-2 size-3.5"
-          />
-          <span class="flex-1">{{ menuText.snapToPixelGrid }}</span>
-          <AppShortcutText>{{ appMenuShortcutLabel('snap-pixel-grid') }}</AppShortcutText>
-        </DropdownMenuItem>
-        <DropdownMenuItem :class="itemCls" @select.prevent="toggleRulers">
-          <icon-hugeicons-check v-if="store.state.showRulers" class="absolute left-2 size-3.5" />
-          <span class="flex-1">{{ panels.rulers }}</span>
-          <AppShortcutText>{{ appMenuShortcutLabel('view-rulers') }}</AppShortcutText>
-        </DropdownMenuItem>
-        <DropdownMenuItem :class="itemCls" @select.prevent="toggleRemoteCursors">
-          <icon-hugeicons-check
-            v-if="store.state.showRemoteCursors"
-            class="absolute left-2 size-3.5"
-          />
-          <span class="flex-1">{{ panels.multiplayerCursors }}</span>
-          <AppShortcutText>{{ appMenuShortcutLabel('view-multiplayer-cursors') }}</AppShortcutText>
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          :class="itemCls"
-          @select.prevent="setDesignIssuesOnCanvas(!appPreferences.designCheck.showOnCanvas)"
-        >
-          <icon-hugeicons-check
-            v-if="appPreferences.designCheck.showOnCanvas"
-            class="absolute left-2 size-3.5"
-          />
-          <span class="flex-1">{{ menuText.designIssues }}</span>
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenuPortal>
-  </DropdownMenuRoot>
+        <icon-hugeicons-check v-if="row.checked" class="absolute left-2 size-3.5" />
+        <span class="flex-1">{{ row.label }}</span>
+        <AppShortcutText v-if="appMenuShortcutLabel(row.id)">
+          {{ appMenuShortcutLabel(row.id) }}
+        </AppShortcutText>
+      </DropdownMenuItem>
+    </template>
+  </ButtonMenu>
 </template>

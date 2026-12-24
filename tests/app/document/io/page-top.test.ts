@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { createEditor } from '@kalka/core/editor'
 
-import { fitPageTop } from '@/app/document/io/browser'
+import { fitPageTop } from '@/app/document/io/viewport'
 
 /** A 1440-wide page in a 1200 × 800 view. */
 function pageOf(height: number) {
@@ -24,8 +24,8 @@ test('opens a long page on its first screen, its width across the view', () => {
     {
       graph: editor.graph,
       state: editor.state,
-      zoomToBounds: (minX, minY, maxX, maxY) => {
-        calls.push([minX, minY, maxX, maxY])
+      zoomToBounds: ({ x, y, width, height }) => {
+        calls.push([x, y, width, height])
       }
     },
     view
@@ -53,8 +53,8 @@ test('fits a page shorter than the view whole', () => {
     {
       graph: editor.graph,
       state: editor.state,
-      zoomToBounds: (minX, minY, maxX, maxY) => {
-        calls.push([minX, minY, maxX, maxY])
+      zoomToBounds: ({ x, y, width, height }) => {
+        calls.push([x, y, width, height])
       }
     },
     { width: 1200, height: 800 }

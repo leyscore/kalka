@@ -1,112 +1,111 @@
 import { canCreateSlot, slotOwner, slotPropertyId } from '@kalka/scene-graph'
-import type { ComponentPropertyDefinition, SceneNode, SlotPropertyPatch } from '@kalka/scene-graph'
+import type { SceneGraph, SceneNode, SlotPropertyPatch } from '@kalka/scene-graph'
 
+import { slotInstanceOptions, type SlotInstanceOption } from '#vue/controls/slots/instance'
 import { useEditor } from '#vue/editor/context'
 import { useSceneComputed } from '#vue/internal/scene-computed/use'
+import { singleSelection } from '#vue/internal/single-selection'
 
-import { slotInstanceOptions, type SlotInstanceOption } from './instance'
-
-/** A slot property as its main component defines it. */
+/** What the panel edits about a slot inside a main component. */
 export interface SlotDefinitionControl {
   id: string
   name: string
   description: string
+  /** How many layers it takes, where that is limited. */
   minChildren?: number
   maxChildren?: number
-  preferredOnly: boolean
-  /** Components the slot prefers, resolved from the definition's preferred values. */
+  /** The components it recommends, and whether it takes nothing else. */
   preferred: SlotInstanceOption[]
+  preferredOnly: boolean
 }
 
-/** The value a preferred-components list stores for a component: its key, else its id. */
-function preferredValue(component: SceneNode): string {
-  return component.componentKey ?? component.id
+interface SlotSelection {
+  /** The main component that has the slots. */
+  owner: SceneNode
+  /** The selected frame inside it: a slot, or a frame that can become one. */
+  frame?: SceneNode
+  /** The slot that the frame is. */
+  slotId?: string
 }
 
-/**
- * Slot properties of the selected main component or slot frame, with the actions that
- * create, configure, and remove them.
- */
+function slotSelection(graph: SceneGraph, layer: SceneNode): SlotSelection | null {
+  if (layer.type === 'COMPONENT') return { owner: layer }
+  const owner = slotOwner(graph, layer)
+  const slotId = slotPropertyId(layer)
+  if (!owner || !(slotId || canCreateSlot(graph, layer))) return null
+  return { owner, frame: layer, slotId }
+}
+
+/** The slots of the selected main component, or the selected slot frame, and their settings. */
 export function useSlotAuthoring() {
   const editor = useEditor()
-  const target = useSceneComputed(() => {
-    const nodes = editor.getSelectedNodes()
-    if (nodes.length !== 1) return undefined
-    const [node] = nodes
-    if (node.type === 'COMPONENT') return { owner: node, frame: undefined, propertyId: undefined }
-    const owner = slotOwner(editor.graph, node)
-    if (!owner) return undefined
-    const propertyId = slotPropertyId(node)
-    if (!propertyId && !canCreateSlot(editor.graph, node)) return undefined
-    return { owner, frame: node, propertyId }
+  const selected = useSceneComputed(() => {
+    const layer = singleSelection(editor)
+    return layer ? slotSelection(editor.graph, layer) : null
   })
-  const slots = useSceneComputed<SlotDefinitionControl[]>(() => {
-    const current = target.value
-    if (!current) return []
-    return current.owner.componentPropertyDefinitions
-      .filter((definition) => definition.type === 'SLOT')
-      .filter((definition) => !current.frame || definition.id === current.propertyId)
+  const canCreate = useSceneComputed(() => !!selected.value?.frame && !selected.value.slotId)
+
+  const slots = useSceneComputed((): SlotDefinitionControl[] => {
+    if (!selected.value) return []
+    const { owner, frame, slotId } = selected.value
+    return owner.componentPropertyDefinitions
+      .filter(({ type, id }) => type === 'SLOT' && (!frame || id === slotId))
       .map((definition) => {
-        const values = new Set(definition.preferredValues)
+        const { id, name, description = '', preferredValues = [], slotSettings } = definition
+        // Listing every component of the document is only worth it for a slot that prefers some.
+        const choices = preferredValues.length ? slotInstanceOptions(editor.graph, definition) : []
         return {
-          id: definition.id,
-          name: definition.name,
-          description: definition.description ?? '',
-          minChildren: definition.slotSettings?.minChildren,
-          maxChildren: definition.slotSettings?.maxChildren,
-          preferredOnly: definition.slotSettings?.allowPreferredValuesOnly ?? false,
-          preferred: slotInstanceOptions(editor.graph, definition).filter(
-            (option) => option.preferred && values.size > 0
-          )
+          id,
+          name,
+          description,
+          minChildren: slotSettings?.minChildren,
+          maxChildren: slotSettings?.maxChildren,
+          preferred: choices.filter(({ preferred }) => preferred),
+          preferredOnly: slotSettings?.allowPreferredValuesOnly ?? false
         }
       })
   })
-  /** Whether the selection is a frame that can become a slot. */
-  const canCreate = useSceneComputed(() => !!target.value?.frame && !target.value.propertyId)
-  const active = useSceneComputed(() => slots.value.length > 0 || canCreate.value)
 
-  function update(propertyId: string, patch: SlotPropertyPatch) {
-    const owner = target.value?.owner
-    if (owner) editor.updateSlot(owner.id, propertyId, patch)
-  }
+  const findDefinition = (propertyId: string) =>
+    selected.value?.owner.componentPropertyDefinitions.find(({ id }) => id === propertyId)
 
-  function definition(propertyId: string): ComponentPropertyDefinition | undefined {
-    return target.value?.owner.componentPropertyDefinitions.find((item) => item.id === propertyId)
-  }
-
-  /** Components that can be marked preferred, the slot's current choices first. */
-  function options(propertyId: string): SlotInstanceOption[] {
-    const found = definition(propertyId)
-    return found ? slotInstanceOptions(editor.graph, found) : []
-  }
-
-  function setPreferred(propertyId: string, componentId: string, preferred: boolean) {
-    const found = definition(propertyId)
-    const component = editor.graph.getNode(componentId)
-    if (!found || !component) return
-    const keys = new Set([component.id, component.componentKey, component.sourceLibraryKey])
-    const rest = (found.preferredValues ?? []).filter((value) => !keys.has(value))
-    update(propertyId, {
-      preferredValues: preferred ? [...rest, preferredValue(component)] : rest
-    })
+  function update(propertyId: string, patch: SlotPropertyPatch): void {
+    if (selected.value) editor.updateSlot(selected.value.owner.id, propertyId, patch)
   }
 
   return {
-    active,
+    active: useSceneComputed(() => canCreate.value || slots.value.length > 0),
+    /** Whether the selected frame is not a slot yet and can become one. */
     canCreate,
     slots,
-    options,
+    /** The components a slot can recommend. */
+    options: (propertyId: string): SlotInstanceOption[] => {
+      const definition = findDefinition(propertyId)
+      return definition ? slotInstanceOptions(editor.graph, definition) : []
+    },
+
     create: () => editor.createSlot(),
+    remove: (propertyId: string): void => {
+      if (selected.value) editor.removeSlot(selected.value.owner.id, propertyId)
+    },
     rename: (propertyId: string, name: string) => update(propertyId, { name }),
     describe: (propertyId: string, description: string) => update(propertyId, { description }),
-    setLimits: (propertyId: string, limits: { minChildren?: number; maxChildren?: number }) =>
-      update(propertyId, { slotSettings: limits }),
-    setPreferredOnly: (propertyId: string, value: boolean) =>
-      update(propertyId, { slotSettings: { allowPreferredValuesOnly: value } }),
-    setPreferred,
-    remove: (propertyId: string) => {
-      const owner = target.value?.owner
-      if (owner) editor.removeSlot(owner.id, propertyId)
+    setLimits: (
+      propertyId: string,
+      slotSettings: Pick<SlotDefinitionControl, 'minChildren' | 'maxChildren'>
+    ) => update(propertyId, { slotSettings }),
+    setPreferredOnly: (propertyId: string, allowPreferredValuesOnly: boolean) =>
+      update(propertyId, { slotSettings: { allowPreferredValuesOnly } }),
+    setPreferred: (propertyId: string, componentId: string, preferred: boolean): void => {
+      const definition = findDefinition(propertyId)
+      const component = editor.graph.getNode(componentId)
+      if (!definition || !component) return
+      const { id, componentKey, sourceLibraryKey } = component
+      // An imported file may name the component by any of the three.
+      const names = new Set([id, componentKey, sourceLibraryKey])
+      const others = (definition.preferredValues ?? []).filter((value) => !names.has(value))
+      const preferredValues = preferred ? [...others, componentKey ?? id] : others
+      update(propertyId, { preferredValues })
     }
   }
 }

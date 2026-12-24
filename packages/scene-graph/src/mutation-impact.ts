@@ -1,24 +1,9 @@
-import { uniq } from 'es-toolkit/array'
+import { uniq } from 'es-toolkit'
 
 import type { SceneGraph } from './index'
 
-export interface SceneMutationImpact {
-  changedNodeIds: Set<string>
-  previousParentIds: Set<string>
-  currentParentIds: Set<string>
-  createdNodeIds: Set<string>
-  deletedNodeIds: Set<string>
-}
-
-export function createSceneMutationImpact(): SceneMutationImpact {
-  return {
-    changedNodeIds: new Set(),
-    previousParentIds: new Set(),
-    currentParentIds: new Set(),
-    createdNodeIds: new Set(),
-    deletedNodeIds: new Set()
-  }
-}
+/** The layers that edits touched, and the parents that lost or gained one of them. */
+export type SceneMutationImpact = ReturnType<typeof createSceneMutationImpact>
 
 export type MutationImpactListener = (impact: SceneMutationImpact) => void
 
@@ -27,59 +12,72 @@ export interface CollectedSceneMutation<T> {
   impact: SceneMutationImpact
 }
 
-/** Records into `impact` the nodes and parent containers the graph's edits touch, until unbound. */
+export function createSceneMutationImpact() {
+  const none = () => new Set<string>()
+  return {
+    changedNodeIds: none(),
+    previousParentIds: none(),
+    currentParentIds: none(),
+    createdNodeIds: none(),
+    deletedNodeIds: none()
+  }
+}
+
+/**
+ * Notes in `impact` every edit of the graph that `shouldRecord` lets through, until the returned
+ * function is called.
+ */
 export function recordSceneMutations(
   graph: SceneGraph,
   impact: SceneMutationImpact,
   shouldRecord: () => boolean = () => true
 ): () => void {
+  /** Notes a layer that changed, and the parents it left and joined, if any. */
+  const note = (id: string, left?: string | null, joined?: string | null) => {
+    impact.changedNodeIds.add(id)
+    if (left) impact.previousParentIds.add(left)
+    if (joined) impact.currentParentIds.add(joined)
+  }
   return graph.onNodeEvents({
-    created: (node) => {
-      if (!shouldRecord()) return
-      impact.createdNodeIds.add(node.id)
-      impact.changedNodeIds.add(node.id)
-      if (node.parentId) impact.currentParentIds.add(node.parentId)
-    },
     updated: (id) => {
-      if (shouldRecord()) impact.changedNodeIds.add(id)
+      if (shouldRecord()) note(id)
+    },
+    created: ({ id, parentId }) => {
+      if (!shouldRecord()) return
+      note(id, null, parentId)
+      impact.createdNodeIds.add(id)
     },
     deleted: (id, parentId) => {
       if (!shouldRecord()) return
-      if (parentId) impact.previousParentIds.add(parentId)
+      note(id, parentId)
       impact.deletedNodeIds.add(id)
-      impact.changedNodeIds.add(id)
     },
-    reparented: (nodeId, oldParentId, newParentId) => {
-      if (!shouldRecord()) return
-      impact.changedNodeIds.add(nodeId)
-      if (oldParentId) impact.previousParentIds.add(oldParentId)
-      impact.currentParentIds.add(newParentId)
+    reparented: (id, left, joined) => {
+      if (shouldRecord()) note(id, left, joined)
     },
-    reordered: (nodeId, parentId, _index, previousParentId) => {
-      if (!shouldRecord()) return
-      impact.changedNodeIds.add(nodeId)
-      if (previousParentId && previousParentId !== parentId) {
-        impact.previousParentIds.add(previousParentId)
-      }
-      impact.currentParentIds.add(parentId)
+    reordered: (id, parentId, _index, left) => {
+      if (shouldRecord()) note(id, left === parentId ? null : left, parentId)
     }
   })
 }
 
-/** Collects the actual graph nodes and parent containers touched by an operation. */
+/** Runs an operation and tells what it touched, whether or not it says so itself. */
 export async function collectSceneMutation<T>(
   graph: SceneGraph,
   operation: () => T | Promise<T>
 ): Promise<CollectedSceneMutation<T>> {
   const impact = createSceneMutationImpact()
-  const unbind = recordSceneMutations(graph, impact)
+  const stop = recordSceneMutations(graph, impact)
   try {
-    return { result: await operation(), impact }
+    const result = await operation()
+    return { result, impact }
   } finally {
-    unbind()
+    stop()
   }
 }
 
+/** Every layer whose layout an edit can have moved. */
 export function mutationLayoutScopeIds(impact: SceneMutationImpact): string[] {
-  return uniq([...impact.changedNodeIds, ...impact.previousParentIds, ...impact.currentParentIds])
+  const { changedNodeIds, previousParentIds, currentParentIds } = impact
+  return uniq([...changedNodeIds, ...previousParentIds, ...currentParentIds])
 }

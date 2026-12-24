@@ -1,3 +1,4 @@
+import { pick } from 'es-toolkit'
 import * as v from 'valibot'
 
 import {
@@ -8,112 +9,68 @@ import {
   type EffectBindingProperty
 } from '@kalka/scene-graph'
 import { WHITE } from '@kalka/scene-graph/constants'
-import type { Vector } from '@kalka/scene-graph/primitives'
 
 import { TRANSPARENT } from '#core/constants'
 
-const BLEND_MODE_KEYS = {
-  NORMAL: true,
-  DARKEN: true,
-  MULTIPLY: true,
-  COLOR_BURN: true,
-  LIGHTEN: true,
-  SCREEN: true,
-  COLOR_DODGE: true,
-  OVERLAY: true,
-  SOFT_LIGHT: true,
-  HARD_LIGHT: true,
-  DIFFERENCE: true,
-  EXCLUSION: true,
-  HUE: true,
-  SATURATION: true,
-  COLOR: true,
-  LUMINOSITY: true,
-  PASS_THROUGH: true
-} satisfies Record<BlendMode, true>
+import { PAINT_BLEND_MODES } from './blend-modes'
 
-const BLEND_MODES = Object.keys(BLEND_MODE_KEYS) as BlendMode[]
+/** `PASS_THROUGH` is for layers, but Figma takes it on effects too. */
+const BLEND_MODES: BlendMode[] = [...PAINT_BLEND_MODES, 'PASS_THROUGH']
 
 /** Effect kinds Figma's plugin API accepts that Kalka does not model yet. */
-const UNSUPPORTED_EFFECT_TYPES = new Set(['SHADER'])
+const UNSUPPORTED_EFFECT_TYPES: ReadonlySet<unknown> = new Set(['SHADER'])
 
-// Figma rejects Infinity as well as NaN ("Number must be finite").
+// Infinity is a number for valibot, but not for Figma.
 const finite = v.pipe(v.number(), v.finite())
-const unit = v.pipe(finite, v.minValue(0), v.maxValue(1))
 const nonNegative = v.pipe(finite, v.minValue(0))
+const unit = v.pipe(nonNegative, v.maxValue(1))
 
 const color = v.strictObject({ r: unit, g: unit, b: unit, a: unit })
-const vector = v.strictObject({ x: finite, y: finite })
-const alias = v.object({ type: v.literal('VARIABLE_ALIAS'), id: v.string() })
+const point = v.strictObject({ x: finite, y: finite })
+const blendMode = v.picklist(BLEND_MODES)
+
+const alias = v.optional(v.object({ type: v.literal('VARIABLE_ALIAS'), id: v.string() }))
 // A shadow binds its colour, blur, spread and offsets; a blur only its radius.
 const boundVariables = v.optional(
-  v.strictObject({
-    color: v.optional(alias),
-    radius: v.optional(alias),
-    spread: v.optional(alias),
-    offsetX: v.optional(alias),
-    offsetY: v.optional(alias)
-  })
+  v.strictObject({ color: alias, radius: alias, spread: alias, offsetX: alias, offsetY: alias })
 )
 
-const shadowEntries = {
-  color,
-  offset: vector,
-  radius: nonNegative,
-  spread: v.optional(finite),
-  visible: v.boolean(),
-  blendMode: v.picklist(BLEND_MODES),
-  boundVariables
+/** An effect's shape: its own fields, and what Figma puts on every effect. */
+function shape<
+  const Type extends string,
+  const Fields extends v.ObjectEntries = Record<never, never>
+>(types: readonly [Type, ...Type[]], fields: Fields) {
+  const type = v.picklist(types)
+  return v.strictObject({ type, ...fields, visible: v.boolean(), boundVariables })
 }
 
+const cast = { color, offset: point, radius: nonNegative, spread: v.optional(finite), blendMode }
+const ramp = { startRadius: v.optional(nonNegative), startOffset: v.optional(point) }
+const grain = { noiseSize: nonNegative, density: unit, blendMode: v.optional(blendMode) }
+const light = { lightIntensity: unit, lightAngle: finite, refraction: unit, dispersion: unit }
+
 const effectSchema = v.variant('type', [
-  v.strictObject({
-    type: v.literal('DROP_SHADOW'),
-    ...shadowEntries,
-    showShadowBehindNode: v.optional(v.boolean())
-  }),
-  v.strictObject({ type: v.literal('INNER_SHADOW'), ...shadowEntries }),
-  v.strictObject({
-    type: v.picklist(['LAYER_BLUR', 'BACKGROUND_BLUR']),
+  shape(['DROP_SHADOW'], { ...cast, showShadowBehindNode: v.optional(v.boolean()) }),
+  shape(['INNER_SHADOW'], cast),
+  shape(['LAYER_BLUR', 'BACKGROUND_BLUR'], {
     radius: nonNegative,
-    visible: v.boolean(),
     blurType: v.optional(v.picklist(['NORMAL', 'PROGRESSIVE']), 'NORMAL'),
-    startRadius: v.optional(nonNegative),
-    startOffset: v.optional(vector),
-    endOffset: v.optional(vector),
-    boundVariables
+    ...ramp,
+    endOffset: v.optional(point)
   }),
-  v.strictObject({
-    type: v.literal('NOISE'),
+  shape(['NOISE'], {
     noiseType: v.picklist(['MONOTONE', 'DUOTONE', 'MULTITONE']),
     color,
+    ...grain,
     secondaryColor: v.optional(color),
-    opacity: v.optional(unit),
-    visible: v.boolean(),
-    blendMode: v.optional(v.picklist(BLEND_MODES)),
-    noiseSize: nonNegative,
-    density: unit,
-    boundVariables
+    opacity: v.optional(unit)
   }),
-  v.strictObject({
-    type: v.literal('TEXTURE'),
-    visible: v.boolean(),
+  shape(['TEXTURE'], {
     noiseSize: nonNegative,
-    radius: nonNegative,
     clipToShape: v.boolean(),
-    boundVariables
+    radius: nonNegative
   }),
-  v.strictObject({
-    type: v.literal('GLASS'),
-    visible: v.boolean(),
-    lightIntensity: unit,
-    lightAngle: finite,
-    refraction: unit,
-    depth: nonNegative,
-    dispersion: unit,
-    radius: nonNegative,
-    boundVariables
-  })
+  shape(['GLASS'], { ...light, depth: nonNegative, radius: nonNegative })
 ])
 
 const effectsSchema = v.array(effectSchema)
@@ -121,171 +78,97 @@ const effectsSchema = v.array(effectSchema)
 /** An effect as a script writes it, checked: optional parts not yet filled in. */
 type ParsedEffect = v.InferOutput<typeof effectSchema>
 
-type ParsedOf<T extends ParsedEffect['type']> = Extract<ParsedEffect, { type: T }>
+type ParsedOf<Type extends ParsedEffect['type'], Effects = ParsedEffect> = Effects extends {
+  type: infer Types
+}
+  ? Type extends Types
+    ? Effects
+    : never
+  : never
 type FigmaColor = ParsedOf<'NOISE'>['color']
 
-interface FigmaBlur {
-  type: 'LAYER_BLUR' | 'BACKGROUND_BLUR'
-  radius: number
-  visible: boolean
-  boundVariables?: { radius?: { type: 'VARIABLE_ALIAS'; id: string } }
-}
-
-interface FigmaNoise {
-  type: 'NOISE'
-  color: FigmaColor
-  visible: boolean
+type FigmaBlur = Pick<ParsedOf<'LAYER_BLUR'>, 'type' | 'radius' | 'visible' | 'boundVariables'>
+type FigmaNoise = Omit<ParsedOf<'NOISE'>, 'noiseType' | 'secondaryColor' | 'opacity'> & {
   blendMode: BlendMode
-  noiseSize: number
-  density: number
-  boundVariables?: Record<string, never>
-}
-
-/** An effect as Figma's plugin API reads it (`Effect` in `@figma/plugin-typings`). */
-export type FigmaEffect =
-  | ParsedOf<'DROP_SHADOW'>
-  | ParsedOf<'INNER_SHADOW'>
-  | (FigmaBlur & { blurType: 'NORMAL' })
-  | (FigmaBlur & {
-      blurType: 'PROGRESSIVE'
-      startRadius: number
-      startOffset: Vector
-      endOffset: Vector
-    })
-  | (FigmaNoise & { noiseType: 'MONOTONE' })
-  | (FigmaNoise & { noiseType: 'DUOTONE'; secondaryColor: FigmaColor })
-  | (FigmaNoise & { noiseType: 'MULTITONE'; opacity: number })
-  | {
-      type: 'TEXTURE'
-      visible: boolean
-      noiseSize: number
-      radius: number
-      clipToShape: boolean
-      boundVariables?: Record<string, never>
-    }
-  | {
-      type: 'GLASS'
-      visible: boolean
-      lightIntensity: number
-      lightAngle: number
-      refraction: number
-      depth: number
-      dispersion: number
-      radius: number
-      boundVariables?: Record<string, never>
-    }
-
-function issuePath(issue: v.BaseIssue<unknown>): string {
-  return (issue.path ?? [])
-    .map((item) => (typeof item.key === 'number' ? `[${item.key}]` : `.${String(item.key)}`))
-    .join('')
-}
-
-function unsupportedEffect(value: unknown): string | null {
-  if (!Array.isArray(value)) return null
-  for (const [index, effect] of value.entries()) {
-    const type: unknown = v.is(v.object({ type: v.unknown() }), effect) ? effect.type : undefined
-    if (typeof type === 'string' && UNSUPPORTED_EFFECT_TYPES.has(type)) {
-      return `${type} effects are not supported at [${index}].type`
-    }
-  }
-  return null
 }
 
 /**
- * Check `value` against Figma's effect shapes and convert it to scene effects.
- * Throws with the first problem, as Figma's `effects` setter does.
+ * An effect as Figma's plugin API reads it (`Effect` in `@figma/plugin-typings`): what a script
+ * may write, with the optional parts filled in and only those its kind has.
  */
+export type FigmaEffect =
+  | ParsedOf<'DROP_SHADOW' | 'INNER_SHADOW' | 'TEXTURE' | 'GLASS'>
+  | (FigmaBlur & ({ blurType: 'NORMAL' } | ReturnType<typeof progression>))
+  | (FigmaNoise &
+      (
+        | { noiseType: 'MONOTONE' }
+        | { noiseType: 'DUOTONE'; secondaryColor: FigmaColor }
+        | { noiseType: 'MULTITONE'; opacity: number }
+      ))
+
+type Checked = { effects: Effect[] } | { problem: string }
+
+/** Checks a script's effects against Figma's shapes and turns them into the document's. */
+function check(value: unknown): Checked {
+  const effects: ReadonlyArray<{ type?: unknown } | null> = Array.isArray(value) ? value : []
+  for (const [at, effect] of effects.entries()) {
+    if (!UNSUPPORTED_EFFECT_TYPES.has(effect?.type)) continue
+    return { problem: `${String(effect?.type)} effects are not supported at [${at}].type` }
+  }
+  const { success, output, issues } = v.safeParse(effectsSchema, value)
+  if (success) return { effects: output.map(toSceneEffect) }
+  const [{ message, path = [] }] = issues
+  const place = path.map(({ key }) => (typeof key === 'number' ? `[${key}]` : `.${String(key)}`))
+  return { problem: `${message} at ${place.join('') || 'effects'}` }
+}
+
+/** A script's effects as the document's, or the first problem, as Figma's setter throws it. */
 export function parseFigmaEffects(value: unknown): Effect[] {
-  const unsupported = unsupportedEffect(value)
-  if (unsupported) throw new Error(`Property "effects" failed validation: ${unsupported}`)
-  const result = v.safeParse(effectsSchema, value)
-  if (!result.success) {
-    const [issue] = result.issues
-    throw new Error(
-      `Property "effects" failed validation: ${issue.message} at ${issuePath(issue) || 'effects'}`
-    )
-  }
-  return result.output.map(toSceneEffect)
+  const checked = check(value)
+  if ('effects' in checked) return checked.effects
+  throw new Error(`Property "effects" failed validation: ${checked.problem}`)
 }
 
-/** `value` as scene effects when it holds valid Figma effects, or null. */
+/** As `parseFigmaEffects`, with null for effects Figma would refuse. */
 export function tryParseFigmaEffects(value: unknown): Effect[] | null {
-  if (unsupportedEffect(value)) return null
-  const result = v.safeParse(effectsSchema, value)
-  return result.success ? result.output.map(toSceneEffect) : null
+  const checked = check(value)
+  return 'effects' in checked ? checked.effects : null
 }
 
-function toSceneEffect(effect: ParsedEffect): Effect {
-  if (effect.type === 'DROP_SHADOW' || effect.type === 'INNER_SHADOW') {
-    return {
-      type: effect.type,
-      color: { ...effect.color },
-      offset: { ...effect.offset },
-      radius: effect.radius,
-      spread: effect.spread ?? 0,
-      visible: effect.visible,
-      // Figma accepts PASS_THROUGH on shadows but stores NORMAL; it is a layer blend mode.
-      blendMode: effect.blendMode === 'PASS_THROUGH' ? 'NORMAL' : effect.blendMode,
-      ...(effect.type === 'DROP_SHADOW' && effect.showShadowBehindNode !== undefined
-        ? { showShadowBehindNode: effect.showShadowBehindNode }
-        : {})
-    }
-  }
-  const base = {
-    color: { ...TRANSPARENT },
-    offset: { x: 0, y: 0 },
-    radius: 0,
-    spread: 0,
-    visible: effect.visible
-  }
-  if (effect.type === 'NOISE') {
-    const noise: Effect = {
-      ...base,
-      type: 'NOISE',
-      color: { ...effect.color },
-      blendMode: effect.blendMode ?? 'NORMAL',
-      noiseType: effect.noiseType,
-      noiseSize: effect.noiseSize,
-      density: effect.density
-    }
-    if (effect.secondaryColor) noise.secondaryColor = { ...effect.secondaryColor }
-    if (effect.opacity !== undefined) noise.opacity = effect.opacity
-    return noise
-  }
-  if (effect.type === 'TEXTURE') {
-    const { noiseSize, radius, clipToShape } = effect
-    return { ...base, type: 'TEXTURE', noiseSize, radius, clipToShape }
-  }
-  if (effect.type === 'GLASS') {
-    const { lightIntensity, lightAngle, refraction, depth, dispersion, radius } = effect
-    return {
-      ...base,
-      type: 'GLASS',
-      radius,
-      lightIntensity,
-      lightAngle,
-      refraction,
-      depth,
-      dispersion
-    }
-  }
-  const blur: Effect = { ...base, type: effect.type, radius: effect.radius }
-  if (effect.blurType !== 'PROGRESSIVE') return blur
-  return { ...blur, ...progressiveBlurFields(effect) }
+/** What every effect holds in a document, for the kinds whose Figma shape leaves some of it out. */
+const blank = ({ type, visible }: ParsedEffect): Effect => {
+  const nowhere = { offset: { x: 0, y: 0 }, radius: 0, spread: 0 }
+  return { type, color: { ...TRANSPARENT }, ...nowhere, visible }
+}
+
+/** The parsed shapes are copies already, so their colours and offsets can be kept as they are. */
+function toSceneEffect(written: ParsedEffect): Effect {
+  const { boundVariables: _bindings, ...parsed } = written
+  const effect: Effect = { ...blank(written), ...parsed }
+  if ('blurType' in parsed) return withSettledBlur(effect)
+  // Pass through only means something for a whole layer. Figma takes it on a shadow and reads it
+  // back as normal.
+  if (isShadow(effect) && effect.blendMode === 'PASS_THROUGH') effect.blendMode = 'NORMAL'
+  if (effect.type === 'NOISE') effect.blendMode ??= 'NORMAL'
+  return effect
+}
+
+const isShadow = ({ type }: Effect) => type === 'DROP_SHADOW' || type === 'INNER_SHADOW'
+
+/** A blur with only what its kind reads: a start and an end when progressive, neither when even. */
+function withSettledBlur(blur: Effect): Effect {
+  const { blurType, startRadius, startOffset, endOffset, ...even } = blur
+  return blurType === 'PROGRESSIVE' ? { ...even, ...progression(blur) } : even
 }
 
 /** A progressive blur's start and end, with Figma's defaults for what is left out. */
-function progressiveBlurFields(effect: {
-  startRadius?: number
-  startOffset?: Vector
-  endOffset?: Vector
-}) {
+function progression({ startRadius = 0, startOffset, endOffset }: Effect) {
+  const [top, bottom] = [0, 1].map((y) => ({ x: 0.5, y }))
   return {
     blurType: 'PROGRESSIVE' as const,
-    startRadius: effect.startRadius ?? 0,
-    startOffset: { ...(effect.startOffset ?? { x: 0.5, y: 0 }) },
-    endOffset: { ...(effect.endOffset ?? { x: 0.5, y: 1 }) }
+    startRadius,
+    startOffset: { ...top, ...startOffset },
+    endOffset: { ...bottom, ...endOffset }
   }
 }
 
@@ -297,112 +180,85 @@ export function effectBindings(
   bindings: Readonly<Record<string, string>>,
   index: number
 ): FigmaEffectBindings {
-  const result: FigmaEffectBindings = {}
-  for (const property of EFFECT_BINDING_PROPERTIES) {
-    const id = bindings[effectBindingField(index, property)]
-    if (id) result[property] = { type: 'VARIABLE_ALIAS', id }
-  }
-  return result
+  return eachPart((part) => {
+    const id = bindings[effectBindingField(index, part)]
+    return id ? { type: 'VARIABLE_ALIAS' as const, id } : undefined
+  })
 }
 
 /** The variable ids an effect read from a script binds, by part. */
 export function effectBindingIds(effect: unknown): Partial<Record<EffectBindingProperty, string>> {
-  const result = v.safeParse(v.object({ boundVariables }), effect)
-  if (!result.success || !result.output.boundVariables) return {}
-  const ids: Partial<Record<EffectBindingProperty, string>> = {}
-  for (const property of EFFECT_BINDING_PROPERTIES) {
-    const id = result.output.boundVariables[property]?.id
-    if (id) ids[property] = id
+  const { success, output } = v.safeParse(v.object({ boundVariables }), effect)
+  const aliases = success ? output.boundVariables : undefined
+  return eachPart((part) => aliases?.[part]?.id || undefined)
+}
+
+/** What `read` gives for each part of an effect a variable can drive, without the empty ones. */
+function eachPart<T>(read: (part: EffectBindingProperty) => T | undefined) {
+  const found: Partial<Record<EffectBindingProperty, T>> = {}
+  for (const part of EFFECT_BINDING_PROPERTIES) {
+    const value = read(part)
+    if (value !== undefined) found[part] = value
   }
-  return ids
+  return found
 }
 
-function toFigmaBlur(effect: Effect, bindings: FigmaEffectBindings): FigmaEffect {
-  const blur = {
-    // `.fig` files call a layer blur FOREGROUND_BLUR; the plugin API calls it LAYER_BLUR.
-    type: effect.type === 'BACKGROUND_BLUR' ? 'BACKGROUND_BLUR' : 'LAYER_BLUR',
-    visible: effect.visible,
-    radius: effect.radius,
-    boundVariables: bindings.radius ? { radius: bindings.radius } : {}
-  } as const
-  if (effect.blurType !== 'PROGRESSIVE') return { ...blur, blurType: 'NORMAL' }
-  return { ...blur, ...progressiveBlurFields(effect) }
-}
+type EffectReader = (effect: Effect, bindings: FigmaEffectBindings) => FigmaEffect
 
-function toFigmaNoise(effect: Effect): FigmaEffect {
-  const noise = {
-    type: 'NOISE',
-    visible: effect.visible,
-    color: { ...effect.color },
-    blendMode: effect.blendMode ?? 'NORMAL',
-    noiseSize: effect.noiseSize ?? 0.5,
-    density: effect.density ?? 0.5,
+const readBlur =
+  (type: FigmaBlur['type']): EffectReader =>
+  (effect, { radius: bound }) => {
+    const { visible, radius } = effect
+    const blur = { type, visible, radius, boundVariables: bound ? { radius: bound } : {} }
+    return effect.blurType === 'PROGRESSIVE'
+      ? { ...blur, ...progression(effect) }
+      : { ...blur, blurType: 'NORMAL' }
+  }
+
+const readShadow = (effect: Effect, boundVariables: FigmaEffectBindings) => ({
+  ...pick(effect, ['visible', 'radius']),
+  boundVariables,
+  ...structuredClone(pick(effect, ['color', 'offset', 'spread'])),
+  blendMode: effect.blendMode ?? 'NORMAL'
+})
+
+/** How Figma's `effects` getter shows each kind, with its defaults for what the file left out. */
+const READERS: Record<Effect['type'], EffectReader> = {
+  INNER_SHADOW: (effect, bindings) => ({ type: 'INNER_SHADOW', ...readShadow(effect, bindings) }),
+  // Unset, the shadow is drawn under the layer too.
+  DROP_SHADOW: (effect, bindings) => ({
+    type: 'DROP_SHADOW',
+    ...readShadow(effect, bindings),
+    showShadowBehindNode: effect.showShadowBehindNode ?? true
+  }),
+  BACKGROUND_BLUR: readBlur('BACKGROUND_BLUR'),
+  LAYER_BLUR: readBlur('LAYER_BLUR'),
+  // The name of the same blur in `.fig` files.
+  FOREGROUND_BLUR: readBlur('LAYER_BLUR'),
+  TEXTURE: ({ visible, radius, noiseSize = 0.5, clipToShape = true }) => ({
+    type: 'TEXTURE',
+    visible,
+    radius,
+    noiseSize,
+    clipToShape,
     boundVariables: {}
-  } as const
-  if (effect.noiseType === 'DUOTONE') {
-    const secondaryColor = { ...(effect.secondaryColor ?? WHITE) }
-    return { ...noise, noiseType: 'DUOTONE', secondaryColor }
-  }
-  if (effect.noiseType === 'MULTITONE')
-    return { ...noise, noiseType: 'MULTITONE', opacity: effect.opacity ?? 1 }
-  return { ...noise, noiseType: 'MONOTONE' }
-}
-
-function toFigmaGlass(effect: Effect): FigmaEffect {
-  return {
-    type: 'GLASS',
-    visible: effect.visible,
-    radius: effect.radius,
-    lightIntensity: effect.lightIntensity ?? 0.5,
-    lightAngle: effect.lightAngle ?? -45,
-    refraction: effect.refraction ?? 0.5,
-    depth: effect.depth ?? 20,
-    dispersion: effect.dispersion ?? 0,
-    boundVariables: {}
+  }),
+  GLASS: ({ visible, radius, ...glass }) => {
+    const { lightIntensity = 0.5, lightAngle = -45, refraction = 0.5 } = glass
+    const { depth = 20, dispersion = 0 } = glass
+    const light = { lightIntensity, lightAngle, refraction, dispersion }
+    return { type: 'GLASS', visible, radius, depth, ...light, boundVariables: {} }
+  },
+  NOISE: ({ visible, blendMode = 'NORMAL', noiseSize = 0.5, density = 0.5, ...grain }) => {
+    const { noiseType = 'MONOTONE', color, secondaryColor = WHITE, opacity = 1 } = grain
+    const noise = { type: 'NOISE' as const, visible, blendMode, noiseSize, density }
+    const shared = { ...noise, color: { ...color }, boundVariables: {} }
+    if (noiseType === 'MONOTONE') return { ...shared, noiseType }
+    if (noiseType === 'MULTITONE') return { ...shared, noiseType, opacity }
+    return { ...shared, noiseType, secondaryColor: { ...secondaryColor } }
   }
 }
 
-/** A scene effect in the shape Figma's `effects` getter returns. */
-export function toFigmaEffect(effect: Effect, bindings: FigmaEffectBindings = {}): FigmaEffect {
-  switch (effect.type) {
-    case 'LAYER_BLUR':
-    case 'FOREGROUND_BLUR':
-    case 'BACKGROUND_BLUR':
-      return toFigmaBlur(effect, bindings)
-    case 'NOISE':
-      return toFigmaNoise(effect)
-    case 'GLASS':
-      return toFigmaGlass(effect)
-    case 'TEXTURE':
-      return {
-        type: 'TEXTURE',
-        visible: effect.visible,
-        noiseSize: effect.noiseSize ?? 0.5,
-        radius: effect.radius,
-        clipToShape: effect.clipToShape ?? true,
-        boundVariables: {}
-      }
-    default:
-      return toFigmaShadow(effect, bindings)
-  }
-}
-
-function toFigmaShadow(effect: Effect, bindings: FigmaEffectBindings): FigmaEffect {
-  const shadow = {
-    visible: effect.visible,
-    radius: effect.radius,
-    boundVariables: bindings,
-    color: { ...effect.color },
-    offset: { ...effect.offset },
-    spread: effect.spread,
-    blendMode: effect.blendMode ?? 'NORMAL'
-  }
-  return effect.type === 'DROP_SHADOW'
-    ? {
-        type: 'DROP_SHADOW',
-        ...shadow,
-        // The renderer draws the shadow behind the node unless this is `false`.
-        showShadowBehindNode: effect.showShadowBehindNode ?? true
-      }
-    : { type: 'INNER_SHADOW', ...shadow }
-}
+/** What a script reads for one of a layer's effects. */
+export const toFigmaEffect = (effect: Effect, bindings: FigmaEffectBindings = {}): FigmaEffect =>
+  READERS[effect.type](effect, bindings)

@@ -1,36 +1,37 @@
 <script setup lang="ts">
 import { TabsRoot } from 'reka-ui'
-import { normalizeClass, type HTMLAttributes } from 'vue'
 
-import { tabs } from '@/theme/tabs/tabs'
+import { useTabsPart, type TabsPart } from './part'
 
 const {
-  orientation = 'horizontal',
   activationMode = 'automatic',
+  orientation = 'horizontal',
   class: className,
   ui
-} = defineProps<{
-  class?: HTMLAttributes['class']
-  orientation?: 'horizontal' | 'vertical'
-  activationMode?: 'automatic' | 'manual'
-  ui?: { root?: string }
-}>()
-const modelValue = defineModel<string>({ required: true })
-const styles = tabs()
+} = defineProps<
+  TabsPart<'root'> & {
+    orientation?: 'horizontal' | 'vertical'
+    /** `manual` waits for Enter or Space before a focused tab shows its panel. */
+    activationMode?: 'automatic' | 'manual'
+  }
+>()
+const active = defineModel<string>({ required: true })
+const classes = useTabsPart('root', () => ({ ui, class: className }))
 
-function update(value: string | number) {
-  if (typeof value === 'string') modelValue.value = value
+/** Tabs are always named by strings here; Reka also allows numbers, which never occur. */
+function activate(value: string | number) {
+  if (typeof value === 'string') active.value = value
 }
 </script>
 
 <template>
   <TabsRoot
-    :model-value="modelValue"
+    :model-value="active"
     :orientation="orientation"
     :activation-mode="activationMode"
     data-slot="root"
-    :class="styles.root({ class: [ui?.root, normalizeClass(className)] })"
-    @update:model-value="update"
+    :class="classes.root"
+    @update:model-value="activate"
   >
     <slot />
   </TabsRoot>

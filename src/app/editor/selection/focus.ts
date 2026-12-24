@@ -1,109 +1,95 @@
 import type { SceneGraph } from '@kalka/scene-graph'
 
-/** What focusing needs from the editor, so a caller can drive it without a whole store. */
-export interface FocusStore {
-  graph: Pick<SceneGraph, 'getChildren' | 'getNode' | 'getPages'>
-  state: { currentPageId: string }
-  select: (ids: string[]) => void
-  zoomToSelection: () => void
-  /** Loads a page's layers without showing it; imported pages load them on first visit. */
-  loadPageNodes: (pageId: string) => Promise<void>
-  switchPage: (pageId: string) => Promise<void>
+import type { EditorStore } from '@/app/editor/session/create'
+
+type LayerTree = Pick<SceneGraph, 'getChildren' | 'getNode' | 'getPages'>
+
+/** What focusing uses of an editor. */
+export interface FocusStore extends Pick<
+  EditorStore,
+  'select' | 'zoomToSelection' | 'loadPageNodes' | 'switchPage'
+> {
+  graph: LayerTree
+  state: Pick<EditorStore['state'], 'currentPageId'>
+  /** How many page switches have started, which tells when someone else's came in between. */
   pageSwitchCount: () => number
 }
 
+/** `superseded` means the person changed page during the search, so nothing was selected. */
+export type FocusByNameResult = 'found' | 'missing' | 'superseded'
+
 /**
- * Ids of the nodes named exactly `name` on the current page, in document order.
- *
- * Exact and case-sensitive on purpose: a link names one layer, where the `find_nodes`
- * tool offers the forgiving search a person does by hand.
+ * The layers under `rootId` with this exact name, in document order. A link names one layer, so
+ * case counts; `find_nodes` is the forgiving search.
  */
 export function findNodesByName(
-  graph: FocusStore['graph'],
+  graph: LayerTree,
   rootId: string,
-  name: string
+  name: string,
+  matches: string[] = []
 ): string[] {
-  const matches: string[] = []
-  const walk = (parentId: string) => {
-    for (const child of graph.getChildren(parentId)) {
-      if (child.name === name) matches.push(child.id)
-      walk(child.id)
-    }
+  for (const layer of graph.getChildren(rootId)) {
+    if (layer.name === name) matches.push(layer.id)
+    findNodesByName(graph, layer.id, name, matches)
   }
-  walk(rootId)
   return matches
 }
 
-/**
- * Selects the nodes and zooms to them. False when none of the ids is in the document,
- * so a caller holding a stale id can tell that nothing was brought into view.
- */
+/** Selects the layers that still exist and zooms to them; false when none does. */
 export function focusNodes(store: FocusStore, ids: readonly string[]): boolean {
-  const present = ids.filter((id) => store.graph.getNode(id) !== undefined)
-  if (present.length === 0) return false
-  store.select(present)
+  const live = ids.filter((id) => store.graph.getNode(id))
+  if (live.length === 0) return false
+  store.select(live)
   store.zoomToSelection()
   return true
 }
 
-function pageIdOf(graph: FocusStore['graph'], id: string): string | null {
-  let node = graph.getNode(id)
-  while (node && node.type !== 'CANVAS')
-    node = node.parentId ? graph.getNode(node.parentId) : undefined
-  return node?.id ?? null
+function pageOf(graph: LayerTree, id: string | null): string | null {
+  const node = id === null ? undefined : graph.getNode(id)
+  if (!node) return null
+  return node.type === 'CANVAS' ? node.id : pageOf(graph, node.parentId)
+}
+
+/** Shows a page; false when another switch came in while it loaded, which wins. */
+async function showPage(store: FocusStore, pageId: string): Promise<boolean> {
+  const expected = store.pageSwitchCount() + 1
+  await store.switchPage(pageId)
+  return store.pageSwitchCount() === expected && store.state.currentPageId === pageId
 }
 
 /**
- * Focuses the nodes that share the first present node's page, switching to that page.
- * An AI run can work on a page other than the one on screen.
+ * Focuses the layers that share the first live one's page, showing that page first: an agent
+ * can work on another page than the one on screen.
  */
-export async function focusNodesOnTheirPage(
-  store: FocusStore,
-  ids: readonly string[]
-): Promise<boolean> {
-  const pageIds = new Map(ids.map((id) => [id, pageIdOf(store.graph, id)]))
-  const pageId = [...pageIds.values()].find((id) => id !== null)
+export async function focusNodesOnTheirPage(store: FocusStore, ids: readonly string[]) {
+  const pages = new Map(ids.map((id) => [id, pageOf(store.graph, id)]))
+  const pageId = [...pages.values()].find((page) => page !== null)
   if (!pageId) return false
-  if (pageId !== store.state.currentPageId) {
-    const switches = store.pageSwitchCount()
-    await store.switchPage(pageId)
-    if (store.pageSwitchCount() !== switches + 1 || store.state.currentPageId !== pageId)
-      return false
-  }
-  return focusNodes(
-    store,
-    ids.filter((id) => pageIds.get(id) === pageId)
-  )
+  if (pageId !== store.state.currentPageId && !(await showPage(store, pageId))) return false
+  const together = ids.filter((id) => pages.get(id) === pageId)
+  return focusNodes(store, together)
 }
 
-/** `superseded` when the user switched pages while other pages were being searched. */
-export type FocusByNameResult = 'found' | 'missing' | 'superseded'
-
 /**
- * Focuses every node with that exact name on the current page, or else on the first
- * other page that carries it, switching to that page. Other pages are loaded without
- * being shown, so a miss leaves the view where it was, and a page switch the user starts
- * meanwhile wins over the search.
+ * Selects and shows all layers called `name`. The current page is searched first, then the others
+ * in order, up to the first with a match. The view moves only once something is found, and never if
+ * the person has changed page in the meantime.
  */
 export async function focusNodesByName(
   store: FocusStore,
   name: string
 ): Promise<FocusByNameResult> {
-  const startPageId = store.state.currentPageId
-  const here = findNodesByName(store.graph, startPageId, name)
-  if (here.length > 0) return focusNodes(store, here) ? 'found' : 'missing'
+  const { currentPageId } = store.state
+  if (focusNodes(store, findNodesByName(store.graph, currentPageId, name))) return 'found'
   const switches = store.pageSwitchCount()
-  for (const page of store.graph.getPages()) {
-    if (page.id === startPageId) continue
-    await store.loadPageNodes(page.id)
+  for (const { id } of store.graph.getPages()) {
+    if (id === currentPageId) continue
+    await store.loadPageNodes(id)
     if (store.pageSwitchCount() !== switches) return 'superseded'
-    const ids = findNodesByName(store.graph, page.id, name)
-    if (ids.length === 0) continue
-    await store.switchPage(page.id)
-    // A switch the user started meanwhile can keep this one from committing.
-    if (store.pageSwitchCount() !== switches + 1 || store.state.currentPageId !== page.id)
-      return 'superseded'
-    return focusNodes(store, ids) ? 'found' : 'missing'
+    const matches = findNodesByName(store.graph, id, name)
+    if (matches.length === 0) continue
+    if (!(await showPage(store, id))) return 'superseded'
+    return focusNodes(store, matches) ? 'found' : 'missing'
   }
   return 'missing'
 }

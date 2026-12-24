@@ -1,23 +1,25 @@
-export default {
-  slots: {
-    root: 'relative flex min-w-0 items-center justify-between gap-2',
-    value: 'min-w-0 select-all break-all text-surface',
-    copy: 'shrink-0'
-  },
-  variants: {
-    look: {
-      /** A command to run, set apart like a terminal line. */
-      command: {
-        root: 'rounded-md border border-hairline bg-panel-field py-1.5 pr-9 pl-3',
-        value: 'font-mono text-[11px] leading-relaxed',
-        /** In the block's top corner, so a long command keeps its width. */
-        copy: 'absolute top-1 right-1'
-      },
-      /** An address or token inside a settings row. */
-      plain: { value: 'text-xs' }
+import { parts } from '../parts'
+import { labelText, row } from '../vocabulary'
+
+/**
+ * A read-only value with a copy button. `command` looks like a terminal; `plain` suits links and
+ * tokens in Settings.
+ */
+export default parts(
+  {
+    value: {
+      base: 'min-w-0 break-all text-surface select-all',
+      on: { look: { plain: 'text-xs', command: [labelText, 'font-mono leading-relaxed'] } }
+    },
+    copy: {
+      base: 'shrink-0',
+      // In the block's top corner, so a long command keeps its width.
+      on: { look: { command: 'absolute top-1 right-1' } }
+    },
+    root: {
+      base: [row, 'relative min-w-0 justify-between gap-2'],
+      on: { look: { command: 'rounded-md border border-hairline bg-panel-field py-1.5 pr-9 pl-3' } }
     }
   },
-  defaultVariants: {
-    look: 'command' as const
-  }
-}
+  { look: 'command' }
+)

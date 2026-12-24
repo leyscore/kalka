@@ -1,96 +1,66 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+
 import { useDesignCheckMessages } from '@kalka/vue'
 
+import type { DesignIssue } from '@/app/editor/design-check/issue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import { designCheck } from '@/theme/design-check'
+import { panelPage } from '@/theme/panel/page'
 
-import type { IssueRowView } from './types'
+import IssueSwatch from './IssueSwatch.vue'
+import type { IssueListHost } from './types'
 
-const { row } = defineProps<{ row: IssueRowView }>()
-const emit = defineEmits<{
-  open: []
-  hover: [hovered: boolean]
-  fix: []
-}>()
+const { issue, host } = defineProps<{ issue: DesignIssue; host: IssueListHost }>()
 
 const messages = useDesignCheckMessages()
 const styles = designCheck()
+const shared = panelPage()
+const line = computed(() => host.describe(issue))
+
+/** An attribute that is there or not, as the theme's `data-*` variants read them. */
+const flag = (on: boolean) => (on ? '' : undefined)
 </script>
 
 <template>
-  <!-- The row and its fix are sibling buttons: interactive controls must not nest. -->
+  <!-- A button cannot hold another, so the fix sits beside the row rather than in it. -->
   <li
     :class="styles.rowItem()"
-    @mouseenter="emit('hover', true)"
-    @mouseleave="emit('hover', false)"
-    @focusin="emit('hover', true)"
-    @focusout="emit('hover', false)"
+    @mouseenter="host.point(issue)"
+    @mouseleave="host.point(null)"
+    @focusin="host.point(issue)"
+    @focusout="host.point(null)"
   >
     <button
       type="button"
-      :data-issue-id="row.issue.id"
-      :data-node-id="row.issue.nodeId"
-      :data-selected="row.selected ? '' : undefined"
-      :data-missing="row.missing ? '' : undefined"
-      :aria-current="row.selected ? 'true' : undefined"
+      :data-issue-id="issue.id"
+      :data-node-id="issue.nodeId"
+      :data-selected="flag(line.selected)"
+      :data-missing="flag(line.missing)"
+      :aria-current="line.selected ? 'true' : undefined"
       :class="styles.row()"
-      @click="emit('open')"
+      @click="host.open(issue)"
     >
-      <component :is="row.layerIcon" :class="styles.rowIcon()" aria-hidden="true" />
-      <span :class="styles.rowName()">{{
-        row.missing ? messages.missingLayer : row.layerName
-      }}</span>
-      <span v-if="row.hidden" :class="styles.rowTag()">{{ messages.hiddenLayer }}</span>
-      <span v-if="row.pageLabel" :class="styles.rowTag()" data-slot="page">{{
-        row.pageLabel
-      }}</span>
-      <span v-if="row.detail" :class="styles.rowDetail()">
-        <span
-          v-if="row.swatch?.kind === 'color'"
-          :class="styles.swatch()"
-          :style="{ backgroundColor: row.swatch.color }"
-          aria-hidden="true"
-        />
-        <span
-          v-else-if="row.swatch?.kind === 'contrast'"
-          :class="styles.contrastSwatch()"
-          :style="{ backgroundColor: row.swatch.background, color: row.swatch.foreground }"
-          data-contrast-sample
-          aria-hidden="true"
-        >
-          Aa
+      <component :is="line.icon" aria-hidden="true" :class="styles.rowIcon()" />
+      <span :class="styles.rowText()">
+        <span :class="styles.rowName()">{{
+          line.missing ? messages.missingLayer : line.layer
+        }}</span>
+        <span :class="styles.rowDetail()">
+          <IssueSwatch v-if="line.swatch" :swatch="line.swatch" />
+          <span v-if="line.detail" :class="styles.rowDetailText()">{{ line.detail }}</span>
+          <span v-if="line.hidden" :class="styles.rowTag()">{{ messages.hiddenLayer }}</span>
+          <span v-if="line.page" data-slot="page" :class="styles.rowTag()">{{ line.page }}</span>
         </span>
-        <span :class="styles.rowDetailText()">{{ row.detail }}</span>
       </span>
     </button>
-    <Tip v-if="row.action" as-child :label="row.action.label">
+    <Tip v-if="line.action" as-child :label="line.action.label">
       <button
         type="button"
-        :aria-label="row.action.label"
-        :class="styles.rowAction()"
-        @click="emit('fix')"
+        :class="[shared.action(), styles.rowAction()]"
+        @click="host.fix([line.action.request])"
       >
-        <icon-hugeicons-link
-          v-if="row.action.kind === 'bind-variable'"
-          class="size-3"
-          aria-hidden="true"
-        />
-        <icon-hugeicons-frame
-          v-else-if="row.action.kind === 'convert-to-frame'"
-          class="size-3"
-          aria-hidden="true"
-        />
-        <icon-hugeicons-delete-02
-          v-else-if="row.action.kind === 'delete'"
-          class="size-3"
-          aria-hidden="true"
-        />
-        <icon-hugeicons-component
-          v-else-if="row.action.kind === 'use-component'"
-          class="size-3"
-          aria-hidden="true"
-        />
-        <icon-hugeicons-wand-sparkles v-else class="size-3" aria-hidden="true" />
+        {{ line.action.label }}
       </button>
     </Tip>
   </li>

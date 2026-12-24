@@ -1,30 +1,40 @@
-// Listed as values so diagnostics can validate recorded events against the same set.
-export const EDITOR_PREPARATION_KINDS = [
-  'document-open',
-  'document-reload',
-  'recovery-restore',
-  'storage-open',
-  'page-switch',
-  'font-retry',
-  'dom-import',
-  'claude-design-import',
-  'demo-load'
-] as const
+/** What making a document ready can report, by what each word tells. Diagnostics checks with it. */
+export const PREPARATION_WORDS = {
+  /** What it is for: a document to open, or one already open to show another way. */
+  kind: [
+    'document-open',
+    'storage-open',
+    'demo-load',
+    'recovery-restore',
+    'claude-design-import',
+    'dom-import',
+    'document-reload',
+    'page-switch',
+    'font-retry'
+  ],
+  /** The step it is at. It may leave some out. */
+  phase: [
+    'reading',
+    'decoding',
+    'materializing',
+    'populating-page',
+    'resolving-fonts',
+    'resolving-fallbacks',
+    'layout',
+    'preparing-render'
+  ],
+  /** Why it stopped: another took over, its tab closed, or the person had it stop. */
+  cancelled: ['superseded', 'tab-closed', 'user'],
+  /** The part of the work that failed. */
+  failed: ['read-failed', 'decode-failed', 'font-failed', 'layout-failed', 'render-failed']
+} as const
 
-export type EditorPreparationKind = (typeof EDITOR_PREPARATION_KINDS)[number]
+type Word<Topic extends keyof typeof PREPARATION_WORDS> = (typeof PREPARATION_WORDS)[Topic][number]
 
-export const EDITOR_PREPARATION_PHASES = [
-  'reading',
-  'decoding',
-  'materializing',
-  'populating-page',
-  'resolving-fonts',
-  'resolving-fallbacks',
-  'layout',
-  'preparing-render'
-] as const
-
-export type EditorPreparationPhase = (typeof EDITOR_PREPARATION_PHASES)[number]
+export type EditorPreparationKind = Word<'kind'>
+export type EditorPreparationPhase = Word<'phase'>
+export type EditorPreparationCancelReason = Word<'cancelled'>
+export type EditorPreparationFailureCode = Word<'failed'>
 
 export interface EditorPreparationProgress {
   completed: number
@@ -32,64 +42,14 @@ export interface EditorPreparationProgress {
   unit: 'bytes' | 'nodes' | 'fonts' | 'pages'
 }
 
-export interface EditorPreparation {
-  id: number
+/** What a tab and its canvas say of the preparation under way. */
+export type EditorPreparation = Readonly<{
   kind: EditorPreparationKind
-  phase: EditorPreparationPhase
+  /** What is made ready, such as the name of a file or a page. */
   subject: string | null
-  detail: string | null
-  progress: EditorPreparationProgress | null
-  startedAt: number
-}
-
-export interface BeginEditorPreparation {
-  kind: EditorPreparationKind
-  phase?: EditorPreparationPhase
-  subject?: string | null
-}
-
-export interface EditorPreparationUpdate {
   phase: EditorPreparationPhase
-  detail?: string | null
-  completed?: number | null
-  total?: number | null
-  unit?: EditorPreparationProgress['unit']
-}
-
-export const EDITOR_PREPARATION_CANCEL_REASONS = ['superseded', 'tab-closed', 'user'] as const
-
-export type EditorPreparationCancelReason = (typeof EDITOR_PREPARATION_CANCEL_REASONS)[number]
-
-export const EDITOR_PREPARATION_FAILURE_CODES = [
-  'read-failed',
-  'decode-failed',
-  'font-failed',
-  'layout-failed',
-  'render-failed'
-] as const
-
-export interface EditorPreparationFailure {
-  id: number
-  kind: EditorPreparationKind
-  code: (typeof EDITOR_PREPARATION_FAILURE_CODES)[number]
-  message: string
-  retryable: boolean
-}
-
-export type EditorPreparationResult =
-  | { id: number; kind: EditorPreparationKind; status: 'completed' }
-  | {
-      id: number
-      kind: EditorPreparationKind
-      status: 'cancelled'
-      reason: EditorPreparationCancelReason
-    }
-
-export interface EditorPreparationHandle {
-  readonly id: number
-  readonly signal: AbortSignal
-  update(update: EditorPreparationUpdate): void
-  complete(): void
-  fail(failure: Omit<EditorPreparationFailure, 'id' | 'kind'>): void
-  cancel(reason?: EditorPreparationCancelReason): void
-}
+  /** What the phase is at, such as a font. */
+  detail: string | null
+  /** How far the phase is, when it can tell. */
+  progress: EditorPreparationProgress | null
+}>

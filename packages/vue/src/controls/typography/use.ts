@@ -1,38 +1,24 @@
-import {
-  TYPOGRAPHY_WEIGHTS,
-  createTypographyActions,
-  createTypographyState
-} from '#vue/controls/typography/actions'
+import { createTypographyActions } from '#vue/controls/typography/actions'
+import { createTypographyState, TYPOGRAPHY_WEIGHTS } from '#vue/controls/typography/state'
 import { useEditor } from '#vue/editor/context'
 
-/**
- * Options for {@link useTypography}.
- */
+/** Fetches the font face a text layer is about to use. */
 export interface TypographyFontLoader {
   load: (family: string, style: string) => Promise<unknown>
 }
 
+/** Options for {@link useTypography}. */
 export interface UseTypographyOptions {
-  /**
-   * Optional font loader invoked before changing family or weight.
-   */
+  /** Called before the family or weight changes, so the text never shows without its face. */
   fontLoader?: TypographyFontLoader
 }
 
 /**
- * Returns typography-related state and actions for the current text selection.
- *
- * This composable is designed for text property panels and formatting controls.
+ * The type settings of the selected text, or of the characters selected in it, and their edits.
  */
 export function useTypography(options: UseTypographyOptions = {}) {
   const editor = useEditor()
-  const typographyState = createTypographyState(editor)
-  const actions = createTypographyActions({ editor, ...typographyState, options })
-
-  return {
-    editor,
-    ...typographyState,
-    weights: TYPOGRAPHY_WEIGHTS,
-    ...actions
-  }
+  const state = createTypographyState(editor)
+  const actions = createTypographyActions({ editor, options, ...state })
+  return { editor, weights: TYPOGRAPHY_WEIGHTS, ...state, ...actions }
 }

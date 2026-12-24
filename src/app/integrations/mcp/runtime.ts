@@ -1,32 +1,25 @@
 import type { McpServer } from '@agentclientprotocol/sdk'
 import { compact } from 'es-toolkit'
 
-import { MCP_AGENT_HEADER } from '@kalka/core/constants'
-
 import { getMCPServerURL } from '@/app/automation/mcp/spawn'
 import { call } from '@/app/platform/tauri/bridge'
 
-import { BUILT_IN_MCP_SERVER_NAME } from './built-in'
+import { BUILT_IN_MCP_SERVER_NAME, builtInMCPHeaders, type BuiltInMCPAccess } from './built-in'
 import { isStdioConnection, stdioServerSpec } from './environment'
 import { mcpConnectionHeaders } from './headers'
 import { enabledMCPConnections } from './store'
 import type { MCPConnection } from './types'
-export type BuiltInMCPServerOptions = {
-  authorizationToken: string | null
-}
 
-export function builtInMCPServer(options: BuiltInMCPServerOptions): McpServer {
+/** Headers, or an environment, in the form ACP lists them. */
+const listed = (values: Record<string, string>) =>
+  Object.entries(values).map(([name, value]) => ({ name, value }))
+
+export function builtInMCPServer(access: BuiltInMCPAccess): McpServer {
   return {
     type: 'http',
     name: BUILT_IN_MCP_SERVER_NAME,
     url: getMCPServerURL(),
-    // An ACP chat's tool calls show as an ACP agent rather than an outside MCP client.
-    headers: [
-      { name: MCP_AGENT_HEADER, value: 'acp' },
-      ...(options.authorizationToken
-        ? [{ name: 'Authorization', value: `Bearer ${options.authorizationToken}` }]
-        : [])
-    ]
+    headers: listed(builtInMCPHeaders('acp', access))
   }
 }
 
@@ -41,21 +34,17 @@ async function externalMCPServer(connection: MCPConnection): Promise<McpServer |
       name: connection.name,
       command: spec.command,
       args: spec.args,
-      env: Object.entries(spec.env).map(([name, value]) => ({ name, value }))
+      env: listed(spec.env)
     }
   }
   const { transport } = connection
   if (transport.type !== 'streamable-http') return null
-  const headers = await mcpConnectionHeaders(connection)
-  return {
-    type: 'http',
-    name: connection.name,
-    url: transport.url,
-    headers: Object.entries(headers).map(([name, value]) => ({ name, value }))
-  }
+  const headers = listed(await mcpConnectionHeaders(connection))
+  return { type: 'http', name: connection.name, url: transport.url, headers }
 }
 
-export async function buildACPMCPServers(options: BuiltInMCPServerOptions): Promise<McpServer[]> {
+export async function buildACPMCPServers(options: BuiltInMCPAccess): Promise<McpServer[]> {
+  if (options.readOnly) return [builtInMCPServer(options)]
   const external = await Promise.all(enabledMCPConnections.value.map(externalMCPServer))
   return [builtInMCPServer(options), ...compact(external)]
 }

@@ -10,78 +10,87 @@ import type {
   BindingTarget,
   BoundEditPolicy
 } from '#vue/controls/binding-provider/types'
+import type { PresenceAttrs } from '#vue/internal/part-attrs'
 
 export type BindableValueTriggerProps = PrimitiveProps
 
 export interface BindableValueRootProps<V = unknown> {
-  /** Binding implementation. Falls back to the nearest injected provider. */
+  /** Reads and changes the bindings; the nearest one provided is used without it. */
   provider?: BindingProvider<V>
-  /** Node/property pairs participating in this binding. */
+  /** The layer properties the field stands for. */
   targets: BindingTarget[]
-  /** Direct field value used when the targets are not consistently bound. */
+  /** The value the layers hold themselves, for when no variable gives it. */
   value: V
-  /** Behavior when a consistently bound field is edited. @default 'detach-on-edit' */
+  /** What editing the field does to a bound value. @default 'detach-on-edit' */
   policy?: BoundEditPolicy
-  /** Undo label for a field interaction transaction. @default 'Edit bound value' */
+  /** Names the edit in the undo history. @default 'Edit bound value' */
   batchLabel?: string
 }
 
-export interface BindableValueStateAttrs {
-  'data-unresolved'?: ''
-  'data-unbound'?: ''
-  'data-bound'?: ''
-  'data-mixed'?: ''
-  'data-picker-open'?: ''
+/** One of the binding states is present at a time. */
+export interface BindableValueStateAttrs extends PresenceAttrs<BindingState | 'picker-open'> {
   'data-policy': BoundEditPolicy
 }
 
 export interface BindableValueActions<V = unknown> {
+  /** Binds the targets to a variable and closes the picker. */
   bind(variableId: string): void
   /** Shows the field as if bound to a hovered variable; `null` takes it away. */
   preview(variableId: string | null): void
-  unbind(): void
+  /** Makes a variable of the field's value and binds the first target to it. */
   create(name: string): void
+  /** Leaves the targets with the value they show. */
+  unbind(): void
+
+  /** Looks for variables in the picker. */
+  setSearchTerm(term: string): void
+  togglePicker(): void
   openPicker(): void
   closePicker(): void
-  togglePicker(): void
-  setSearchTerm(term: string): void
+
+  /** Starts an edit of the value, and tells whether the policy allows it. */
   beginMutation(source: BindingMutationSource): boolean
+  /** Writes to the bound variable, and tells whether there is one to write to. */
   applyValue(value: V): boolean
   commitMutation(): void
+  /** Ends the edit and puts back the bindings and values it started from. */
   cancelMutation(): void
 }
 
-export interface BindableValueSlotProps<V = unknown> {
+/** What a field shows of its binding. */
+interface BindingView<V> {
   state: BindingState
-  /** Stored identity remains available when the variable has been deleted. */
-  bindingId: string | undefined
+  /** The variable every target is bound to. */
   variable: Variable | undefined
+  /** The value that variable gives the first target. */
   resolvedValue: V | undefined
   policy: BoundEditPolicy
-  open: boolean
-  searchTerm: string
+  /** The variables the picker lists for its search. */
   variables: Variable[]
   stateAttrs: BindableValueStateAttrs
+}
+
+export interface BindableValueSlotProps<V = unknown> extends BindingView<V> {
+  /** The first target's binding, which outlives a deleted variable. */
+  bindingId: string | undefined
+  open: boolean
+  searchTerm: string
   actions: BindableValueActions<V>
 }
 
 export interface BindableValueRootSlots<V = unknown> {
-  /** Complete render contract for binding-aware controls. */
-  default(props: BindableValueSlotProps<V>): VNode[]
+  /** The field, given its binding and the changes it can make to it. */
+  default(binding: BindableValueSlotProps<V>): VNode[]
 }
 
-export interface BindableValueContext<V = unknown> {
+type Computed<T> = { [Name in keyof T]: ComputedRef<T[Name]> }
+
+export interface BindableValueContext<V = unknown> extends Computed<BindingView<V>> {
   provider: BindingProvider<V>
   targets: ComputedRef<BindingTarget[]>
   value: ComputedRef<V>
-  state: ComputedRef<BindingState>
-  variable: ComputedRef<Variable | undefined>
-  resolvedValue: ComputedRef<V | undefined>
-  policy: ComputedRef<BoundEditPolicy>
   open: Ref<boolean>
   searchTerm: Ref<string>
-  variables: ComputedRef<Variable[]>
-  stateAttrs: ComputedRef<BindableValueStateAttrs>
   slotProps: ComputedRef<BindableValueSlotProps<V>>
   actions: BindableValueActions<V>
 }

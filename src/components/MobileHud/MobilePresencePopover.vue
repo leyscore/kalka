@@ -1,49 +1,35 @@
 <script setup lang="ts">
-import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
+import { useI18n } from '@kalka/vue'
 
 import HudButton from '@/components/mobile-hud/HudButton.vue'
-import { useMobileHudContext } from '@/components/MobileHud/context'
+import { useMobileRoom } from '@/components/MobileHud/room'
 import AvatarStack from '@/components/presence/AvatarStack.vue'
+import { providePeopleActions } from '@/components/presence/follow'
 import PresenceList from '@/components/presence/PresenceList.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
+import AppPopover from '@/components/ui/overlay/AppPopover.vue'
 import { presencePopover } from '@/theme/mobile/presence-popover'
 
-const hud = useMobileHudContext()
+const { collaboration } = useI18n()
+const { room, people, peopleLabel, statusText, following, follow, leave, rename } = useMobileRoom()
 const styles = presencePopover()
+providePeopleActions({ following, follow, rename })
 </script>
 
 <template>
-  <PopoverRoot v-if="hud.collabState.inRoom">
-    <PopoverTrigger as-child>
-      <HudButton :label="hud.peopleLabel" data-test-id="mobile-presence" :class="styles.trigger()">
+  <AppPopover v-if="room.roomId !== null" :surface="styles.content()" @open-auto-focus.prevent>
+    <template #trigger>
+      <HudButton :label="peopleLabel" data-test-id="mobile-presence" :class="styles.trigger()">
         <span :class="styles.summary()">
-          <span :class="styles.dot()" :data-status="hud.collabState.status" />
-          <AvatarStack :people="hud.people" :max="4" />
+          <span :data-status="room.status" :class="styles.dot()" />
+          <AvatarStack :people="people" :max="4" />
         </span>
       </HudButton>
-    </PopoverTrigger>
-    <PopoverPortal>
-      <PopoverContent
-        :modal="false"
-        :side-offset="8"
-        side="bottom"
-        align="center"
-        :class="styles.content()"
-        @open-auto-focus.prevent
-      >
-        <p class="mb-2 text-xs text-surface" data-test-id="mobile-room-status">
-          {{ hud.statusText }}
-        </p>
-        <PresenceList
-          :rows="hud.people"
-          :following="hud.following"
-          @follow="hud.follow"
-          @rename="hud.renameAgent"
-        />
-        <AppButton variant="outline" class="mt-3 w-full" @click="hud.disconnect">
-          {{ hud.messages.disconnect }}
-        </AppButton>
-      </PopoverContent>
-    </PopoverPortal>
-  </PopoverRoot>
+    </template>
+    <p data-test-id="mobile-room-status" :class="styles.status()">{{ statusText }}</p>
+    <PresenceList :rows="people" />
+    <AppButton variant="outline" :class="styles.leave()" @click="leave">
+      {{ collaboration.disconnect }}
+    </AppButton>
+  </AppPopover>
 </template>

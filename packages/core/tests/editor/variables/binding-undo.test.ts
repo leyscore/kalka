@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { getNodeOrThrow } from '#core-tests/helpers/assert'
+import { solid } from '#core-tests/helpers/sketch'
 
 import { createEditor } from '@kalka/core/editor'
 
@@ -17,15 +18,7 @@ describe('undoing a variable binding', () => {
     })
     const card = editor.graph.createNode('RECTANGLE', page, {
       name: 'Card',
-      fills: [
-        {
-          type: 'SOLID',
-          color: { r: 0, g: 0.5, b: 1, a: 1 },
-          opacity: 1,
-          visible: true,
-          blendMode: 'NORMAL'
-        }
-      ]
+      fills: [solid(0, 0.5, 1)]
     })
 
     editor.bindVariable(card.id, 'fills/0/color', brand.id)

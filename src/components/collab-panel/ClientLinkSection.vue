@@ -10,7 +10,9 @@ import { openExternalLink } from '@/app/shell/ui'
 import { useCollabPanelContext } from '@/components/collab-panel/context'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppInput from '@/components/ui/input/AppInput.vue'
+import { slotClasses } from '@/components/ui/styles'
 import AppSwitch from '@/components/ui/toggle/AppSwitch.vue'
+import { sharePanel } from '@/theme/collaboration/share'
 
 /**
  * Share › Public link: a prototype of the page a client opens in a browser without an account,
@@ -19,10 +21,9 @@ import AppSwitch from '@/components/ui/toggle/AppSwitch.vue'
 const collab = useCollabPanelContext()
 const messages = useCollaborationMessages()
 const common = useCommonMessages()
+const classes = slotClasses(sharePanel())
 const store = useActiveEditorStoreRef()
-const documentId = computed(() =>
-  collab.inServerRoom && collab.state.roomId ? collab.state.roomId : null
-)
+const documentId = computed(() => collab.documentId)
 const open = computed(() => collab.popoverOpen)
 const link = useClientLink(documentId, store, open)
 
@@ -32,7 +33,7 @@ const hint = computed(() => {
   if (collab.serverName) {
     // A file shared in a room of its own goes to the server once its room is left.
     const server = collab.serverName
-    return collab.state.inRoom && !collab.inServerRoom
+    return collab.room.roomId !== null && !collab.inServerRoom
       ? messages.value.clientLinkLeaveRoomFirst({ server })
       : messages.value.clientLinkNeedsServer({ server })
   }
@@ -86,15 +87,17 @@ function openLink(): void {
 
 <template>
   <section
-    class="mt-3 rounded-xl bg-panel-field p-2.5"
+    :class="classes.section"
     data-slot="client-link"
     :data-enabled="link.enabled.value || undefined"
     :aria-label="messages.clientLinkTitle"
   >
-    <div class="flex items-center justify-between gap-2">
-      <span class="flex items-center gap-1.5 text-xs font-medium text-surface">
-        <icon-hugeicons-globe-02 class="size-3.5 text-muted" aria-hidden="true" />
-        {{ messages.clientLinkSwitch }}
+    <div :class="classes.row">
+      <span :class="classes.words">
+        <span :class="classes.label">{{ messages.clientLinkSwitch }}</span>
+        <span :class="classes.note">
+          {{ link.busy.value === 'publish' ? messages.clientLinkPublishing : hint }}
+        </span>
       </span>
       <AppSwitch
         v-model="enabled"
@@ -103,9 +106,6 @@ function openLink(): void {
         data-slot="client-link-switch"
       />
     </div>
-    <p class="mt-1 text-[11px] text-muted">
-      {{ link.busy.value === 'publish' ? messages.clientLinkPublishing : hint }}
-    </p>
     <AppButton
       v-if="!available && !collab.serverName"
       variant="soft"
@@ -118,7 +118,7 @@ function openLink(): void {
     </AppButton>
 
     <template v-if="link.enabled.value && link.status.value.url">
-      <div class="mt-2 flex items-center gap-1.5">
+      <div :class="classes.field" class="mt-2.5">
         <AppInput
           :model-value="link.status.value.url"
           readonly
@@ -141,7 +141,7 @@ function openLink(): void {
           {{ link.copied.value ? common.copied : messages.clientLinkCopy }}
         </AppButton>
       </div>
-      <p class="mt-2 flex flex-wrap gap-x-3 text-[11px] text-muted" data-slot="client-link-meta">
+      <p :class="classes.note" class="mt-2 flex flex-wrap gap-x-3" data-slot="client-link-meta">
         <span>{{ sentAt }}</span>
         <span>{{ messages.clientLinkComments({ count: link.status.value.comments }) }}</span>
       </p>
@@ -160,13 +160,10 @@ function openLink(): void {
           {{ messages.clientLinkUpdate }}
         </AppButton>
       </div>
-      <div
-        class="mt-2.5 flex items-start justify-between gap-3 border-t border-border/60 pt-2.5"
-        data-slot="client-link-live"
-      >
-        <div class="flex min-w-0 flex-col gap-0.5">
-          <span class="text-xs font-medium text-surface">{{ messages.clientLinkLive }}</span>
-          <span class="text-[11px] text-muted">{{ messages.clientLinkLiveHint }}</span>
+      <div :class="classes.row" class="mt-3" data-slot="client-link-live">
+        <div :class="classes.words">
+          <span :class="classes.label">{{ messages.clientLinkLive }}</span>
+          <span :class="classes.note">{{ messages.clientLinkLiveHint }}</span>
         </div>
         <AppSwitch
           v-model="live"
@@ -190,15 +187,10 @@ function openLink(): void {
           {{ link.embedCopied.value === 'link' ? common.copied : messages.clientLinkEmbedLink }}
         </AppButton>
       </div>
-      <p class="mt-1.5 text-[11px] text-muted">{{ messages.clientLinkEmbedHint }}</p>
+      <p :class="classes.note" class="mt-1.5">{{ messages.clientLinkEmbedHint }}</p>
     </template>
 
-    <p
-      v-if="problem"
-      class="mt-1.5 text-[11px] text-error"
-      role="alert"
-      data-slot="client-link-problem"
-    >
+    <p v-if="problem" :class="classes.problem" role="alert" data-slot="client-link-problem">
       {{ problem }}
     </p>
   </section>

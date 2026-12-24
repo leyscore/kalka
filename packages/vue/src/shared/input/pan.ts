@@ -1,13 +1,16 @@
 import type { Editor } from '@kalka/core/editor'
 
-import type { DragState } from '#vue/shared/input/types'
+import type { DragPan } from '#vue/shared/input/types'
 
-export function startPanDrag(event: MouseEvent, setDrag: (d: DragState) => void, editor: Editor) {
-  setDrag({
-    type: 'pan',
-    startScreenX: event.clientX,
-    startScreenY: event.clientY,
-    startPanX: editor.state.panX,
-    startPanY: editor.state.panY
-  })
+type ScreenPoint = Pick<MouseEvent, 'clientX' | 'clientY'>
+
+/** Picks up the canvas itself, with the hand tool, the middle button or a finger. */
+export function panDrag({ clientX, clientY }: ScreenPoint, { state }: Editor): DragPan {
+  return { type: 'pan', origin: { x: state.panX - clientX, y: state.panY - clientY } }
+}
+
+export function handlePanMove({ origin }: DragPan, pointer: ScreenPoint, editor: Editor) {
+  editor.state.panX = origin.x + pointer.clientX
+  editor.state.panY = origin.y + pointer.clientY
+  editor.requestRepaint()
 }

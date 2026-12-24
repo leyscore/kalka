@@ -1,198 +1,224 @@
-import type { UIMessage } from 'ai'
 import { ref, shallowRef } from 'vue'
 
-import { chatDocumentId, resolveChatDocumentId, type ChatDocumentEditor } from './document'
-import { createConversationStore } from './idb'
-import { restoreMessages } from './messages'
-import { createHistoryPersistence } from './persistence'
-import { createHistorySession } from './session'
+import {
+  chatDocumentId,
+  resolveChatDocumentId,
+  type ChatDocumentEditor
+} from '@/app/ai/chat/history/document'
+import { createConversationStore } from '@/app/ai/chat/history/idb'
+import { restoreMessages } from '@/app/ai/chat/history/messages'
+import { createHistoryPersistence, type OpenConversation } from '@/app/ai/chat/history/persistence'
+import { createHistorySession } from '@/app/ai/chat/history/session'
 import type {
+  AgentChoices,
   Conversation,
   ConversationMeta,
   ConversationStore,
   HistoryChat,
   HistoryRuntime
-} from './types'
+} from '@/app/ai/chat/history/types'
+import { createMutex } from '@/app/runtime/mutex'
 
-/** Coordinates document ownership and serialized public conversation actions. */
+/** The editor a conversation was opened in, and which untitled document it showed then. */
+interface Owner {
+  /** Lets a closed document be collected while its history entry is still around. */
+  editor: WeakRef<ChatDocumentEditor>
+  recoveryId: string
+}
+
+/**
+ * The conversations of the documents you open: which one shows, its messages, and every saved
+ * one. What the chat does to them runs one action after another, in the order it was asked.
+ */
 export function createConversationHistory<TChat extends HistoryChat>(
   runtime: HistoryRuntime<TChat>,
   store: ConversationStore = createConversationStore()
 ) {
-  const current = shallowRef<Conversation | null>(null)
-  const messages = shallowRef<UIMessage[]>([])
+  const shown: OpenConversation = {
+    current: shallowRef(null),
+    messages: shallowRef([]),
+    readOnly: ref(false)
+  }
+  const { current, messages, readOnly } = shown
   const conversations = ref<ConversationMeta[]>([])
-  const readOnly = ref(false)
   const busy = ref(false)
-  let ownerRecoveryId: string | null = null
-  // Weak, so the history does not keep a closed document's editor alive.
-  let owner: WeakRef<ChatDocumentEditor> | null = null
-  let operation: Promise<unknown> = Promise.resolve()
-  const session = createHistorySession(() => runtime.resetChat())
-  const { flush, storageError } = createHistoryPersistence({
+  let owner: Owner | null = null
+
+  const session = createHistorySession({
+    save: () => flush(),
+    release: () => runtime.resetChat()
+  })
+  const { flush, storageError } = createHistoryPersistence(shown, {
     store,
-    current,
-    messages,
-    readOnly,
-    refresh,
+    saved: refresh,
     content: () => ({
       messages: session.chat?.messages ?? messages.value,
       interrupted: session.interrupted
     })
   })
 
-  function serialize<T>(run: () => Promise<T>): Promise<T> {
-    const next = operation.then(async () => {
-      busy.value = true
-      try {
-        return await run()
-      } finally {
-        busy.value = false
-      }
-    })
-    operation = next.catch(() => undefined)
-    return next
+  const acquire = createMutex()
+  async function inTurn<Result>(action: () => Promise<Result>): Promise<Result> {
+    const done = await acquire()
+    busy.value = true
+    try {
+      return await action()
+    } finally {
+      busy.value = false
+      done()
+    }
   }
 
-  async function refresh() {
+  async function refresh(): Promise<void> {
     conversations.value = await store.list()
   }
-  function detach() {
-    return session.detach(flush)
+
+  function ownBy(editor: ChatDocumentEditor): void {
+    owner = { editor: new WeakRef(editor), recoveryId: editor.getRecoveryId() }
   }
 
-  async function activate(conversation: Conversation) {
-    const editor = runtime.getEditor()
-    owner = new WeakRef(editor)
-    ownerRecoveryId = editor.getRecoveryId()
-    session.restoreInterrupted(conversation.interrupted)
-    readOnly.value = conversation.documentId !== chatDocumentId(editor)
+  function present(conversation: Conversation | null, foreign = false): void {
+    readOnly.value = foreign
     current.value = conversation
-    messages.value = restoreMessages(conversation.messages)
-    if (conversation.messages.length || conversation.titleSource !== 'fallback') {
-      await store.select(conversation.documentId, conversation.id)
-    }
+    messages.value = conversation ? restoreMessages(conversation.messages) : []
   }
 
-  async function createDraft() {
+  async function show(conversation: Conversation): Promise<void> {
     const editor = runtime.getEditor()
-    const now = new Date().toISOString()
-    await activate({
+    ownBy(editor)
+    session.restoreInterrupted(conversation.interrupted)
+    present(conversation, conversation.documentId !== chatDocumentId(editor))
+    // A draft nobody wrote in or named has no saved row to select.
+    const draft = conversation.messages.length === 0 && conversation.titleSource === 'fallback'
+    if (!draft) await store.select(conversation.documentId, conversation.id)
+  }
+
+  /** The document in front, under the name its conversations are kept by. */
+  async function documentShown() {
+    const editor = runtime.getEditor()
+    const documentId = await resolveChatDocumentId(editor, (handle) => store.resolveFile(handle))
+    return { editor, documentId }
+  }
+
+  async function showDraft(): Promise<void> {
+    const { editor, documentId } = await documentShown()
+    const { documentName } = editor.state
+    const createdAt = new Date().toISOString()
+    await show({
+      ...runtime.answerer(),
       id: crypto.randomUUID(),
-      documentId: await resolveChatDocumentId(editor, store),
-      documentName: editor.state.documentName,
       title: '',
       titleSource: 'fallback',
-      createdAt: now,
-      updatedAt: now,
-      profileId: runtime.profileId(),
-      backend: runtime.backend(),
+      messages: [],
       interrupted: false,
-      messages: []
+      documentId,
+      documentName,
+      createdAt,
+      updatedAt: createdAt
     })
     await refresh()
   }
 
-  function isIdentityChange(editor: ChatDocumentEditor, documentId: string) {
-    return (
-      owner?.deref() === editor &&
-      ownerRecoveryId === editor.getRecoveryId() &&
-      current.value &&
-      !readOnly.value &&
-      current.value.documentId !== documentId
-    )
+  /**
+   * Whether the open conversation's document is the one the editor shows, under a new identity:
+   * saved for the first time, moved, or renamed. A recovered document is another one.
+   */
+  function documentMoved(editor: ChatDocumentEditor, documentId: string): boolean {
+    if (!current.value || readOnly.value || current.value.documentId === documentId) return false
+    return owner?.editor.deref() === editor && owner.recoveryId === editor.getRecoveryId()
   }
 
-  async function reassignDocument(editor: ChatDocumentEditor, documentId: string) {
+  async function followDocument(editor: ChatDocumentEditor, documentId: string): Promise<void> {
     if (!current.value) return
     await flush()
-    await store.reassignDocument(current.value.documentId, documentId, editor.state.documentName)
-    current.value = { ...current.value, documentId, documentName: editor.state.documentName }
+    const { documentName } = editor.state
+    await store.reassignDocument(current.value.documentId, documentId, documentName)
+    current.value = { ...current.value, documentId, documentName }
     await refresh()
   }
 
-  async function loadDocument() {
-    const editor = runtime.getEditor()
-    const documentId = await resolveChatDocumentId(editor, store)
-    if (isIdentityChange(editor, documentId)) await reassignDocument(editor, documentId)
+  /** Shows the conversation last open in the editor's document, or a new one. */
+  async function showDocument(): Promise<void> {
+    const { editor, documentId } = await documentShown()
+    if (documentMoved(editor, documentId)) await followDocument(editor, documentId)
     if (current.value?.documentId === documentId) {
       readOnly.value = false
-      owner = new WeakRef(editor)
-      ownerRecoveryId = editor.getRecoveryId()
+      ownBy(editor)
       return
     }
-    await detach()
-    const id = await store.getSelected(documentId)
-    const conversation = id ? await store.read(id) : null
-    if (conversation?.documentId === documentId) await activate(conversation)
-    else await createDraft()
+    await session.detach()
+    const selected = await store.getSelected(documentId)
+    const conversation = selected ? await store.read(selected) : null
+    if (conversation?.documentId === documentId) {
+      await show(conversation)
+      await refresh()
+    } else await showDraft()
+  }
+
+  /**
+   * Whether the open transcript can go on in a new session. An ACP agent or a model is given the
+   * conversation so far; Pi's harness keeps a state of its own, which a transcript lacks.
+   */
+  function resumable(): boolean {
+    if (session.chat || !current.value?.messages.length) return true
+    return runtime.answerer().backend !== 'harness' && current.value.backend !== 'harness'
+  }
+
+  async function connect(): Promise<TChat | null> {
+    if (readOnly.value && owner?.editor.deref() === runtime.getEditor()) return null
+    await showDocument()
+    if (!resumable()) return null
+    const editor = runtime.getEditor()
+    const chat = await runtime.ensureChat(messages.value, current.value?.id)
+    if (runtime.getEditor() !== editor) {
+      // You moved to another document while the chat was made for this one.
+      await chat?.stop()
+      await runtime.resetChat()
+      return null
+    }
+    if (chat) session.attach(chat)
+    return chat
+  }
+
+  async function open(id: string): Promise<void> {
+    if (current.value?.id === id) return
+    await session.detach()
+    const conversation = await store.read(id)
+    if (conversation) await show(conversation)
+  }
+
+  async function rename(id: string, title: string): Promise<void> {
+    const name = title.trim()
+    const retitle = () => {
+      if (name && current.value?.id === id) {
+        current.value = { ...current.value, title: name, titleSource: 'manual' }
+      }
+    }
+    if (name && current.value?.id === id && current.value.messages.length === 0) {
+      // Naming a draft is what saves it.
+      retitle()
+      await flush()
+    }
+    await store.rename(id, title)
+    retitle()
     await refresh()
   }
 
-  function ensureChat() {
-    return serialize(async () => {
-      if (readOnly.value && owner?.deref() === runtime.getEditor()) return null
-      await loadDocument()
-      // A restored transcript continues in a new session: an ACP agent is given the conversation
-      // so far. Pi's harness keeps its own session state, which a transcript does not restore.
-      if (
-        current.value?.messages.length &&
-        !session.chat &&
-        (runtime.backend() === 'harness' || current.value.backend === 'harness')
-      )
-        return null
-      const editor = runtime.getEditor()
-      const next = await runtime.ensureChat(messages.value, current.value?.id)
-      if (runtime.getEditor() !== editor) {
-        await next?.stop()
-        await runtime.resetChat()
-        return null
-      }
-      if (next) session.attach(next, flush)
-      return next
-    })
+  /** Keeps what this conversation's agents run on, with it and not with the others. */
+  async function setAgentChoices(agentChoices: AgentChoices): Promise<void> {
+    if (!current.value || readOnly.value) return
+    current.value = { ...current.value, agentChoices }
+    await flush()
   }
 
-  function initialize() {
-    return serialize(loadDocument)
-  }
-  function newChat() {
-    return serialize(async () => {
-      await detach()
-      await createDraft()
-    })
-  }
-  function open(id: string) {
-    return serialize(async () => {
-      if (current.value?.id === id) return
-      await detach()
-      const conversation = await store.read(id)
-      if (conversation) await activate(conversation)
-    })
-  }
-  function rename(id: string, title: string) {
-    return serialize(async () => {
-      if (current.value?.id === id && current.value.messages.length === 0 && title.trim()) {
-        current.value = { ...current.value, title: title.trim(), titleSource: 'manual' }
-        await flush()
-      }
-      await store.rename(id, title)
-      if (current.value?.id === id && title.trim())
-        current.value = { ...current.value, title: title.trim(), titleSource: 'manual' }
-      await refresh()
-    })
-  }
-  function remove(id: string) {
-    return serialize(async () => {
-      if (current.value?.id === id) {
-        await detach()
-        current.value = null
-        messages.value = []
-      }
-      await store.remove(id)
-      if (!current.value) await createDraft()
-      await refresh()
-    })
+  async function remove(id: string): Promise<void> {
+    if (current.value?.id === id) {
+      await session.detach()
+      present(null)
+    }
+    await store.remove(id)
+    if (current.value) await refresh()
+    else await showDraft()
   }
 
   return {
@@ -202,12 +228,17 @@ export function createConversationHistory<TChat extends HistoryChat>(
     readOnly,
     busy,
     storageError,
-    initialize,
-    ensureChat,
     flush,
-    newChat,
-    open,
-    rename,
-    remove
+    setAgentChoices,
+    initialize: () => inTurn(showDocument),
+    ensureChat: () => inTurn(connect),
+    newChat: () =>
+      inTurn(async () => {
+        await session.detach()
+        await showDraft()
+      }),
+    open: (id: string) => inTurn(() => open(id)),
+    rename: (id: string, title: string) => inTurn(() => rename(id, title)),
+    remove: (id: string) => inTurn(() => remove(id))
   }
 }

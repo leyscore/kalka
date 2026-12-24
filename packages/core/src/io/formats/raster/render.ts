@@ -1,29 +1,37 @@
-import type { CanvasKit, Canvas } from 'canvaskit-wasm'
-
-import { getWorldMatrix, type Mat3, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
-import type { RenderColorSpace } from '@kalka/scene-graph/color'
+import type { SceneGraph } from '@kalka/scene-graph'
 import { computeDescendantVisualBounds, type VisualBounds } from '@kalka/scene-graph/geometry'
+import type { Size } from '@kalka/scene-graph/primitives'
 
 import type { SkiaRenderer } from '#core/canvas'
+import type { LayersOfPage, PageRef } from '#core/document-refs'
 import { getPageColor } from '#core/figma-api/page-backgrounds'
 import { extractExportGraph, findPageId } from '#core/io/subgraph'
 
-export type RasterExportFormat = 'PNG' | 'JPG' | 'WEBP'
-export type ExportFormat = RasterExportFormat | 'SVG'
+import {
+  drawPageImage,
+  type ExportFormat,
+  type ImageEncoding,
+  type ImageFrame,
+  type ScaledArea
+} from './draw'
+import { prepareSelectionRenderGraph } from './selection'
 
-interface RenderOptions {
-  scale: number
+/** A page, or only some of its layers, such as the one set as the file's thumbnail. */
+export interface ThumbnailSubject extends PageRef {
+  nodeIds?: readonly string[]
+}
+
+/** An image file to write: `scale` pixels to each one of the page, as good as its format allows. */
+export interface LayerImage extends Partial<ImageEncoding> {
   format: ExportFormat
-  quality?: number
-  colorSpace?: RenderColorSpace
-  trimTransparent?: boolean
+  scale: number
 }
 
-function ensureSinglePageSelection(graph: SceneGraph, pageId: string, nodeIds: string[]): boolean {
-  return nodeIds.every((nodeId) => findPageId(graph, nodeId) === pageId)
-}
+/** What a thumbnail shows of the page, and its size in pixels. */
+export type ThumbnailFrame = ImageFrame
 
-export function computeContentBounds(graph: SceneGraph, nodeIds: string[]) {
+/** The area layers draw in on their page, what overflows them included; null when empty. */
+export function computeContentBounds(graph: SceneGraph, nodeIds: string[]): VisualBounds | null {
   return computeDescendantVisualBounds(
     nodeIds,
     (id) => graph.getNode(id),
@@ -31,359 +39,82 @@ export function computeContentBounds(graph: SceneGraph, nodeIds: string[]) {
   )
 }
 
-function ckImageFormat(ck: CanvasKit, format: ExportFormat) {
-  switch (format) {
-    case 'JPG':
-      return ck.ImageFormat.JPEG
-    case 'WEBP':
-      return ck.ImageFormat.WEBP
-    default:
-      return ck.ImageFormat.PNG
-  }
+function sizeOf({ minX, minY, maxX, maxY }: VisualBounds): Size {
+  return { width: maxX - minX, height: maxY - minY }
 }
 
-function findAlphaBounds(ck: CanvasKit, canvas: Canvas, width: number, height: number) {
-  const pixels = canvas.readPixels(0, 0, {
-    alphaType: ck.AlphaType.Unpremul,
-    colorType: ck.ColorType.RGBA_8888,
-    colorSpace: ck.ColorSpace.SRGB,
-    width,
-    height
-  })
-  if (!pixels) return null
-
-  let minX = width
-  let minY = height
-  let maxX = -1
-  let maxY = -1
-
-  for (let y = 0; y < height; y++) {
-    const row = y * width * 4
-    for (let x = 0; x < width; x++) {
-      if (pixels[row + x * 4 + 3] === 0) continue
-      minX = Math.min(minX, x)
-      minY = Math.min(minY, y)
-      maxX = Math.max(maxX, x + 1)
-      maxY = Math.max(maxY, y + 1)
-    }
-  }
-
-  if (maxX < minX || maxY < minY) return null
-  return { minX, minY, maxX, maxY }
+/** What layers draw, with its size; null when they draw nothing with an area. */
+export function drawnArea(graph: SceneGraph, nodeIds: string[]) {
+  const bounds = computeContentBounds(graph, nodeIds)
+  const size = bounds && sizeOf(bounds)
+  return size && size.width > 0 && size.height > 0 ? { bounds, ...size } : null
 }
 
-const MIN_TRANSPARENT_TRIM_INSET = 2
-
-function shouldTrimAlphaBounds(
-  alphaBounds: NonNullable<ReturnType<typeof findAlphaBounds>>,
-  width: number,
-  height: number
-): boolean {
-  return (
-    Math.max(
-      alphaBounds.minX,
-      alphaBounds.minY,
-      width - alphaBounds.maxX,
-      height - alphaBounds.maxY
-    ) >= MIN_TRANSPARENT_TRIM_INSET
-  )
-}
-
-function renderToSurface(
-  ck: CanvasKit,
-  renderer: SkiaRenderer,
-  renderGraph: SceneGraph,
-  pageId: string,
-  width: number,
-  height: number,
-  format: ExportFormat,
-  quality: number,
-  setup: (canvas: Canvas) => void,
-  trimTransparent = false
-): Uint8Array | null {
-  const renderScale = 2
-  const renderWidth = width * renderScale
-  const renderHeight = height * renderScale
-  const pixels = ck.Malloc(Uint8Array, renderWidth * renderHeight * 4)
-  const surface = ck.MakeRasterDirectSurface(
-    {
-      alphaType: ck.AlphaType.Premul,
-      colorType: ck.ColorType.RGBA_8888,
-      colorSpace: ck.ColorSpace.SRGB,
-      width: renderWidth,
-      height: renderHeight
-    },
-    pixels,
-    renderWidth * 4
-  )
-  if (!surface) {
-    ck.Free(pixels)
-    return null
-  }
-
-  try {
-    const canvas = surface.getCanvas()
-    canvas.scale(renderScale, renderScale)
-    setup(canvas)
-    renderer.renderSceneToCanvas(canvas, renderGraph, pageId)
-    surface.flush()
-
-    const highResImage = surface.makeImageSnapshot()
-    const downsamplePixels = ck.Malloc(Uint8Array, width * height * 4)
-    const downsampleSurface = ck.MakeRasterDirectSurface(
-      {
-        alphaType: ck.AlphaType.Premul,
-        colorType: ck.ColorType.RGBA_8888,
-        colorSpace: ck.ColorSpace.SRGB,
-        width,
-        height
-      },
-      downsamplePixels,
-      width * 4
-    )
-    if (!downsampleSurface) {
-      ck.Free(downsamplePixels)
-      highResImage.delete()
-      return null
-    }
-    const downsampleCanvas = downsampleSurface.getCanvas()
-    downsampleCanvas.clear(ck.TRANSPARENT)
-    downsampleCanvas.drawImageRectOptions(
-      highResImage,
-      ck.LTRBRect(0, 0, renderWidth, renderHeight),
-      ck.LTRBRect(0, 0, width, height),
-      ck.FilterMode.Linear,
-      ck.MipmapMode.None,
-      null
-    )
-    downsampleSurface.flush()
-    highResImage.delete()
-
-    const foundAlphaBounds = trimTransparent
-      ? findAlphaBounds(ck, downsampleCanvas, width, height)
-      : null
-    const alphaBounds =
-      foundAlphaBounds && shouldTrimAlphaBounds(foundAlphaBounds, width, height)
-        ? foundAlphaBounds
-        : null
-    const image = alphaBounds
-      ? downsampleSurface.makeImageSnapshot([
-          alphaBounds.minX,
-          alphaBounds.minY,
-          alphaBounds.maxX,
-          alphaBounds.maxY
-        ])
-      : downsampleSurface.makeImageSnapshot()
-    const encoded = image.encodeToBytes(ckImageFormat(ck, format), quality)
-    let resultBytes: Uint8Array | null = encoded ? new Uint8Array(encoded) : null
-
-    // CanvasKit's `encodeToBytes` returns null for JPEG/WEBP in this build, so
-    // fall back to encoding the raw pixels through the browser canvas.
-    if (!resultBytes && (format === 'JPG' || format === 'WEBP')) {
-      const exportWidth = alphaBounds ? alphaBounds.maxX - alphaBounds.minX : width
-      const exportHeight = alphaBounds ? alphaBounds.maxY - alphaBounds.minY : height
-      const exportMinX = alphaBounds ? alphaBounds.minX : 0
-      const exportMinY = alphaBounds ? alphaBounds.minY : 0
-
-      const rawPixels = downsampleCanvas.readPixels(exportMinX, exportMinY, {
-        alphaType: ck.AlphaType.Unpremul,
-        colorType: ck.ColorType.RGBA_8888,
-        colorSpace: ck.ColorSpace.SRGB,
-        width: exportWidth,
-        height: exportHeight
-      })
-
-      if (rawPixels instanceof Uint8Array) {
-        resultBytes = renderer.encodeRasterFallback(
-          rawPixels,
-          exportWidth,
-          exportHeight,
-          format,
-          quality
-        )
-      }
-    }
-
-    image.delete()
-    downsampleSurface.delete()
-    ck.Free(downsamplePixels)
-    return resultBytes
-  } finally {
-    surface.delete()
-    ck.Free(pixels)
-  }
-}
-
-export function prepareSelectionRenderGraph(
-  source: SceneGraph,
-  renderGraph: SceneGraph,
-  pageId: string,
-  nodeIds: string[]
-): void {
-  const page = renderGraph.getNode(pageId)
-  if (!page) return
-
-  page.childIds = nodeIds.filter((nodeId) => renderGraph.getNode(nodeId) !== undefined)
-  for (const nodeId of page.childIds) {
-    const node = renderGraph.getNode(nodeId)
-    const sourceNode = source.getNode(nodeId)
-    if (!node || !sourceNode) continue
-    if (sourceNode.parentId === pageId) continue
-    const world = getWorldMatrix(sourceNode, source)
-    node.parentId = pageId
-    applyWorldTransform(node, world)
-  }
-  renderGraph.clearAbsPosCache()
-}
-
-function applyWorldTransform(node: SceneNode, matrix: Mat3): void {
-  const determinant = matrix[0] * matrix[4] - matrix[1] * matrix[3]
-  const flipX = determinant < 0
-  const rotation = Math.atan2(matrix[3], flipX ? matrix[4] : matrix[0])
-  const cos = Math.cos(rotation)
-  const sin = Math.sin(rotation)
-  const centerX = node.width / 2
-  const centerY = node.height / 2
-  const m00 = flipX ? -cos : cos
-  const m01 = flipX ? sin : -sin
-  const m10 = sin
-  const m11 = cos
-
-  node.x = matrix[2] - centerX + m00 * centerX + m01 * centerY
-  node.y = matrix[5] - centerY + m10 * centerX + m11 * centerY
-  node.rotation = rotation * (180 / Math.PI)
-  node.flipX = flipX
-  node.flipY = false
-}
-
+/** The given layers as an image file, over transparency; null when they draw nothing. */
 export function renderNodesToImage(
-  ck: CanvasKit,
   renderer: SkiaRenderer,
-  graph: SceneGraph,
-  pageId: string,
-  nodeIds: string[],
-  options: RenderOptions
+  { graph, pageId, nodeIds }: LayersOfPage,
+  { scale, format, quality = format === 'PNG' ? 100 : 90, trimTransparent }: LayerImage
 ): Uint8Array | null {
-  if (!ensureSinglePageSelection(graph, pageId, nodeIds)) {
+  if (nodeIds.some((id) => findPageId(graph, id) !== pageId)) {
     throw new Error('Raster export selection must stay on a single page')
   }
-
-  const bounds = computeContentBounds(graph, nodeIds)
-  if (!bounds) return null
-
-  const contentW = bounds.maxX - bounds.minX
-  const contentH = bounds.maxY - bounds.minY
-  if (contentW <= 0 || contentH <= 0) return null
-
-  const pixelW = Math.ceil(contentW * options.scale)
-  const pixelH = Math.ceil(contentH * options.scale)
-  if (pixelW <= 0 || pixelH <= 0) return null
-
-  const extracted = extractExportGraph(graph, { scope: 'selection', nodeIds })
-  if (!extracted.pageId) return null
+  const area = drawnArea(graph, nodeIds)
+  if (!area) return null
+  const width = Math.ceil(area.width * scale)
+  const height = Math.ceil(area.height * scale)
+  if (width <= 0 || height <= 0) return null
 
   // As in Figma, the layers are drawn alone: a blend mode or background blur among them works
   // on what they draw themselves, never on the layers around them on the page.
-  const renderGraph = extracted.graph
-  const renderPageId = extracted.pageId
-  prepareSelectionRenderGraph(graph, renderGraph, renderPageId, nodeIds)
-
-  const quality = options.quality ?? (options.format === 'PNG' ? 100 : 90)
-  return renderToSurface(
-    ck,
-    renderer,
-    renderGraph,
-    renderPageId,
-    pixelW,
-    pixelH,
-    options.format,
-    quality,
-    (canvas) => {
-      canvas.clear(ck.TRANSPARENT)
-      canvas.scale(options.scale, options.scale)
-      canvas.translate(-bounds.minX, -bounds.minY)
-    },
-    options.trimTransparent
-  )
+  const alone = extractExportGraph(graph, { scope: 'selection', nodeIds })
+  if (!alone.pageId) return null
+  const copy = { graph: alone.graph, pageId: alone.pageId }
+  prepareSelectionRenderGraph(graph, copy, nodeIds)
+  const frame = { bounds: area.bounds, scale, width, height }
+  return drawPageImage(renderer, { ...copy, frame }, { format, quality, trimTransparent })
 }
 
-export interface ThumbnailFrame {
-  /** The page content the thumbnail shows. */
-  bounds: VisualBounds
-  scale: number
-  /** The thumbnail's size in pixels. */
-  width: number
-  height: number
-}
-
-/**
- * The page region a thumbnail fitted into `width` by `height` pixels shows, and its size: the
- * page's layers, or only `nodeIds` of them, such as the layer set as the file's thumbnail.
- */
+/** The page region a thumbnail that fits `within` some pixels shows, and its own size. */
 export function thumbnailFrame(
-  graph: SceneGraph,
-  pageId: string,
-  width: number,
-  height: number,
-  nodeIds?: readonly string[]
+  { graph, pageId, nodeIds }: ThumbnailSubject,
+  within: Size
 ): ThumbnailFrame | null {
   const page = graph.getNode(pageId)
-  const shown = nodeIds ?? page?.childIds ?? []
-  if (!page || shown.length === 0) return null
-
-  const bounds = computeContentBounds(graph, [...shown])
-  if (!bounds) return null
-
-  const contentW = bounds.maxX - bounds.minX
-  const contentH = bounds.maxY - bounds.minY
-  if (contentW <= 0 || contentH <= 0) return null
-
-  const scale = Math.min(width / contentW, height / contentH)
-  return {
-    bounds,
-    scale,
-    width: Math.max(1, Math.round(contentW * scale)),
-    height: Math.max(1, Math.round(contentH * scale))
-  }
+  const area = page && drawnArea(graph, [...(nodeIds ?? page.childIds)])
+  if (!area) return null
+  const scale = Math.min(within.width / area.width, within.height / area.height)
+  const pixels = (length: number) => Math.max(1, Math.round(length * scale))
+  return { bounds: area.bounds, scale, width: pixels(area.width), height: pixels(area.height) }
 }
 
+const PNG = { format: 'PNG', quality: 100 } as const
+
+/** A small picture of a page over its background, or null for an empty page. */
 export function renderThumbnail(
-  ck: CanvasKit,
   renderer: SkiaRenderer,
-  graph: SceneGraph,
-  pageId: string,
-  width: number,
-  height: number,
-  nodeIds?: readonly string[]
+  subject: ThumbnailSubject,
+  within: Size
 ): Uint8Array | null {
-  const frame = thumbnailFrame(graph, pageId, width, height, nodeIds)
+  const frame = thumbnailFrame(subject, within)
   if (!frame) return null
-  const { bounds, scale, width: pixelW, height: pixelH } = frame
+  const { graph, pageId } = subject
   // The page's own background, which the editor's page colour matches only while it is open.
   const background = getPageColor(graph.getNode(pageId))
-
-  return renderToSurface(ck, renderer, graph, pageId, pixelW, pixelH, 'PNG', 100, (canvas) => {
-    canvas.clear(ck.Color4f(background.r, background.g, background.b, 1))
-    canvas.translate(-bounds.minX * scale, -bounds.minY * scale)
-    canvas.scale(scale, scale)
-  })
+  return drawPageImage(renderer, { graph, pageId, frame, background }, PNG)
 }
 
-/** Draws a page region with `renderer`; `region.ts` gives it a renderer of its own. */
+export type PageRegion = PageRef & ScaledArea
+
+/** An image of one rectangle of a page. The caller owns the renderer. */
 export function drawRegionToImage(
-  ck: CanvasKit,
   renderer: SkiaRenderer,
-  graph: SceneGraph,
-  pageId: string,
-  bounds: VisualBounds,
-  scale: number
+  { graph, pageId, bounds, scale }: PageRegion
 ): Uint8Array | null {
-  const pixelW = Math.max(1, Math.round((bounds.maxX - bounds.minX) * scale))
-  const pixelH = Math.max(1, Math.round((bounds.maxY - bounds.minY) * scale))
-  if (!graph.getNode(pageId) || !Number.isFinite(pixelW * pixelH)) return null
-  return renderToSurface(ck, renderer, graph, pageId, pixelW, pixelH, 'PNG', 100, (canvas) => {
-    canvas.clear(ck.Color4f(renderer.pageColor.r, renderer.pageColor.g, renderer.pageColor.b, 1))
-    canvas.scale(scale, scale)
-    canvas.translate(-bounds.minX, -bounds.minY)
-  })
+  const area = sizeOf(bounds)
+  const pixels = (length: number) => Math.max(1, Math.round(length * scale))
+  const [width, height] = [pixels(area.width), pixels(area.height)]
+  if (!graph.hasNode(pageId) || !Number.isFinite(width * height)) return null
+  const frame = { bounds, scale, width, height }
+  return drawPageImage(renderer, { graph, pageId, frame, background: renderer.pageColor }, PNG)
 }

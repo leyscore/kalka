@@ -1,48 +1,48 @@
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { SceneGraph, childIdsTopFirst } from '@kalka/scene-graph'
+import { childIdsTopFirst, type SceneNode } from '@kalka/scene-graph'
 import { layerCSS } from '@kalka/scene-graph/css-model'
 
-import { pageId } from './helpers'
+import { at, box, frame, stage } from '../helpers/stage'
 
-/** Two overlapping cards in an auto layout row: a negative gap puts the second over the first. */
-function overlappingRow(itemReverseZIndex: boolean) {
-  const graph = new SceneGraph()
-  const row = graph.createNode('FRAME', pageId(graph), {
-    x: 0,
-    y: 0,
-    width: 100,
-    height: 50,
-    layoutMode: 'HORIZONTAL',
-    itemSpacing: -20,
-    itemReverseZIndex
-  })
-  const card = (name: string, x: number) =>
-    graph.createNode('RECTANGLE', row.id, { name, x, y: 0, width: 60, height: 50 })
-  return { graph, row, first: card('First', 0), second: card('Second', 40) }
-}
+const ROW = { layoutMode: 'HORIZONTAL', itemSpacing: -20 } as const
 
-describe("auto layout's canvas stacking", () => {
-  test('draws the last child on top by default, with no z-index', () => {
-    const { graph, row, first, second } = overlappingRow(false)
-    expect(childIdsTopFirst(row)).toEqual([second.id, first.id])
-    expect(graph.hitTest(50, 25, pageId(graph))?.id).toBe(second.id)
-    expect(layerCSS(first, row)['z-index']).toBeUndefined()
-  })
+type Stacking = [
+  title: string,
+  fields: Partial<SceneNode>,
+  top: string,
+  zIndexes: (string | undefined)[]
+]
 
-  test('First on top draws and hits the first child over the next', () => {
-    const { graph, row, first, second } = overlappingRow(true)
-    expect(childIdsTopFirst(row)).toEqual([first.id, second.id])
-    expect(graph.hitTest(50, 25, pageId(graph))?.id).toBe(first.id)
-    expect(layerCSS(first, row)['z-index']).toBe('2')
-    expect(layerCSS(second, row)['z-index']).toBe('1')
-  })
-
-  test('a frame without auto layout keeps the last child on top', () => {
-    const { graph, row, first, second } = overlappingRow(true)
-    graph.updateNode(row.id, { layoutMode: 'NONE' })
-    const plain = graph.getNode(row.id)
-    expect(plain && childIdsTopFirst(plain)).toEqual([second.id, first.id])
-    expect(plain && layerCSS(first, plain)['z-index']).toBeUndefined()
-  })
+// The negative gap of the row lays the end of the first card and the start of the second together.
+test.each<Stacking>([
+  ['the last card of a row', ROW, 'Second', [undefined, undefined]],
+  [
+    'the first card of a row that asks for it',
+    { ...ROW, itemReverseZIndex: true },
+    'First',
+    ['2', '1']
+  ],
+  [
+    'the last card without auto layout',
+    { itemReverseZIndex: true },
+    'Second',
+    [undefined, undefined]
+  ]
+])('%s is on top, where it is drawn, hit and styled', (_, fields, top, zIndexes) => {
+  const { graph, page, layer } = stage(
+    frame(
+      'Row',
+      { ...at(0, 0, 100, 50), ...fields },
+      box('First', at(0, 0, 60, 50)),
+      box('Second', at(40, 0, 60, 50))
+    )
+  )
+  const [row, first, second] = ['Row', 'First', 'Second'].map(layer)
+  expect(childIdsTopFirst(row).map((id) => graph.getNode(id)?.name)[0]).toBe(top)
+  expect(childIdsTopFirst(row)).toHaveLength(2)
+  expect(graph.hitTest({ x: 50, y: 25 }, page)?.name).toBe(top)
+  expect([first, second].map((card): string | undefined => layerCSS(card, row)['z-index'])).toEqual(
+    zIndexes
+  )
 })

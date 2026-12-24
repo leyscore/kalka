@@ -1,97 +1,93 @@
-import type { NodeChange } from '@kalka/kiwi/fig/codec'
+import { scaledTrackSizes } from '#fig/node-change/grid'
+import { mapValues, pickBy } from 'es-toolkit/object'
 
+import type { NodeChange } from '@kalka/kiwi/fig/codec'
+import { BORDER_WEIGHTS } from '@kalka/scene-graph'
+
+import { isBoundLength } from '../bindings/variables'
 import { LAYOUT_DISTANCE_FIELDS } from '../fields'
 import { occurrences } from '../occurrence/path'
 import type { InstanceOccurrence } from '../occurrence/types'
 import { uniformScaleOf } from '../types'
-import { scaleTextLayout } from './text'
+import { scaledNumbers, scaleVector } from './lengths'
+import { scaleText } from './text'
 
-// Distances only: sizing modes, grow factors, and alignment are dimensionless.
-const LAYOUT_DISTANCES = ['stackPadding', ...Object.values(LAYOUT_DISTANCE_FIELDS)] as const
-const VISUAL_LENGTHS = [
-  'strokeWeight',
+/** The lengths of a record that are plain numbers. */
+const LENGTHS = [
+  ...LAYOUT_DISTANCE_FIELDS,
+  'stackPadding',
   'cornerRadius',
-  'rectangleTopLeftCornerRadius',
-  'rectangleTopRightCornerRadius',
-  'rectangleBottomLeftCornerRadius',
-  'rectangleBottomRightCornerRadius'
+  ...(['TopLeft', 'TopRight', 'BottomLeft', 'BottomRight'] as const).map(
+    (corner) => `rectangle${corner}CornerRadius` as const
+  ),
+  'strokeWeight',
+  ...BORDER_WEIGHTS,
+  'gridColumnGap',
+  'gridRowGap'
 ] as const
-const TEXT_LENGTHS = [
+const SIZE_LIMITS = ['minSize', 'maxSize'] as const
+const TRACK_SIZES = ['gridColumnsSizing', 'gridRowsSizing'] as const
+
+/** All that scaling changes. An instance saves its own already scaled, unlike what it shows. */
+const SCALED: ReadonlySet<string> = new Set([
+  ...LENGTHS,
+  ...SIZE_LIMITS,
+  ...TRACK_SIZES,
+  'size',
+  'transform',
+  'dashPattern',
+  'effects',
   'fontSize',
   'lineHeight',
   'letterSpacing',
+  'paragraphSpacing',
+  'paragraphIndent',
+  'listSpacing',
+  'textDecorationThickness',
+  'textUnderlineOffset',
   'textData',
   'derivedTextData'
-] as const
+])
 
-/**
- * Every field the scaler touches. An instance record declares these in placed space, so
- * after its expansion is scaled the record's own values are restored verbatim.
- */
-const SCALED_FIELDS = [
-  ...LAYOUT_DISTANCES,
-  ...VISUAL_LENGTHS,
-  ...TEXT_LENGTHS,
-  'dashPattern',
-  'effects',
-  'size',
-  'transform'
-] as const
-
-function scaleRawVisualProps(props: NodeChange, factor: number): void {
-  for (const field of VISUAL_LENGTHS) {
-    const value = props[field]
-    if (typeof value === 'number') props[field] = value * factor
+function scaleRecord(record: NodeChange, factor: number): void {
+  const { size, transform, dashPattern, effects } = record
+  scaleText(record, factor)
+  Object.assign(record, scaledNumbers(record, LENGTHS, factor))
+  if (size) record.size = scaleVector(size, factor)
+  for (const field of SIZE_LIMITS) {
+    const limit = record[field]?.value
+    if (limit) record[field] = { value: scaleVector(limit, factor) }
   }
-  if (props.dashPattern) props.dashPattern = props.dashPattern.map((value) => value * factor)
-  if (props.effects)
-    props.effects = props.effects.map((effect) => ({
+  for (const field of TRACK_SIZES)
+    if (record[field]) record[field] = scaledTrackSizes(record[field], factor)
+  if (transform)
+    record.transform = { ...transform, ...scaledNumbers(transform, ['m02', 'm12'], factor) }
+  if (dashPattern) record.dashPattern = dashPattern.map((length) => length * factor)
+  if (effects)
+    record.effects = effects.map((effect) => ({
       ...effect,
-      offset: effect.offset
-        ? { x: effect.offset.x * factor, y: effect.offset.y * factor }
-        : effect.offset,
-      radius: typeof effect.radius === 'number' ? effect.radius * factor : effect.radius,
-      spread: typeof effect.spread === 'number' ? effect.spread * factor : effect.spread
+      ...scaledNumbers(effect, ['radius', 'spread'], factor),
+      ...(effect.offset && { offset: scaleVector(effect.offset, factor) })
     }))
 }
 
 /**
- * Expansion is in component space; an instance's own NodeChange distances are
- * already in placed space. Explicit path claims are applied before this stage,
- * and saved derived bounds afterwards. Nested expansions are normalized first.
+ * Makes the layers of an instance as much larger as the instance is. What it claims for them is
+ * in its component's units and already on them; the bounds Figma saved are not, and come after.
  */
-export function applyInstanceLayoutScale(root: InstanceOccurrence, source: NodeChange): void {
-  const factor = uniformScaleOf(source)
-  if (!Number.isFinite(factor) || factor <= 0) throw new Error('Invalid instance uniform scale')
+export function applyInstanceLayoutScale(instance: InstanceOccurrence, record: NodeChange): void {
+  const factor = uniformScaleOf(record)
+  if (!(factor > 0 && Number.isFinite(factor))) throw new Error('Invalid instance uniform scale')
   if (factor === 1) return
-  for (const node of occurrences(root)) {
-    node.layoutScale = (node.layoutScale ?? 1) * factor
-    for (const field of Object.keys(node.variableBindingScales ?? {})) {
-      if (node.variableBindingScales && field !== 'opacity' && field !== 'rotation')
-        node.variableBindingScales[field] *= factor
-    }
-    const props = node.properties
-    scaleTextLayout(props, factor)
-    scaleRawVisualProps(props, factor)
-    for (const field of LAYOUT_DISTANCES) {
-      const value = props[field]
-      if (typeof value === 'number') props[field] = value * factor
-    }
-    if (props.size) props.size = { x: props.size.x * factor, y: props.size.y * factor }
-    if (props.transform)
-      props.transform = {
-        ...props.transform,
-        m02: props.transform.m02 * factor,
-        m12: props.transform.m12 * factor
-      }
-    if (node.derivedSize)
-      node.derivedSize = {
-        x: node.derivedSize.x * factor,
-        y: node.derivedSize.y * factor
-      }
+  for (const layer of occurrences(instance)) {
+    layer.layoutScale = (layer.layoutScale ?? 1) * factor
+    if (layer.variableBindingScales)
+      layer.variableBindingScales = mapValues(layer.variableBindingScales, (scale, field) =>
+        isBoundLength(field) ? scale * factor : scale
+      )
+    if (layer.derivedSize) layer.derivedSize = scaleVector(layer.derivedSize, factor)
+    scaleRecord(layer.properties, factor)
   }
-  for (const field of SCALED_FIELDS) {
-    const value = source[field]
-    if (value !== undefined) Object.assign(root.properties, { [field]: structuredClone(value) })
-  }
+  const own = pickBy(record, (value, field) => value !== undefined && SCALED.has(String(field)))
+  Object.assign(instance.properties, structuredClone(own))
 }

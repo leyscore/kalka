@@ -1,50 +1,50 @@
 import { ref, watch, type Ref } from 'vue'
 
-import { describeDiagnosticError, recordMCPConnectionFailure } from '@/app/diagnostics'
+import { recordFailure } from '@/app/diagnostics'
+import { failureText } from '@/app/settings/failure'
 
 import { isOAuthConnection, isSignedIn, signInMCPConnection, signOutMCPConnection } from '../oauth'
 import type { MCPConnection } from '../types'
 
 export type MCPOAuthStatus = 'signed-in' | 'signed-out' | 'signing-in'
 
-/**
- * A saved connection's OAuth sign-in for its editor: whether it is signed in, and signing in or
- * out. Sign-in runs in the browser; the editor shows it waiting until the server answers.
- */
+/** Signs a saved connection in and out. It happens in the browser, so the editor only waits. */
 export function useMCPOAuthSignIn(connection: Readonly<Ref<MCPConnection | undefined>>) {
   const status = ref<MCPOAuthStatus>('signed-out')
   const error = ref('')
 
+  /** The connection as it is now, when it signs in this way at all. */
+  function target() {
+    const saved = connection.value
+    return saved && isOAuthConnection(saved) ? saved : null
+  }
+
   async function refresh(): Promise<void> {
-    const current = connection.value
-    status.value =
-      current && isOAuthConnection(current) && (await isSignedIn(current))
-        ? 'signed-in'
-        : 'signed-out'
+    const saved = target()
+    const signedIn = saved !== null && (await isSignedIn(saved))
+    status.value = signedIn ? 'signed-in' : 'signed-out'
   }
 
   async function signIn(): Promise<void> {
-    const current = connection.value
-    if (!current || !isOAuthConnection(current)) return
-    error.value = ''
+    const saved = target()
+    if (!saved) return
     status.value = 'signing-in'
-    try {
-      await signInMCPConnection(current)
-    } catch (cause) {
-      error.value = cause instanceof Error ? cause.message : String(cause)
-      recordMCPConnectionFailure({ operation: 'connect', ...describeDiagnosticError(cause) })
-    }
+    error.value = ''
+    await signInMCPConnection(saved).catch((cause: unknown) => {
+      error.value = failureText(cause)
+      recordFailure('mcp.connection.failed', { operation: 'connect' }, cause)
+    })
     await refresh()
   }
 
   async function signOut(): Promise<void> {
-    const current = connection.value
-    if (!current || !isOAuthConnection(current)) return
-    await signOutMCPConnection(current)
+    const saved = target()
+    if (!saved) return
+    await signOutMCPConnection(saved)
     await refresh()
   }
 
   watch(() => connection.value?.id, refresh, { immediate: true })
 
-  return { status, error, signIn, signOut, refresh }
+  return { status, error, signIn, signOut }
 }

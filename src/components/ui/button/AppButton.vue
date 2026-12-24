@@ -1,70 +1,56 @@
 <script setup lang="ts">
-import { compact } from 'es-toolkit/array'
-import { computed, normalizeClass, useAttrs, type HTMLAttributes } from 'vue'
+import { computed } from 'vue'
 
-import {
-  useAppButtonUI,
-  type AppButtonColor,
-  type AppButtonShape,
-  type AppButtonSize,
-  type AppButtonVariant
-} from '@/theme/button/button'
+import { useSlotClasses, type Restyled } from '@/components/ui/styles'
+import { appButton, type ButtonLook, type ButtonTheme } from '@/theme/button/button'
 import { motionStyles } from '@/theme/motion/styles'
 
+/** A button with words, and room for an icon on either side of them. */
 const {
-  color = 'neutral',
-  variant = 'ghost',
-  size = 'sm',
-  shape = 'rounded',
   disabled = false,
   loading = false,
   type = 'button',
   class: className,
-  ui
-} = defineProps<{
-  class?: HTMLAttributes['class']
-  color?: AppButtonColor
-  variant?: AppButtonVariant
-  size?: AppButtonSize
-  shape?: AppButtonShape
-  disabled?: boolean
-  loading?: boolean
-  type?: 'button' | 'submit' | 'reset'
-  ui?: { base?: string; icon?: string }
-}>()
+  color,
+  shape,
+  size,
+  ui,
+  variant
+} = defineProps<
+  ButtonLook &
+    Restyled<ButtonTheme> & {
+      type?: 'button' | 'submit' | 'reset'
+      /** Shows a spinner in place of the leading icon and blocks presses until the work ends. */
+      loading?: boolean
+      disabled?: boolean
+    }
+>()
 
-defineOptions({ inheritAttrs: false })
-const attrs = useAttrs()
-const styles = computed(() =>
-  useAppButtonUI({
-    color,
-    variant,
-    size,
-    shape,
-    ui: { ...ui, base: compact([ui?.base, normalizeClass(className)]).join(' ') }
-  })
+const classes = useSlotClasses(
+  () => appButton({ color, shape, size, variant }),
+  () => ui,
+  () => ({ slot: 'base', class: className })
 )
-const isDisabled = computed(() => disabled || loading)
+const blocked = computed(() => loading || disabled)
 </script>
 
 <template>
   <button
-    v-bind="attrs"
-    data-slot="button"
     :type="type"
-    :disabled="isDisabled"
-    :aria-disabled="isDisabled ? 'true' : undefined"
+    data-slot="button"
+    :class="classes.base"
+    :disabled="blocked"
+    :aria-disabled="blocked ? 'true' : undefined"
     :aria-busy="loading ? 'true' : undefined"
-    :class="styles.base"
   >
-    <span v-if="loading" data-slot="loading-icon" :class="styles.icon">
+    <span v-if="loading" data-slot="loading-icon" :class="classes.icon">
       <icon-hugeicons-loading-03 :class="motionStyles.spinner" />
     </span>
-    <span v-else-if="$slots.leading" data-slot="leading-icon" :class="styles.icon">
+    <span v-else-if="$slots.leading" data-slot="leading-icon" :class="classes.icon">
       <slot name="leading" />
     </span>
     <slot />
-    <span v-if="$slots.trailing" data-slot="trailing-icon" :class="styles.icon">
+    <span v-if="$slots.trailing" data-slot="trailing-icon" :class="classes.icon">
       <slot name="trailing" />
     </span>
   </button>

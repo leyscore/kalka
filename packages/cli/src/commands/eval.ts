@@ -1,101 +1,61 @@
 import { defineCommand } from 'citty'
 
+import { keepCodeInStep } from '@kalka/core/editor'
 import { FigmaAPI, flushPendingLayout } from '@kalka/core/figma-api'
 import { compileScript } from '@kalka/core/tools'
 
-import { isAppMode, requireFile, rpc } from '#cli/app/client'
-import { appTargetOptions, appTargetRPCArgs } from '#cli/app/target'
-import { printError } from '#cli/format'
-import {
-  documentWriteOptions,
-  loadDocument,
-  measureTextHeadlessly,
-  populateWholeDocument,
-  saveDocument
-} from '#cli/headless'
-import { useBrowserLayout } from '#cli/render/layout'
+import { rpc } from '#cli/app/client'
+import { targetOf } from '#cli/app/target'
+import { appOptions, documentArg, writeOptions } from '#cli/args'
+import { measureTextHeadlessly, openDocument } from '#cli/headless'
+import { flag, option } from '#cli/options'
+import { orStop, printJSON, stop } from '#cli/output'
+import { readText } from '#cli/read-text'
+import { saveChanges, savePath } from '#cli/save-document'
 
-function printResult(value: unknown, json: boolean) {
-  if (json || !process.stdout.isTTY) {
-    console.log(JSON.stringify(value, null, 2))
-  } else {
-    console.log(value)
-  }
-}
-
-function serializeResult(value: unknown): unknown {
-  if (value === undefined || value === null) return value
-  if (typeof value === 'object' && 'toJSON' in value && typeof value.toJSON === 'function') {
-    return value.toJSON()
-  }
-  if (Array.isArray(value)) return value.map(serializeResult)
-  return value
+/** A script's result as data: the layers in it say themselves what they are. */
+function toData(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(toData)
+  if (typeof value !== 'object' || value === null) return value
+  return 'toJSON' in value && typeof value.toJSON === 'function' ? value.toJSON() : value
 }
 
 export default defineCommand({
   meta: { description: 'Execute JavaScript with Figma plugin API' },
   args: {
-    file: {
-      type: 'positional',
-      description: 'Document file path (omit to connect to running app)',
-      required: false
-    },
-    code: { type: 'string', alias: 'c', description: 'JavaScript code to execute' },
-    stdin: { type: 'boolean', description: 'Read code from stdin' },
-    ...documentWriteOptions,
-    ...appTargetOptions,
-    json: { type: 'boolean', description: 'Output as JSON' },
-    quiet: { type: 'boolean', alias: 'q', description: 'Suppress output' }
+    ...documentArg,
+    code: option('JavaScript code to execute', { alias: 'c' }),
+    stdin: flag('Read code from stdin'),
+    ...writeOptions,
+    ...appOptions,
+    quiet: flag('Suppress output', { alias: 'q' })
   },
   async run({ args }) {
-    let code = args.code
-
-    if (args.stdin) {
-      const chunks: Buffer[] = []
-      for await (const chunk of process.stdin) chunks.push(chunk as Buffer)
-      code = Buffer.concat(chunks).toString('utf-8')
+    const { file, quiet } = args
+    const code = args.stdin ? await readText('-') : args.code
+    if (!code) stop('Provide code via --code or --stdin')
+    // Only someone at a terminal wants a value formatted for reading.
+    const printResult = (value: unknown) => {
+      if (quiet) return
+      if (args.json || !process.stdout.isTTY) printJSON(value)
+      else console.log(value)
     }
 
-    if (!code) {
-      printError('Provide code via --code or --stdin')
-      process.exit(1)
-    }
-
-    if (isAppMode(args.file)) {
-      const result = await rpc('eval', { code, ...appTargetRPCArgs(args) })
-      if (!args.quiet && result !== undefined && result !== null) {
-        printResult(result, !!args.json)
-      }
+    if (!file) {
+      const result = await rpc('eval', { code, ...targetOf(args) })
+      if (result !== undefined && result !== null) printResult(result)
       return
     }
 
-    const file = requireFile(args.file)
-    useBrowserLayout()
-    const graph = await loadDocument(file)
-    await populateWholeDocument(graph)
+    const graph = await openDocument(file)
+    keepCodeInStep(graph)
     await measureTextHeadlessly()
-    const figma = new FigmaAPI(graph)
-
-    let result: unknown
-    try {
-      result = await compileScript(code)(figma)
-    } catch (err) {
-      printError(err instanceof Error ? err.message : String(err))
-      process.exit(1)
-    }
-
-    if (!args.quiet && result !== undefined) {
-      printResult(serializeResult(result), !!args.json)
-    }
-
-    if (args.write || args.output) {
-      const outPath = args.output ? args.output : file
-      // A script's edits that nothing read yet are laid out before saving, as Figma saves them.
+    const result = await orStop(() => compileScript(code)(new FigmaAPI(graph)))
+    if (result !== undefined) printResult(toData(result))
+    if (savePath(args)) {
+      // Figma saves a script's edits laid out, those that nothing has read yet included.
       flushPendingLayout(graph)
-      await saveDocument(graph, outPath)
-      if (!args.quiet) {
-        console.error(`Written to ${outPath}`)
-      }
+      await saveChanges(graph, args, { quiet })
     }
   }
 })

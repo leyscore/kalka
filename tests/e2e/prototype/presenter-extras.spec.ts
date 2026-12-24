@@ -1,24 +1,22 @@
 import type { Page } from '@playwright/test'
 
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { SCREEN_FILLS } from '#tests/helpers/prototype'
 
 const editor = useEditorSetupWithClear('/?test&no-rulers')
 
 /** Two screens, Home with a Button and Details, each starting a flow. */
 async function createFlows(page: Page) {
-  return page.evaluate(() => {
+  return page.evaluate(({ white, blue, sand }) => {
     const store = window.kalka?.getStore?.()
     if (!store) throw new Error('Kalka store not initialized')
     const graph = store.graph
     const pageId = store.state.currentPageId
-    const solid = (r: number, g: number, b: number) => [
-      { type: 'SOLID' as const, color: { r, g, b, a: 1 }, opacity: 1, visible: true }
-    ]
     const home = graph.createNode('FRAME', pageId, {
       name: 'Home',
       width: 300,
       height: 400,
-      fills: solid(1, 1, 1),
+      fills: white,
       prototypeStartingPoint: { name: 'Sign up', description: '', position: 'a' }
     })
     const button = graph.createNode('RECTANGLE', home.id, {
@@ -27,14 +25,14 @@ async function createFlows(page: Page) {
       y: 40,
       width: 120,
       height: 40,
-      fills: solid(0.1, 0.4, 1)
+      fills: blue
     })
     const details = graph.createNode('FRAME', pageId, {
       name: 'Details',
       x: 500,
       width: 300,
       height: 400,
-      fills: solid(0.95, 0.9, 0.8),
+      fills: sand,
       prototypeStartingPoint: { name: 'Checkout', description: '', position: 'b' }
     })
     store.setReactions(button.id, [
@@ -56,7 +54,7 @@ async function createFlows(page: Page) {
     store.select([button.id])
     store.zoomToFit()
     return { homeId: home.id, buttonId: button.id, detailsId: details.id }
-  })
+  }, SCREEN_FILLS)
 }
 
 function frame(page: Page, id: string) {
@@ -301,6 +299,18 @@ test('a Video action unmutes the presented video when the button is clicked', as
       amountToSkip: 5,
       newTimestamp: 0
     })
+  const playedBy = () =>
+    page.evaluate((id) => {
+      const action = window.kalka?.getStore?.().graph.getNode(id)?.reactions[0]?.actions[0]
+      return action?.type === 'UPDATE_MEDIA_RUNTIME' ? action.destinationId : undefined
+    }, buttonId)
+  const video = panel.locator('[data-property="prototype-video"]')
+  await video.click()
+  await page.getByRole('option', { name: 'This layer', exact: true }).click()
+  await expect.poll(playedBy).toBeNull()
+  await video.click()
+  await page.getByRole('option', { name: 'Clip', exact: true }).click()
+  await expect.poll(playedBy).toBe(videoId)
 
   await page.evaluate((id) => window.kalka?.getStore?.().startPlay({ startId: id }), homeId)
   const home = frame(page, homeId)

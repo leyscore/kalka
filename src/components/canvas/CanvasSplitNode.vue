@@ -1,64 +1,63 @@
 <script setup lang="ts">
 import { SplitterGroup, SplitterPanel, SplitterResizeHandle } from 'reka-ui'
 import { tv } from 'tailwind-variants'
-import { computed } from 'vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
-import type { CanvasSplitNode } from '@/app/editor/panes/split-tree'
+import type { CanvasSplitNode } from '@/app/editor/panes'
 import CanvasPaneHeader from '@/components/canvas/CanvasPaneHeader.vue'
 import EditorCanvas from '@/components/EditorCanvas.vue'
+import { useSlotClasses } from '@/components/ui/styles'
 import splitterTheme from '@/theme/splitter'
 
-const { node } = defineProps<{
-  node: CanvasSplitNode
-}>()
+/** A canvas of its own, or a row or column of nodes with a handle between each two. */
+const { node } = defineProps<{ node: CanvasSplitNode }>()
+
+/** The smallest share of a split a panel can be dragged to, in percent. */
+const MIN_PANEL_SHARE = 12
 
 const store = useEditorStore()
-const direction = computed(() => (node.type === 'split' ? node.direction : 'horizontal'))
-const splitterStyles = tv(splitterTheme)
+const styles = tv(splitterTheme)
+const classes = useSlotClasses(
+  () => styles({ direction: node.type === 'split' ? node.direction : undefined }),
+  () => undefined
+)
 
-function setLayout(sizes: number[]) {
-  if (node.type === 'split') store.setSplitSizes(node.id, sizes)
-}
+const keyOf = (child: CanvasSplitNode) => (child.type === 'pane' ? child.paneId : child.id)
 </script>
 
 <template>
   <div
     v-if="node.type === 'pane'"
-    :data-pane-id="node.paneId"
     class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+    :data-pane-id="node.paneId"
   >
     <CanvasPaneHeader v-if="store.visiblePaneCount.value > 1" :pane-id="node.paneId" />
     <EditorCanvas :pane-id="node.paneId" />
   </div>
-
   <SplitterGroup
     v-else
     :id="node.id"
-    :direction="direction"
     class="flex min-h-0 min-w-0 flex-1 overflow-hidden"
-    @layout="setLayout"
+    :direction="node.direction"
+    @layout="store.setSplitSizes(node.id, $event)"
   >
-    <template
-      v-for="(child, index) in node.children"
-      :key="child.type === 'pane' ? child.paneId : child.id"
-    >
+    <template v-for="(child, index) in node.children" :key="keyOf(child)">
+      <SplitterResizeHandle
+        v-if="index > 0"
+        :id="`${node.id}-handle-${index - 1}`"
+        :class="classes.handle"
+        :data-split-id="node.id"
+      >
+        <div :class="classes.divider" />
+      </SplitterResizeHandle>
       <SplitterPanel
         :id="`${node.id}-panel-${index}`"
-        :default-size="node.sizes[index]"
-        :min-size="12"
         class="flex min-h-0 min-w-0 overflow-hidden"
+        :default-size="node.sizes[index]"
+        :min-size="MIN_PANEL_SHARE"
       >
         <CanvasSplitNode :node="child" />
       </SplitterPanel>
-      <SplitterResizeHandle
-        v-if="index < node.children.length - 1"
-        :id="`${node.id}-handle-${index}`"
-        :data-split-id="node.id"
-        :class="splitterStyles({ direction }).handle()"
-      >
-        <div :class="splitterStyles({ direction }).divider()" />
-      </SplitterResizeHandle>
     </template>
   </SplitterGroup>
 </template>

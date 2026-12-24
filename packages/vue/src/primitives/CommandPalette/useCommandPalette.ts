@@ -1,91 +1,69 @@
-import { groupBy, take } from 'es-toolkit/array'
-import { computed, ref, type MaybeRefOrGetter, toValue } from 'vue'
+import { computed, shallowRef, toValue, type MaybeRefOrGetter } from 'vue'
 
 import { fuzzySearch } from '#vue/shared/search/fuzzy'
 
 import type { CommandPaletteGroup, CommandPaletteItem, UseCommandPaletteOptions } from './types'
 
-function searchItems(
-  items: CommandPaletteItem[],
-  query: string,
-  resultLimit: number
-): CommandPaletteItem[] {
-  if (!query)
-    return take(
-      items.filter((item) => !item.searchOnly),
-      resultLimit
-    )
+const DEFAULT_RESULT_LIMIT = 12
 
-  return fuzzySearch(items, ['label', 'description', 'keywords'], query).slice(0, resultLimit)
-}
-
-function filterGroups(
-  groups: CommandPaletteGroup[],
-  results: CommandPaletteItem[]
-): CommandPaletteGroup[] {
-  const groupByItem = new Map(
-    groups.flatMap((group) => group.items.map((item) => [item, group.id] as const))
-  )
-  const groupedResults = groupBy(results, (item) => groupByItem.get(item) ?? '')
-
-  return groups
-    .map((group) => ({ ...group, items: groupedResults[group.id] ?? [] }))
-    .filter((group) => group.items.length > 0)
-}
-
+/**
+ * A command palette's search and the steps the user has opened in it. An item with children opens
+ * them as a step of their own; any other runs its command and takes the palette back to the start.
+ */
 export function useCommandPalette(options: MaybeRefOrGetter<UseCommandPaletteOptions>) {
-  const searchTerm = ref('')
-  const selectedId = ref<string>()
-  const navigation = ref<CommandPaletteGroup[]>([])
+  const searchTerm = shallowRef('')
+  const selectedId = shallowRef<string>()
+  /** The steps opened, the one shown last. */
+  const steps = shallowRef<CommandPaletteGroup[]>([])
 
-  const groups = computed(() => toValue(options).groups)
-  const resultLimit = computed(() => toValue(options).resultLimit ?? 12)
-  const currentGroups = computed(() => {
-    const current = navigation.value.at(-1)
-    return current ? [current] : groups.value
-  })
-  const items = computed(() => currentGroups.value.flatMap((group) => group.items))
-  const isNested = computed(() => navigation.value.length > 0)
+  const isNested = computed(() => steps.value.length > 0)
   const filteredGroups = computed(() => {
+    const { groups, resultLimit = DEFAULT_RESULT_LIMIT } = toValue(options)
+    const step = steps.value.at(-1)
+    const shown = step ? [step] : groups
+    const items = shown.flatMap((group) => group.items)
     const query = searchTerm.value.trim()
-    // A step the user opened, like a page list, shows all of its items until they search.
-    const limit = isNested.value && !query ? Number.POSITIVE_INFINITY : resultLimit.value
-    return filterGroups(currentGroups.value, searchItems(items.value, query, limit))
+
+    let results: CommandPaletteItem[]
+    if (query) {
+      results = fuzzySearch(items, ['label', 'description', 'keywords'], query)
+    } else {
+      results = items.filter((item) => !item.searchOnly)
+      // The limit is for the first screen; a list somebody opened on purpose is shown whole.
+      if (step) return grouped(shown, results)
+    }
+    return grouped(shown, results.slice(0, resultLimit))
   })
 
-  function resetNavigation() {
-    navigation.value = []
+  /** Shows other steps, with a search of their own. */
+  function show(next: CommandPaletteGroup[]) {
+    steps.value = next
     searchTerm.value = ''
     selectedId.value = undefined
   }
 
-  function close() {
-    resetNavigation()
-  }
+  const close = () => show([])
 
-  function navigate(item: CommandPaletteItem): boolean {
-    if (!item.children?.length) return false
-    navigation.value.push({ id: item.id, label: item.label, items: item.children })
-    searchTerm.value = ''
-    selectedId.value = undefined
+  function navigate({ id, label, children }: CommandPaletteItem): boolean {
+    if (!children?.length) return false
+    show([...steps.value, { id, label, items: children }])
     return true
   }
 
   function navigateBack(): boolean {
-    if (navigation.value.length === 0) return false
-    navigation.value.pop()
-    searchTerm.value = ''
-    selectedId.value = undefined
+    if (!isNested.value) return false
+    show(steps.value.slice(0, -1))
     return true
   }
 
-  /** Run `item`, or open its children. Returns whether a command ran. */
+  /** Runs an item and takes the palette back to the start; one with children opens them instead. */
   function select(item: CommandPaletteItem): boolean {
-    if (item.disabled || navigate(item)) return false
-    selectedId.value = item.id
-    item.onSelect?.()
-    close()
-    return true
+    const runs = !item.disabled && !navigate(item)
+    if (runs) {
+      item.onSelect?.()
+      close()
+    }
+    return runs
   }
 
   return {
@@ -98,4 +76,16 @@ export function useCommandPalette(options: MaybeRefOrGetter<UseCommandPaletteOpt
     navigateBack,
     select
   }
+}
+
+/** The groups that hold a result, each with its results in the order they were found. */
+function grouped(
+  groups: CommandPaletteGroup[],
+  results: CommandPaletteItem[]
+): CommandPaletteGroup[] {
+  return groups.flatMap((group) => {
+    const own = new Set(group.items)
+    const items = results.filter((item) => own.has(item))
+    return items.length > 0 ? [{ ...group, items }] : []
+  })
 }

@@ -5,7 +5,7 @@ import { useMediaMessages, useSettingsMessages } from '@kalka/vue'
 
 import { isAIToolEnabled } from '@/app/ai/tools/catalog'
 import { aiToolOverrides } from '@/app/ai/tools/preferences'
-import { vectorizeProviderID, VECTORIZE_PROVIDER_DEFINITIONS } from '@/app/editor/vectorize'
+import { chosenVectorizer, vectorizerOf } from '@/app/editor/vectorize'
 import { pexelsKeyStatus, unsplashKeyStatus } from '@/app/settings/credentials/media'
 import type { MediaSettingsService } from '@/app/settings/media/use'
 import SettingsGroup from '@/components/settings/layout/SettingsGroup.vue'
@@ -14,53 +14,52 @@ import SettingsRow from '@/components/settings/layout/SettingsRow.vue'
 import SettingsSection from '@/components/settings/layout/SettingsSection.vue'
 import AppActionRow from '@/components/ui/list/AppActionRow.vue'
 import AppSwitch from '@/components/ui/toggle/AppSwitch.vue'
+import { settingsFill, settingsParts } from '@/theme/settings/layout'
 
 import MediaCredentialEditor from './MediaCredentialEditor.vue'
 
-const editing = ref<MediaSettingsService | null>(null)
-const settings = useSettingsMessages()
+/** Settings › Images: the photo libraries, what the agent may look up, and vectorization. */
 const media = useMediaMessages()
-const stockServices = computed(() => [
-  { id: 'pexels' as const, name: 'Pexels', status: pexelsKeyStatus.value },
-  { id: 'unsplash' as const, name: 'Unsplash', status: unsplashKeyStatus.value }
-])
-// The agent's reference search is one of its tools, so the switch is that tool's access setting.
-const REFERENCE_TOOL = 'find_references'
+const settings = useSettingsMessages()
+const editing = ref<MediaSettingsService | null>(null)
+const edit = (service: MediaSettingsService | null) => (editing.value = service)
+
+const libraries = [
+  { id: 'pexels', name: 'Pexels', status: pexelsKeyStatus },
+  { id: 'unsplash', name: 'Unsplash', status: unsplashKeyStatus }
+] as const
+const rows = computed(() =>
+  libraries.map(({ id, name, status }) => ({
+    id,
+    name,
+    status: status.value === 'configured' ? settings.value.configured : settings.value.notConfigured
+  }))
+)
+const vectorizer = computed(() => vectorizerOf(chosenVectorizer.value).name)
+
+/** Looking up references is a tool of the agent: this is the same switch as in Tool access. */
+const REFERENCES = 'find_references'
 const agentReferences = computed({
-  get: () => isAIToolEnabled(REFERENCE_TOOL, aiToolOverrides.value),
-  set: (enabled: boolean) => {
-    aiToolOverrides.value = { ...aiToolOverrides.value, [REFERENCE_TOOL]: enabled }
+  get: () => isAIToolEnabled(REFERENCES, aiToolOverrides.value),
+  set(allowed: boolean) {
+    aiToolOverrides.value = { ...aiToolOverrides.value, [REFERENCES]: allowed }
   }
 })
-const vectorProvider = computed(() =>
-  VECTORIZE_PROVIDER_DEFINITIONS.find((item) => item.id === vectorizeProviderID.value)
-)
 </script>
 
 <template>
-  <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-test-id="settings-media-panel">
-    <MediaCredentialEditor
-      v-if="editing"
-      :key="editing"
-      :service="editing"
-      @done="editing = null"
-    />
+  <div :class="settingsFill" data-test-id="settings-media-panel">
+    <MediaCredentialEditor v-if="editing" :key="editing" :service="editing" @done="edit(null)" />
     <SettingsPage v-else>
-      <div class="flex flex-col gap-6">
-        <SettingsSection>
-          <template #title>{{ settings.media }}</template>
-          <AppActionRow
-            v-for="service in stockServices"
-            :key="service.id"
-            @click="editing = service.id"
-          >
-            {{ service.name }}
-            <template #description>{{
-              service.status === 'configured' ? settings.configured : settings.notConfigured
-            }}</template>
-            <template #trailing
-              >{{ settings.edit }}<icon-hugeicons-chevron-right class="size-3.5"
-            /></template>
+      <div :class="settingsParts()">
+        <SettingsSection :heading="settings.media">
+          <AppActionRow v-for="row in rows" :key="row.id" @click="edit(row.id)">
+            {{ row.name }}
+            <template #description>{{ row.status }}</template>
+            <template #trailing>
+              {{ settings.edit }}
+              <icon-hugeicons-chevron-right class="size-3.5" />
+            </template>
           </AppActionRow>
           <SettingsGroup>
             <SettingsRow
@@ -75,14 +74,17 @@ const vectorProvider = computed(() =>
             </SettingsRow>
           </SettingsGroup>
         </SettingsSection>
-        <SettingsSection>
-          <template #title>{{ media.vectorization }}</template>
-          <template #description>{{ media.vectorizationDescription }}</template>
-          <AppActionRow data-vectorize-settings @click="editing = 'vectorize'">
-            {{ vectorProvider?.name }}
-            <template #trailing
-              >{{ settings.edit }}<icon-hugeicons-chevron-right class="size-3.5"
-            /></template>
+
+        <SettingsSection
+          :heading="media.vectorization"
+          :description="media.vectorizationDescription"
+        >
+          <AppActionRow data-vectorize-settings @click="edit('vectorize')">
+            {{ vectorizer }}
+            <template #trailing>
+              {{ settings.edit }}
+              <icon-hugeicons-chevron-right class="size-3.5" />
+            </template>
           </AppActionRow>
         </SettingsSection>
       </div>

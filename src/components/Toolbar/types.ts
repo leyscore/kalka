@@ -1,17 +1,5 @@
-import type { Component } from 'vue'
-
-import type { Tool } from '@kalka/vue'
-
-import type { ComponentUI } from '@/components/ui/types'
+import type { ThemeUI } from '@/components/ui/styles'
 import type { ToolbarTheme } from '@/theme/toolbar'
 
-export interface ToolbarActionItem {
-  icon: Component
-  label: string
-  action: () => void
-}
-
-export type ToolbarUI = ComponentUI<ToolbarTheme>
-
-export type ToolLabels = Record<Tool, string>
-export type ToolIconMap = Record<Tool, Component>
+/** Extra classes for a toolbar button's parts, for the buttons features add to the bar. */
+export type ToolbarUI = ThemeUI<ToolbarTheme>

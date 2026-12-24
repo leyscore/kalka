@@ -3,37 +3,19 @@ import type { InjectionKey } from 'vue'
 
 import type { Editor } from '@kalka/core/editor'
 
-/**
- * Injection key for the current Kalka editor instance.
- *
- * Most SDK consumers should use {@link provideEditor} and {@link useEditor}
- * instead of interacting with this symbol directly.
- */
+/** Where the editor is provided, for apps and tests that provide it without a component. */
 export const EDITOR_KEY: InjectionKey<Editor> = Symbol('kalka-editor')
 
-/**
- * Provides an Kalka editor instance to the current Vue subtree.
- *
- * Call this once near the top of your editor shell so descendant composables
- * and headless primitives can access the editor with {@link useEditor}.
- */
-export function provideEditor(editor: Editor) {
+/** Makes an editor the one that every component below reads. Call it in the shell's setup. */
+export function provideEditor(editor: Editor): void {
   provide(EDITOR_KEY, editor)
 }
 
-/**
- * Returns the current injected Kalka editor.
- *
- * Throws if called outside a subtree where {@link provideEditor} has already
- * been called.
- */
+/** The editor of the closest {@link provideEditor} above; throws where there is none. */
 export function useEditor(): Editor {
-  const editor = inject(EDITOR_KEY)
-  if (!editor) {
-    throw new Error(
-      '[kalka] useEditor() called without an injected editor. ' +
-        'Call provideEditor(editor) near the top of your Vue subtree first.'
-    )
-  }
-  return editor
+  const editor = inject(EDITOR_KEY, undefined)
+  if (editor) return editor
+  throw new Error(
+    '[kalka] useEditor() found no editor: call provideEditor(editor) in a component above this one.'
+  )
 }

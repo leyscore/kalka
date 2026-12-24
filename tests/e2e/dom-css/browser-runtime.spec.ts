@@ -1,579 +1,366 @@
-import {
-  compileTailwindCSS,
-  designDocumentToSceneGraph,
-  jsx,
-  jsxToDesignDocument,
-  type DesignDocument
-} from '@kalka/dom-css'
+import { readFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
 
-import {
-  DOM_CSS_COLORS,
-  fixtureMatrixCSS,
-  fixtureMatrixHTML,
-  tailwindBadgeClasses,
-  tailwindButtonClasses,
-  tailwindCardClasses,
-  tailwindInputClasses,
-  tailwindNavClasses
-} from '#tests/helpers/dom-css'
-import {
-  browserRuntimeComputeStyles,
-  computedStyleProperties,
-  publicBrowserHTMLSceneGraph,
-  publicBrowserSceneGraph,
-  publicBrowserTextNode,
-  setStyledContent
-} from '#tests/helpers/dom-css-browser'
+import { expect, test } from '@playwright/test'
+import { toUint8Array } from 'js-base64'
 
-import { expect, test } from '../fixtures'
+import { browserHTMLToSceneGraph, compileTailwindCSS, jsx } from '@kalka/dom-css'
+import type * as Importer from '@kalka/dom-css/browser'
 
-test.describe('@kalka/dom-css browser CSS runtime oracle', () => {
-  test('resolves Tailwind card variables and calc values in a real browser', async ({ page }) => {
-    const css = await compileTailwindCSS(tailwindCardClasses)
-    await setStyledContent(
-      page,
-      css,
-      `<article class="${tailwindCardClasses.join(' ')}"><h1>Kalka</h1></article>`
-    )
+import { importWebPage } from '#tests/helpers/editor/web-import'
 
-    const styles = await computedStyleProperties(page, 'article', [
-      'background-color',
-      'border-radius',
-      'color',
-      'display',
-      'flex-direction',
-      'gap',
-      'height',
-      'padding-top',
-      'width'
-    ])
+const PIXEL =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADElEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
 
-    expect(styles.display).toBe('flex')
-    expect(styles['flex-direction']).toBe('column')
-    expect(styles.gap).toBe('12px')
-    expect(styles.width).toBe('320px')
-    expect(styles.height).toBe('176px')
-    expect(styles['padding-top']).toBe('24px')
-    expect(styles['border-radius']).toBe('12px')
-    expect(styles['background-color']).toBe('rgb(255, 255, 255)')
-    expect(styles.color).toMatch(/^(oklch|rgb)\(/)
-  })
+/** Every way out of a box, for a property CSS keeps per side. */
+const sides = (property: string, value: string) =>
+  Object.fromEntries(
+    ['top', 'right', 'bottom', 'left'].map((side) => [property.replace('*', side), value])
+  )
 
-  test('resolves Tailwind button alignment, spacing, and typography', async ({ page }) => {
-    const css = await compileTailwindCSS(tailwindButtonClasses)
-    await setStyledContent(
-      page,
-      css,
-      `<button class="${tailwindButtonClasses.join(' ')}">Create design</button>`
-    )
+const CARD = 'flex flex-col gap-3 w-80 h-44 p-6 rounded-xl bg-white text-slate-900'
+/** The layer the card above becomes. */
+const CARD_LAYER = {
+  type: 'FRAME',
+  width: 320,
+  height: 176,
+  layoutMode: 'VERTICAL',
+  itemSpacing: 12,
+  paddingLeft: 24
+}
 
-    const styles = await computedStyleProperties(page, 'button', [
-      'align-items',
-      'border-radius',
-      'color',
-      'display',
-      'font-size',
-      'font-weight',
-      'gap',
-      'justify-content',
-      'padding-left',
-      'padding-top'
-    ])
-
-    expect(styles.display).toBe('inline-flex')
-    expect(styles['align-items']).toBe('center')
-    expect(styles['justify-content']).toBe('center')
-    expect(styles.gap).toBe('8px')
-    expect(styles['padding-left']).toBe('16px')
-    expect(styles['padding-top']).toBe('8px')
-    expect(styles['font-size']).toBe('14px')
-    expect(styles['font-weight']).toBe('500')
-    expect(styles['border-radius']).toBe('6px')
-    expect(styles.color).toBe('rgb(255, 255, 255)')
-  })
-
-  test('resolves fixture matrix layout, form, badge, and dialog styles', async ({ page }) => {
-    await setStyledContent(page, fixtureMatrixCSS, fixtureMatrixHTML)
-
-    const navbar = await computedStyleProperties(page, '.navbar', [
-      'align-items',
-      'border-radius',
-      'display',
-      'height',
-      'justify-content',
-      'padding-left',
-      'width'
-    ])
-    expect(navbar.display).toBe('flex')
-    expect(navbar['align-items']).toBe('center')
-    expect(navbar['justify-content']).toBe('space-between')
-    expect(navbar.width).toBe('416px')
-    expect(navbar.height).toBe('48px')
-    expect(navbar['padding-left']).toBe('16px')
-    expect(navbar['border-radius']).toBe('12px')
-
-    const badge = await computedStyleProperties(page, '.badge', [
-      'align-items',
-      'background-color',
-      'border-radius',
-      'color',
-      'display',
-      'font-size',
-      'font-weight',
-      'height',
-      'justify-content',
-      'padding-left'
-    ])
-    expect(badge.display).toBe('flex')
-    expect(badge['align-items']).toBe('center')
-    expect(badge['justify-content']).toBe('center')
-    expect(badge.height).toBe('24px')
-    expect(badge['padding-left']).toBe('10px')
-    expect(badge['border-radius']).toBe('9999px')
-    expect(badge['font-size']).toBe('12px')
-    expect(badge['font-weight']).toBe('600')
-    expect(badge['background-color']).toBe('rgb(224, 242, 254)')
-    expect(badge.color).toBe('rgb(3, 105, 161)')
-
-    const input = await computedStyleProperties(page, '.input', [
-      'border-bottom-width',
-      'border-radius',
-      'font-size',
-      'height',
-      'padding-left',
-      'width'
-    ])
-    expect(input.width).toBe('312px')
-    expect(input.height).toBe('40px')
-    expect(input['padding-left']).toBe('12px')
-    expect(input['border-radius']).toBe('8px')
-    expect(input['border-bottom-width']).toBe('1px')
-    expect(input['font-size']).toBe('14px')
-
-    const dialog = await computedStyleProperties(page, '.dialog', [
-      'box-shadow',
-      'display',
-      'flex-direction',
-      'gap',
-      'max-width',
-      'min-width',
-      'padding-top',
-      'width'
-    ])
-    expect(dialog.display).toBe('flex')
-    expect(dialog['flex-direction']).toBe('column')
-    expect(dialog.gap).toBe('16px')
-    expect(dialog.width).toBe('360px')
-    expect(dialog['min-width']).toBe('320px')
-    expect(dialog['max-width']).toBe('420px')
-    expect(dialog['padding-top']).toBe('24px')
-    expect(dialog['box-shadow']).toContain('rgba(15, 23, 42, 0.16)')
-  })
-
-  test('resolves Tailwind input, badge, and nav utilities in a real browser', async ({ page }) => {
-    const inputClasses = [...tailwindInputClasses]
-    const badgeClasses = [...tailwindBadgeClasses]
-    const navClasses = [...tailwindNavClasses]
-    const css = await compileTailwindCSS([...inputClasses, ...badgeClasses, ...navClasses])
-    await setStyledContent(
-      page,
-      css,
-      `
-        <nav class="${navClasses.join(' ')}">
-          <span>Kalka</span>
-          <span class="${badgeClasses.join(' ')}">Beta</span>
-        </nav>
-        <input class="${inputClasses.join(' ')}" value="https://kalka.design" />
-      `
-    )
-
-    const nav = await computedStyleProperties(page, 'nav', [
-      'align-items',
-      'border-radius',
-      'display',
-      'height',
-      'justify-content',
-      'padding-left',
-      'width'
-    ])
-    expect(nav.display).toBe('flex')
-    expect(nav['align-items']).toBe('center')
-    expect(nav['justify-content']).toBe('space-between')
-    expect(nav.width).toBe('384px')
-    expect(nav.height).toBe('48px')
-    expect(nav['padding-left']).toBe('16px')
-    expect(nav['border-radius']).toBe('12px')
-
-    const badge = await computedStyleProperties(page, 'nav span:last-child', [
-      'align-items',
-      'border-radius',
-      'display',
-      'font-size',
-      'font-weight',
-      'height',
-      'justify-content',
-      'padding-left'
-    ])
-    expect(badge.display).toBe('flex')
-    expect(badge['align-items']).toBe('center')
-    expect(badge['justify-content']).toBe('center')
-    expect(badge.height).toBe('24px')
-    expect(badge['padding-left']).toBe('10px')
-    expect(badge['border-radius']).toMatch(/^3\.\d+e\+\d+px$/)
-    expect(badge['font-size']).toBe('12px')
-    expect(badge['font-weight']).toBe('600')
-
-    const input = await computedStyleProperties(page, 'input', [
-      'border-bottom-width',
-      'border-radius',
-      'font-size',
-      'height',
-      'padding-left',
-      'width'
-    ])
-    expect(input.width).toBe('320px')
-    expect(input.height).toBe('40px')
-    expect(input['padding-left']).toBe('12px')
-    expect(input['border-radius']).toBe('6px')
-    expect(input['border-bottom-width']).toBe('1px')
-    expect(input['font-size']).toBe('14px')
-  })
-
-  test('resolves custom properties when assigned to real CSS properties', async ({ page }) => {
-    await page.setContent(`
-      <style>
-        :root {
-          --spacing: 0.25rem;
-          --fallback-width: 10rem;
-        }
-        .card {
-          --card-gap: calc(var(--spacing) * 3);
-          --card-width: var(--missing-width, var(--fallback-width));
-          display: flex;
-          gap: var(--card-gap);
-          width: calc(var(--card-width) + 16px);
-          padding: calc(var(--spacing) * 6);
-        }
-      </style>
-      <section class="card"><h1>Title</h1></section>
-    `)
-
-    const styles = await page.locator('.card').evaluate((element) => {
-      const computed = getComputedStyle(element)
-      return {
-        customGap: computed.getPropertyValue('--card-gap'),
-        gap: computed.getPropertyValue('gap'),
-        paddingTop: computed.getPropertyValue('padding-top'),
-        width: computed.getPropertyValue('width')
-      }
-    })
-
-    expect(styles.customGap).toContain('calc')
-    expect(styles.gap).toBe('12px')
-    expect(styles.paddingTop).toBe('24px')
-    expect(styles.width).toBe('176px')
-  })
-
-  test('resolves border styles in a real browser', async ({ page }) => {
-    await setStyledContent(
-      page,
-      `
-        .outline {
-          border: 2px dashed #0f172a;
-          width: 160px;
-          height: 80px;
-        }
-      `,
-      '<div class="outline"></div>'
-    )
-
-    const outline = await computedStyleProperties(page, '.outline', [
-      'border-bottom-color',
-      'border-bottom-style',
-      'border-bottom-width',
-      'height',
-      'width'
-    ])
-    expect(outline['border-bottom-color']).toBe('rgb(15, 23, 42)')
-    expect(outline['border-bottom-style']).toBe('dashed')
-    expect(outline['border-bottom-width']).toBe('2px')
-    expect(outline.width).toBe('160px')
-    expect(outline.height).toBe('80px')
-  })
-
-  test('resolves aspect ratio, object fit, text transform, and white space in a real browser', async ({
-    page
-  }) => {
-    await setStyledContent(
-      page,
-      `
-        .ratio {
-          aspect-ratio: 16 / 9;
-          width: 320px;
-        }
-        .media {
-          object-fit: contain;
-          width: 320px;
-          height: 180px;
-        }
-        .title {
-          text-transform: uppercase;
-          white-space: nowrap;
-        }
-      `,
-      '<div class="ratio"></div><img class="media" alt="Preview" /><h1 class="title">Kalka</h1>'
-    )
-
-    const ratio = await computedStyleProperties(page, '.ratio', ['aspect-ratio', 'height', 'width'])
-    expect(ratio['aspect-ratio']).toBe('16 / 9')
-    expect(ratio.width).toBe('320px')
-    expect(ratio.height).toBe('180px')
-
-    const media = await computedStyleProperties(page, '.media', ['height', 'object-fit', 'width'])
-    expect(media['object-fit']).toBe('contain')
-    expect(media.width).toBe('320px')
-    expect(media.height).toBe('180px')
-
-    const title = await computedStyleProperties(page, '.title', ['text-transform', 'white-space'])
-    expect(title['text-transform']).toBe('uppercase')
-    expect(title['white-space']).toBe('nowrap')
-  })
-
-  test('projects browser text transform and nowrap into scene graph text fields', async ({
-    page
-  }) => {
-    const textNode = await publicBrowserTextNode(
-      page,
-      '<h1 class="title">Kalka</h1>',
-      '.title { color: #111827; text-transform: uppercase; white-space: nowrap; }'
-    )
-
-    expect(textNode?.type).toBe('TEXT')
-    expect(textNode?.textCase).toBe('UPPER')
-    expect(textNode?.maxLines).toBe(1)
-  })
-
-  test('resolves flex wrap, self alignment, absolute positioning, and clipping', async ({
-    page
-  }) => {
-    await setStyledContent(
-      page,
-      `
-        .wrap {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 12px 20px;
-          overflow: clip;
-          position: relative;
-          width: 240px;
-          height: 120px;
-        }
-        .chip {
-          align-self: center;
-          position: absolute;
-          left: 16px;
-          top: 24px;
-          min-width: 48px;
-          max-width: 96px;
-          width: 80px;
-          height: 32px;
-        }
-      `,
-      '<section class="wrap"><div class="chip">Chip</div></section>'
-    )
-
-    const wrap = await computedStyleProperties(page, '.wrap', [
-      'column-gap',
-      'display',
-      'flex-wrap',
-      'height',
-      'overflow',
-      'position',
-      'row-gap',
-      'width'
-    ])
-    expect(wrap.display).toBe('flex')
-    expect(wrap['flex-wrap']).toBe('wrap')
-    expect(wrap['column-gap']).toBe('20px')
-    expect(wrap['row-gap']).toBe('12px')
-    expect(wrap.overflow).toBe('clip')
-    expect(wrap.position).toBe('relative')
-    expect(wrap.width).toBe('240px')
-    expect(wrap.height).toBe('120px')
-
-    const chip = await computedStyleProperties(page, '.chip', [
-      'align-self',
-      'height',
-      'left',
-      'max-width',
-      'min-width',
-      'position',
-      'top',
-      'width'
-    ])
-    expect(chip['align-self']).toBe('center')
-    expect(chip.position).toBe('absolute')
-    expect(chip.left).toBe('16px')
-    expect(chip.top).toBe('24px')
-    expect(chip['min-width']).toBe('48px')
-    expect(chip['max-width']).toBe('96px')
-    expect(chip.width).toBe('80px')
-    expect(chip.height).toBe('32px')
-  })
-
-  test('computes styles through the browser runtime sandbox', async ({ page }) => {
-    await page.goto('/')
-    await setStyledContent(page, '.card { width: 20px; }', '<article class="card">Host</article>')
-    const document: DesignDocument = {
-      type: 'document',
-      children: [
-        {
-          type: 'element',
-          tagName: 'article',
-          attrs: { class: 'card' },
-          children: [{ type: 'text', text: 'Kalka' }]
-        }
-      ]
+/** Elements dressed with Tailwind, and what the browser makes of their classes. */
+const DRESSED = [
+  {
+    tag: 'article',
+    classes: CARD,
+    styles: {
+      display: 'flex',
+      'flex-direction': 'column',
+      gap: '12px',
+      width: '320px',
+      height: '176px',
+      'border-radius': '12px',
+      'background-color': 'rgb(255, 255, 255)',
+      color: expect.stringMatching(/^(oklch|rgb)\(/),
+      ...sides('padding-*', '24px')
     }
-    const css = `
-      :root { --spacing: 0.25rem; }
-      .card {
-        display: flex;
-        flex-direction: column;
-        gap: calc(var(--spacing) * 3);
-        width: calc(10rem + 16px);
-        padding: calc(var(--spacing) * 6);
-        box-shadow: 0px 8px 24px 0px ${DOM_CSS_COLORS.dialogShadow};
-      }
-    `
+  },
+  {
+    tag: 'button',
+    classes:
+      'inline-flex items-center justify-center gap-2 rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white',
+    styles: {
+      display: 'inline-flex',
+      'align-items': 'center',
+      'justify-content': 'center',
+      gap: '8px',
+      'padding-left': '16px',
+      'padding-top': '8px',
+      'font-size': '14px',
+      'font-weight': '500',
+      'border-radius': '6px',
+      color: 'rgb(255, 255, 255)'
+    }
+  },
+  {
+    tag: 'input',
+    classes: 'h-10 w-80 rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900',
+    styles: {
+      width: '320px',
+      height: '40px',
+      'padding-left': '12px',
+      'border-radius': '6px',
+      'font-size': '14px',
+      ...sides('border-*-width', '1px')
+    }
+  },
+  {
+    tag: 'nav',
+    classes:
+      'flex h-12 w-96 items-center justify-between rounded-xl border border-slate-200 bg-white px-4',
+    styles: {
+      display: 'flex',
+      'align-items': 'center',
+      'justify-content': 'space-between',
+      width: '384px',
+      height: '48px',
+      'padding-left': '16px',
+      'border-radius': '12px'
+    }
+  },
+  {
+    tag: 'span',
+    classes:
+      'inline-flex h-6 items-center justify-center rounded-full bg-sky-100 px-2.5 text-xs font-semibold text-sky-700',
+    styles: {
+      display: 'inline-flex',
+      'align-items': 'center',
+      'justify-content': 'center',
+      height: '24px',
+      'padding-left': '10px',
+      // As round as it gets: Tailwind asks for an infinite radius.
+      'border-radius': expect.stringMatching(/^3\.\d+e\+\d+px$/),
+      'font-size': '12px',
+      'font-weight': '600'
+    }
+  }
+]
 
-    const iframeDocument = await browserRuntimeComputeStyles(page, document, css, 'iframe')
-    const shadowDocument = await browserRuntimeComputeStyles(page, document, css, 'shadow-root')
-    const iframeCard = iframeDocument.children[0]
-    const shadowCard = shadowDocument.children[0]
+for (const { tag, classes, styles } of DRESSED) {
+  test(`a ${tag} dressed with Tailwind is read as the browser draws it`, async ({ page }) => {
+    const imported = await importWebPage(page, {
+      html: `<${tag} class="${classes}"></${tag}>`,
+      css: await compileTailwindCSS(classes.split(' '))
+    })
+    expect(imported.styles(tag)).toMatchObject(styles)
+  })
+}
 
-    expect(iframeCard?.type).toBe('element')
-    expect(shadowCard?.type).toBe('element')
-    if (iframeCard?.type !== 'element' || shadowCard?.type !== 'element') return
-    expect(iframeCard.computedStyle?.width).toBe('176px')
-    expect(shadowCard.computedStyle?.width).toBe('176px')
-    expect(iframeCard.computedStyle?.gap).toBe('12px')
-    expect(iframeCard.computedStyle?.['padding-top']).toBe('24px')
-    expect(iframeCard.computedStyle?.['box-shadow']).toContain('rgba(15, 23, 42, 0.16)')
-
-    const hostWidth = await page
-      .locator('article.card')
-      .evaluate((element) => getComputedStyle(element).width)
-    expect(hostWidth).toBe('20px')
+test('a screen written by hand is read as the browser draws it', async ({ page }) => {
+  const imported = await importWebPage(page, {
+    css: `
+      body { margin: 0; font: 14px/20px sans-serif }
+      nav { display: flex; align-items: center; justify-content: space-between; box-sizing: border-box; width: 416px; height: 48px; padding: 0 16px; border-radius: 12px }
+      .new { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 9999px; background: #e0f2fe; color: #0369a1; font-size: 12px; font-weight: 600 }
+      dialog { display: flex; flex-direction: column; gap: 16px; box-sizing: border-box; width: 360px; min-width: 320px; max-width: 420px; padding: 24px; box-shadow: 0 16px 40px #0f172a29 }
+      input { box-sizing: border-box; width: 312px; height: 40px; padding: 0 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px }`,
+    html: `
+      <nav><b>Kalka</b><div><a>Docs</a> <span class="new">New</span></div></nav>
+      <dialog open><h2>Import a page</h2><input value="https://kalka.design"></dialog>`
   })
 
-  test('projects HTML through public browser helpers into scene graph', async ({ page }) => {
-    const css = `
-      .card {
-        display: flex;
-        flex-direction: column;
-        gap: 12px;
-        width: 320px;
-        height: 176px;
-        padding: 24px;
-      }
-      h1 { margin: 0; }
-    `
-    const card = await publicBrowserHTMLSceneGraph(
+  expect(imported.styles('nav')).toMatchObject({
+    display: 'flex',
+    'align-items': 'center',
+    'justify-content': 'space-between',
+    width: '416px',
+    height: '48px',
+    'padding-left': '16px',
+    'border-radius': '12px'
+  })
+  expect(imported.styles('new')).toMatchObject({
+    display: 'inline-flex',
+    'align-items': 'center',
+    height: '24px',
+    'padding-left': '10px',
+    'border-radius': '9999px',
+    'background-color': 'rgb(224, 242, 254)',
+    color: 'rgb(3, 105, 161)',
+    'font-size': '12px',
+    'font-weight': '600'
+  })
+  expect(imported.styles('dialog')).toMatchObject({
+    display: 'flex',
+    'flex-direction': 'column',
+    gap: '16px',
+    width: '360px',
+    'min-width': '320px',
+    'max-width': '420px',
+    'padding-top': '24px',
+    'box-shadow': expect.stringContaining('rgba(15, 23, 42, 0.16)')
+  })
+  expect(imported.styles('input')).toMatchObject({
+    width: '312px',
+    height: '40px',
+    'padding-left': '12px',
+    'border-radius': '8px',
+    'font-size': '14px',
+    ...sides('border-*-width', '1px')
+  })
+  expect(imported.words).toEqual(['Kalka', 'Docs', 'New', 'Import a page', 'https://kalka.design'])
+})
+
+test('variables and sums are read as the lengths they come to', async ({ page }) => {
+  const imported = await importWebPage(page, {
+    css: `
+      :root { --step: 0.25rem; --narrow: 10rem }
+      section { --between: calc(var(--step) * 3); display: flex; gap: var(--between); padding: calc(var(--step) * 6); width: calc(var(--missing, var(--narrow)) + 16px) }`,
+    html: '<section><h1>Title</h1></section>'
+  })
+  expect(imported.styles('section')).toMatchObject({
+    gap: '12px',
+    'padding-top': '24px',
+    width: '176px'
+  })
+})
+
+test('borders, shapes, pictures and capitals are read as drawn, and drawn as layers', async ({
+  page
+}) => {
+  const imported = await importWebPage(page, {
+    css: `
+      .outline { border: 2px dashed #0f172a; width: 160px; height: 80px }
+      .wide { aspect-ratio: 16 / 9; width: 320px }
+      img { aspect-ratio: 16 / 9; object-fit: contain; width: 320px }
+      h1 { text-transform: uppercase; white-space: nowrap }`,
+    html: `<div class="outline"></div><div class="wide"></div><img alt="Preview" src="${PIXEL}"><h1>Kalka</h1>`
+  })
+
+  expect(imported.styles('outline')).toMatchObject({
+    width: '160px',
+    height: '80px',
+    ...sides('border-*-color', 'rgb(15, 23, 42)'),
+    ...sides('border-*-style', 'dashed'),
+    ...sides('border-*-width', '2px')
+  })
+  expect(imported.styles('wide')).toMatchObject({ 'aspect-ratio': '16 / 9', height: '180px' })
+  expect(imported.styles('img')).toMatchObject({ 'object-fit': 'contain', height: '180px' })
+  expect(imported.styles('h1')).toMatchObject({ 'text-transform': 'uppercase' })
+
+  const picture = imported.layers.find(({ fills }) => fills[0]?.type === 'IMAGE')
+  expect(picture).toMatchObject({ type: 'FRAME', width: 320, height: 180 })
+  expect(picture?.fills[0].imageScaleMode).toBe('FIT')
+  expect(picture?.pictureSize).toBe(toUint8Array(PIXEL.split(',')[1]).length)
+  const title = imported.layers.find(({ type }) => type === 'TEXT')
+  expect(title).toMatchObject({ text: 'Kalka', textCase: 'UPPER', maxLines: 1 })
+})
+
+test('a wrapping row and a layer placed on it keep their places', async ({ page }) => {
+  const imported = await importWebPage(page, {
+    css: `
+      section { display: flex; flex-wrap: wrap; gap: 12px 20px; overflow: clip; position: relative; width: 240px; height: 120px }
+      .chip { align-self: center; position: absolute; left: 16px; top: 24px; min-width: 48px; max-width: 96px; width: 80px; height: 32px }`,
+    html: '<section><div class="chip">Chip</div></section>'
+  })
+  expect(imported.styles('section')).toMatchObject({
+    display: 'flex',
+    'flex-wrap': 'wrap',
+    'column-gap': '20px',
+    'row-gap': '12px',
+    overflow: 'clip',
+    position: 'relative',
+    width: '240px',
+    height: '120px'
+  })
+  expect(imported.styles('chip')).toMatchObject({
+    'align-self': 'center',
+    position: 'absolute',
+    left: '16px',
+    top: '24px',
+    'min-width': '48px',
+    'max-width': '96px',
+    width: '80px',
+    height: '32px'
+  })
+  expect(imported.layer('Chip')).toMatchObject({ x: 16, y: 24, height: 32 })
+})
+
+test('a page follows the screen it is read for, and its own font sizes', async ({ page }) => {
+  const source = {
+    css: `
+      :root { font-size: 10px }
+      section { font-size: 20px; width: 20rem; padding: 2em }
+      @media (min-width: 800px) { section { width: 30rem } }`,
+    html: '<section>Kalka</section>'
+  }
+  const wide = await importWebPage(page, { ...source, screen: 900 })
+  expect(wide.styles('section')).toMatchObject({
+    'font-size': '20px',
+    'padding-left': '40px',
+    width: '300px'
+  })
+  const narrow = await importWebPage(page, { ...source, screen: 640 })
+  expect(narrow.styles('section')).toMatchObject({ width: '200px' })
+})
+
+test('reading a page takes nothing from the page of the app, nor leaves anything there', async ({
+  page
+}) => {
+  await page.goto('/?test')
+  const own = await page.addStyleTag({ content: '.card { width: 20px; opacity: 0.5 }' })
+  const card = await page.evaluateHandle(() => {
+    const element = document.createElement('article')
+    element.className = 'card'
+    return document.body.appendChild(element)
+  })
+  const drawn = () => card.evaluate((element) => getComputedStyle(element).width)
+  const held = await page.locator('body > *').count()
+
+  for (const measuredIn of ['iframe', 'shadow-root'] as const) {
+    const imported = await importWebPage(page, {
+      css: '.card { width: calc(10rem + 16px); box-shadow: 0 8px 24px #0f172a29 }',
+      html: '<article class="card">Kalka</article>',
+      measuredIn
+    })
+    expect(imported.styles('card')).toMatchObject({
+      width: '176px',
+      opacity: '1',
+      'box-shadow': expect.stringContaining('rgba(15, 23, 42, 0.16)')
+    })
+    expect(await drawn()).toBe('20px')
+  }
+  await expect(page.locator('body > *')).toHaveCount(held)
+  await own.dispose()
+})
+
+for (const where of ['beside it', 'inside it'] as const) {
+  test(`a card becomes an auto layout frame, with its stylesheet ${where}`, async ({ page }) => {
+    const css =
+      'article { display: flex; flex-direction: column; gap: 14px; width: 300px; height: 160px; padding: 22px } h1 { margin: 0 }'
+    const article = '<article><h1>Kalka</h1></article>'
+    const imported = await importWebPage(
       page,
-      '<article class="card"><h1>Kalka</h1></article>',
-      css
+      where === 'beside it'
+        ? { html: article, css }
+        : {
+            html: `<!doctype html><html><head><style>${css}</style></head><body>${article}</body></html>`
+          }
     )
-
-    // Under the browser's default content-box sizing the padding adds to the declared size,
-    // and the layer takes the box the browser drew. The heading's margins are reset because a
-    // child with margins is placed where the browser put it rather than by auto layout.
-    expect(card?.type).toBe('FRAME')
-    expect(card?.width).toBe(320 + 2 * 24)
-    expect(card?.height).toBe(176 + 2 * 24)
-    expect(card?.layoutMode).toBe('VERTICAL')
-    expect(card?.itemSpacing).toBe(12)
-    expect(card?.paddingLeft).toBe(24)
+    // The padding comes on top of a declared size, as browsers have it by default.
+    expect(imported.layer('article')).toMatchObject({
+      type: 'FRAME',
+      width: 344,
+      height: 204,
+      layoutMode: 'VERTICAL',
+      itemSpacing: 14,
+      paddingLeft: 22
+    })
   })
+}
 
-  test('an inline shorthand leaves none of the longhands a class set', async ({ page }) => {
-    const button = await publicBrowserHTMLSceneGraph(
-      page,
-      '<div class="glass" style="border-radius: 34px; padding: 4px">Pause</div>',
-      '.glass { width: 60px; height: 60px; border-radius: 24px; padding: 20px }'
-    )
-
-    expect(button?.cornerRadius).toBe(34)
-    expect(button?.style).not.toHaveProperty('border-top-left-radius')
-    expect(button?.style).not.toHaveProperty('padding-top')
-    expect(button?.width).toBe(68)
+test('an inline shorthand leaves none of the longhands a class set', async ({ page }) => {
+  const imported = await importWebPage(page, {
+    css: '.glass { width: 60px; height: 60px; border-radius: 24px; padding: 20px }',
+    html: '<div class="glass" style="border-radius: 34px; padding: 4px">Pause</div>'
   })
+  const [glass] = imported.layers
+  expect(glass).toMatchObject({ cornerRadius: 34, width: 60 + 2 * 4 })
+  expect(glass.style).not.toHaveProperty('border-top-left-radius')
+  expect(glass.style).not.toHaveProperty('padding-top')
+})
 
-  test('projects embedded HTML styles through public browser helpers', async ({ page }) => {
-    const card = await publicBrowserHTMLSceneGraph(
-      page,
-      `<!doctype html>
-      <html>
-        <head>
-          <style>
-            .card { display: flex; flex-direction: column; gap: 14px; width: 300px; height: 160px; padding: 22px; }
-            h1 { margin: 0; }
-          </style>
-        </head>
-        <body><article class="card"><h1>Embedded CSS</h1></article></body>
-      </html>`
-    )
-
-    expect(card?.type).toBe('FRAME')
-    expect(card?.width).toBe(300 + 2 * 22)
-    expect(card?.height).toBe(160 + 2 * 22)
-    expect(card?.layoutMode).toBe('VERTICAL')
-    expect(card?.itemSpacing).toBe(14)
-    expect(card?.paddingLeft).toBe(22)
-  })
-
-  test('projects JSX through public browser helpers into scene graph', async ({ page }) => {
-    const css = await compileTailwindCSS(tailwindCardClasses)
-    const card = await publicBrowserSceneGraph(page, [...tailwindCardClasses], css)
-
-    expect(card?.type).toBe('FRAME')
-    expect(card?.width).toBe(320)
-    expect(card?.height).toBe(176)
-    expect(card?.layoutMode).toBe('VERTICAL')
-    expect(card?.itemSpacing).toBe(12)
-    expect(card?.paddingLeft).toBe(24)
-  })
-
-  test('projects JSX and Tailwind through browser computed styles into scene graph', async ({
-    page
-  }) => {
-    const classes = [...tailwindCardClasses]
-    const document = await jsxToDesignDocument(
-      jsx('article', {
-        class: classes.join(' '),
-        children: jsx('h1', { children: 'Kalka' })
+test('JSX dressed with Tailwind becomes the same layers, whoever compiles the classes', async ({
+  page
+}) => {
+  await page.goto('/?test')
+  const compiled = await compileTailwindCSS(CARD.split(' '))
+  // A page has no file system to read Tailwind's own stylesheet from.
+  const tailwind = await readFile(
+    fileURLToPath(import.meta.resolve('tailwindcss/index.css')),
+    'utf8'
+  )
+  const card = jsx('article', { class: CARD, children: jsx('h1', { children: 'Kalka' }) })
+  const cards = await page.evaluate(
+    async ([drawn, classes, css, tailwind]) => {
+      const path = '/@id/@kalka/dom-css/browser'
+      const importer: typeof Importer = await import(path)
+      const graphs = [
+        await importer.browserJSXToSceneGraph(drawn, { cssText: css }),
+        await importer.browserJSXToSceneGraph(drawn, {
+          tailwind: { classes, loadStylesheet: () => Promise.resolve(tailwind) }
+        })
+      ]
+      return graphs.map((graph) => {
+        const [first] = graph.getChildren(graph.getPages()[0].id)
+        return { ...first, textPicture: null }
       })
-    )
-    const css = await compileTailwindCSS(classes)
-    const computedDocument = await browserRuntimeComputeStyles(page, document, css, 'iframe')
-    const graph = designDocumentToSceneGraph(computedDocument)
-    const designCard = computedDocument.children[0]
-    const pageNode = graph.getPages()[0]
-    const card = pageNode ? graph.getChildren(pageNode.id)[0] : undefined
+    },
+    [card, CARD, compiled, tailwind] as const
+  )
+  expect(cards).toEqual([expect.objectContaining(CARD_LAYER), expect.objectContaining(CARD_LAYER)])
+})
 
-    expect(designCard?.type).toBe('element')
-    if (designCard?.type !== 'element') return
-    expect(designCard.computedStyle?.display).toBe('flex')
-    expect(designCard.computedStyle?.width).toBe('320px')
-    expect(designCard.computedStyle?.height).toBe('176px')
-    expect(designCard.computedStyle?.['padding-top']).toBe('24px')
-
-    expect(card?.type).toBe('FRAME')
-    if (card?.type !== 'FRAME') return
-    expect(card.width).toBe(320)
-    expect(card.height).toBe(176)
-    expect(card.layoutMode).toBe('VERTICAL')
-    expect(card.itemSpacing).toBe(12)
-    expect(card.paddingLeft).toBe(24)
-  })
+test('the importer says it needs a browser where there is none', async () => {
+  await expect(browserHTMLToSceneGraph('<p>Kalka</p>')).rejects.toThrow('a DOM document')
 })

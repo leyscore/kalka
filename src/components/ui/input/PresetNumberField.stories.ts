@@ -1,150 +1,106 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, userEvent, within } from 'storybook/test'
-import { computed, ref } from 'vue'
+import { ref } from 'vue'
+
+import { stage } from '@/components/ui/story'
 
 import PresetNumberField from './PresetNumberField.vue'
 
-const LABEL = 'Maximum steps per message'
+const LABEL = 'Steps allowed per message'
+const CUSTOM = 'Custom…'
+const RANGE = 'Pick a whole number between 1 and 1000.'
 
-const meta = {
-  title: 'Design System/Inputs/Preset Number',
-  args: {
-    presets: [25, 50, 100, 200],
-    min: 1,
-    max: 1000,
-    label: 'Maximum steps per message',
-    customLabel: 'Custom…',
-    rangeMessage: 'Enter a whole number from 1 to 1000.',
-    initial: 50
-  },
-  render: (args) => ({
-    components: { PresetNumberField },
-    setup: () => {
-      const value = ref(args.initial)
-      const shown = computed(() => `Committed value: ${value.value}`)
-      return { args, value, shown }
-    },
-    template: `
-      <div class="flex max-w-md flex-col gap-2 bg-panel p-4 text-surface">
-        <PresetNumberField
-          v-model:number="value"
-          :presets="args.presets"
-          :min="args.min"
-          :max="args.max"
-          :label="args.label"
-          :custom-label="args.customLabel"
-          :range-message="args.rangeMessage"
-        />
-        <p data-testid="committed" class="text-xs text-muted">{{ shown }}</p>
-      </div>`
-  })
-} satisfies Meta<{
-  presets: number[]
-  min: number
-  max: number
-  label: string
-  customLabel: string
-  rangeMessage: string
-  initial: number
-}>
+/** The field in a panel starting from `initial`, with `below` able to read and set its `value`. */
+const stepLimit = (initial = 50, below = '', disabled = false): StoryObj => ({
+  render: stage(
+    { PresetNumberField },
+    `<div class="flex max-w-md flex-col gap-2 bg-panel p-4 text-surface">
+      <PresetNumberField v-model:number="value" v-bind="field" />
+      ${below}
+    </div>`,
+    () => ({
+      value: ref(initial),
+      field: {
+        presets: [25, 50, 100, 200],
+        min: 1,
+        max: 1000,
+        label: LABEL,
+        customLabel: CUSTOM,
+        rangeMessage: RANGE,
+        disabled
+      }
+    })
+  )
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
+/** Shows what the owner holds, to tell a draft from a committed value. */
+const COMMITTED =
+  '<p data-test-id="committed" class="text-xs text-muted">Committed value: {{ value }}</p>'
 
-export const PresetSelected: Story = {}
-export const CustomSelected: Story = { args: { initial: 137 } }
-export const Disabled: Story = {
-  render: (args) => ({
-    components: { PresetNumberField },
-    setup: () => ({ args, value: ref(args.initial) }),
-    template: `
-      <div class="max-w-md bg-panel p-4 text-surface">
-        <PresetNumberField
-          v-model:number="value"
-          :presets="args.presets"
-          :min="args.min"
-          :max="args.max"
-          :label="args.label"
-          :custom-label="args.customLabel"
-          :range-message="args.rangeMessage"
-          disabled
-        />
-      </div>`
-  })
+export default { title: 'Design System/Inputs/Preset Number' } satisfies Meta
+
+/** Opens the preset list, picks the custom entry and returns the revealed field. */
+async function openCustomField(canvasElement: HTMLElement) {
+  const story = within(canvasElement)
+  await userEvent.click(story.getByRole('combobox', { name: LABEL }))
+  await userEvent.click(within(document.body).getByRole('option', { name: CUSTOM }))
+  return story.getByRole('spinbutton', { name: `${LABEL}: ${CUSTOM}` })
 }
 
-/** Open the preset list and choose the escape hatch for this story's field. */
-async function chooseCustom(canvasElement: HTMLElement) {
-  const canvas = within(canvasElement)
-  await userEvent.click(canvas.getByRole('combobox', { name: LABEL }))
-  await userEvent.click(within(document.body).getByRole('option', { name: 'Custom…' }))
-  // The revealed field is named after the control plus the custom option.
-  return canvas.getByRole('spinbutton', { name: `${LABEL}: Custom…` })
+/** Replaces the field's text, then presses the key that ends `keys`. */
+async function retype(field: HTMLElement, keys: string) {
+  await userEvent.clear(field)
+  await userEvent.type(field, keys)
 }
 
-/** Choosing the escape hatch reveals a field seeded from the current value. */
-export const RevealsCustomField: Story = {
+export const PresetSelected = stepLimit(50, COMMITTED)
+
+export const CustomSelected = stepLimit(137, COMMITTED)
+
+export const Disabled = stepLimit(50, '', true)
+
+/** The custom entry reveals a number field that starts from the current value. */
+export const RevealsCustomField: StoryObj = {
+  ...stepLimit(50, COMMITTED),
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await expect(canvas.queryByRole('spinbutton', { name: LABEL })).toBeNull()
-    const field = await chooseCustom(canvasElement)
-    await expect(field).toHaveValue(50)
+    await expect(within(canvasElement).queryByRole('spinbutton', { name: LABEL })).toBeNull()
+    await expect(await openCustomField(canvasElement)).toHaveValue(50)
   }
 }
 
-/** An out-of-range draft reports the range and leaves the committed value alone. */
-export const RejectsOutOfRange: Story = {
+/** A draft outside the range shows the message and keeps the last committed value. */
+export const RejectsOutOfRange: StoryObj = {
+  ...stepLimit(50, COMMITTED),
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    const field = await chooseCustom(canvasElement)
-    await userEvent.clear(field)
-    await userEvent.type(field, '0')
-    await userEvent.tab()
+    const story = within(canvasElement)
+    const field = await openCustomField(canvasElement)
+    await retype(field, '0{Tab}')
     await expect(field).toHaveAttribute('aria-invalid', 'true')
-    await expect(canvas.getByText('Enter a whole number from 1 to 1000.')).toBeVisible()
-    await expect(canvas.getByTestId('committed')).toHaveTextContent('Committed value: 50')
+    await expect(story.getByText(RANGE)).toBeVisible()
+    await expect(story.getByTestId('committed')).toHaveTextContent('Committed value: 50')
   }
 }
 
-/** A value replaced from outside the control switches to custom mode. */
-export const FollowsExternalValue: Story = {
-  render: (args) => ({
-    components: { PresetNumberField },
-    setup: () => {
-      const value = ref(args.initial)
-      return { args, value }
-    },
-    template: `
-      <div class="flex max-w-md flex-col gap-2 bg-panel p-4 text-surface">
-        <PresetNumberField
-          v-model:number="value"
-          :presets="args.presets"
-          :min="args.min"
-          :max="args.max"
-          :label="args.label"
-          :custom-label="args.customLabel"
-          :range-message="args.rangeMessage"
-        />
-        <button type="button" @click="value = 137">Set externally</button>
-      </div>`
-  }),
+/** Setting a value that is not a preset from outside switches to the custom field. */
+export const FollowsExternalValue: StoryObj = {
+  ...stepLimit(50, '<button type="button" @click="value = 137">Set externally</button>'),
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await expect(canvas.queryByRole('spinbutton')).toBeNull()
-    await userEvent.click(canvas.getByRole('button', { name: 'Set externally' }))
-    const field = canvas.getByRole('spinbutton', { name: `${LABEL}: Custom…` })
-    await expect(field).toHaveValue(137)
+    const story = within(canvasElement)
+    await expect(story.queryByRole('spinbutton')).toBeNull()
+    await userEvent.click(story.getByRole('button', { name: 'Set externally' }))
+    await expect(story.getByRole('spinbutton', { name: `${LABEL}: ${CUSTOM}` })).toHaveValue(137)
   }
 }
 
-/** A valid custom value commits on Enter and is reported to the owner. */
-export const CommitsCustomValue: Story = {
+/** Enter commits a valid custom value back to the owner. */
+export const CommitsCustomValue: StoryObj = {
+  ...stepLimit(50, COMMITTED),
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    const field = await chooseCustom(canvasElement)
-    await userEvent.clear(field)
-    await userEvent.type(field, '137{Enter}')
+    const field = await openCustomField(canvasElement)
+    await retype(field, '137{Enter}')
     await expect(field).toHaveAttribute('aria-invalid', 'false')
-    await expect(canvas.getByTestId('committed')).toHaveTextContent('Committed value: 137')
+    await expect(within(canvasElement).getByTestId('committed')).toHaveTextContent(
+      'Committed value: 137'
+    )
   }
 }

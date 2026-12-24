@@ -1,304 +1,208 @@
-import { CORNER_ROTATE_ZONE, HANDLE_HIT_RADIUS, LAYER_HIT_PAD } from '@kalka/core/constants'
+import { LAYER_HIT_PAD } from '@kalka/core/constants'
 import type { Editor } from '@kalka/core/editor'
 import {
   createSceneGeometry,
-  selectionHandleRect,
   rotationHandleLayout,
-  type SceneGeometry,
-  type RotationPreview
+  selectionHandleRect,
+  type SceneGeometry
 } from '@kalka/core/geometry'
-import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
+import type { SceneNode } from '@kalka/scene-graph'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
-import resizeCursorSVG from '#vue/shared/assets/resize-cursor.svg?raw'
-import rotateCursorSVG from '#vue/shared/assets/rotate-cursor.svg?raw'
-import type { CornerPosition, HandlePosition } from '#vue/shared/input/types'
+import { CORNER_POSITIONS, type CornerPosition } from '#vue/shared/corners'
+import { rotateCursor } from '#vue/shared/input/cursors'
+import type { HandlePosition } from '#vue/shared/input/types'
 
-export function getPointerCoords(e: MouseEvent, canvas: HTMLCanvasElement | null, editor: Editor) {
-  if (!canvas) return { sx: 0, sy: 0, cx: 0, cy: 0 }
-  const rect = canvas.getBoundingClientRect()
-  const sx = e.clientX - rect.left
-  const sy = e.clientY - rect.top
-  const { x: cx, y: cy } = editor.screenToCanvas(sx, sy)
-  return { sx, sy, cx, cy }
+/** How far from a handle's middle, in screen pixels, the pointer still takes it. */
+export const HANDLE_REACH = 6
+/** How far inside a layer, in screen pixels, its edges resize it; outside, as far as a handle. */
+const EDGE_REACH_INSIDE = 4
+/** A layer thinner than this on screen has no edges to drag, so that it can still be moved. */
+const MIN_EDGE_DISTANCE = 12
+/** How far from a corner, beyond its handle, a drag rotates. */
+export const ROTATE_REACH = 16
+
+/** A pointer position: on the canvas element in pixels, and in the document's coordinates. */
+export interface PointerCoords {
+  sx: number
+  sy: number
+  cx: number
+  cy: number
 }
 
-export function canvasToLocalPoint(
-  cx: number,
-  cy: number,
-  scopeId: string,
+export function getPointerCoords(
+  e: Pick<MouseEvent, 'clientX' | 'clientY'>,
+  canvas: HTMLCanvasElement | null,
   editor: Editor
-): { lx: number; ly: number } {
-  const node = editor.graph.getNode(scopeId)
-  const point = node
-    ? createSceneGeometry(editor.graph, editor.state.rotationPreview).toLocal(node, {
-        x: cx,
-        y: cy
-      })
-    : null
+): PointerCoords {
+  if (!canvas) return { sx: 0, sy: 0, cx: 0, cy: 0 }
+  const { left, top } = canvas.getBoundingClientRect()
+  const screen = { sx: e.clientX - left, sy: e.clientY - top }
+  const point = editor.screenToCanvas(screen.sx, screen.sy)
+  return { ...screen, cx: point.x, cy: point.y }
+}
+
+/** The geometry on screen now, with a rotation being dragged in it. */
+export function liveGeometry(editor: Editor): SceneGeometry {
+  return createSceneGeometry(editor.graph, editor.state.rotationPreview)
+}
+
+export function canvasToLocalPoint(cx: number, cy: number, scopeId: string, editor: Editor) {
+  const scope = editor.graph.getNode(scopeId)
+  const point = scope && liveGeometry(editor).toLocal(scope, { x: cx, y: cy })
   return { lx: point?.x ?? cx, ly: point?.y ?? cy }
 }
 
+/** The layer under a point: in the group or frame that is open, or on the page. */
 export function hitTestInEditorScope(
   cx: number,
   cy: number,
   deep: boolean,
   editor: Editor
 ): SceneNode | null {
-  const scopeId = editor.state.enteredContainerId
-
+  const { graph, state } = editor
+  const opened = state.enteredContainerId
+  if (opened && !graph.getNode(opened)) state.enteredContainerId = null
+  const scope = state.enteredContainerId ?? state.currentPageId
   // Hit testing is the graph's; CanvasKit may not have loaded. The offscreen renderer behind the
   // DOM scene keeps a zoom of 1, so the pad stays the same whether it has loaded or not.
   const pad = LAYER_HIT_PAD / (editor.renderer?.zoom ?? 1)
-  if (scopeId && !editor.graph.getNode(scopeId)) editor.state.enteredContainerId = null
-  const scope = editor.state.enteredContainerId ?? editor.state.currentPageId
-  return deep
-    ? editor.graph.hitTestDeep(cx, cy, scope, pad, { skipLocked: true })
-    : editor.graph.hitTestSelectable(cx, cy, scope, editor.state.selectedIds, pad)
+  if (deep) return graph.hitTestDeep({ x: cx, y: cy }, { scopeId: scope, pad, skipLocked: true })
+  return graph.hitTestSelectable({ x: cx, y: cy }, state.selectedIds, { scopeId: scope, pad })
 }
 
 export function isInsideEditorContainerBounds(
   cx: number,
   cy: number,
   containerId: string,
-  editor: Editor,
-  canvasToLocal: (cx: number, cy: number, scopeId: string) => { lx: number; ly: number }
+  editor: Editor
 ): boolean {
   const container = editor.graph.getNode(containerId)
   if (!container) return false
-  const { lx, ly } = canvasToLocal(cx, cy, containerId)
-  return lx >= 0 && lx <= container.width && ly >= 0 && ly <= container.height
+  const { lx, ly } = canvasToLocalPoint(cx, cy, containerId, editor)
+  return lx >= 0 && ly >= 0 && lx <= container.width && ly <= container.height
 }
 
-export function getScreenRect(
-  absX: number,
-  absY: number,
-  w: number,
-  h: number,
-  zoom: number,
-  panX: number,
-  panY: number
-) {
-  return {
-    x1: absX * zoom + panX,
-    y1: absY * zoom + panY,
-    x2: (absX + w) * zoom + panX,
-    y2: (absY + h) * zoom + panY
-  }
+/** The way each handle resizes along, in the layer's own axes; a corner's goes to the middle. */
+const RESIZES_ALONG: Record<HandlePosition, Vector> = {
+  nw: { x: 1, y: 1 },
+  n: { x: 0, y: 1 },
+  ne: { x: -1, y: 1 },
+  e: { x: 1, y: 0 },
+  se: { x: -1, y: -1 },
+  s: { x: 0, y: -1 },
+  sw: { x: 1, y: -1 },
+  w: { x: -1, y: 0 }
+}
+/** In the order they are tested: the first of two handles that overlap wins. */
+const HANDLES = Object.keys(RESIZES_ALONG) as HandlePosition[]
+
+function degrees({ x, y }: Vector): number {
+  return (Math.atan2(y, x) * 180) / Math.PI
 }
 
-export function getHandlePositions(
-  absX: number,
-  absY: number,
-  w: number,
-  h: number,
-  zoom: number,
-  panX: number,
-  panY: number
-) {
-  const { x1, y1, x2, y2 } = getScreenRect(absX, absY, w, h, zoom, panX, panY)
-  const mx = (x1 + x2) / 2
-  const my = (y1 + y2) / 2
-
-  return {
-    nw: { x: x1, y: y1 },
-    n: { x: mx, y: y1 },
-    ne: { x: x2, y: y1 },
-    e: { x: x2, y: my },
-    se: { x: x2, y: y2 },
-    s: { x: mx, y: y2 },
-    sw: { x: x1, y: y2 },
-    w: { x: x1, y: my }
-  } satisfies Record<HandlePosition, Vector>
+function isWithin(radius: number, a: Vector, b: Vector): boolean {
+  return (a.x - b.x) ** 2 + (a.y - b.y) ** 2 <= radius ** 2
 }
 
-export function unrotate(
-  sx: number,
-  sy: number,
-  centerX: number,
-  centerY: number,
+/** A resize handle, and the angle its cursor turns to on the canvas. */
+export interface ResizeHandle {
+  handle: HandlePosition
   rotation: number
-): { sx: number; sy: number } {
-  if (rotation === 0) return { sx, sy }
-  const rad = (-rotation * Math.PI) / 180
-  const cos = Math.cos(rad)
-  const sin = Math.sin(rad)
-  const dx = sx - centerX
-  const dy = sy - centerY
-  return {
-    sx: centerX + dx * cos - dy * sin,
-    sy: centerY + dx * sin + dy * cos
-  }
 }
 
-function getCursorAngleFromHandle(
+function resizeHandle(
   handle: HandlePosition,
   node: SceneNode,
   geometry: SceneGeometry
-): number {
-  const map: Record<HandlePosition, [number, number]> = {
-    nw: [1, 1],
-    ne: [-1, 1],
-    se: [-1, -1],
-    sw: [1, -1],
-
-    n: [0, 1],
-    e: [1, 0],
-    s: [0, -1],
-    w: [-1, 0]
-  }
-
-  const [bx, by] = map[handle]
-
-  const direction = geometry.direction(node, { x: bx, y: by })
-  const angle = (Math.atan2(direction.y, direction.x) * 180) / Math.PI
-
-  return (angle + 360) % 360
+): ResizeHandle {
+  const angle = degrees(geometry.direction(node, RESIZES_ALONG[handle]))
+  return { handle, rotation: (angle + 360) % 360 }
 }
 
-export function getHitHandleByMatrix(
-  cx: number,
-  cy: number,
+/** The resize handle at a point. */
+export function resizeHandleAt(
+  at: Vector,
   node: SceneNode,
-  graph: SceneGraph,
-  zoom = 1,
-  preview?: RotationPreview | null
-): {
-  handle: HandlePosition
-  rotation: number
-} | null {
-  const geometry = createSceneGeometry(graph, preview)
-  const handles = geometry.handles(node, selectionHandleRect(node))
-
-  const CORNER_R = HANDLE_HIT_RADIUS / zoom
-  for (const [key, p] of Object.entries(handles)) {
-    const handleKey = key as HandlePosition
-
-    const dx = cx - p.x
-    const dy = cy - p.y
-
-    if (dx * dx + dy * dy <= CORNER_R * CORNER_R) {
-      const angle = getCursorAngleFromHandle(handleKey, node, geometry)
-
-      return {
-        handle: handleKey,
-        rotation: angle
-      }
-    }
-  }
-
-  return null
+  geometry: SceneGeometry,
+  zoom: number
+): ResizeHandle | null {
+  const points = geometry.handles(node, selectionHandleRect(node))
+  const handle = HANDLES.find((position) => isWithin(HANDLE_REACH / zoom, at, points[position]))
+  return handle ? resizeHandle(handle, node, geometry) : null
 }
-export function hitTestTopRotationHandleByMatrix(
-  cx: number,
-  cy: number,
+
+/** The edge of a layer at a point, away from its handles, which resizes it as in Figma. */
+export function resizeEdgeAt(
+  at: Vector,
   node: SceneNode,
-  graph: SceneGraph,
-  zoom: number = 1,
-  preview?: RotationPreview | null
+  geometry: SceneGeometry,
+  zoom: number
+): ResizeHandle | null {
+  const point = geometry.toLocal(node, at)
+  if (!point) return null
+  const { x, y, width, height } = selectionHandleRect(node)
+  const [left, top] = [point.x - x, point.y - y]
+  const [right, bottom] = [width - left, height - top]
+  const isOn = (inside: number, size: number) =>
+    size * zoom >= MIN_EDGE_DISTANCE &&
+    inside * zoom >= -HANDLE_REACH &&
+    inside * zoom <= Math.min(EDGE_REACH_INSIDE, (size * zoom) / 4)
+
+  let edge: HandlePosition | null = null
+  if (left >= 0 && right >= 0) {
+    if (isOn(top, height)) edge = 'n'
+    else if (isOn(bottom, height)) edge = 's'
+  }
+  if (!edge && top >= 0 && bottom >= 0) {
+    if (isOn(left, width)) edge = 'w'
+    else if (isOn(right, width)) edge = 'e'
+  }
+  return edge && resizeHandle(edge, node, geometry)
+}
+
+/** Whether a point is on the handle above the layer, which turns it. */
+export function isOnRotationHandle(
+  at: Vector,
+  node: SceneNode,
+  geometry: SceneGeometry,
+  zoom: number
 ): boolean {
-  const geometry = createSceneGeometry(graph, preview)
-  const handle = geometry.toWorld(node, rotationHandleLayout(node, geometry, zoom).handle)
-  const radius = HANDLE_HIT_RADIUS / zoom
-  const dx = cx - handle.x
-  const dy = cy - handle.y
-  return dx * dx + dy * dy <= radius * radius
+  const { handle } = rotationHandleLayout(node, geometry, zoom)
+  return isWithin(HANDLE_REACH / zoom, at, geometry.toWorld(node, handle))
 }
 
-export function hitTestCornerRotationByMatrix(
-  cx: number,
-  cy: number,
+/** The corner a point rotates the layer from: near it, past its resize handle, and outside. */
+export function rotatingCornerAt(
+  at: Vector,
   node: SceneNode,
-  graph: SceneGraph,
-  zoom: number = 1,
-  preview?: RotationPreview | null
+  geometry: SceneGeometry,
+  zoom: number
 ): CornerPosition | null {
-  const geometry = createSceneGeometry(graph, preview)
-  const handles = geometry.handles(node, selectionHandleRect(node))
-  const pointer = geometry.toLocal(node, { x: cx, y: cy })
+  const pointer = geometry.toLocal(node, at)
   if (!pointer) return null
-
-  const HANDLE_R = HANDLE_HIT_RADIUS / zoom
-  const ROTATE_R = CORNER_ROTATE_ZONE / zoom
-
-  const corners: Array<{ key: CornerPosition; p: Vector }> = [
-    { key: 'nw', p: handles.nw },
-    { key: 'ne', p: handles.ne },
-    { key: 'se', p: handles.se },
-    { key: 'sw', p: handles.sw }
-  ]
-
-  for (const { key, p } of corners) {
-    const local = geometry.toLocal(node, p)
-    if (!local) continue
-    const dx = pointer.x - local.x
-    const dy = pointer.y - local.y
-    const d = Math.hypot(dx, dy)
-
-    if (d > HANDLE_R && d <= ROTATE_R) {
-      switch (key) {
-        case 'nw':
-          if (dx < 0 && dy < 0) return key
-          break
-        case 'ne':
-          if (dx > 0 && dy < 0) return key
-          break
-        case 'se':
-          if (dx > 0 && dy > 0) return key
-          break
-        case 'sw':
-          if (dx < 0 && dy > 0) return key
-          break
-      }
-    }
+  const points = geometry.handles(node, selectionHandleRect(node))
+  const turnsFrom = (position: CornerPosition) => {
+    const corner = geometry.toLocal(node, points[position])
+    if (!corner) return false
+    const away = { x: pointer.x - corner.x, y: pointer.y - corner.y }
+    const distance = Math.hypot(away.x, away.y) * zoom
+    const inward = RESIZES_ALONG[position]
+    return (
+      distance > HANDLE_REACH &&
+      distance <= ROTATE_REACH &&
+      away.x * inward.x < 0 &&
+      away.y * inward.y < 0
+    )
   }
-
-  return null
-}
-
-const rotationCursorCache = new Map<number, string>()
-
-export function buildRotationCursor(angleDeg: number): string {
-  const key = Math.round(angleDeg) % 360
-  let cached = rotationCursorCache.get(key)
-  if (cached) return cached
-  let svg: string
-  if (key === 0) {
-    svg = rotateCursorSVG
-  } else {
-    svg = rotateCursorSVG
-      .replace(
-        '<path',
-        `<g transform='translate(1002 2110) rotate(${key}) translate(-1002 -2110)'><path`
-      )
-      .replace('</svg>', '</g></svg>')
-  }
-  cached = `url("data:image/svg+xml,${encodeURIComponent(svg)}") 12 12, auto`
-  rotationCursorCache.set(key, cached)
-  return cached
+  return CORNER_POSITIONS.find(turnsFrom) ?? null
 }
 
 export function cornerRotationCursor(
   corner: CornerPosition,
   node: SceneNode,
-  graph: SceneGraph,
-  preview?: RotationPreview | null
+  geometry: SceneGeometry
 ): string {
-  const direction = createSceneGeometry(graph, preview).direction(node, {
-    x: corner === 'nw' || corner === 'sw' ? -1 : 1,
-    y: corner === 'nw' || corner === 'ne' ? -1 : 1
-  })
-  return buildRotationCursor((Math.atan2(direction.y, direction.x) * 180) / Math.PI + 135)
-}
-
-export function buildResizeCursor(angleDeg: number): string {
-  const normalized = ((Math.round(angleDeg) % 360) + 360) % 360
-
-  const svg = resizeCursorSVG
-    .replace(
-      '<path',
-      `<g transform='translate(512 512) rotate(${normalized}) translate(-512 -512)'><path`
-    )
-    .replace('</svg>', '</g></svg>')
-  return `url("data:image/svg+xml,${encodeURIComponent(svg)}") 12 12, auto`
+  const { x, y } = RESIZES_ALONG[corner]
+  return rotateCursor(degrees(geometry.direction(node, { x: -x, y: -y })) + 135)
 }

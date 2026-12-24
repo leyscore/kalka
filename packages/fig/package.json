@@ -1,6 +1,6 @@
 {
   "name": "@kalka/fig",
-  "version": "0.2.5",
+  "version": "0.3.0",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -59,6 +59,7 @@
     "typecheck": "bunx tsc --noEmit -p tsconfig.test.json"
   },
   "dependencies": {
+    "@kalka/engine": "workspace:*",
     "es-toolkit": "^1.52.0",
     "fflate": "^0.8.3",
     "js-base64": "^3.9.3",

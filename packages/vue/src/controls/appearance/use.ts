@@ -1,7 +1,8 @@
 import { ref } from 'vue'
 
-import { createAppearanceActions, createAppearanceState } from '#vue/controls/appearance/helpers'
+import { createAppearanceActions } from '#vue/controls/appearance/actions'
 import { createPolygonActions, createPolygonState } from '#vue/controls/appearance/polygon'
+import { createAppearanceState } from '#vue/controls/appearance/state'
 import { useNodeProps } from '#vue/controls/node-props/use'
 import { useEditor } from '#vue/editor/context'
 
@@ -15,12 +16,7 @@ export function useAppearance() {
   const editor = useEditor()
   const { nodes, node, active, isMulti, merged, updateProp, commitProp } = useNodeProps()
 
-  const expandedCornerNodeId = ref<string | null>(null)
-  const options = { node, nodes, isMulti, merged, expandedCornerNodeId }
-  const appearanceState = createAppearanceState(options)
-  const appearanceActions = createAppearanceActions({ editor, ...options })
-  const polygonState = createPolygonState({ nodes, merged })
-  const polygonActions = createPolygonActions(editor, nodes)
+  const selection = { node, nodes, isMulti, merged, expandedCornerNodeId: ref<string | null>(null) }
 
   return {
     editor,
@@ -28,11 +24,11 @@ export function useAppearance() {
     node,
     active,
     isMulti,
-    ...appearanceState,
-    ...polygonState,
     updateProp,
     commitProp,
-    ...appearanceActions,
-    ...polygonActions
+    ...createAppearanceState(selection),
+    ...createPolygonState(selection),
+    ...createAppearanceActions({ editor, ...selection }),
+    ...createPolygonActions(editor, nodes)
   }
 }

@@ -1,7 +1,5 @@
-import { markRaw } from 'vue'
-
 import { smartGapPositions, smartReorder, smartSlotAt } from '@kalka/core/editor'
-import type { Editor } from '@kalka/core/editor'
+import type { Editor, SmartGrid } from '@kalka/core/editor'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
 import {
@@ -38,13 +36,10 @@ export function hoverSmartSelection(editor: Editor, cx: number, cy: number): str
   return hit ? cursorFor(hit) : null
 }
 
-function positionsOf(editor: Editor, ids: Iterable<string>): Map<string, Vector> {
-  const positions = new Map<string, Vector>()
-  for (const id of ids) {
-    const node = editor.graph.getNode(id)
-    if (node) positions.set(id, { x: node.x, y: node.y })
-  }
-  return positions
+/** Where the layers of a grid are in their parents. */
+function positionsIn(editor: Editor, grid: SmartGrid): Map<string, Vector> {
+  const layers = grid.rows.flat().flatMap(({ id }) => editor.graph.getNode(id) ?? [])
+  return new Map(layers.map(({ id, x, y }) => [id, { x, y }]))
 }
 
 /**
@@ -67,13 +62,7 @@ export function tryStartSmartSelection(
   const grid = chrome.handles?.grid
   if (!grid) return null
   editor.setSmartSelectionHandle({ ...hit, dragging: true })
-  const ids = grid.rows.flat().map((item) => item.id)
-  // The drag lives in a ref; kept raw, the layout it starts from stays plain data.
-  const base = {
-    grid: markRaw(grid),
-    start: { x: cx, y: cy },
-    original: markRaw(positionsOf(editor, ids))
-  }
+  const base = { grid, start: { x: cx, y: cy }, original: positionsIn(editor, grid) }
   if (hit.kind === 'gap') {
     const startGap = hit.axis === 'x' ? grid.columnGap : grid.rowGap
     return { type: 'smart-gap', axis: hit.axis, startGap, gap: startGap, ...base }

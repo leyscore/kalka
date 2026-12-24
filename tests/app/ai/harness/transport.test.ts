@@ -1,205 +1,223 @@
-import { expect, test } from 'bun:test'
+import { afterEach, beforeEach, expect, test } from 'bun:test'
+
+import type { UIMessageChunk } from 'ai'
 
 import type { HarnessSidecarMessage } from '@kalka/harness'
 
+import type { HarnessProcess } from '@/app/ai/harness/process'
 import { HarnessChatTransport } from '@/app/ai/harness/transport'
 
-test('failed session stop kills the process without deleting resume state', async () => {
-  let output: ReadableStreamDefaultController<HarnessSidecarMessage> | undefined
-  const methods: string[] = []
-  let kills = 0
-  const transport = new HarnessChatTransport(
-    'test-session',
-    {
+import { expectDefined } from '#tests/helpers/assert'
+
+interface Request {
+  id: string
+  method: string
+}
+
+/**
+ * A companion that answers session requests at once and holds each turn open, so the test
+ * decides when its events and its answer arrive, as Pi's do after a Stop.
+ */
+class FakeCompanion {
+  output?: ReadableStreamDefaultController<HarnessSidecarMessage>
+  starts = 0
+  kills = 0
+  readonly asked: Request[] = []
+  /** Requests that get this error for an answer, by method. */
+  readonly refusals: Record<string, string> = {}
+  /** The pipe to the companion is broken for turns. */
+  broken = false
+  /** What it still has to answer, while Pi is starting. */
+  private readonly unanswered: string[] = []
+  slow = false
+
+  spawn = async (): Promise<HarnessProcess> => {
+    this.starts++
+    return {
+      child: {
+        write: async () => undefined,
+        kill: async () => {
+          this.kills++
+          this.exit()
+        }
+      },
+      messages: new ReadableStream({ start: (output) => void (this.output = output) }),
+      send: async (request) => this.receive(request as Request)
+    }
+  }
+
+  exit = () => {
+    this.output?.close()
+    this.output = undefined
+  }
+
+  private receive({ id, method }: Request): void {
+    this.asked.push({ id, method })
+    if (this.slow) this.unanswered.push(id)
+    else if (method !== 'session.turn') this.answer(id, this.refusals[method])
+    else if (this.broken) throw new Error('Pipe closed')
+  }
+
+  /** Pi is up: what waited for it gets its answer. */
+  ready(): void {
+    this.slow = false
+    for (const id of this.unanswered.splice(0)) this.answer(id)
+  }
+
+  /** How many times it was asked for something. */
+  count = (method: string) => this.asked.filter((request) => request.method === method).length
+
+  /** The latest turn, to give events and its final answer to. */
+  turn() {
+    const { id } = expectDefined(
+      this.asked.findLast(({ method }) => method === 'session.turn'),
+      'turn'
+    )
+    return {
+      say: (text: string) =>
+        this.output?.enqueue({ type: 'turn.event', id, event: { type: 'text-delta', text } }),
+      end: () => this.answer(id)
+    }
+  }
+
+  private answer(id: string, error?: string): void {
+    this.output?.enqueue({ type: 'response', id, ...(error ? { error } : { result: {} }) })
+  }
+}
+
+let companion: FakeCompanion
+let transport: HarnessChatTransport
+beforeEach(() => {
+  companion = new FakeCompanion()
+  transport = new HarnessChatTransport({
+    sessionId: 'session',
+    environment: {},
+    spawnProcess: companion.spawn,
+    configuration: {
       adapter: 'pi',
       sandbox: 'just-bash',
       model: 'test',
       settings: {},
       instructions: '',
       mcpServers: {}
-    },
-    {},
-    async () => ({
-      child: {
-        write: async () => undefined,
-        kill: async () => {
-          kills++
-          output?.close()
-        }
-      },
-      messages: new ReadableStream({
-        start(controller) {
-          output = controller
-        }
-      }),
-      send: async (request) => {
-        if (
-          !('id' in request) ||
-          !('method' in request) ||
-          typeof request.id !== 'string' ||
-          typeof request.method !== 'string'
-        )
-          throw new Error('Invalid request')
-        methods.push(request.method)
-        output?.enqueue({
-          type: 'response',
-          id: request.id,
-          ...(request.method === 'session.stop'
-            ? { error: 'Resume storage failed' }
-            : { result: {} })
-        })
-      }
-    })
-  )
-  const stream = await transport.sendMessages({
-    chatId: 'test',
-    trigger: 'submit-message',
-    messageId: undefined,
-    messages: [{ id: 'user', role: 'user', parts: [{ type: 'text', text: 'Hello' }] }],
-    abortSignal: undefined
-  })
-  const reader = stream.getReader()
-  while (!(await reader.read()).done) {
-    /* Drain the completed turn. */
-  }
-  await expect(transport.stop()).rejects.toThrow('Resume storage failed')
-  expect(kills).toBe(1)
-  expect(methods).toContain('session.stop')
-  expect(methods).not.toContain('session.destroy')
-  await transport.stop()
-  expect(kills).toBe(1)
-})
-
-const configuration = {
-  adapter: 'pi',
-  sandbox: 'just-bash',
-  model: 'test',
-  settings: {},
-  instructions: '',
-  mcpServers: {}
-} as const
-
-/**
- * A companion that answers session requests at once and holds each turn open, so the test
- * decides when its events and its answer arrive, as Pi's do after a Stop.
- */
-function fakeCompanion({ turnsFail = false } = {}) {
-  let output: ReadableStreamDefaultController<HarnessSidecarMessage> | undefined
-  const methods: string[] = []
-  const turns: string[] = []
-  let spawns = 0
-  const spawn = async () => {
-    spawns++
-    return {
-      child: { write: async () => undefined, kill: async () => output?.close() },
-      messages: new ReadableStream<HarnessSidecarMessage>({
-        start(controller) {
-          output = controller
-        }
-      }),
-      send: async (request: object) => {
-        if (!('id' in request) || !('method' in request)) throw new Error('Invalid request')
-        const { id, method } = request
-        if (typeof id !== 'string' || typeof method !== 'string') throw new Error('Invalid request')
-        methods.push(method)
-        if (method === 'session.turn' && turnsFail) throw new Error('Pipe closed')
-        if (method === 'session.turn') turns.push(id)
-        else output?.enqueue({ type: 'response', id, result: {} })
-      }
     }
-  }
-  return {
-    spawn,
-    methods,
-    get spawns() {
-      return spawns
-    },
-    /** The turn's next event or its final answer, as the companion would send it. */
-    text: (turn: string, text: string) =>
-      output?.enqueue({ type: 'turn.event', id: turn, event: { type: 'text-delta', text } }),
-    complete: (turn: string) =>
-      output?.enqueue({ type: 'response', id: turn, result: { completed: true } }),
-    turns
-  }
-}
+  })
+})
+afterEach(() => transport.destroy())
 
-function send(transport: HarnessChatTransport, abortSignal?: AbortSignal) {
-  return transport.sendMessages({
-    chatId: 'test',
+/** Sends a message, and gives the reply to read once the companion has the turn. */
+async function send(abortSignal?: AbortSignal) {
+  const reply = await transport.sendMessages({
+    chatId: 'chat',
+    messages: [{ id: crypto.randomUUID(), role: 'user', parts: [{ type: 'text', text: 'Hi' }] }],
     trigger: 'submit-message',
     messageId: undefined,
-    messages: [{ id: crypto.randomUUID(), role: 'user', parts: [{ type: 'text', text: 'Hi' }] }],
     abortSignal
   })
+  await Promise.resolve()
+  return reply
 }
 
-test('stopping a turn keeps the session, and its late events and answer are ignored', async () => {
-  const companion = fakeCompanion()
-  const transport = new HarnessChatTransport('stop-session', configuration, {}, companion.spawn)
-  const stop = new AbortController()
-  const reader = (await send(transport, stop.signal)).getReader()
-  await Promise.resolve()
-  const [first = ''] = companion.turns
-  companion.text(first, 'one')
+async function read(reply: ReadableStream<UIMessageChunk>) {
+  const chunks = await Array.fromAsync(reply)
+  return {
+    last: chunks.at(-1),
+    text: chunks.map((chunk) => (chunk.type === 'text-delta' ? chunk.delta : '')).join('')
+  }
+}
 
+async function pong(abortSignal?: AbortSignal): Promise<void> {
+  const reply = await send(abortSignal)
+  const turn = companion.turn()
+  turn.say('pong')
+  turn.end()
+  expect(await read(reply)).toMatchObject({ text: 'pong', last: { type: 'finish' } })
+}
+
+test('a stopped turn keeps the session, and what still comes of it is ignored', async () => {
+  const stop = new AbortController()
+  const reply = await send(stop.signal)
+  const stopped = companion.turn()
+  stopped.say('one')
   // As the AI SDK's Chat.stop does: abort the request, then drop the reader.
   stop.abort()
-  await reader.cancel()
-  companion.text(first, 'two')
-  companion.complete(first)
-  await Promise.resolve()
+  await reply.cancel()
+  stopped.say('two')
+  stopped.end()
 
-  const next = (await send(transport)).getReader()
-  await Promise.resolve()
-  const second = companion.turns.at(1) ?? ''
-  companion.text(second, 'pong')
-  companion.complete(second)
-  const chunks: string[] = []
-  for (let read = await next.read(); !read.done; read = await next.read()) {
-    if (read.value.type === 'text-delta') chunks.push(read.value.delta)
-  }
-
-  expect(chunks).toEqual(['pong'])
-  expect(companion.spawns).toBe(1)
-  expect(companion.methods.filter((method) => method === 'session.create')).toHaveLength(1)
-  expect(companion.methods.filter((method) => method === 'session.cancel')).toHaveLength(1)
-  await transport.destroy()
+  await pong()
+  expect(companion.starts).toBe(1)
+  expect(companion.count('session.create')).toBe(1)
+  expect(companion.count('session.cancel')).toBe(1)
 })
 
-test('stopping a turn that already ended does not cancel the next one', async () => {
-  const companion = fakeCompanion()
-  const transport = new HarnessChatTransport('late-stop', configuration, {}, companion.spawn)
+test('a turn that is over is not stopped, which would hit the next one', async () => {
+  const late = new AbortController()
+  await pong(late.signal)
+  const reply = await send()
+  late.abort()
+  const turn = companion.turn()
+  turn.say('still here')
+  turn.end()
+  expect((await read(reply)).text).toBe('still here')
+  expect(companion.count('session.cancel')).toBe(0)
+})
+
+test('a message stopped before it went out does not go', async () => {
+  await expect(send(AbortSignal.abort())).rejects.toThrow('aborted')
+  expect(companion.count('session.turn')).toBe(0)
+})
+
+test('a turn that cannot reach the companion ends with an error', async () => {
+  companion.broken = true
+  expect((await read(await send())).last).toEqual({ type: 'error', errorText: 'Pipe closed' })
+  companion.broken = false
+  await pong()
+  expect(companion.starts).toBe(2)
+})
+
+test('a companion that exits fails its turn, and the next message starts another', async () => {
+  const reply = await send()
+  companion.turn().say('Half a page')
+  companion.exit()
+  expect(await read(reply)).toEqual({
+    text: 'Half a page',
+    last: { type: 'error', errorText: 'Agent process exited unexpectedly.' }
+  })
+  await pong()
+  expect(companion.starts).toBe(2)
+  expect(companion.count('session.create')).toBe(2)
+})
+
+test('Stop while Pi starts ends the message at once, and the next one takes the same Pi', async () => {
+  companion.slow = true
   const stop = new AbortController()
-  const reader = (await send(transport, stop.signal)).getReader()
-  await Promise.resolve()
-  companion.complete(companion.turns[0] ?? '')
-  while (!(await reader.read()).done);
-
-  const next = (await send(transport)).getReader()
-  await Promise.resolve()
+  const stopped = send(stop.signal)
+  await Bun.sleep(0)
   stop.abort()
-  const second = companion.turns.at(1) ?? ''
-  companion.text(second, 'pong')
-  companion.complete(second)
-  const chunks: string[] = []
-  for (let read = await next.read(); !read.done; read = await next.read()) {
-    if (read.value.type === 'text-delta') chunks.push(read.value.delta)
-  }
-
-  expect(chunks).toEqual(['pong'])
-  expect(companion.methods).not.toContain('session.cancel')
-  await transport.destroy()
+  await expect(stopped).rejects.toThrow('aborted')
+  const next = pong()
+  await Bun.sleep(0)
+  companion.ready()
+  await next
+  expect(companion.starts).toBe(1)
+  expect(companion.count('session.create')).toBe(1)
 })
 
-test('a turn the companion could not be sent ends with an error', async () => {
-  const companion = fakeCompanion({ turnsFail: true })
-  const transport = new HarnessChatTransport('broken-pipe', configuration, {}, companion.spawn)
-  const reader = (await send(transport)).getReader()
-  const types: string[] = []
-  for (let read = await reader.read(); !read.done; read = await reader.read()) {
-    types.push(read.value.type)
-  }
-
-  expect(types.at(-1)).toBe('error')
+test('ending the chat in the middle of a turn ends the reply, without an error', async () => {
+  const reply = await send()
   await transport.destroy()
+  expect((await read(reply)).last).toMatchObject({ type: 'finish', finishReason: 'stop' })
+  expect(companion.count('session.destroy')).toBe(1)
+  expect(companion.kills).toBe(1)
+})
+
+test('a session that could not be kept stops its process, and is not deleted', async () => {
+  companion.refusals['session.stop'] = 'Resume storage failed'
+  await pong()
+  await expect(transport.stop()).rejects.toThrow('Resume storage failed')
+  await transport.stop()
+  expect(companion.kills).toBe(1)
+  expect(companion.count('session.stop')).toBe(1)
+  expect(companion.count('session.destroy')).toBe(0)
 })

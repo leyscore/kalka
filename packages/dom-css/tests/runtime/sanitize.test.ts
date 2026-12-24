@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 
 import { createHeadlessCSSRuntime, type DesignNode } from '@kalka/dom-css'
+import { isSafeAttribute } from '@kalka/dom-css/export'
 
 function elements(nodes: DesignNode[]): Extract<DesignNode, { type: 'element' }>[] {
   return nodes.flatMap((node) =>
@@ -40,5 +41,10 @@ describe('imported HTML', () => {
       'photo.png',
       'data:image/png;base64,AAAA'
     ])
+  })
+
+  it('a clip in a data URL is kept, and a page in one is not', () => {
+    expect(isSafeAttribute('src', 'data:video/webm;base64,AAAA')).toBe(true)
+    expect(isSafeAttribute('src', 'data:text/html,<p>')).toBe(false)
   })
 })

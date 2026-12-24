@@ -6,7 +6,6 @@ import {
   TOKEN_UNITS,
   VARIABLE_SCOPES,
   type Color,
-  type CodeSyntaxPlatform,
   type TokenUnit,
   type VariableScope,
   type VariableType
@@ -14,18 +13,27 @@ import {
 import { parseDisplayableColor } from '@kalka/scene-graph/color'
 import { parseCSSNumber } from '@kalka/scene-graph/css'
 
-import type { ReadToken } from './read'
+import type { ReadToken } from './document'
 import { kalkaExtension } from './types'
 
-/** A `{group.token}` reference, as its path segments. */
+/** The path a `{group.token}` value refers to; null for any other value. */
 export function referencePath(value: unknown): string[] | null {
-  if (typeof value !== 'string' || !value.startsWith('{') || !value.endsWith('}')) return null
-  const inner = value.slice(1, -1)
-  return inner && !/[{}]/.test(inner) ? inner.split('.') : null
+  const inner = typeof value === 'string' ? /^\{([^{}]+)\}$/.exec(value)?.[1] : undefined
+  return inner?.split('.') ?? null
 }
 
-/** CSS Color 4 spaces DTCG names, as `color()` takes them. */
-const PREDEFINED_SPACES = new Set([
+// --- Values ---
+
+/** How CSS opens a color of each space DTCG names, up to its alpha. */
+const COLOR_SPACES = new Map<string, (x: string, y: string, z: string) => string>([
+  // DTCG stores the parts of HSL and HWB CSS writes as percentages as plain numbers.
+  ['hsl', (h, s, l) => `hsl(${h} ${s}% ${l}%`],
+  ['hwb', (h, w, b) => `hwb(${h} ${w}% ${b}%`]
+])
+for (const space of ['lab', 'lch', 'oklab', 'oklch']) {
+  COLOR_SPACES.set(space, (x, y, z) => `${space}(${x} ${y} ${z}`)
+}
+for (const space of [
   'srgb',
   'srgb-linear',
   'display-p3',
@@ -34,253 +42,229 @@ const PREDEFINED_SPACES = new Set([
   'rec2020',
   'xyz-d65',
   'xyz-d50'
-])
-/** Spaces CSS writes as functions; HSL and HWB take percentages, as DTCG stores them. */
-const FUNCTION_SPACES: Record<string, (components: string[]) => string> = {
-  hsl: ([h, s, l]) => `hsl(${h} ${s}% ${l}%`,
-  hwb: ([h, w, b]) => `hwb(${h} ${w}% ${b}%`,
-  lab: (components) => `lab(${components.join(' ')}`,
-  lch: (components) => `lch(${components.join(' ')}`,
-  oklab: (components) => `oklab(${components.join(' ')}`,
-  oklch: (components) => `oklch(${components.join(' ')}`
+]) {
+  COLOR_SPACES.set(space, (x, y, z) => `color(${space} ${x} ${y} ${z}`)
 }
 
-const ColorObjectSchema = v.object({
+const ComponentSchema = v.union([v.number(), v.literal('none')])
+const ColorSchema = v.object({
   colorSpace: v.string(),
-  components: v.pipe(v.array(v.union([v.number(), v.literal('none')])), v.length(3)),
-  alpha: v.optional(v.number()),
+  components: v.tuple([ComponentSchema, ComponentSchema, ComponentSchema]),
+  alpha: v.optional(v.number(), 1),
   hex: v.optional(v.string())
 })
 
 /**
- * A DTCG color in sRGB. The 2025.10 object form names its space; it is written as CSS and read
- * by culori, then mapped into sRGB. Earlier drafts wrote any CSS color string, which reads the
- * same way.
+ * A color in sRGB, from the object DTCG 2025.10 writes or the CSS color earlier drafts did. A
+ * space CSS does not name reads by the hex code beside it.
  */
 export function decodeColor(value: unknown): Color | null {
   if (typeof value === 'string') return parseDisplayableColor(value)
-  const parsed = v.safeParse(ColorObjectSchema, value)
+  const parsed = v.safeParse(ColorSchema, value)
   if (!parsed.success) return null
-  const { colorSpace, components, alpha = 1, hex } = parsed.output
-  const parts = components.map(String)
-  const open = PREDEFINED_SPACES.has(colorSpace)
-    ? `color(${colorSpace} ${parts.join(' ')}`
-    : FUNCTION_SPACES[colorSpace]?.(parts)
-  if (!open) return hex ? parseDisplayableColor(hex) : null
-  return parseDisplayableColor(`${open} / ${alpha})`)
+  const { colorSpace, components, alpha, hex } = parsed.output
+  const [x, y, z] = components.map(String)
+  const opening = COLOR_SPACES.get(colorSpace)?.(x, y, z)
+  if (opening) return parseDisplayableColor(`${opening} / ${alpha})`)
+  return hex ? parseDisplayableColor(hex) : null
 }
 
-const DimensionSchema = v.object({ value: v.number(), unit: v.picklist(['px', 'rem']) })
-const DurationSchema = v.object({ value: v.number(), unit: v.picklist(['ms', 's']) })
+const LengthSchema = v.object({ value: v.number(), unit: v.picklist(['px', 'rem']) })
 
-/** A length in canvas pixels and the unit it was written in. */
+/** Reads a length as pixels, and remembers whether it was in `px` or `rem`. */
 export function decodeDimension(value: unknown): { value: number; unit: TokenUnit } | null {
-  const parsed = v.safeParse(DimensionSchema, value)
-  if (parsed.success) {
-    const { value: number, unit } = parsed.output
-    return { value: unit === 'rem' ? number * ROOT_FONT_SIZE_PX : number, unit }
+  if (typeof value === 'string') {
+    const px = parseCSSNumber(value)
+    return px === null ? null : { value: px, unit: value.trim().endsWith('rem') ? 'rem' : 'px' }
   }
-  const px = typeof value === 'string' ? parseCSSNumber(value) : null
-  if (px === null) return null
-  return {
-    value: px,
-    unit: typeof value === 'string' && value.trim().endsWith('rem') ? 'rem' : 'px'
-  }
+  const parsed = v.safeParse(LengthSchema, value)
+  if (!parsed.success) return null
+  const { value: length, unit } = parsed.output
+  return { value: unit === 'rem' ? length * ROOT_FONT_SIZE_PX : length, unit }
 }
 
-/** Font weight keywords DTCG allows, by the weight they stand for. */
-const FONT_WEIGHTS: Record<string, number> = {
-  thin: 100,
-  hairline: 100,
-  'extra-light': 200,
-  'ultra-light': 200,
-  light: 300,
-  normal: 400,
-  regular: 400,
-  book: 400,
-  medium: 500,
-  'semi-bold': 600,
-  'demi-bold': 600,
-  bold: 700,
-  'extra-bold': 800,
-  'ultra-bold': 800,
-  black: 900,
-  heavy: 900,
-  'extra-black': 950,
-  'ultra-black': 950
-}
+/** The names DTCG gives each weight. */
+const WEIGHT_NAMES: ReadonlyArray<readonly [number, ...string[]]> = [
+  [100, 'thin', 'hairline'],
+  [200, 'extra-light', 'ultra-light'],
+  [300, 'light'],
+  [400, 'normal', 'regular', 'book'],
+  [500, 'medium'],
+  [600, 'semi-bold', 'demi-bold'],
+  [700, 'bold'],
+  [800, 'extra-bold', 'ultra-bold'],
+  [900, 'black', 'heavy'],
+  [950, 'extra-black', 'ultra-black']
+]
 
 export function decodeFontWeight(value: unknown): number | null {
   if (typeof value === 'number') return value >= 1 && value <= 1000 ? value : null
-  return typeof value === 'string' ? (FONT_WEIGHTS[value.toLowerCase()] ?? null) : null
+  if (typeof value !== 'string') return null
+  const name = value.toLowerCase()
+  return WEIGHT_NAMES.find(([, ...names]) => names.includes(name))?.[0] ?? null
 }
 
-/** The most preferred family of a single name or a fallback list. */
+/** The family a font token prefers, whether it names one or a list to fall back through. */
 export function decodeFontFamily(value: unknown): string | null {
-  const first = Array.isArray(value) ? value[0] : value
-  return typeof first === 'string' && first.trim() ? first.trim() : null
+  const preferred: unknown = Array.isArray(value) ? value[0] : value
+  return (typeof preferred === 'string' && preferred.trim()) || null
 }
 
-const OwnFieldsSchema = v.object({
-  unit: v.optional(v.picklist(TOKEN_UNITS)),
-  expression: v.optional(v.string()),
-  scopes: v.optional(v.array(v.picklist(VARIABLE_SCOPES))),
-  codeSyntax: v.optional(v.record(v.picklist(CODE_SYNTAX_PLATFORMS), v.string())),
-  hiddenFromPublishing: v.optional(v.boolean())
-})
+// --- Tokens as variables ---
+
+type LiteralValue = Color | number | string | boolean
+
+/** A value as its type reads it, and the unit it was written in when it has one. */
+interface Literal {
+  value: LiteralValue
+  unit?: TokenUnit
+}
+
+/** What a variable takes from a token: a value of its own, or the variable to follow. */
+export type DecodedValue =
+  | { kind: 'literal'; value: LiteralValue }
+  | { kind: 'alias'; path: readonly string[]; collection?: string; name?: string }
+
+/** What Kalka keeps about a variable that its token has no place for. */
+const KeptFieldsSchema = v.partial(
+  v.object({
+    unit: v.picklist(TOKEN_UNITS),
+    expression: v.string(),
+    scopes: v.array(v.picklist(VARIABLE_SCOPES)),
+    codeSyntax: v.record(v.picklist(CODE_SYNTAX_PLATFORMS), v.string()),
+    hiddenFromPublishing: v.boolean()
+  })
+)
+type KeptFields = v.InferOutput<typeof KeptFieldsSchema>
+
+export interface DecodedVariable extends KeptFields {
+  /** Undefined for a reference without a type, which has the type of what it refers to. */
+  type: VariableType | undefined
+  value: DecodedValue
+  description?: string
+  /**
+   * Whether Kalka wrote the token. The fields above are then all a variable has, so one the
+   * token lacks clears the variable's; another tool's token says nothing about them.
+   */
+  own: boolean
+}
+
+/** Why a token cannot be a variable. */
+export type DecodeFailure = 'unsupported-type' | 'invalid-value'
+
+/** How tokens of one `$type` become variables. */
+interface TokenKind {
+  variable: VariableType
+  read: (value: unknown) => Literal | null
+  /** What such a variable can be used for, unless the token says. */
+  scopes?: readonly VariableScope[]
+}
+
+/** A reader for values `decode` returns bare, without a unit. */
+function bare(decode: (value: unknown) => LiteralValue | null): TokenKind['read'] {
+  return (value) => {
+    const decoded = decode(value)
+    return decoded === null ? null : { value: decoded }
+  }
+}
+
+function matching(schema: v.GenericSchema<unknown, Literal>): TokenKind['read'] {
+  return (value) => {
+    const parsed = v.safeParse(schema, value)
+    return parsed.success ? parsed.output : null
+  }
+}
+
+const DurationSchema = v.object({ value: v.number(), unit: v.picklist(['ms', 's']) })
+const isNumber = (value: unknown) => typeof value === 'number' && Number.isFinite(value)
+
+const TOKEN_KINDS = new Map<string, TokenKind>([
+  ['color', { variable: 'COLOR', read: bare(decodeColor) }],
+  ['dimension', { variable: 'FLOAT', read: decodeDimension }],
+  ['duration', { variable: 'FLOAT', read: matching(DurationSchema) }],
+  [
+    'number',
+    { variable: 'FLOAT', read: bare((value) => (isNumber(value) ? Number(value) : null)) }
+  ],
+  ['fontWeight', { variable: 'FLOAT', read: bare(decodeFontWeight), scopes: ['FONT_STYLE'] }],
+  ['fontFamily', { variable: 'STRING', read: bare(decodeFontFamily), scopes: ['FONT_FAMILY'] }],
+  ['string', { variable: 'STRING', read: bare((it) => (typeof it === 'string' ? it : null)) }],
+  ['boolean', { variable: 'BOOLEAN', read: bare((it) => (typeof it === 'boolean' ? it : null)) }]
+])
+
+/** A boolean as Figma exports one: a `number` that says it is a boolean, and holds 0 or 1. */
+const FIGMA_BOOLEAN: TokenKind = {
+  variable: 'BOOLEAN',
+  read: bare((value) => {
+    if (typeof value === 'boolean') return value
+    return value === 0 || value === 1 ? value === 1 : null
+  })
+}
+
+function kindOf({ type = '', extensions }: ReadToken): TokenKind | undefined {
+  const isBoolean = type === 'number' && extensions['com.figma.type'] === 'boolean'
+  return isBoolean ? FIGMA_BOOLEAN : TOKEN_KINDS.get(type)
+}
+
+/** Which variable a reference is to, by name, as Figma exports one to another collection. */
 const FigmaAliasSchema = v.object({
   targetVariableName: v.optional(v.string()),
   targetVariableSetName: v.optional(v.string())
 })
 
-/** A value that is the variable's own, or one it points at in another token. */
-export type DecodedValue =
-  | { kind: 'literal'; value: Color | number | string | boolean }
-  | { kind: 'alias'; path: readonly string[]; collection?: string; name?: string }
-
-/** What a token makes of a variable. An alias without a type takes its target's. */
-export interface DecodedVariable {
-  type: VariableType | undefined
-  value: DecodedValue
-  unit?: TokenUnit
-  expression?: string
-  scopes?: VariableScope[]
-  codeSyntax?: Partial<Record<CodeSyntaxPlatform, string>>
-  hiddenFromPublishing?: boolean
-  description?: string
-  /**
-   * Whether the token carries Kalka's own fields. Its unit, scopes, and code syntax then
-   * replace a variable's, missing ones included; other tools' tokens leave them as they are.
-   */
-  own: boolean
-}
-
-/** Why a token does not become a variable. */
-export type DecodeFailure = 'unsupported-type' | 'invalid-value'
-
-function isFigmaBoolean(token: ReadToken): boolean {
-  return token.extensions['com.figma.type'] === 'boolean'
-}
-
-/** A token's type as a variable type, or undefined for an alias that must take its target's. */
-export function variableTypeOf(token: ReadToken): VariableType | DecodeFailure | undefined {
-  switch (token.type) {
-    case 'color':
-      return 'COLOR'
-    case 'dimension':
-    case 'duration':
-    case 'fontWeight':
-      return 'FLOAT'
-    case 'number':
-      return isFigmaBoolean(token) ? 'BOOLEAN' : 'FLOAT'
-    case 'boolean':
-      return 'BOOLEAN'
-    case 'fontFamily':
-    case 'string':
-      return 'STRING'
-    case undefined:
-      return referencePath(token.value) ? undefined : 'unsupported-type'
-    default:
-      return 'unsupported-type'
+function alias(path: string[], { extensions }: ReadToken): DecodedValue {
+  const parsed = v.safeParse(FigmaAliasSchema, extensions['com.figma.aliasData'])
+  const named = parsed.success ? parsed.output : {}
+  return {
+    kind: 'alias',
+    path,
+    collection: named.targetVariableSetName,
+    name: named.targetVariableName
   }
 }
 
-type Literal = { value: Color | number | string | boolean; unit?: TokenUnit }
-
-/** A `number` token's value, or a boolean Figma writes as a number or as `true`/`false`. */
-function decodeNumber(token: ReadToken): Literal | null {
-  const { value } = token
-  if (isFigmaBoolean(token))
-    return typeof value === 'boolean' || value === 0 || value === 1
-      ? { value: Boolean(value) }
-      : null
-  return typeof value === 'number' && Number.isFinite(value) ? { value } : null
-}
+/** Milliseconds in each unit of time, to go from one to the other. */
+const MILLISECONDS: Partial<Record<TokenUnit, number>> = { ms: 1, s: 1000 }
 
 /**
- * A literal's value in the unit its variable keeps: a duration written in seconds, as Figma
- * requires, goes back into a variable that holds milliseconds.
+ * A value in the unit its variable has. A time is written in seconds because Figma requires it,
+ * and goes back into a variable that holds milliseconds.
  */
-function valueInUnit(literal: Literal, unit: TokenUnit | undefined): Literal['value'] {
-  const { value } = literal
-  if (typeof value !== 'number') return value
-  if (literal.unit === 's' && unit === 'ms') return Number((value * 1000).toPrecision(12))
-  if (literal.unit === 'ms' && unit === 's') return Number((value / 1000).toPrecision(12))
-  return value
+function inUnit({ value, unit: from }: Literal, to: TokenUnit | undefined): LiteralValue {
+  const written = from && MILLISECONDS[from]
+  const held = to && MILLISECONDS[to]
+  if (typeof value !== 'number' || !written || !held || written === held) return value
+  const converted = written > held ? value * written : value / held
+  return Number(converted.toPrecision(12))
 }
 
-/** A literal in the shape its type takes, with the unit it was written in. */
-function decodeLiteral(token: ReadToken): Literal | null {
-  const { value } = token
-  switch (token.type) {
-    case 'color': {
-      const color = decodeColor(value)
-      return color && { value: color }
-    }
-    case 'dimension':
-      return decodeDimension(value)
-    case 'duration': {
-      const parsed = v.safeParse(DurationSchema, value)
-      return parsed.success ? parsed.output : null
-    }
-    case 'fontWeight': {
-      const weight = decodeFontWeight(value)
-      return weight === null ? null : { value: weight }
-    }
-    case 'fontFamily': {
-      const family = decodeFontFamily(value)
-      return family === null ? null : { value: family }
-    }
-    case 'boolean':
-      return typeof value === 'boolean' ? { value } : null
-    case 'number':
-      return decodeNumber(token)
-    case 'string':
-      return typeof value === 'string' ? { value } : null
-    default:
-      return null
-  }
-}
-
-/** Scopes a token type implies when the token does not list its own. */
-function impliedScopes(token: ReadToken): VariableScope[] | undefined {
-  if (token.type === 'fontFamily') return ['FONT_FAMILY']
-  if (token.type === 'fontWeight') return ['FONT_STYLE']
-  return undefined
-}
-
-/** A token as a variable value and Kalka's own token fields. */
-export function decodeVariableToken(token: ReadToken): DecodedVariable | DecodeFailure {
-  const type = variableTypeOf(token)
-  if (type === 'unsupported-type' || type === 'invalid-value') return type
-  const own = v.safeParse(OwnFieldsSchema, kalkaExtension(token.extensions))
-  const fields = own.success ? own.output : {}
+/** What a token holds, in the unit its variable has; null when it is not of its type. */
+function decodeValue(
+  token: ReadToken,
+  kind: TokenKind | undefined,
+  unit: TokenUnit | undefined
+): { value: DecodedValue; unit?: TokenUnit } | null {
   const reference = referencePath(token.value)
-  let value: DecodedValue
-  let unit = fields.unit
-  if (reference) {
-    const figma = v.safeParse(FigmaAliasSchema, token.extensions['com.figma.aliasData'])
-    value = {
-      kind: 'alias',
-      path: reference,
-      collection: figma.success ? figma.output.targetVariableSetName : undefined,
-      name: figma.success ? figma.output.targetVariableName : undefined
-    }
-  } else {
-    const literal = decodeLiteral(token)
-    if (!literal) return 'invalid-value'
-    unit ??= literal.unit === 'px' ? undefined : literal.unit
-    value = { kind: 'literal', value: valueInUnit(literal, unit) }
-  }
-  return {
-    type,
-    value,
-    unit: type === 'FLOAT' ? unit : undefined,
-    expression: fields.expression,
-    scopes: fields.scopes ?? impliedScopes(token),
-    codeSyntax: fields.codeSyntax,
-    hiddenFromPublishing: fields.hiddenFromPublishing,
-    description: token.description,
-    own: own.success
-  }
+  if (reference) return { value: alias(reference, token), unit }
+  const literal = kind?.read(token.value)
+  if (!literal) return null
+  // A length is in pixels unless something says otherwise.
+  const held = unit ?? (literal.unit === 'px' ? undefined : literal.unit)
+  return { value: { kind: 'literal', value: inUnit(literal, held) }, unit: held }
+}
+
+/** The variable a token describes, or why there is none. */
+export function decodeVariableToken(token: ReadToken): DecodedVariable | DecodeFailure {
+  const kind = kindOf(token)
+  // Only a reference can leave its type to what it refers to.
+  if (!kind && (token.type !== undefined || !referencePath(token.value))) return 'unsupported-type'
+  const parsed = v.safeParse(KeptFieldsSchema, kalkaExtension(token.extensions))
+  const kept: KeptFields = parsed.success ? parsed.output : {}
+  const decoded = decodeValue(token, kind, kept.unit)
+  if (!decoded) return 'invalid-value'
+  const scopes = kept.scopes ?? (kind?.scopes && [...kind.scopes])
+  const unit = kind?.variable === 'FLOAT' ? decoded.unit : undefined
+  const { description } = token
+  const own = parsed.success
+  return { ...kept, type: kind?.variable, value: decoded.value, unit, scopes, description, own }
 }

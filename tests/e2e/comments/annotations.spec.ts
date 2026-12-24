@@ -114,9 +114,8 @@ test('annotate a layer, mark its frame ready and keep a measurement and a link',
   // The comments panel lists the annotation apart from comments, and the frame ready for dev.
   await page.getByTestId('left-panel-comments-tab').click()
   const panel = page.locator('[data-slot="comments-panel"]')
-  await panel.getByRole('tab', { name: 'Annotations' }).click()
+  await panel.getByRole('button', { name: 'Handoff' }).click()
   await expect(panel.locator('[data-slot="annotation-row"]')).toHaveCount(1)
-  await panel.getByRole('tab', { name: 'Ready for dev' }).click()
   await expect(panel.locator('[data-slot="dev-status-row"]')).toHaveAttribute(
     'data-status',
     'ready'
@@ -147,7 +146,7 @@ test('Alt-hover a layer, then click to keep the distance drawn', async ({ page }
     await page.evaluate(() => [...(window.kalka?.getStore?.()?.state.selectedIds ?? [])])
   ).toEqual([first])
 
-  // Alt-dragging still duplicates the layer under the pointer.
+  // Alt, which shows measurements here, has not lost its other use: dragging a copy.
   await canvas.altDrag(282, 140, 282, 260)
   const count = await page.evaluate(() => {
     const store = window.kalka?.getStore?.()

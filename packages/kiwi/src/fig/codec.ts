@@ -1,600 +1,117 @@
-/**
- * Message Encoding/Decoding for Figma Multiplayer
- *
- * Uses:
- * - kiwi-schema: Binary serialization (by Evan Wallace, Figma co-founder)
- * - fzstd: Browser-compatible Zstd decompression
- */
-
-import { decompress as zstdDecompress } from 'fzstd'
-
-import { compileSchema, encodeBinarySchema } from '../schema-runtime'
-import type {
-  KiwiAnnotation,
-  KiwiAnnotationMeasurement,
-  KiwiDeveloperLink,
-  KiwiSectionStatusInfo
-} from './handoff'
-import { isZstdCompressed, getKiwiMessageType } from './protocol'
+import {
+  compileSchema,
+  encodeBinarySchema,
+  type RuntimeCodec,
+  type RuntimeMessage
+} from '../schema-runtime'
+import { decompressFigKiwiData } from './container'
+import { getKiwiMessageType, isZstdCompressed } from './protocol'
+import type { FigmaMessage, NodeChange, Paint } from './records'
 import figmaSchema from './schema'
-import type { Color, GUID, KiwiVideoPlayback, Matrix, Vector } from './types'
+import type { Color } from './types'
 
-interface CompiledSchema {
-  encodeMessage(message: unknown): Uint8Array
-  decodeMessage(data: Uint8Array): unknown
-  encodePaint(paint: unknown): Uint8Array
-  encodeNodeChange(nodeChange: unknown): Uint8Array
+export { parseVariableId } from './guid'
+export type * from './records'
+export type { Color, GUID, Matrix, Vector } from './types'
+
+/** The functions `compileSchema` makes for the types of Figma's schema that Kalka uses alone. */
+interface FigmaCodec {
+  encodeMessage(message: object): Uint8Array
+  decodeMessage(data: Uint8Array): RuntimeMessage
+  encodeNodeChange(record: object): Uint8Array
+  encodePaint(paint: object): Uint8Array
 }
 
-let compiledSchema: CompiledSchema | null = null
+let codec: (RuntimeCodec & FigmaCodec) | undefined
 
-/**
- * Initialize the codec (compiles Kiwi schema)
- */
+/** Compiles Figma's schema, which encoding and decoding with it need done once. */
 export async function initCodec(): Promise<void> {
-  if (compiledSchema) return
-  compiledSchema = compileSchema(figmaSchema) as CompiledSchema
+  codec ??= compileSchema(figmaSchema) as RuntimeCodec & FigmaCodec
 }
 
-export function getCompiledSchema() {
-  if (!compiledSchema) throw new Error('Codec not initialized')
-  return compiledSchema
+export function isCodecReady(): boolean {
+  return codec !== undefined
 }
 
+export function getCompiledSchema(): FigmaCodec {
+  if (codec) return codec
+  throw new Error('Codec not initialized. Call initCodec() first.')
+}
+
+/** Figma's schema in the binary form a file or a paste carries. */
 export function getSchemaBytes(): Uint8Array {
   return encodeBinarySchema(figmaSchema)
 }
 
-/**
- * Check if codec is initialized
- */
-export function isCodecReady(): boolean {
-  return compiledSchema !== null
+/** Messages are sent as they are encoded; `decompress` reads both these and compressed ones. */
+export function compress(message: Uint8Array): Uint8Array {
+  return message
 }
 
-/**
- * Compress data using Zstd (Bun native)
- */
-export function compress(data: Uint8Array): Uint8Array {
-  return data
-}
-
-/**
- * Decompress Zstd data (Bun native)
- */
 export function decompress(data: Uint8Array): Uint8Array {
-  if (!isZstdCompressed(data)) return data
-  return zstdDecompress(data)
+  return isZstdCompressed(data) ? decompressFigKiwiData(data) : data
 }
 
-/**
- * Encode a message for sending to Figma
- * Handles variable bindings in fillPaints which require custom encoding
- */
 export function encodeMessage(message: FigmaMessage): Uint8Array {
-  if (!compiledSchema) {
-    throw new Error('Codec not initialized. Call initCodec() first.')
-  }
-  return compress(compiledSchema.encodeMessage(message))
+  return compress(getCompiledSchema().encodeMessage(message))
 }
 
-/**
- * Decode a message received from Figma
- */
 export function decodeMessage(data: Uint8Array): FigmaMessage {
-  if (!compiledSchema) {
-    throw new Error('Codec not initialized. Call initCodec() first.')
-  }
-
-  const decompressed = decompress(data)
-  return compiledSchema.decodeMessage(decompressed) as FigmaMessage
+  const message: object = getCompiledSchema().decodeMessage(decompress(data))
+  return message as FigmaMessage
 }
 
-/**
- * Quick peek at message type without full decoding
- */
+/** A message's type as its number in `MESSAGE_TYPES`, without decoding the rest; null if none. */
 export function peekMessageType(data: Uint8Array): number | null {
   try {
-    const decompressed = decompress(data)
-    return getKiwiMessageType(decompressed)
+    return getKiwiMessageType(decompress(data))
   } catch {
     return null
   }
 }
 
-// Type definitions
-
-export type { Color, GUID, Matrix, Vector } from './types'
-
-export interface ParentIndex {
-  guid: GUID
-  position: string
-}
-
-export interface ImageSource {
-  hash: string | Uint8Array
-  name?: string
-  dataBlob?: number
-}
-
-export interface Paint {
-  type:
-    | 'SOLID'
-    | 'GRADIENT_LINEAR'
-    | 'GRADIENT_RADIAL'
-    | 'GRADIENT_ANGULAR'
-    | 'GRADIENT_DIAMOND'
-    | 'IMAGE'
-    | 'VIDEO'
-    | 'PATTERN'
-    | 'NOISE'
-    | 'CUSTOM'
-  color?: Color
-  opacity?: number
-  visible?: boolean
-  blendMode?: string
-  stops?: { color: Color; position: number }[]
-  transform?: Matrix
-  image?: ImageSource
-  /** A video paint's clip; `image` holds the poster frame Figma draws. */
-  video?: ImageSource
-  imageThumbnail?: ImageSource
-  animatedImage?: ImageSource
-  imageScaleMode?: string
-  sourceNodeId?: GUID
-  scale?: number
-  spacing?: number
-  patternSpacing?: Vector
-  patternTileType?: string
-  verticalAlignment?: string
-  horizontalAlignment?: string
-  id?: GUID
-  altText?: string
-  noiseType?: string
-  density?: number
-  noiseSize?: Vector
-  customEffectId?: { guid?: GUID }
-  colorVar?: VariableAliasData
-  paintFilter?: PaintFilter
-  /** The older container for image adjustments, without contrast. */
-  filterColorAdjust?: PaintFilter
-}
-
-/** A paint's or effect's field bound to a variable, as `.fig` files keep it (`VariableData`). */
-export interface VariableAliasData {
-  value?: {
-    alias?: {
-      guid?: GUID
-      assetRef?: { key: string; version?: string }
-    }
-  }
-  dataType?: string
-  resolvedDataType?: string
-}
-
-/** An image paint's adjustments (`PaintFilterMessage`); `vibrance` is the panel's saturation. */
-export interface PaintFilter {
-  tint?: number
-  shadows?: number
-  highlights?: number
-  detail?: number
-  exposure?: number
-  vignette?: number
-  temperature?: number
-  vibrance?: number
-  contrast?: number
-  brightness?: number
-}
-
-export interface Effect {
-  /** `GRAIN` is the panel's texture; `REPEAT`, `SYMMETRY` and `CUSTOM` have no scene effect. */
-  type:
-    | 'DROP_SHADOW'
-    | 'INNER_SHADOW'
-    | 'LAYER_BLUR'
-    | 'BACKGROUND_BLUR'
-    | 'FOREGROUND_BLUR'
-    | 'NOISE'
-    | 'GRAIN'
-    | 'GLASS'
-    | 'REPEAT'
-    | 'SYMMETRY'
-    | 'CUSTOM'
-  color?: Color
-  offset?: Vector
-  radius?: number
-  visible?: boolean
-  spread?: number
-  blendMode?: string
-  showShadowBehindNode?: boolean
-  blurOpType?: 'NORMAL' | 'PROGRESSIVE'
-  startRadius?: number
-  startOffset?: Vector
-  endOffset?: Vector
-  secondaryColor?: Color
-  noiseSize?: Vector
-  seed?: number
-  clipToShape?: boolean
-  density?: number
-  noiseType?: string
-  opacity?: number
-  refractionRadius?: number
-  specularAngle?: number
-  specularIntensity?: number
-  chromaticAberration?: number
-  bevelSize?: number
-  reflectionDistance?: number
-  refractionIntensity?: number
-  colorVar?: VariableAliasData
-  radiusVar?: VariableAliasData
-  spreadVar?: VariableAliasData
-  xVar?: VariableAliasData
-  yVar?: VariableAliasData
-}
-
-export interface VariableAnyValue {
-  boolValue?: boolean
-  textValue?: string
-  floatValue?: number
-  colorValue?: Color
-  alias?: { guid?: GUID; assetRef?: { key: string; version?: string } }
-  symbolIdValue?: { guid?: GUID }
-  // fig.kiwi PropRefValue: the component property a parameter entry points at.
-  propRefValue?: { defId?: GUID }
-  mapValue?: { values?: { key?: string; guidKey?: GUID; value?: VariableDataEntry }[] }
-  colorArrayValue?: { colors?: VariableDataEntry[] }
-  fontStyleValue?: {
-    asString?: VariableDataEntry
-    asFloat?: VariableDataEntry
-    asVariations?: VariableDataEntry
-  }
-  expressionValue?: {
-    expressionFunction?: string
-    expressionArguments?: VariableDataEntry[]
-  }
-}
-
-export interface VariableDataEntry {
-  value?: VariableAnyValue
-  dataType?: string
-  resolvedDataType?: string
-}
-
-export interface VariableConsumptionEntry {
-  nodeField?: number
-  variableData?: VariableDataEntry
-  variableField?: string
-}
-
-export interface VariableDataValuesEntry {
-  modeID: GUID
-  variableData: VariableDataEntry
-}
-
-export interface PluginData {
-  pluginID: string
-  value: string
-  key: string
-}
-
-export interface PluginRelaunchData {
-  pluginID: string
-  message: string
-  command: string
-  isDeleted: boolean
-}
-
-export interface AssetRef {
-  key: string
-  version?: string
-}
-
-export type StyleReference = { guid: GUID; assetRef?: never } | { guid?: never; assetRef: AssetRef }
-
-/**
- * The text layout Figma saved: in `derivedTextData`, or in `textData` in files written before
- * Figma moved it there.
- */
-export interface FigTextLayout {
-  layoutSize?: Vector
-  baselines?: Array<{
-    firstCharacter: number
-    endCharacter: number
-    position: Vector
-    width: number
-    lineY?: number
-    lineHeight: number
-    lineAscent: number
-  }>
-  glyphs?: Array<{
-    commandsBlob?: number
-    position: Vector
-    fontSize: number
-    firstCharacter: number
-    advance: number
-    /** Radians along the text path; kiwi omits the field for axis-aligned text. */
-    rotation?: number
-  }>
-  fontMetaData?: Array<{
-    key: { family: string; style: string; postscript?: string }
-    fontLineHeight: number
-    fontDigest?: Uint8Array | Record<string, number>
-    fontStyle?: string
-    fontWeight?: number
-  }>
-  logicalIndexToCharacterOffsetMap?: number[]
-  derivedLines?: Array<{ directionality: 'LTR' | 'RTL' }>
-  truncationStartIndex?: number
-  truncatedHeight?: number
-}
-
-export interface NodeChange {
-  [key: string]: unknown
-  guid?: GUID
-  phase?: 'CREATED' | 'REMOVED'
-  parentIndex?: ParentIndex
-  type?: string
-  name?: string
-  visible?: boolean
-  locked?: boolean
-  opacity?: number
-  blendMode?: string
-  size?: Vector
-  transform?: Matrix
-  cornerRadius?: number
-  fillPaints?: Paint[]
-  strokePaints?: Paint[]
-  backgroundPaints?: Paint[]
-  strokeWeight?: number
-  strokeAlign?: string
-  strokeCap?: string
-  strokeJoin?: string
-  dashPattern?: number[]
-  effects?: Effect[]
-  mask?: boolean
-  maskType?: string
-  maskIsOutline?: boolean
-  exportSettings?: unknown[]
-  layoutGrids?: unknown[]
-  // Layout
-  stackMode?: 'NONE' | 'HORIZONTAL' | 'VERTICAL' | 'GRID'
-  stackSpacing?: number
-  stackPadding?: number
-  stackPaddingRight?: number
-  stackPaddingBottom?: number
-  stackCounterAlign?: string
-  stackJustify?: string
-  stackCounterAlignItems?: string
-  stackPrimaryAlignItems?: string
-  stackPrimarySizing?: 'FIXED' | 'RESIZE_TO_FIT' | 'RESIZE_TO_FIT_WITH_IMPLICIT_SIZE'
-  stackCounterSizing?: 'FIXED' | 'RESIZE_TO_FIT' | 'RESIZE_TO_FIT_WITH_IMPLICIT_SIZE'
-  stackVerticalPadding?: number
-  stackHorizontalPadding?: number
-  stackWrap?: string
-  stackPositioning?: string
-  stackChildPrimaryGrow?: number
-  stackChildAlignSelf?: string
-  stackCounterSpacing?: number
-  minSize?: { value?: Vector }
-  maxSize?: { value?: Vector }
-  // Frame
-  clipsContent?: boolean
-  frameMaskDisabled?: boolean
-  resizeToFit?: boolean
-  // Vector
-  booleanOperation?: 'UNION' | 'SUBTRACT' | 'INTERSECT' | 'XOR'
-  vectorData?: unknown
-  fillGeometry?: Array<{ windingRule?: string; commandsBlob?: number; styleID?: number }>
-  strokeGeometry?: Array<{ windingRule?: string; commandsBlob?: number }>
-  // Text
-  fontSize?: number
-  fontWeight?: number
-  fontName?: { family: string; style: string; postscript?: string }
-  textAlignHorizontal?: string
-  textAlignVertical?: string
-  textAutoResize?: string
-  textData?: {
-    characters: string
-    lines?: Array<{ lineType?: string; styleId?: number; indentationLevel?: number }>
-    characterStyleIDs?: number[]
-    styleOverrideTable?: NodeChange[]
-  } & FigTextLayout
-  derivedTextData?: FigTextLayout
-  styleType?: string
-  styleIdForText?: StyleReference
-  styleIdForFill?: StyleReference
-  styleIdForStrokeFill?: StyleReference
-  styleIdForEffect?: StyleReference
-  styleIdForGrid?: StyleReference
-  textUserLayoutVersion?: number
-  textExplicitLayoutVersion?: number
-  textBidiVersion?: number
-  textDecoration?: string
-  textDecorationSkipInk?: boolean
-  /** A link on the text, or on the characters of a style override. */
-  hyperlink?: { url?: string; guid?: GUID; openInNewTab?: boolean }
-  textDecorationFillPaints?: Paint[]
-  textUnderlineOffset?: { value?: number; units?: string }
-  textDecorationThickness?: { value?: number; units?: string }
-  textDecorationStyle?: string
-  toggledOnOTFeatures?: string[]
-  toggledOffOTFeatures?: string[]
-  fontVariations?: Array<{ axisTag?: number; axisName?: string; value?: number }>
-  fontVariantCommonLigatures?: boolean
-  fontVariantContextualLigatures?: boolean
-  fontVariantDiscretionaryLigatures?: boolean
-  fontVariantHistoricalLigatures?: boolean
-  fontVariantOrdinal?: boolean
-  fontVariantSlashedZero?: boolean
-  fontVariantNumericFigure?: string
-  fontVariantNumericSpacing?: string
-  fontVariantNumericFraction?: string
-  fontVariantCaps?: string
-  fontVersion?: string
-  emojiImageSet?: string
-  lineHeight?: { value: number; units: string }
-  letterSpacing?: { value: number; units: string }
-  paragraphSpacing?: number
-  paragraphIndent?: number
-  listSpacing?: number
-  // Symbol/Instance
-  symbolData?: { symbolID: GUID }
-  // ComponentSet
-  isStateGroup?: boolean
-  stateGroupPropertyValueOrders?: Array<{ property: string; values: string[] }>
-  // Internal
-  internalOnly?: boolean
-  // Corners
-  rectangleTopLeftCornerRadius?: number
-  rectangleTopRightCornerRadius?: number
-  rectangleBottomLeftCornerRadius?: number
-  rectangleBottomRightCornerRadius?: number
-  rectangleCornerRadiiIndependent?: boolean
-  cornerSmoothing?: number
-  // Constraints
-  horizontalConstraint?: string
-  verticalConstraint?: string
-  // Prototype
-  prototypeStartNodeID?: GUID
-  prototypeInteractions?: unknown[]
-  transitionInfo?: unknown
-  scrollDirection?: string
-  scrollBehavior?: string
-  overlayPositionType?: string
-  overlayBackgroundInteraction?: string
-  overlayBackgroundAppearance?: { backgroundType?: string; backgroundColor?: Color }
-  prototypeStartingPoint?: { name?: string; description?: string; position?: string }
-  prototypeDevice?: unknown
-  prototypeBackgroundColor?: Color
-  videoPlayback?: KiwiVideoPlayback
-  /** On the document: the layer Figma's Set as thumbnail chose. */
-  thumbnailInfo?: { nodeID?: GUID; thumbnailVersion?: string }
-  // Handoff
-  annotations?: KiwiAnnotation[]
-  measurements?: KiwiAnnotationMeasurement[]
-  sectionStatusInfo?: KiwiSectionStatusInfo
-  developerRelatedLinks?: KiwiDeveloperLink[]
-  /** On the document: its annotation categories, Figma's presets and its own. */
-  annotationCategories?: unknown
-  // Variables
-  variableData?: VariableDataEntry
-  variableConsumptionMap?: { entries?: VariableConsumptionEntry[] }
-  // fig.kiwi declares this as the same VariableDataMap as variableConsumptionMap.
-  parameterConsumptionMap?: { entries?: VariableConsumptionEntry[] }
-  variableSetModes?: Array<{ id: GUID; name: string; sortPosition?: string }>
-  variableSetID?: { guid?: GUID; assetRef?: { key: string; version?: string } }
-  variableResolvedType?: string
-  variableDataValues?: { entries?: VariableDataValuesEntry[] }
-  variableScopes?: string[]
-  codeSyntax?: { entries?: Array<{ platform: string; value: string }> }
-  description?: string
-  symbolDescription?: string
-  isPublishable?: boolean
-  documentColorProfile?: 'SRGB' | 'DISPLAY_P3'
-  pluginData?: PluginData[]
-  pluginRelaunchData?: PluginRelaunchData[]
-}
-
-export interface FigmaMessage {
-  type: string
-  sessionID?: number
-  ackID?: number
-  reconnectSequenceNumber?: number
-  nodeChanges?: NodeChange[]
-  blobs?: Array<{ bytes: Uint8Array }>
-}
-
-/**
- * Create a NODE_CHANGES message
- */
-export function createNodeChangesMessage(
-  sessionID: number,
-  reconnectSequenceNumber: number,
+/** The message that carries records, as a file or a clipboard holds it. */
+export function nodeChangesMessage(
   nodeChanges: NodeChange[],
-  ackID = 1
+  sender: Partial<Pick<FigmaMessage, 'sessionID' | 'ackID' | 'reconnectSequenceNumber'>> = {}
 ): FigmaMessage {
-  return {
-    type: 'NODE_CHANGES',
-    sessionID,
-    ackID,
-    reconnectSequenceNumber,
-    nodeChanges
-  }
+  const first = { sessionID: 0, ackID: 1, reconnectSequenceNumber: 0 }
+  return { type: 'NODE_CHANGES', ...first, ...sender, nodeChanges }
 }
 
-/**
- * Create a node change for a new shape
- */
-export function createNodeChange(opts: {
-  sessionID: number
-  localID: number
-  parentSessionID: number
-  parentLocalID: number
-  position?: string
-  type: string
-  name: string
-  x: number
-  y: number
-  width: number
-  height: number
-  fill?: Color
-  stroke?: Color
-  strokeWeight?: number
-  cornerRadius?: number
-  opacity?: number
-}): NodeChange {
-  const change: NodeChange = {
-    guid: { sessionID: opts.sessionID, localID: opts.localID },
+/** A new layer: who it is, where it goes, its box, and the look it does not leave to defaults. */
+type NewLayer = Record<
+  'sessionID' | 'localID' | 'parentSessionID' | 'parentLocalID' | 'x' | 'y' | 'width' | 'height',
+  number
+> &
+  Record<'type' | 'name', string> &
+  Partial<Record<'fill' | 'stroke', Color>> &
+  Partial<Record<'strokeWeight' | 'cornerRadius' | 'opacity', number>> & { position?: string }
+
+function solid(color: Color): Paint[] {
+  return [{ type: 'SOLID', color, opacity: 1, visible: true, blendMode: 'NORMAL' }]
+}
+
+/** The record that adds a layer to a file. */
+export function createNodeChange(layer: NewLayer): NodeChange {
+  const { type, name, fill, stroke, cornerRadius, opacity = 1 } = layer
+  const record: NodeChange = {
+    guid: { sessionID: layer.sessionID, localID: layer.localID },
     phase: 'CREATED',
     parentIndex: {
-      guid: { sessionID: opts.parentSessionID, localID: opts.parentLocalID },
-      position: opts.position || '!'
+      guid: { sessionID: layer.parentSessionID, localID: layer.parentLocalID },
+      position: layer.position || '!'
     },
-    type: opts.type,
-    name: opts.name,
+    type,
+    name,
     visible: true,
-    opacity: opts.opacity ?? 1.0,
-    size: { x: opts.width, y: opts.height },
-    transform: {
-      m00: 1,
-      m01: 0,
-      m02: opts.x,
-      m10: 0,
-      m11: 1,
-      m12: opts.y
-    }
+    opacity,
+    size: { x: layer.width, y: layer.height },
+    transform: { m00: 1, m01: 0, m02: layer.x, m10: 0, m11: 1, m12: layer.y }
   }
-
-  if (opts.fill) {
-    change.fillPaints = [
-      {
-        type: 'SOLID',
-        color: opts.fill,
-        opacity: 1.0,
-        visible: true,
-        blendMode: 'NORMAL'
-      }
-    ]
-  }
-
-  if (opts.stroke) {
-    change.strokePaints = [
-      {
-        type: 'SOLID',
-        color: opts.stroke,
-        opacity: 1.0,
-        visible: true,
-        blendMode: 'NORMAL'
-      }
-    ]
-    change.strokeWeight = opts.strokeWeight ?? 1
-  }
-
-  if (opts.cornerRadius !== undefined) {
-    change.cornerRadius = opts.cornerRadius
-  }
-
-  return change
+  if (fill) record.fillPaints = solid(fill)
+  if (stroke)
+    Object.assign(record, { strokePaints: solid(stroke), strokeWeight: layer.strokeWeight ?? 1 })
+  if (cornerRadius !== undefined) record.cornerRadius = cornerRadius
+  return record
 }
-
-export { parseVariableId } from './variable-bindings'

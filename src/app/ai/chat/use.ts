@@ -1,101 +1,95 @@
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 
 import { IS_BROWSER } from '@kalka/core/constants'
 
+import { createAgentChoices, latestAgentChoices } from '@/app/ai/chat/agent-choices'
 import type { AIChatFailure } from '@/app/ai/chat/failure'
 import { createConversationHistory } from '@/app/ai/chat/history/controller'
+import type { Answerer } from '@/app/ai/chat/history/types'
+import { agentAccess, webAccess } from '@/app/ai/chat/preferences'
 import {
-  apiKeyStatus,
-  browserCredentialsRemembered,
-  credentialsReady,
-  customAPIType,
-  customBaseURL,
-  customModelID,
   isACPProvider,
-  isHarnessProvider,
   isConfigured,
-  maxOutputTokens,
-  modelID,
-  providerDef,
-  providerID,
-  registerAIChatEffects,
-  resolveAPIKey,
-  setAPIKey
+  isHarnessProvider,
+  registerAIChatEffects
 } from '@/app/ai/chat/storage'
 import type { ChatSessionManager } from '@/app/ai/chat/transports'
-import { designModelProfile } from '@/app/ai/models'
+import { designModelProfile, designProviderID } from '@/app/ai/models'
 import { exposeChatTransportOverride } from '@/app/browser-bridge'
 import { getActiveEditorStore } from '@/app/editor/active-store'
-import {
-  pexelsKeyStatus,
-  unsplashKeyStatus,
-  setPexelsKey,
-  setUnsplashKey,
-  setRememberCredentials
-} from '@/app/settings/credentials/media'
 
 export type PropertiesTab = 'design' | 'code' | 'ai' | 'lint'
 
-const activeTab = ref<PropertiesTab>('design')
+type TransportOverride = Parameters<ChatSessionManager['setOverrideTransport']>[0]
 
+const activeTab = ref<PropertiesTab>('design')
 const chatFailure = ref<AIChatFailure | null>(null)
-let chatOverride: Parameters<ChatSessionManager['setOverrideTransport']>[0] = null
-let loadedSession: Promise<ChatSessionManager> | null = null
+
+let transportOverride: TransportOverride = null
+let session: Promise<ChatSessionManager> | null = null
+
+async function createSession(): Promise<ChatSessionManager> {
+  const { createChatSessionManager } = await import('@/app/ai/chat/transports')
+  const created = createChatSessionManager({
+    getActiveEditorStore,
+    agentChoice: agentChoices.choiceOf,
+    failure: chatFailure
+  })
+  if (transportOverride) created.setOverrideTransport(transportOverride)
+  return created
+}
 
 /**
  * The session's model SDKs, tools and agent transports load with the first chat, not with the
  * app: the home screen and an empty document never need them.
  */
-function loadChatSession(): Promise<ChatSessionManager> {
-  loadedSession ??= import('@/app/ai/chat/transports').then(({ createChatSessionManager }) => {
-    const session = createChatSessionManager({
-      isConfigured,
-      isACPProvider,
-      isHarnessProvider,
-      providerID,
-      credentialsReady,
-      getActiveEditorStore,
-      failure: chatFailure
-    })
-    if (chatOverride) session.setOverrideTransport(chatOverride)
-    return session
-  })
-  return loadedSession
+function loadSession(): Promise<ChatSessionManager> {
+  session ??= createSession()
+  return session
 }
 
-const chatSession = {
-  ensureChat: async (...args: Parameters<ChatSessionManager['ensureChat']>) =>
-    (await loadChatSession()).ensureChat(...args),
-  // Before the first chat there is no transport to reset or rebuild.
-  resetChat: async () => (loadedSession ? (await loadedSession).resetChat() : undefined),
-  markTransportDirty: () => void loadedSession?.then((session) => session.markTransportDirty()),
-  setOverrideTransport: (factory: typeof chatOverride) => {
-    chatOverride = factory
-    void loadedSession?.then((session) => session.setOverrideTransport(factory))
-  },
-  failure: chatFailure,
-  clearFailure: () => {
-    chatFailure.value = null
-    void loadedSession?.then((session) => session.clearFailure())
-  }
+/** Tells the session about a change. Before the first chat there is none to tell. */
+function tellSession(change: (session: ChatSessionManager) => void): void {
+  void session?.then(change)
+}
+
+function markTransportDirty(): void {
+  tellSession((loaded) => loaded.markTransportDirty())
+}
+
+function clearChatFailure(): void {
+  chatFailure.value = null
+  tellSession((loaded) => loaded.clearFailure())
+}
+
+function backend(): Answerer['backend'] {
+  if (isHarnessProvider.value) return 'harness'
+  return isACPProvider.value ? 'acp' : 'direct'
 }
 
 const history = createConversationHistory({
-  profileId: () => designModelProfile.value?.id ?? null,
   getEditor: getActiveEditorStore,
-  ensureChat: chatSession.ensureChat,
-  resetChat: chatSession.resetChat,
-  backend: () => {
-    if (isACPProvider.value) return 'acp'
-    return isHarnessProvider.value ? 'harness' : 'direct'
-  }
+  ensureChat: async (...conversation) => (await loadSession()).ensureChat(...conversation),
+  resetChat: async () => (await session)?.resetChat(),
+  answerer: () => ({
+    backend: backend(),
+    profileId: designModelProfile.value?.id ?? null,
+    agentChoices: { ...latestAgentChoices.value }
+  })
 })
+const agentChoices = createAgentChoices(history)
 
-registerAIChatEffects(chatSession.markTransportDirty)
+registerAIChatEffects(markTransportDirty)
+
+// A coding agent learns its rights as its session starts, so the next message starts another.
+watch([agentAccess, webAccess], () => {
+  if (isACPProvider.value || isHarnessProvider.value) markTransportDirty()
+})
 
 if (IS_BROWSER) {
   exposeChatTransportOverride((factory) => {
-    chatSession.setOverrideTransport(factory)
+    transportOverride = factory
+    tellSession((loaded) => loaded.setOverrideTransport(factory))
   })
 }
 
@@ -111,31 +105,18 @@ function warmAgent(): void {
 
 export function useAIChat() {
   return {
-    providerID,
-    providerDef,
-    apiKeyStatus,
-    browserCredentialsRemembered,
-    setAPIKey,
-    resolveAPIKey,
-    modelID,
-    customBaseURL,
-    customModelID,
-    customAPIType,
-    maxOutputTokens,
-    pexelsKeyStatus,
-    setPexelsKey,
-    setRememberCredentials,
-    unsplashKeyStatus,
-    setUnsplashKey,
+    /** The panel the right side shows; the agent's conversation is one of them. */
     activeTab,
+    providerID: designProviderID,
     isConfigured,
     history,
+    /** The model and effort of each coding agent, in this conversation. */
+    agentChoices,
     ensureChat: history.ensureChat,
-    resetChat: history.newChat,
-    chatFailure: chatSession.failure,
-    clearChatFailure: chatSession.clearFailure,
+    chatFailure,
+    clearChatFailure,
     /** The next message rebuilds the transport, restarting an agent with its new sign-in. */
-    markTransportDirty: chatSession.markTransportDirty,
+    markTransportDirty,
     warmAgent
   }
 }

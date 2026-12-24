@@ -9,129 +9,119 @@ import {
   ComboboxPortal,
   ComboboxRoot,
   ComboboxTrigger,
-  ComboboxVirtualizer,
   ComboboxViewport,
-  type AcceptableValue
+  ComboboxVirtualizer
 } from 'reka-ui'
-import { nextTick, shallowRef, watch } from 'vue'
+import { computed, nextTick, watch } from 'vue'
 
 import { useRetainedPopup } from '#vue/lifecycle/retention/popup'
+import FontPickerEmpty from '#vue/primitives/FontPicker/FontPickerEmpty.vue'
 import type { FontPickerUI } from '#vue/primitives/FontPicker/types'
+import { useFamilyHighlight } from '#vue/primitives/FontPicker/useFamilyHighlight'
 import {
   useFontPicker,
   type FontAccessController,
   type FontFamilyOption
 } from '#vue/primitives/FontPicker/useFontPicker'
 
-const {
-  listFamilies,
-  localFontAccess,
-  ui,
-  emptySearchText,
-  emptyFontsText,
-  emptyFontsHint,
-  refreshKey
-} = defineProps<{
-  listFamilies: () => Promise<string[] | FontFamilyOption[]>
-  localFontAccess?: FontAccessController
-  ui?: FontPickerUI
+const ROW_HEIGHT = 36
+
+/** The picker's own words. */
+interface FontPickerWords {
+  /** Said when a search finds nothing. */
   emptySearchText?: string
+  /** Said when there is no font at all, with a hint on what to do about it. */
   emptyFontsText?: string
   emptyFontsHint?: string
+  searchPlaceholder?: string
+}
+
+interface FontPickerProps extends FontPickerWords {
+  /** Gives the families, by name alone or with where each comes from. */
+  listFamilies(): Promise<string[] | FontFamilyOption[]>
   /** Lists the families again when it changes, such as after a font is added. */
   refreshKey?: unknown
-}>()
-
-const modelValue = defineModel<string>({ required: true })
-// `highlight` is the family under the pointer or keys while the list is open, and `null` once it
-// closes, so an owner can preview it.
-const emit = defineEmits<{ select: [family: string]; highlight: [family: string | null] }>()
-
-const contentRef = templateRef<HTMLElement>('contentRef')
-
-function focusSearchInput() {
-  nextTick(() => {
-    const content = unrefElement(contentRef)
-    if (!(content instanceof HTMLElement)) return
-    content.querySelector<HTMLInputElement>('input')?.focus()
-  })
+  /** Asks the browser for the fonts of the computer. */
+  localFontAccess?: FontAccessController
+  ui?: FontPickerUI
 }
+
+const {
+  listFamilies,
+  refreshKey,
+  localFontAccess,
+  ui,
+  emptySearchText = 'No fonts found',
+  emptyFontsText = 'No local fonts found.',
+  emptyFontsHint,
+  searchPlaceholder = 'Search fonts…'
+} = defineProps<FontPickerProps>()
+const modelValue = defineModel<string>({ required: true })
+const emit = defineEmits<{
+  select: [family: string]
+  /** The family under the pointer or keys while the list is open, and `null` once it closes. */
+  highlight: [family: string | null]
+}>()
 
 const { searchTerm, open, filtered, loading, accessState, requestAccess, select, refresh } =
   useFontPicker({
-    modelValue,
-    listFamilies,
+    onSelect: (family) => emit('select', family),
     localFontAccess,
-    onSelect: (family) => emit('select', family)
+    listFamilies,
+    modelValue
   })
+const { openedOn, navigate, highlight } = useFamilyHighlight(
+  { open, searchTerm, chosen: modelValue },
+  (family) => emit('highlight', family)
+)
 watch(
   () => refreshKey,
   () => void refresh()
 )
 
+const { portalActive } = useRetainedPopup(open)
+
+/** Only the rows in view are drawn: a computer can have thousands of families. */
+const rows = computed(() => ({
+  options: filtered.value,
+  estimateSize: ROW_HEIGHT,
+  textContent: (option: FontFamilyOption) => option.family
+}))
+
+/** The family the list checks. */
+const current = computed(() => openedOn.value ?? modelValue.value)
+
+function choose(value: unknown) {
+  if (typeof value === 'string') select(value)
+}
+
 function close() {
   open.value = false
 }
-const { portalActive } = useRetainedPopup(open)
 
-/**
- * The family the list opened on. A preview feeds the hovered family back into `modelValue`, which
- * would move the list's highlight and check onto it; while open, the list keeps this one.
- */
-const openedOn = shallowRef<string>()
-watch(
-  open,
-  (isOpen) => {
-    openedOn.value = isOpen ? modelValue.value : undefined
-  },
-  { flush: 'sync' }
-)
+const contentRef = templateRef<HTMLElement>('contentRef')
 
-/**
- * Whether the pointer or the arrow keys moved through the list since it opened or the search
- * changed. The list highlights a family by itself as it opens and as the search filters it; as in
- * Figma, only one the person reaches is previewed, so opening or searching leaves the text alone.
- */
-let navigated = false
-const NAVIGATION_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'])
-
-function navigate(event: Event) {
-  if (event instanceof KeyboardEvent && !NAVIGATION_KEYS.has(event.key)) return
-  navigated = true
+/** The search is a slot, so its field is found in the list rather than held. */
+async function focusSearch() {
+  await nextTick()
+  const content = unrefElement(contentRef)
+  if (content instanceof HTMLElement) content.querySelector('input')?.focus()
 }
-
-function highlight(payload: { value: AcceptableValue } | undefined) {
-  if (!navigated) return
-  emit('highlight', typeof payload?.value === 'string' ? payload.value : null)
-}
-watch(open, (isOpen) => {
-  navigated = false
-  if (!isOpen) emit('highlight', null)
-})
-watch(searchTerm, () => {
-  if (!navigated) return
-  navigated = false
-  emit('highlight', null)
-})
 </script>
 
 <template>
   <ComboboxRoot
     v-model:open="open"
-    :model-value="openedOn ?? modelValue"
-    :ignore-filter="true"
+    ignore-filter
+    :model-value="current"
     @highlight="highlight"
-    @update:model-value="
-      (v: AcceptableValue) => {
-        if (typeof v === 'string') select(v)
-      }
-    "
+    @update:model-value="choose"
   >
     <ComboboxAnchor as-child>
       <ComboboxTrigger as-child>
-        <slot name="trigger" :value="modelValue" :open="open">
-          <button :class="ui?.trigger">
-            <span class="truncate">{{ modelValue }}</span>
+        <slot name="trigger" v-bind="{ open, value: modelValue }">
+          <button type="button" :class="ui?.trigger">
+            <span class="truncate" v-text="modelValue" />
           </button>
         </slot>
       </ComboboxTrigger>
@@ -139,84 +129,58 @@ watch(searchTerm, () => {
 
     <ComboboxPortal v-if="portalActive">
       <ComboboxContent
-        :side-offset="2"
-        align="start"
-        position="popper"
-        :class="ui?.content"
-        @open-auto-focus.prevent
         ref="contentRef"
-        @vue:mounted="focusSearchInput"
+        position="popper"
+        align="start"
+        :side-offset="2"
+        :class="ui?.content"
+        @vue:mounted="focusSearch"
+        @open-auto-focus.prevent
         @pointermove.capture="navigate"
         @keydown.capture="navigate"
       >
         <slot name="search" :search-term="searchTerm">
           <ComboboxInput
             v-model="searchTerm"
+            :placeholder="searchPlaceholder"
+            autocomplete="off"
+            autocapitalize="off"
+            autocorrect="off"
+            spellcheck="false"
             :display-value="() => ''"
             :class="ui?.search"
-            placeholder="Search fonts…"
-            autocomplete="off"
-            autocorrect="off"
-            autocapitalize="off"
-            spellcheck="false"
           />
         </slot>
 
         <ComboboxViewport :class="ui?.viewport ?? 'max-h-72 overflow-y-auto'">
-          <ComboboxVirtualizer
-            v-slot="{ option }"
-            :options="filtered"
-            :text-content="(option: FontFamilyOption) => option.family"
-            :estimate-size="36"
-          >
+          <ComboboxVirtualizer v-slot="{ option: { family, source } }" v-bind="rows">
             <ComboboxItem
-              :value="option.family"
+              :value="family"
               :class="ui?.item"
-              :style="{ fontFamily: `'${option.family}', sans-serif` }"
+              :style="{ fontFamily: `'${family}', sans-serif` }"
             >
-              <slot
-                name="item"
-                :family="option.family"
-                :source="option.source"
-                :selected="option.family === (openedOn ?? modelValue)"
-              >
+              <slot name="item" v-bind="{ family, source, selected: family === current }">
                 <ComboboxItemIndicator>
-                  <slot name="indicator" :selected="option.family === (openedOn ?? modelValue)" />
+                  <slot name="indicator" :selected="family === current" />
                 </ComboboxItemIndicator>
-                <span class="truncate">{{ option.family }}</span>
+                <span class="truncate">{{ family }}</span>
               </slot>
             </ComboboxItem>
           </ComboboxVirtualizer>
 
-          <div v-if="filtered.length === 0 && searchTerm" :class="ui?.empty">
-            {{ emptySearchText ?? 'No fonts found' }}
-          </div>
-          <div v-else-if="filtered.length === 0" :class="ui?.empty">
-            <div>
-              <p v-if="accessState === 'prompt'">
-                Allow local font access to browse installed fonts.
-              </p>
-              <p v-else-if="accessState === 'denied'">
-                Local font access is blocked for this site.
-              </p>
-              <p v-else-if="accessState === 'unsupported'">
-                Local fonts are not available in this browser.
-              </p>
-              <p v-else>{{ emptyFontsText ?? 'No local fonts available.' }}</p>
-              <p v-if="emptyFontsHint" class="mt-1">{{ emptyFontsHint }}</p>
-              <button
-                v-if="accessState === 'prompt'"
-                type="button"
-                :class="ui?.emptyAction"
-                :disabled="loading"
-                @click="requestAccess"
-              >
-                {{ loading ? 'Loading…' : 'Allow local fonts' }}
-              </button>
-            </div>
-          </div>
+          <FontPickerEmpty
+            v-if="filtered.length === 0"
+            :access="accessState"
+            :is-searching="searchTerm !== ''"
+            :loading
+            :search-text="emptySearchText"
+            :fonts-text="emptyFontsText"
+            :hint="emptyFontsHint"
+            :ui
+            @allow="requestAccess"
+          />
         </ComboboxViewport>
-        <slot name="footer" :search-term="searchTerm" :close="close" />
+        <slot name="footer" v-bind="{ searchTerm, close }" />
       </ComboboxContent>
     </ComboboxPortal>
   </ComboboxRoot>

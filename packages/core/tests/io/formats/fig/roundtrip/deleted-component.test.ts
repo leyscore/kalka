@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import { paintOf } from '#core-tests/helpers/sketch'
+
 import { parseFigmaClipboard, buildFigmaClipboardHTML } from '@kalka/core/clipboard'
 import { createEditor } from '@kalka/core/editor'
 import { exportFigFile, parseFigFile } from '@kalka/core/io/formats/fig'
@@ -11,9 +13,7 @@ import {
 } from '@kalka/scene-graph'
 
 const RED = { r: 1, g: 0, b: 0, a: 1 }
-const solid = (color: typeof RED): SceneNode['fills'] => [
-  { type: 'SOLID', color, opacity: 1, visible: true }
-]
+const solid = (color: typeof RED): SceneNode['fills'] => [paintOf(color)]
 
 async function reopen(graph: SceneGraph): Promise<SceneGraph> {
   const bytes = await exportFigFile(graph)
@@ -51,9 +51,9 @@ function shown(graph: SceneGraph): Look[] {
 
 function onlyInstance(graph: SceneGraph, name: string): Readonly<SceneNode> {
   const page = new Set(graph.getPages().flatMap(({ childIds }) => childIds))
-  const found = [...graph.getAllNodes()].find(
-    (node) => node.type === 'INSTANCE' && node.name === name && page.has(node.id)
-  )
+  const found = graph
+    .nodesOfType('INSTANCE')
+    .find((node) => node.name === name && page.has(node.id))
   if (!found) throw new Error(`No instance ${name}`)
   return found
 }
@@ -216,11 +216,11 @@ describe('.fig files of a document whose component was deleted', () => {
     const doc = cards()
     remove(doc, doc.card.id)
     const pages = doc.graph.getPages(true).length
-    const count = doc.graph.nodes.size
+    const count = doc.graph.nodeCount
     await exportFigFile(doc.graph)
     expect(doc.graph.getPages(true)).toHaveLength(pages)
-    expect(doc.graph.nodes.size).toBe(count)
-    expect(doc.graph.nodes.has(doc.card.id)).toBe(false)
+    expect(doc.graph.nodeCount).toBe(count)
+    expect(doc.graph.hasNode(doc.card.id)).toBe(false)
   })
 
   test('hold the component as before once the deletion is undone', async () => {
@@ -412,4 +412,38 @@ describe('.fig files of a document with a slot in a component', () => {
       expect(shown(await reopen(doc.graph))).toEqual(before)
     })
   }
+})
+
+test('an instance of a component inside a deleted one keeps its layers', async () => {
+  const editor = createEditor()
+  const { graph } = editor
+  const page = editor.state.currentPageId
+  const outer = graph.createNode('COMPONENT', page, { name: 'Outer', width: 200, height: 200 })
+  const inner = graph.createNode('COMPONENT', outer.id, { name: 'Inner', width: 100, height: 100 })
+  graph.createNode('TEXT', inner.id, { name: 'Label', text: 'Hello' })
+  const placed = graph.createInstance(outer.id, page)
+  editor.select([outer.id])
+  editor.deleteSelected()
+  // Only what the instance shows of Inner is left to make another from.
+  const [copy] = graph.getChildren(placed?.id ?? '')
+  const made = editor.createInstanceFromComponent(copy.id, 300, 0)
+
+  const opened = await reopen(await reopen(graph))
+  const again = opened.getNode(made ?? '')
+  expect(again?.type).toBe('INSTANCE')
+  expect(opened.getChildren(again?.id ?? '').map(({ name, text }) => [name, text])).toEqual([
+    ['Label', 'Hello']
+  ])
+  const [shownInside] = opened.getChildren(placed?.id ?? '')
+  expect(opened.getChildren(shownInside.id)).toHaveLength(1)
+})
+
+test('a component that lost its last layer is saved empty, inside other instances too', async () => {
+  const { editor, graph, button, first } = cards()
+  editor.select([...button.childIds])
+  editor.deleteSelected()
+  await Bun.sleep(0)
+  const before = shown(graph)
+  expect(look(graph, first.id).children.at(-1)).toMatchObject({ type: 'INSTANCE', children: [] })
+  expect(shown(await reopen(graph))).toEqual(before)
 })

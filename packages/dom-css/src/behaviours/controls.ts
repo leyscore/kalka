@@ -18,181 +18,184 @@ import {
   type SceneNode
 } from '@kalka/scene-graph'
 
-/** A boolean value of a control and the property that draws it. */
-export interface BooleanModel {
-  definition: ComponentPropertyDefinition
-  on?: string
-  off?: string
-  /** The value as the document's instance draws it. */
-  designed: boolean
+interface BooleanDrawing {
+  property: ComponentPropertyDefinition
+  binding: NonNullable<ReturnType<typeof booleanBinding>>
 }
 
-/** The variant property that draws a control's interaction states. */
+/** The variant property for hover, pressed, focus and disabled. */
 export interface StatesModel {
   name: string
   values: NonNullable<Behaviour['states']>
-  /** The value the instance shows at rest. */
+  /** Its value while nothing happens to the control. */
   rest: string | undefined
-  /** Whether the document's instance is drawn disabled. */
+  /** Whether the instance in the document is the disabled variant. */
   designedDisabled: boolean
 }
 
-/** An instance with a behaviour below a root layer: its values, states, and bound layers. */
+/**
+ * An instance whose component has a behaviour, seen from an exported or previewed root layer.
+ * Every path is a layer path below that root.
+ */
 export interface ControlModel {
-  /** The instance's layer path below the root. */
+  /** Where the instance itself is. */
   path: string
-  kind: Behaviour['kind']
   behaviour: Behaviour
-  booleans: Record<string, BooleanModel>
+  kind: Behaviour['kind']
+  /** The component property that draws each true/false value, and what it is set to for it. */
+  booleans: Record<string, BooleanDrawing>
+  /** Whether the instance in the document draws each of those on. */
+  designed: Record<string, boolean>
   states: StatesModel | null
-  /** Each bound part's slot frame, by part id, as a layer path below the root. */
+  /** The slot frame of each part the behaviour binds. */
   parts: Record<string, string>
-  /** Each bound text value's text layer, by value id, as a layer path below the root. */
+  /** The text layer of each text value the behaviour binds, with the words in it. */
   texts: Record<string, { path: string; designed: string }>
-  /** The children of the items slot that are controls themselves, in order. */
+  /** The controls placed in the items slot of a group, in order. */
   items: ControlModel[]
-  /**
-   * Layers the control decides to show, which the design may hide: tab panels, or a
-   * collapsible's content, as layer paths below the root.
-   */
+  /** Layers that come and go with the control, so may be hidden in the design. */
   reveal: string[]
-  /** For tabs, each panel's layer path, in order. */
+  /** The panels of tabs, in order. */
   panels: string[]
-  /** For tabs, each trigger's layer path, in order. */
+  /** The triggers of tabs, in order. */
   triggers: string[]
 }
 
-function designedBoolean(
-  graph: SceneGraph,
-  instance: SceneNode,
-  definition: ComponentPropertyDefinition,
-  on: string | undefined
-): boolean {
-  if (definition.type === 'BOOLEAN') {
-    const assignments = instance.componentPropertyAssignments
-    const value = Object.hasOwn(assignments, definition.id)
-      ? assignments[definition.id]
-      : definition.defaultValue
-    return value === 'true'
-  }
-  return instanceMainComponent(graph, instance)?.componentPropertyValues[definition.name] === on
-}
+/** Builds the model of one instance. Everything about it is read against the same root. */
+class ControlReader {
+  readonly #graph: SceneGraph
+  readonly #rootId: string
 
-function statesModel(
-  graph: SceneGraph,
-  instance: SceneNode,
-  owner: SceneNode,
-  behaviour: Behaviour
-): StatesModel | null {
-  const states = behaviour.states
-  const definition = states
-    ? behaviourProperties(graph, owner).find(
-        (item) => item.id === states.propertyId && item.type === 'VARIANT'
-      )
-    : undefined
-  if (!states || !definition) return null
-  const authored = instanceMainComponent(graph, instance)?.componentPropertyValues[definition.name]
-  return {
-    name: definition.name,
-    values: states,
-    rest: states.rest ?? authored,
-    designedDisabled: !!states.disabled && authored === states.disabled
+  constructor(graph: SceneGraph, rootId: string) {
+    this.#graph = graph
+    this.#rootId = rootId
   }
-}
 
-function controlModel(graph: SceneGraph, rootId: string, instance: SceneNode): ControlModel | null {
-  const component = instanceMainComponent(graph, instance)
-  const owner = component && behaviourOwner(graph, component)
-  const behaviour = owner && readBehaviour(owner)
-  if (!owner || !behaviour) return null
-  const path = layerPath(graph, rootId, instance.id)
-  const properties = behaviourProperties(graph, owner)
-  const booleans: Record<string, BooleanModel> = {}
-  for (const valueId of Object.keys(behaviour.booleans)) {
-    const binding = booleanBinding(behaviour, valueId)
-    const definition = properties.find((item) => item.id === binding?.propertyId)
-    if (!binding || !definition) continue
-    booleans[valueId] = {
-      definition,
-      on: binding.on,
-      off: binding.off,
-      designed: designedBoolean(graph, instance, definition, binding.on)
+  read(instance: SceneNode): ControlModel | null {
+    const graph = this.#graph
+    const main = instanceMainComponent(graph, instance)
+    const owner = main && behaviourOwner(graph, main)
+    const behaviour = owner && readBehaviour(owner)
+    if (!behaviour) return null
+
+    const { kind } = behaviour
+    const properties = new Map(behaviourProperties(graph, owner).map((it) => [it.id, it]))
+    const slots = new Map<string, SceneNode>()
+    for (const frame of instanceSlotFrames(graph, instance)) {
+      const propertyId = slotPropertyId(frame)
+      if (propertyId && !slots.has(propertyId)) slots.set(propertyId, frame)
+    }
+    const slot = (part: string | undefined) => {
+      const propertyId = part === undefined ? undefined : partBinding(behaviour, part)
+      return propertyId ? slots.get(propertyId) : undefined
+    }
+
+    const itemsPart = behaviourContract(kind).parts.find((part) => part.items)
+    const panels = kind === 'tabs' ? this.#children(slot('panels')).map(this.#path) : []
+    const content = kind === 'collapsible' ? slot('content') : undefined
+    return {
+      path: this.#path(instance),
+      kind,
+      behaviour,
+      ...this.#booleans(instance, main, behaviour, properties),
+      states: this.#states(main, behaviour, properties),
+      parts: this.#parts(behaviour, slots),
+      texts: this.#texts(instance, behaviour),
+      items: this.#children(slot(itemsPart?.id)).flatMap((child) => this.read(child) ?? []),
+      reveal: content ? [this.#path(content)] : panels,
+      panels,
+      triggers: kind === 'tabs' ? this.#children(slot('list')).map(this.#path) : []
     }
   }
-  const frames = instanceSlotFrames(graph, instance)
-  const parts = Object.fromEntries(
-    Object.entries(behaviour.parts).flatMap(([partId, propertyId]) => {
-      const frame = frames.find((item) => slotPropertyId(item) === propertyId)
-      return frame ? [[partId, layerPath(graph, rootId, frame.id)]] : []
-    })
-  )
-  const texts = Object.fromEntries(
-    Object.keys(behaviour.texts).flatMap((valueId) => {
-      const propertyId = textBinding(behaviour, valueId)
-      const target = propertyId
-        ? findComponentPropertyTargets(graph, instance, propertyId).find(
-            (item) => item.node.type === 'TEXT'
-          )
-        : undefined
-      return target
-        ? [
-            [
-              valueId,
-              { path: layerPath(graph, rootId, target.node.id), designed: target.node.text }
-            ]
-          ]
-        : []
-    })
-  )
-  const frameOf = (partId: string) => {
-    const propertyId = partBinding(behaviour, partId)
-    return propertyId ? frames.find((item) => slotPropertyId(item) === propertyId) : undefined
+
+  readonly #path = (node: SceneNode) => layerPath(this.#graph, this.#rootId, node.id)
+
+  #children(frame: SceneNode | undefined): SceneNode[] {
+    return frame ? this.#graph.getChildren(frame.id) : []
   }
-  const itemsPart = behaviourContract(behaviour.kind).parts.find((part) => part.items)
-  const itemsFrame = itemsPart ? frameOf(itemsPart.id) : undefined
-  const items = (itemsFrame ? graph.getChildren(itemsFrame.id) : []).flatMap((child) => {
-    const item = controlModel(graph, rootId, child)
-    return item ? [item] : []
-  })
-  const childPaths = (frame: SceneNode | undefined) =>
-    (frame ? graph.getChildren(frame.id) : []).map((child) => layerPath(graph, rootId, child.id))
-  const panels = behaviour.kind === 'tabs' ? childPaths(frameOf('panels')) : []
-  const content = behaviour.kind === 'collapsible' ? frameOf('content') : undefined
-  return {
-    path,
-    kind: behaviour.kind,
-    behaviour,
-    booleans,
-    states: statesModel(graph, instance, owner, behaviour),
-    parts,
-    texts,
-    items,
-    reveal: content ? [layerPath(graph, rootId, content.id)] : panels,
-    panels,
-    triggers: behaviour.kind === 'tabs' ? childPaths(frameOf('list')) : []
+
+  #booleans(
+    instance: SceneNode,
+    main: SceneNode,
+    behaviour: Behaviour,
+    properties: ReadonlyMap<string, ComponentPropertyDefinition>
+  ): Pick<ControlModel, 'booleans' | 'designed'> {
+    const booleans: ControlModel['booleans'] = {}
+    const designed: ControlModel['designed'] = {}
+    const assigned = instance.componentPropertyAssignments
+    for (const valueId of Object.keys(behaviour.booleans)) {
+      const binding = booleanBinding(behaviour, valueId)
+      const property = binding && properties.get(binding.propertyId)
+      if (!property) continue
+      booleans[valueId] = { property, binding }
+      const { id, name, type, defaultValue } = property
+      // A boolean property is set on the instance; a variant one by which variant it is of.
+      designed[valueId] =
+        type === 'BOOLEAN'
+          ? (Object.hasOwn(assigned, id) ? assigned[id] : defaultValue) === 'true'
+          : main.componentPropertyValues[name] === binding.on
+    }
+    return { booleans, designed }
+  }
+
+  #states(
+    main: SceneNode,
+    { states: values }: Behaviour,
+    properties: ReadonlyMap<string, ComponentPropertyDefinition>
+  ): StatesModel | null {
+    const property = values && properties.get(values.propertyId)
+    if (!values || property?.type !== 'VARIANT') return null
+    const { name } = property
+    const designed: string | undefined = main.componentPropertyValues[name]
+    return {
+      name,
+      values,
+      rest: values.rest ?? designed,
+      designedDisabled: Boolean(values.disabled) && designed === values.disabled
+    }
+  }
+
+  #parts(behaviour: Behaviour, slots: ReadonlyMap<string, SceneNode>): ControlModel['parts'] {
+    const parts: ControlModel['parts'] = {}
+    for (const [part, propertyId] of Object.entries(behaviour.parts)) {
+      const frame = slots.get(propertyId)
+      if (frame) parts[part] = this.#path(frame)
+    }
+    return parts
+  }
+
+  #texts(instance: SceneNode, behaviour: Behaviour): ControlModel['texts'] {
+    const texts: ControlModel['texts'] = {}
+    for (const valueId of Object.keys(behaviour.texts)) {
+      const propertyId = textBinding(behaviour, valueId)
+      if (!propertyId) continue
+      const layer = findComponentPropertyTargets(this.#graph, instance, propertyId)
+        .map((target) => target.node)
+        .find((node) => node.type === 'TEXT')
+      if (layer) texts[valueId] = { path: this.#path(layer), designed: layer.text }
+    }
+    return texts
   }
 }
 
 /**
- * The controls below a root layer, by layer path, outermost first. Items of a group are listed
- * both in the group's `items` and on their own, since each keeps its own state. Preview runs
- * them as live islands; export generates components from them.
+ * Finds the controls at and below a root layer, keyed by layer path, each before those inside it.
+ * An item of a group appears twice: in the group's `items`, and here, since it has values of its
+ * own. The preview brings these to life; the export writes components from them.
  */
 export function behaviourControls(graph: SceneGraph, rootId: string): Map<string, ControlModel> {
   const controls = new Map<string, ControlModel>()
-  const visit = (node: SceneNode) => {
-    if (hasBehaviour(graph, node)) {
-      const control = controlModel(graph, rootId, node)
-      if (control) controls.set(control.path, control)
-    }
-    for (const child of graph.getChildren(node.id)) visit(child)
-  }
+  const reader = new ControlReader(graph, rootId)
   const root = graph.getNode(rootId)
-  if (root) visit(root)
+  const pending = root ? [root] : []
+  for (let node = pending.pop(); node; node = pending.pop()) {
+    const control = hasBehaviour(graph, node) ? reader.read(node) : null
+    if (control) controls.set(control.path, control)
+    pending.push(...graph.getChildren(node.id).toReversed())
+  }
   return controls
 }
 
-/** A control's boolean value, if the behaviour binds it. */
-export function booleanOf(control: ControlModel, valueId: string): BooleanModel | undefined {
-  return Object.hasOwn(control.booleans, valueId) ? control.booleans[valueId] : undefined
-}
+/** Whether a control is drawn with a true/false value on; undefined if it has no such value. */
+export const drawnOn = ({ designed }: ControlModel, valueId: string): boolean | undefined =>
+  Object.hasOwn(designed, valueId) ? designed[valueId] : undefined

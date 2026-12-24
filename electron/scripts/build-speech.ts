@@ -21,6 +21,12 @@ import { fileURLToPath } from 'node:url'
 const WHISPER_CPP = 'https://github.com/ggml-org/whisper.cpp'
 const WHISPER_CPP_TAG = 'v1.9.6'
 
+/**
+ * The first macOS with the Accelerate functions whisper.cpp calls. Left out, CMake builds for the
+ * macOS of the machine that packages, and the helpers start on no older one.
+ */
+const OLDEST_MACOS = '13.3'
+
 const electron = join(dirname(fileURLToPath(import.meta.url)), '..')
 const native = join(electron, 'native')
 const outdir = join(native, 'bin')
@@ -39,7 +45,7 @@ async function buildSystemHelper(): Promise<void> {
       'swiftc',
       '-O',
       '-target',
-      `${arch}-apple-macos14.0`,
+      `${arch}-apple-macos${OLDEST_MACOS}`,
       join(native, 'speech', 'main.swift'),
       '-o',
       slices[index] ?? output
@@ -83,7 +89,12 @@ async function buildWhisper(): Promise<void> {
       '-DWHISPER_BUILD_TESTS=OFF',
       '-DWHISPER_BUILD_SERVER=OFF',
       '-DWHISPER_SDL2=OFF',
-      ...(process.platform === 'darwin' ? ['-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64'] : []),
+      ...(process.platform === 'darwin'
+        ? [
+            '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64',
+            `-DCMAKE_OSX_DEPLOYMENT_TARGET=${OLDEST_MACOS}`
+          ]
+        : []),
       ...(process.platform === 'win32' ? ['-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded'] : [])
     ])
   // whisper-cli runs Whisper models, parakeet-cli the Parakeet model Kalka offers to download.

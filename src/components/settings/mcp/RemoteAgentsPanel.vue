@@ -2,7 +2,7 @@
 import { useNow } from '@vueuse/core'
 import { computed, onMounted, ref, watch } from 'vue'
 
-import { useAutomationMessages, useCommonMessages, useI18n } from '@kalka/vue'
+import { useAutomationMessages, useI18n } from '@kalka/vue'
 
 import { remoteActivity, remoteLastRequest } from '@/app/automation/remote/activity'
 import {
@@ -24,7 +24,6 @@ import AppCopyField from '@/components/ui/input/AppCopyField.vue'
 import AppSwitch from '@/components/ui/toggle/AppSwitch.vue'
 
 const automation = useAutomationMessages()
-const common = useCommonMessages()
 const { locale } = useI18n()
 const removing = ref<string | null>(null)
 const removeFailed = ref(false)
@@ -88,9 +87,11 @@ watch(
 </script>
 
 <template>
-  <SettingsSection data-test-id="settings-mcp-remote-agents">
-    <template #title>{{ automation.remoteTitle }}</template>
-    <template #description>{{ automation.remoteDescription }}</template>
+  <SettingsSection
+    data-test-id="settings-mcp-remote-agents"
+    :heading="automation.remoteTitle"
+    :description="automation.remoteDescription"
+  >
     <AppAlert v-if="!remoteAgentsAvailable" :heading="automation.remoteDesktopOnly" />
     <AppAlert v-else-if="!serverAccount" :heading="automation.remoteSignIn">
       <template #actions>
@@ -118,17 +119,12 @@ watch(
         </SettingsRow>
         <template v-if="remoteAgentsEnabled">
           <SettingsRow :label="automation.remoteConnection">
-            <span class="text-[13px] text-surface" role="status">{{ statusMessage }}</span>
+            <span class="text-sm text-surface" role="status">{{ statusMessage }}</span>
           </SettingsRow>
           <div class="px-4 py-2.5">
             <p class="mb-1 text-xs font-medium text-surface">{{ automation.remoteAddress }}</p>
-            <AppCopyField
-              look="plain"
-              :value="mcpURL"
-              :copy-label="common.copy"
-              :copied-label="common.copied"
-            />
-            <p class="mt-1 text-[11px] leading-relaxed text-muted">
+            <AppCopyField look="plain" :value="mcpURL" />
+            <p class="mt-1 text-2xs leading-relaxed text-muted">
               {{ automation.remoteAddressHint }}
             </p>
           </div>
@@ -151,7 +147,7 @@ watch(
         <div class="px-4 pt-2.5 text-xs font-medium text-surface">
           {{ automation.remoteAllowed }}
         </div>
-        <p v-if="remoteAgents.data.grants.length === 0" class="px-4 pb-2.5 text-[13px] text-muted">
+        <p v-if="remoteAgents.data.grants.length === 0" class="px-4 pb-2.5 text-sm text-muted">
           {{ automation.remoteNone }}
         </p>
         <SettingsRow
@@ -173,9 +169,9 @@ watch(
       <SettingsGroup v-if="remoteAgentsEnabled" data-test-id="settings-mcp-remote-activity">
         <div class="px-4 pt-2.5">
           <p class="text-xs font-medium text-surface">{{ automation.remoteActivity }}</p>
-          <p class="text-[11px] leading-relaxed text-muted">{{ automation.remoteActivityHint }}</p>
+          <p class="text-2xs leading-relaxed text-muted">{{ automation.remoteActivityHint }}</p>
         </div>
-        <p v-if="remoteActivity.length === 0" class="px-4 pb-2.5 text-[13px] text-muted">
+        <p v-if="remoteActivity.length === 0" class="px-4 pb-2.5 text-sm text-muted">
           {{ automation.remoteActivityNone }}
         </p>
         <SettingsRow
@@ -184,7 +180,7 @@ watch(
           :label="entry.tool"
           :description="activityLine(entry.agent, entry.at)"
         >
-          <span v-if="entry.failed" class="text-[12px] text-error">{{
+          <span v-if="entry.failed" class="text-xs text-error">{{
             automation.remoteActivityFailed
           }}</span>
         </SettingsRow>

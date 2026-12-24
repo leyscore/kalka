@@ -1,14 +1,13 @@
+import { memoize } from 'es-toolkit/function'
+
 import { locale } from '@kalka/vue'
 
-const numberFormats = new Map<string, Intl.NumberFormat>()
+/** Making a format is slow next to using one, and lists show many numbers. */
+const formatIn = memoize(
+  (language: string) => new Intl.NumberFormat(language, { maximumFractionDigits: 2 })
+)
 
-/** Numbers follow the app's language, not the browser's, like the rest of the interface. */
+/** Formats for the language chosen in Kalka, which can differ from the browser's. */
 export function formatNumber(value: number): string {
-  const language = locale.get()
-  let format = numberFormats.get(language)
-  if (!format) {
-    format = new Intl.NumberFormat(language, { maximumFractionDigits: 2 })
-    numberFormats.set(language, format)
-  }
-  return format.format(value)
+  return formatIn(locale.get()).format(value)
 }

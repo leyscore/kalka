@@ -1,312 +1,231 @@
-import { prepareWithSegments, layoutWithLines } from '@chenglou/pretext'
+import { layoutWithLines, prepareWithSegments } from '@chenglou/pretext'
 
+import type { OutlineCommand } from '@kalka/fig/node-change'
 import { DEFAULT_INTER_VERSION } from '@kalka/scene-graph'
-import type { CharacterStyleOverride, InterVersion, SceneNode } from '@kalka/scene-graph'
+import type { InterVersion, SceneNode } from '@kalka/scene-graph'
 
-import { fontManager, weightToStyle } from '#core/text/fonts'
-import { withFontFamilyKeys } from '#core/text/inter'
-import {
-  fontHasGlyphSync,
-  getGlyphOutlineMetricsSync,
-  type OutlineCommand
-} from '#core/text/opentype'
+import { fontManager, weightToStyle } from './fonts'
+import { withFontFamilyKeys } from './inter'
+import { fontGlyphCoverageSync, getGlyphOutlineMetricsSync } from './opentype'
 
-export type TextOutlineUnsupportedReason =
-  | 'not-text'
-  | 'empty-text'
-  | 'missing-font'
-  | 'missing-glyph'
-  | 'complex-script'
-
-export type TextOutlineSupport =
-  | { supported: true }
-  | { supported: false; reason: TextOutlineUnsupportedReason }
-
-export interface TextOutlineGlyph {
-  commands: OutlineCommand[]
-  x: number
-  y: number
+interface UnsupportedText {
+  supported: false
+  reason: 'not-text' | 'empty-text' | 'missing-font' | 'missing-glyph' | 'complex-script'
 }
 
+export type TextOutlineSupport = { supported: true } | UnsupportedText
+
 export interface TextOutlineLayout {
-  glyphs: TextOutlineGlyph[]
+  glyphs: Array<{ commands: OutlineCommand[]; x: number; y: number }>
   width: number
   height: number
 }
 
-const COMPLEX_SCRIPT_PATTERN = /[\u0590-\u08ff\u0900-\u0dff\ufb1d-\ufdff\ufe70-\ufeff]/
+/** Scripts whose letters join, stack or reorder, which outlines set side by side would not. */
+const COMPLEX_SCRIPT = /[\u0590-\u08ff\u0900-\u0dff\ufb1d-\ufdff\ufe70-\ufeff]/
 
-type TextStyle = Required<
-  Pick<
-    CharacterStyleOverride,
-    'fontFamily' | 'fontSize' | 'fontWeight' | 'italic' | 'letterSpacing'
-  >
->
+/** What decides a letter's outline and the room it takes. */
+interface LetterFont {
+  family: string
+  style: string
+  size: number
+  spacing: number
+}
 
-function baseTextStyle(node: SceneNode): TextStyle {
+interface Line {
+  text: string
+  /** Where the line starts in the layer's text. */
+  start: number
+}
+
+/** The font the character at `index` asks for. */
+function namedFont(node: SceneNode, index: number): LetterFont {
+  const run = node.styleRuns.find(({ start, length }) => index >= start && index < start + length)
+  const own = run?.style ?? {}
   return {
-    fontFamily: node.fontFamily,
-    fontSize: node.fontSize,
-    fontWeight: node.fontWeight,
-    italic: node.italic,
-    letterSpacing: node.letterSpacing
+    family: own.fontFamily ?? node.fontFamily,
+    style: weightToStyle(own.fontWeight ?? node.fontWeight, own.italic ?? node.italic),
+    size: own.fontSize ?? node.fontSize,
+    spacing: own.letterSpacing ?? node.letterSpacing
   }
 }
 
-function styleName(style: Pick<TextStyle, 'fontWeight' | 'italic'>): string {
-  return weightToStyle(style.fontWeight, style.italic)
-}
-
-function styleKey(style: TextStyle): string {
-  return `${style.fontFamily}|${styleName(style)}|${style.fontSize}|${style.letterSpacing}`
-}
-
-function textStyleAt(node: SceneNode, index: number): TextStyle {
-  const base = baseTextStyle(node)
-  const run = node.styleRuns.find((item) => index >= item.start && index < item.start + item.length)
-  if (!run) return base
-  return {
-    fontFamily: run.style.fontFamily ?? base.fontFamily,
-    fontSize: run.style.fontSize ?? base.fontSize,
-    fontWeight: run.style.fontWeight ?? base.fontWeight,
-    italic: run.style.italic ?? base.italic,
-    letterSpacing: run.style.letterSpacing ?? base.letterSpacing
-  }
-}
-
-function resolvedGlyphStyle(style: TextStyle, char: string): TextStyle | null {
-  if (fontHasGlyphSync(style.fontFamily, styleName(style), char)) return style
-  const family = fallbackFamilies().find((candidate) => {
-    const next = fallbackStyle(style, candidate)
-    return (
-      fontManager.loadedData(next.fontFamily, styleName(next)) &&
-      fontHasGlyphSync(next.fontFamily, styleName(next), char)
-    )
-  })
-  return family ? fallbackStyle(style, family) : null
-}
-
-function fallbackFamilies(): string[] {
-  return [
+/** `font`, or the first fallback that draws `character` when it does not; null when none does. */
+function fontDrawing(font: LetterFont, character: string): LetterFont | null {
+  const draws = (family: string) => fontGlyphCoverageSync({ ...font, family }, character) === 'has'
+  if (draws(font.family)) return font
+  const fallback = [
     ...fontManager.getCJKFallbackFamilies(),
     ...fontManager.getArabicFallbackFamilies(),
     ...fontManager.getSymbolFallbackFamilies()
-  ]
+  ].find(draws)
+  return fallback === undefined ? null : { ...font, family: fallback }
 }
 
-function fallbackStyle(style: TextStyle, family: string): TextStyle {
-  return { ...style, fontFamily: family }
+function sameFont(a: LetterFont, b: LetterFont): boolean {
+  return (
+    a.family === b.family && a.style === b.style && a.size === b.size && a.spacing === b.spacing
+  )
 }
 
-function textStyles(node: SceneNode): TextStyle[] {
-  if (node.styleRuns.length === 0) return [baseTextStyle(node)]
-  const styles = new Map<string, TextStyle>()
-  for (let index = 0; index < node.text.length; index++) {
-    const style = textStyleAt(node, index)
-    styles.set(styleKey(style), style)
+function unsupported(node: SceneNode): UnsupportedText | null {
+  const because = (reason: UnsupportedText['reason']): UnsupportedText => ({
+    supported: false,
+    reason
+  })
+  if (node.type !== 'TEXT') return because('not-text')
+  if (!node.text) return because('empty-text')
+  if (COMPLEX_SCRIPT.test(node.text)) return because('complex-script')
+  // By UTF-16 unit: a character of two units has no glyph for either, and is not supported.
+  const units = node.text.split('')
+  const fonts = units.map((_, index) => namedFont(node, index))
+  if (!fonts.every(({ family, style }) => fontManager.loadedData(family, style))) {
+    return because('missing-font')
   }
-  return [...styles.values()]
+  return units.every((unit, index) => unit === '\n' || fontDrawing(fonts[index], unit))
+    ? null
+    : because('missing-glyph')
 }
 
 /** Whether the text can become outlines, drawn with its document's Inter (`interVersion`). */
 export function getTextOutlineSupport(
-  textNode: SceneNode,
+  node: SceneNode,
   interVersion: InterVersion = DEFAULT_INTER_VERSION
 ): TextOutlineSupport {
-  const node = withFontFamilyKeys(textNode, interVersion)
-  if (node.type !== 'TEXT') return { supported: false, reason: 'not-text' }
-  if (!node.text) return { supported: false, reason: 'empty-text' }
-  if (COMPLEX_SCRIPT_PATTERN.test(node.text)) return { supported: false, reason: 'complex-script' }
-  for (const style of textStyles(node)) {
-    if (!fontManager.loadedData(style.fontFamily, styleName(style))) {
-      return { supported: false, reason: 'missing-font' }
-    }
-  }
-  for (let index = 0; index < node.text.length; index++) {
-    const char = node.text[index]
-    if (char === '\n') continue
-    const style = textStyleAt(node, index)
-    if (!resolvedGlyphStyle(style, char)) return { supported: false, reason: 'missing-glyph' }
-  }
-  return { supported: true }
+  return unsupported(withFontFamilyKeys(node, interVersion)) ?? { supported: true }
 }
 
-function lineHeight(node: SceneNode): number {
-  return node.lineHeight ?? Math.ceil(node.fontSize * 1.2)
-}
-
-interface TextLine {
-  text: string
-  start: number
-}
-
-function hardTextLines(text: string): TextLine[] {
-  const lines: TextLine[] = []
+/** The lines the text's own line breaks make. */
+function hardLines(text: string): Line[] {
   let start = 0
-  for (const line of text.split('\n')) {
-    lines.push({ text: line, start })
+  return text.split('\n').map((line) => {
+    const own = { text: line, start }
     start += line.length + 1
+    return own
+  })
+}
+
+/** A line of mixed styles wrapped letter by letter, after a space when it has one. */
+function wrapLetters(node: SceneNode, line: Line): Line[] {
+  if (node.width <= 0) return [line]
+  const lines: Line[] = []
+  let start = 0
+  let afterSpace = 0
+  let width = 0
+  const cut = (end?: number) =>
+    lines.push({ text: line.text.slice(start, end), start: line.start + start })
+  for (let index = 0; index < line.text.length;) {
+    const character = line.text[index]
+    const font = fontDrawing(namedFont(node, line.start + index), character)
+    if (font) width += placeLetters(font, character)?.width ?? 0
+    if (/\s/.test(character)) afterSpace = index + 1
+    if (width <= node.width || index === start) {
+      index++
+      continue
+    }
+    const end = afterSpace > start ? afterSpace : index
+    cut(end)
+    start = end
+    index = end
+    width = 0
   }
+  cut()
   return lines
 }
 
-function glyphAdvance(node: SceneNode, absoluteIndex: number): number | null {
-  const char = node.text[absoluteIndex]
-  const style = resolvedGlyphStyle(textStyleAt(node, absoluteIndex), char)
-  if (!style) return null
-  const metrics = getGlyphOutlineMetricsSync(
-    style.fontFamily,
-    styleName(style),
-    char,
-    style.fontSize
+function wrapWords(node: SceneNode, line: Line, height: number): Line[] {
+  if (!line.text) return [line]
+  try {
+    const prepared = prepareWithSegments(line.text, `${node.fontSize}px ${node.fontFamily}`)
+    let { start } = line
+    return layoutWithLines(prepared, node.width, height).lines.map(({ text }) => {
+      const own = { text, start }
+      start += text.length
+      return own
+    })
+  } catch {
+    // There is no canvas to measure words with outside a browser.
+    return [line]
+  }
+}
+
+function layoutLines(node: SceneNode, height: number): Line[] {
+  const lines = hardLines(node.text)
+  if (node.textAutoResize === 'WIDTH_AND_HEIGHT') return lines
+  return lines.flatMap((line) =>
+    node.styleRuns.length > 0 ? wrapLetters(node, line) : wrapWords(node, line, height)
   )
-  const glyph = metrics?.[0]
-  return glyph ? glyph.advance + style.letterSpacing : null
 }
 
-function wrapStyledLine(node: SceneNode, line: TextLine): TextLine[] {
-  if (!line.text || node.width <= 0) return [line]
-  const result: TextLine[] = []
-  let lineStart = 0
-  let cursor = 0
-  let lastBreak = -1
-
-  for (let index = 0; index < line.text.length; index++) {
-    const advance = glyphAdvance(node, line.start + index)
-    if (advance == null) return [line]
-    cursor += advance
-    if (/\s/.test(line.text[index])) {
-      lastBreak = index + 1
-    }
-    if (cursor <= node.width || index === lineStart) continue
-
-    const breakIndex = lastBreak > lineStart ? lastBreak : index
-    result.push({ text: line.text.slice(lineStart, breakIndex), start: line.start + lineStart })
-    lineStart = breakIndex
-    index = breakIndex - 1
-    cursor = 0
-    lastBreak = -1
-  }
-
-  result.push({ text: line.text.slice(lineStart), start: line.start + lineStart })
-  return result
+interface PlacedLetters {
+  glyphs: Array<{ commands: OutlineCommand[]; x: number }>
+  /** Where the letters end, from the start of the line. */
+  width: number
 }
 
-function textLines(node: SceneNode): TextLine[] {
-  const hardLines = hardTextLines(node.text)
-  if (node.textAutoResize === 'WIDTH_AND_HEIGHT') return hardLines
-  if (node.styleRuns.length > 0) return hardLines.flatMap((line) => wrapStyledLine(node, line))
-
-  const result: TextLine[] = []
-  for (const hardLine of hardLines) {
-    if (!hardLine.text) {
-      result.push(hardLine)
-      continue
-    }
-    try {
-      const prepared = prepareWithSegments(hardLine.text, `${node.fontSize}px ${node.fontFamily}`)
-      const layout = layoutWithLines(prepared, node.width, lineHeight(node))
-      let start = hardLine.start
-      for (const line of layout.lines) {
-        result.push({ text: line.text, start })
-        start += line.text.length
-      }
-    } catch {
-      result.push(hardLine)
-    }
-  }
-  return result
+/** Letters of one font set from `x` on, or null when the font cannot give their outlines. */
+function placeLetters(font: LetterFont, letters: string, x = 0): PlacedLetters | null {
+  const metrics = getGlyphOutlineMetricsSync(letters, font)
+  if (!metrics) return null
+  let pen = x
+  const glyphs = metrics.map(({ commands, advance }) => {
+    const glyph = { commands, x: pen }
+    pen += advance + font.spacing
+    return glyph
+  })
+  return { glyphs, width: pen }
 }
 
-function lineOffsetX(node: SceneNode, width: number): number {
-  switch (node.textAlignHorizontal) {
-    case 'CENTER':
-      return Math.max(0, (node.width - width) / 2)
-    case 'RIGHT':
-      return Math.max(0, node.width - width)
-    default:
-      return 0
-  }
-}
-
-function verticalOffset(node: SceneNode, contentHeight: number): number {
-  switch (node.textAlignVertical) {
-    case 'CENTER':
-      return Math.max(0, (node.height - contentHeight) / 2)
-    case 'BOTTOM':
-      return Math.max(0, node.height - contentHeight)
-    default:
-      return 0
-  }
-}
-
-function lineGlyphs(
-  node: SceneNode,
-  line: TextLine,
-  baseline: number,
-  xOffset: number
-): { glyphs: TextOutlineGlyph[]; width: number } | null {
-  const glyphs: TextOutlineGlyph[] = []
-  let cursorX = xOffset
-  let index = 0
-
-  while (index < line.text.length) {
-    const absoluteIndex = line.start + index
-    const style = resolvedGlyphStyle(textStyleAt(node, absoluteIndex), line.text[index])
-    if (!style) return null
-    const key = styleKey(style)
+/** A line's glyphs from its start, each stretch of one font shaped as a whole. */
+function placeLine(node: SceneNode, line: Line): PlacedLetters | null {
+  const glyphs: PlacedLetters['glyphs'] = []
+  let width = 0
+  for (let index = 0; index < line.text.length;) {
+    const font = fontDrawing(namedFont(node, line.start + index), line.text[index])
+    if (!font) return null
     let end = index + 1
-    while (end < line.text.length) {
-      const nextStyle = resolvedGlyphStyle(textStyleAt(node, line.start + end), line.text[end])
-      if (!nextStyle || styleKey(nextStyle) !== key) break
-      end++
+    for (; end < line.text.length; end++) {
+      const next = fontDrawing(namedFont(node, line.start + end), line.text[end])
+      if (!next || !sameFont(font, next)) break
     }
-
-    const segment = line.text.slice(index, end)
-    const metrics = getGlyphOutlineMetricsSync(
-      style.fontFamily,
-      styleName(style),
-      segment,
-      style.fontSize
-    )
-    if (!metrics) return null
-
-    for (const glyph of metrics) {
-      glyphs.push({ commands: glyph.commands, x: cursorX, y: baseline })
-      cursorX += glyph.advance + style.letterSpacing
-    }
+    const placed = placeLetters(font, line.text.slice(index, end), width)
+    if (!placed) return null
+    glyphs.push(...placed.glyphs)
+    width = placed.width
     index = end
   }
-
-  return { glyphs, width: cursorX - xOffset }
+  return { glyphs, width }
 }
 
+/** How far an alignment pushes content into the room it leaves. */
+function alignedOffset(
+  align: SceneNode['textAlignHorizontal'] | SceneNode['textAlignVertical'],
+  room: number
+): number {
+  if (align === 'CENTER') return Math.max(0, room / 2)
+  return align === 'RIGHT' || align === 'BOTTOM' ? Math.max(0, room) : 0
+}
+
+/** A layer's text as outlines placed in its box, or null when its fonts cannot give them. */
 export function textNodeToOutlineLayout(
   textNode: SceneNode,
   interVersion: InterVersion = DEFAULT_INTER_VERSION
 ): TextOutlineLayout | null {
   const node = withFontFamilyKeys(textNode, interVersion)
-  if (!getTextOutlineSupport(node).supported) return null
+  if (unsupported(node)) return null
 
-  const lines = textLines(node)
-  const lineH = lineHeight(node)
-  const contentHeight = lines.length * lineH
-  const yOffset = verticalOffset(node, contentHeight)
-  const glyphs: TextOutlineGlyph[] = []
-  let maxWidth = 0
-
-  for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
-    const baseline = yOffset + lineIndex * lineH + lineH
-    const measured = lineGlyphs(node, lines[lineIndex], baseline, 0)
-    if (!measured) return null
-    const xOffset = lineOffsetX(node, measured.width)
-    maxWidth = Math.max(maxWidth, measured.width)
-    const placed =
-      xOffset === 0
-        ? measured.glyphs
-        : measured.glyphs.map((glyph) => ({ ...glyph, x: glyph.x + xOffset }))
-    glyphs.push(...placed)
+  const lineHeight = node.lineHeight ?? Math.ceil(node.fontSize * 1.2)
+  const lines = layoutLines(node, lineHeight)
+  const height = lines.length * lineHeight
+  const top = alignedOffset(node.textAlignVertical, node.height - height)
+  const layout: TextOutlineLayout = { glyphs: [], width: 0, height }
+  for (const [index, line] of lines.entries()) {
+    const placed = placeLine(node, line)
+    if (!placed) return null
+    const y = top + index * lineHeight + lineHeight
+    const left = alignedOffset(node.textAlignHorizontal, node.width - placed.width)
+    for (const { commands, x } of placed.glyphs) layout.glyphs.push({ commands, x: x + left, y })
+    layout.width = Math.max(layout.width, placed.width)
   }
-
-  return { glyphs, width: maxWidth, height: contentHeight }
+  return layout
 }

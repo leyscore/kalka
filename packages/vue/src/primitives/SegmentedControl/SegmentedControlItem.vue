@@ -1,62 +1,48 @@
 <script setup lang="ts">
 import { Primitive, RovingFocusItem, ToggleGroupItem } from 'reka-ui'
-import { computed } from 'vue'
+import { computed, mergeProps } from 'vue'
 
+import { buttonElement } from '#vue/internal/part-attrs'
 import { useSegmentedControl } from '#vue/primitives/SegmentedControl/context'
 import type {
   SegmentedControlItemProps,
+  SegmentedControlItemSlotProps,
   SegmentedControlItemSlots
 } from '#vue/primitives/SegmentedControl/types'
 
-const {
-  value,
-  disabled: disabledProp = false,
-  as = 'button',
-  asChild = false
-} = defineProps<SegmentedControlItemProps>()
+const { value, disabled, as = 'button', asChild } = defineProps<SegmentedControlItemProps>()
 defineSlots<SegmentedControlItemSlots>()
 defineOptions({ inheritAttrs: false })
 
-const ctx = useSegmentedControl()
-const disabled = computed(() => disabledProp || ctx.disabled.value)
-const selected = computed(() => ctx.selected(value))
-const slotProps = computed(() => ({
+const control = useSegmentedControl()
+const item = computed<SegmentedControlItemSlotProps>(() => ({
   value,
-  selected: selected.value,
-  disabled: disabled.value,
-  mode: ctx.mode.value
+  selected: control.selected(value),
+  disabled: disabled || control.disabled.value,
+  mode: control.mode.value
 }))
 
-function activate() {
-  if (!disabled.value) ctx.activate(value)
-}
+/** What an action item needs of its own; a toggle item gets the rest from its group. */
+const action = computed(() => ({
+  ...buttonElement({ as, asChild }),
+  disabled: item.value.disabled,
+  'data-slot': 'item',
+  'data-state': 'off',
+  onClick: () => item.value.disabled || control.activate(value)
+}))
 </script>
 
 <template>
-  <ToggleGroupItem
-    v-if="ctx.mode.value !== 'action'"
-    v-bind="$attrs"
-    :value="value"
-    :disabled="disabled"
-    :as="as"
-    :as-child="asChild"
-    data-slot="item"
-  >
-    <slot v-bind="slotProps" />
-  </ToggleGroupItem>
-
-  <RovingFocusItem v-else :focusable="!disabled" as-child>
-    <Primitive
-      v-bind="$attrs"
-      :as="as"
-      :as-child="asChild"
-      :type="!asChild && as === 'button' ? 'button' : undefined"
-      :disabled="disabled"
-      data-slot="item"
-      data-state="off"
-      @click="activate"
-    >
-      <slot v-bind="slotProps" />
+  <RovingFocusItem v-if="item.mode === 'action'" :focusable="!item.disabled" as-child>
+    <Primitive v-bind="mergeProps($attrs, action)">
+      <slot v-bind="item" />
     </Primitive>
   </RovingFocusItem>
+  <ToggleGroupItem
+    v-else
+    v-bind="{ ...$attrs, value, disabled: item.disabled, as, asChild }"
+    data-slot="item"
+  >
+    <slot v-bind="item" />
+  </ToggleGroupItem>
 </template>

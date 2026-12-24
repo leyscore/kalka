@@ -9,14 +9,14 @@ import {
   parseDeclarations,
   shifted,
   statesOrigin,
-  unplaced,
   UNSCROLLED,
   unscrolled,
-  wholePage,
   writeDeclarations
 } from './declarations'
+import { drawnChildren } from './drawn-children'
 import { fontStackRewriter } from './drawn-font'
 import { hiddenFaces } from './hidden-sheets'
+import { rootDeclarations } from './root'
 import type { Shots } from './shots'
 
 /** How the styles are written: inline on each element (Kalka) or as classes in a stylesheet. */
@@ -41,6 +41,8 @@ export const PROPERTIES = [
   'bottom',
   'left',
   'z-index',
+  'float',
+  'clear',
   'box-sizing',
   'width',
   'height',
@@ -76,20 +78,39 @@ export const PROPERTIES = [
   // The names `grid-column: hero` places by, and the direction the unplaced ones fill in.
   'grid-template-areas',
   'grid-auto-flow',
+  'grid-auto-columns',
+  'grid-auto-rows',
   'grid-column',
   'grid-row',
+  'column-count',
+  'column-width',
+  'column-rule',
+  'column-span',
   'overflow',
+  // How much room a scrollbar takes, and whether it shows.
+  'scrollbar-width',
+  'scrollbar-color',
   'color',
   'background-color',
   'background-image',
   'background-size',
   'background-position',
   'background-repeat',
+  'background-origin',
+  // With a clear text fill, what paints a gradient in the letters rather than behind them.
+  'background-clip',
+  '-webkit-text-fill-color',
+  'background-blend-mode',
   'border-top',
   'border-right',
   'border-bottom',
   'border-left',
   'border-radius',
+  'border-collapse',
+  'border-spacing',
+  'table-layout',
+  'outline',
+  'outline-offset',
   'box-shadow',
   'opacity',
   'visibility',
@@ -124,6 +145,7 @@ export const PROPERTIES = [
   'text-align',
   'text-transform',
   'text-decoration',
+  'text-shadow',
   'white-space',
   'text-wrap-mode',
   'text-wrap-style',
@@ -133,13 +155,16 @@ export const PROPERTIES = [
   'text-indent',
   'word-spacing',
   'text-overflow',
+  '-webkit-line-clamp',
+  'writing-mode',
+  'direction',
   'list-style-type',
   'vertical-align',
   'aspect-ratio'
 ] as const
 
 /** Inherited properties: written only where they change from the parent. */
-const INHERITED = new Set<string>([
+export const INHERITED = new Set<string>([
   'color',
   'font-family',
   'font-size',
@@ -164,11 +189,26 @@ const INHERITED = new Set<string>([
   'text-indent',
   'word-spacing',
   'list-style-type',
-  'visibility'
+  'visibility',
+  'border-collapse',
+  'border-spacing',
+  'text-shadow',
+  'writing-mode',
+  'direction',
+  'scrollbar-color'
 ])
 
+/** Lines around or between boxes: one drawn by neither the page nor the browser is left out. */
+const LINES = /^(?:border-(?:top|right|bottom|left)|outline|column-rule)$/
+const DRAWN_LINE = /(?:^| )(?:solid|dashed|dotted|double|groove|ridge|inset|outset|auto)(?: |$)/
+const NO_WIDTH = /(?:^| )0px(?: |$)/
+
+function drawsLine(value: string): boolean {
+  return DRAWN_LINE.test(value) && !NO_WIDTH.test(value)
+}
+
 // A `<source>` only offers its parent files to choose from: the copy keeps the one chosen.
-const DROPPED_TAGS = new Set([
+export const DROPPED_TAGS = new Set([
   'SCRIPT',
   'NOSCRIPT',
   'STYLE',
@@ -210,6 +250,16 @@ class BrowserDefaults {
     this.frame.style.cssText =
       'position: fixed; width: 0; height: 0; border: 0; visibility: hidden; pointer-events: none'
     document.documentElement.append(this.frame)
+    // An empty frame is in quirks mode, where fields and tables have other defaults than on a page.
+    try {
+      const inside = this.frame.contentDocument
+      inside?.open()
+      inside?.write('<!doctype html><body></body>')
+      inside?.close()
+    } catch (error) {
+      // A page may refuse any markup written by a script (Trusted Types).
+      console.warn('Kalka Snapshot reads the browser defaults in quirks mode.', error)
+    }
   }
 
   of(tag: string): Map<string, string> {
@@ -319,10 +369,18 @@ interface Baseline {
   plainMarked: Map<string, string>
 }
 
+/** Letters are filled with the text's color, unless the page or a parent says otherwise. */
+function fillFollowsColor({ style, parent }: Baseline): boolean {
+  const follows = (of: CSSStyleDeclaration) =>
+    of.getPropertyValue('-webkit-text-fill-color') === of.color
+  return follows(style) && (!parent || follows(parent))
+}
+
 /** Whether a property's value is what the pasted element would get without being told. */
 function given(property: string, value: string, base: Baseline): boolean {
   // Its default is the middle of each box, so the tag's own value says nothing about this one.
   if (property === 'transform-origin') return !transformed(base.style)
+  if (property === '-webkit-text-fill-color') return fillFollowsColor(base)
   if (INHERITED.has(property)) {
     const tagSetsIt =
       base.own.get(property) !== base.plain.get(property) ||
@@ -330,13 +388,16 @@ function given(property: string, value: string, base: Baseline): boolean {
     return !!base.parent && !tagSetsIt && base.parent.getPropertyValue(property) === value
   }
   if (property === 'display') return false
-  if (base.own.get(property) === value) return true
-  // A border drawn by neither: only its color, which follows the text, differs.
-  return (
-    property.startsWith('border-') &&
-    value.includes(' none') &&
-    !!base.own.get(property)?.includes(' none')
-  )
+  // An empty box reads as 0px: one the page makes that size with content in it is not the same.
+  if (property === 'width' || property === 'height') return value === 'auto'
+  // What a flex or grid item has when nothing is said; elsewhere it reads as 0px.
+  if ((property === 'min-width' || property === 'min-height') && value === 'auto') return true
+  const own = base.own.get(property) ?? ''
+  // The browser gives a paragraph or a heading margins that follow the size of its text.
+  if (property.startsWith('margin-') && Number.parseFloat(own) !== 0)
+    return own === value && base.own.get('font-size') === base.style.fontSize
+  if (own === value) return true
+  return LINES.test(property) && !drawsLine(value) && !drawsLine(own)
 }
 
 function declarations(
@@ -370,7 +431,7 @@ export function pseudoText(content: string): string | null {
   return contentText(content)
 }
 
-function absolute(url: string): string {
+export function absolute(url: string): string {
   try {
     return new URL(url, document.baseURI).href
   } catch {
@@ -429,9 +490,11 @@ function movedAway(element: Element, home: Home | null): boolean {
  * left out of where it went and written back where it was, hidden, so every copy keeps the same
  * elements in the same order.
  */
-function nodesInPlace(source: Element, live: NodeListOf<ChildNode>, home: Home | null): Node[] {
-  if (!home) return [...live]
-  const nodes: Node[] = [...live].filter(
+function nodesInPlace(source: Element, home: Home | null): Node[] {
+  const drawn = drawnChildren(source)
+  // The page moves what it wrote itself, not what a component draws.
+  if (!home || source.shadowRoot || source instanceof HTMLSlotElement) return drawn
+  const nodes = drawn.filter(
     (node) => !(node instanceof Element) || (home.parent.get(node) ?? source) === source
   )
   return backInPlace(nodes, home.children.get(source) ?? [])
@@ -470,16 +533,15 @@ function pseudo(
   return span
 }
 
+const PLACEHOLDER_STYLE =
+  'display: flex; align-items: center; justify-content: center; background-color: #E4E6EE; color: #4A4F63; font-size: 12px'
+
 /** A stand-in that keeps the place and size of a part that cannot come along. */
 function placeholder(source: Element, label: string, walk: Walk): Element {
   const box = source.getBoundingClientRect()
   const div = document.createElement('div')
   div.textContent = label
-  applyStyle(
-    div,
-    `width: ${box.width}px; height: ${box.height}px; display: flex; align-items: center; justify-content: center; background-color: #E4E6EE; color: #4A4F63; font-size: 12px`,
-    walk
-  )
+  applyStyle(div, `width: ${box.width}px; height: ${box.height}px; ${PLACEHOLDER_STYLE}`, walk)
   walk.replaced++
   walk.layers++
   return div
@@ -508,10 +570,54 @@ function copyReplaced(
   }
 }
 
+/**
+ * What stands for a part that cannot come along with its own markup, at the size it has on the
+ * page; null for the others.
+ */
+export function copyReplacement(source: Element, shots?: Shots): Element | null {
+  const isMedia =
+    source instanceof HTMLIFrameElement ||
+    source instanceof HTMLVideoElement ||
+    source instanceof HTMLCanvasElement
+  if (!isMedia) return null
+  const { width, height } = getComputedStyle(source)
+  const size = `width: ${width}; height: ${height}`
+  const picture = pictureOf(source, shots)
+  if (picture) {
+    const image = document.createElement('img')
+    image.src = picture
+    image.style.cssText = `${size}; object-fit: ${getComputedStyle(source).objectFit}`
+    image.className = source.className
+    return image
+  }
+  const div = document.createElement('div')
+  div.className = source.className
+  div.textContent = source instanceof HTMLIFrameElement ? absolute(source.src) : 'Video'
+  div.style.cssText = `${size}; ${PLACEHOLDER_STYLE}`
+  return div
+}
+
+/** The picture a video or a canvas shows; null where there is none, or the page may not read it. */
+function pictureOf(source: Element, shots?: Shots): string | null {
+  if (source instanceof HTMLVideoElement) return source.poster ? absolute(source.poster) : null
+  if (!(source instanceof HTMLCanvasElement)) return null
+  try {
+    return shots?.canvases.get(source) ?? source.toDataURL('image/png')
+  } catch {
+    return null
+  }
+}
+
+/**
+ * What only means something on the page: names for its styles and scripts, which may also hold
+ * what the site keeps about the visit, and the focus a field would take in the copy.
+ */
+const PAGE_ATTRIBUTE = /^(?:on.*|data-.*|id|class|style|autofocus)$/
+
 /** Keeps only attributes that mean something outside the page: no handlers, ids or page styles. */
 function copyAttributes(copy: Element, source: Element, walk: Walk): void {
   for (const name of copy.getAttributeNames()) {
-    if (name.startsWith('on') || name === 'id' || name === 'class' || name === 'style') {
+    if (PAGE_ATTRIBUTE.test(name)) {
       copy.removeAttribute(name)
     }
   }
@@ -524,7 +630,8 @@ function copyAttributes(copy: Element, source: Element, walk: Walk): void {
     copy.href = source.href
   }
   if (copy instanceof HTMLInputElement && source instanceof HTMLInputElement) {
-    copy.setAttribute('value', source.value)
+    if (source.type === 'password') copy.removeAttribute('value')
+    else copy.setAttribute('value', source.value)
   }
   // A layer keeps the page's name for it: Kalka names layers after their classes.
   if (walk.format === 'kalka' && source.classList.length > 0) {
@@ -538,6 +645,7 @@ function copyAttributes(copy: Element, source: Element, walk: Walk): void {
  * with `translate(-50%)` its place only with its transform.
  */
 const SVG_PLACEMENT: readonly string[] = [
+  'display',
   'position',
   'top',
   'right',
@@ -611,7 +719,7 @@ export function svgReferences(markup: string): string[] {
  * `<use href="#icon">` from a sprite the page keeps in another `<svg>`, or a gradient or clip
  * defined there. Without them, the copy draws nothing where the page drew the icon.
  */
-function bringReferences(copy: Element): void {
+export function bringReferences(copy: Element): void {
   const defs = document.createElementNS(SVG_NAMESPACE, 'defs')
   const pending = svgReferences(copy.outerHTML)
   const brought = new Set<string>()
@@ -655,6 +763,35 @@ function paintSVG(source: Element, copy: Element): void {
   })
 }
 
+/** Where a button's text stands, as the main axis of a flex row says it. */
+const TEXT_ON_AXIS: Record<string, string> = { left: 'flex-start', right: 'flex-end' }
+
+/**
+ * The browser centres a button's content; the copy says so, as layers do not. A button in a line
+ * of text stays in it. One that mixes words and other elements keeps the browser's own layout: as
+ * flex items they would lose the spaces between them.
+ */
+function centredButton(source: Element, style: CSSStyleDeclaration, declared: string): string {
+  if (/flex|grid/.test(style.display)) return declared
+  const parts = [...source.childNodes].filter(
+    (node) =>
+      node instanceof Element || (node.nodeType === Node.TEXT_NODE && node.nodeValue?.trim())
+  )
+  if (parts.length > 1) return declared
+  const written = parseDeclarations(declared)
+  written.set('display', style.display.startsWith('inline') ? 'inline-flex' : 'flex')
+  written.set('align-items', 'center')
+  written.set('justify-content', TEXT_ON_AXIS[style.textAlign] ?? 'center')
+  return writeDeclarations(written)
+}
+
+/** A page may take a scrollbar away with a rule only WebKit and Chrome read. */
+function withoutHiddenScrollbar(source: Element, style: CSSStyleDeclaration, declared: string) {
+  if (!/auto|scroll/.test(style.overflow) || style.scrollbarWidth !== 'auto') return declared
+  if (getComputedStyle(source, '::-webkit-scrollbar').display !== 'none') return declared
+  return `${declared}; scrollbar-width: none`
+}
+
 /** The styles written on an element's copy. */
 function elementStyle(
   source: Element,
@@ -671,13 +808,9 @@ function elementStyle(
   const key = source.localName === 'a' && source.hasAttribute('href') ? 'a[href]' : source.localName
   const own = SIZED.has(tag) || empty || placed
   const fixed = own ? { width: true, height: true } : explicitSize(source)
-  const declared = declarations(style, parent, key, defaults, fixed)
-  // The browser centres a button's content; the copy says so, as layers do not.
-  const centred =
-    tag === 'BUTTON' && !style.display.includes('flex') && !style.display.includes('grid')
-  return centred
-    ? `${declared}; display: flex; align-items: center; justify-content: center`
-    : declared
+  const stated = declarations(style, parent, key, defaults, fixed)
+  const declared = withoutHiddenScrollbar(source, style, stated)
+  return tag === 'BUTTON' ? centredButton(source, style, declared) : declared
 }
 
 /** The families an element's font stack names; the page may draw with any it loaded. */
@@ -693,7 +826,7 @@ const SVG_NAMESPACE = 'http://www.w3.org/2000/svg'
 /** An element's children copied in its place, for a box the page does not draw. */
 function copyChildren(source: Element, parent: CSSStyleDeclaration | null, walk: Walk): Node {
   const fragment = document.createDocumentFragment()
-  for (const child of nodesInPlace(source, source.childNodes, walk.home)) {
+  for (const child of nodesInPlace(source, walk.home)) {
     const copied = copyNode(child, parent, walk)
     if (copied) fragment.append(copied)
   }
@@ -803,7 +936,7 @@ function copyPicture(
   return { copy, declared: finalDeclarations(writeDeclarations(box)) }
 }
 
-/** A copy's content: its pseudo-elements, and its children or its shadow root's. */
+/** A copy's content: its pseudo-elements, and what the page draws between them. */
 function fillChildren(
   copy: Element,
   source: Element,
@@ -812,8 +945,7 @@ function fillChildren(
 ): void {
   const before = pseudo(source, '::before', style, walk)
   if (before) copy.append(before)
-  const children = source.shadowRoot ? source.shadowRoot.childNodes : source.childNodes
-  for (const child of nodesInPlace(source, children, walk.home)) {
+  for (const child of nodesInPlace(source, walk.home)) {
     const copied = copyNode(child, style, walk)
     if (copied) copy.append(copied)
   }
@@ -848,7 +980,7 @@ export function webFontLink(href: string | null): string | null {
  * the web font stylesheets whose rules the page cannot read, such as Google Fonts': without them
  * Kalka measures the text in a fallback font and wraps it where the page does not.
  */
-function fontFaces(used: Set<string>): { faces: string[]; links: string[] } {
+export function fontFaces(used: Set<string>): { faces: string[]; links: string[] } {
   // A stack may spell a family unlike its rule does: CSS matches them whatever the case.
   const families = new Set([...used].map((family) => family.toLowerCase()))
   const faces = new Set<string>()
@@ -885,44 +1017,6 @@ function fontFaces(used: Set<string>): { faces: string[]; links: string[] } {
     }
   }
   return { faces: [...faces], links: [...links] }
-}
-
-const TRANSPARENT_COLORS = new Set(['rgba(0, 0, 0, 0)', 'transparent'])
-
-/** The red, green, blue and alpha of a computed `rgb()` or `rgba()` color. */
-function channels(color: string): [number, number, number, number] | null {
-  const parts = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)/.exec(color)
-  if (!parts) return null
-  return [
-    Number(parts[1]),
-    Number(parts[2]),
-    Number(parts[3]),
-    parts[4] === undefined ? 1 : Number(parts[4])
-  ]
-}
-
-/**
- * The color an element shows on the page: its own background over what is behind it. A copy
- * pasted elsewhere loses what was behind, so a translucent root keeps the color it looked.
- */
-function shownBackground(own: string, behind: string | null): string | null {
-  if (TRANSPARENT_COLORS.has(own)) return behind
-  const top = channels(own)
-  const under = behind ? channels(behind) : null
-  if (!top || !under || top[3] >= 1) return null
-  const mix = (index: number) =>
-    Math.round((top[index] ?? 0) * top[3] + (under[index] ?? 0) * (1 - top[3]))
-  return `#${[mix(0), mix(1), mix(2)].map((part) => part.toString(16).padStart(2, '0')).join('')}`
-}
-
-/** The colour behind an element: the first ancestor's background that is not transparent. */
-function pageBackground(element: Element): string {
-  for (let node = element.parentElement; node; node = node.parentElement) {
-    const color = getComputedStyle(node).backgroundColor
-    if (!TRANSPARENT_COLORS.has(color)) return color
-  }
-  // A page that paints no background shows the browser's white.
-  return '#FFFFFF'
 }
 
 /** What a copy can take besides the markup. */
@@ -968,40 +1062,15 @@ export function captureElement(
   }
   // The root is copied without a parent, so it carries every inherited text style it had.
   const copy = copyNode(element, null, walk)
-  const box = element.getBoundingClientRect()
   const container = document.createElement('div')
   if (copy instanceof Element) {
-    // The copy keeps the width it had on the page, without the margins around it.
-    // A transparent root shows what was behind it on the page, so the copy keeps that colour.
-    const background = getComputedStyle(element).backgroundColor
-    const behind = shownBackground(background, pageBackground(element))
-    const extra = ['box-sizing: border-box', `width: ${Math.round(box.width)}px`, 'margin: 0']
-    if (behind) extra.push(`background-color: ${behind}`)
-    extra.push(...unplaced(getComputedStyle(element).position))
     const root = pageRoot(element.localName)
-    if (root) {
-      const own = getComputedStyle(element)
-      extra.push(
-        ...wholePage(
-          {
-            width: document.documentElement.clientWidth,
-            height: document.documentElement.scrollHeight
-          },
-          { left: box.left + scrollX, right: box.right + scrollX },
-          { left: Number.parseFloat(own.paddingLeft), right: Number.parseFloat(own.paddingRight) }
-        )
-      )
-    }
-    // What the page drew behind it, from the screen, under the element's own background.
-    if (shots?.backdrop) {
-      const own = getComputedStyle(element).backgroundImage
-      const layers = [...(own && own !== 'none' ? [own] : []), `url("${shots.backdrop}")`]
-      extra.push(
-        `background-image: ${layers.join(', ')}`,
-        `background-size: ${layers.map((_, index) => (index === layers.length - 1 ? '100% 100%' : 'auto')).join(', ')}`
-      )
-      walk.images++
-    }
+    const extra = rootDeclarations(element, {
+      wholePage: root,
+      tall: explicitSize(element).height,
+      backdrop: shots?.backdrop ?? null
+    })
+    if (shots?.backdrop) walk.images++
     if (format === 'kalka') {
       const written = copy.getAttribute('style')
       const own = written && root ? unscrolled(written) : written

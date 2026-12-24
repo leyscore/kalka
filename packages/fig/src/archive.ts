@@ -1,263 +1,204 @@
 import { unzipSync, zipSync, type Unzipped, type Zippable } from 'fflate'
-import * as v from 'valibot'
 
-import type { FigPageManifestEntry } from '@kalka/kiwi/fig'
 import type { NodeChange } from '@kalka/kiwi/fig/codec'
 import { buildFigKiwi, parseFigKiwiChunks } from '@kalka/kiwi/fig/container'
-import { decodeFigKiwiCanvas, parseFigKiwiContainer } from '@kalka/kiwi/fig/parse'
-import type { HeaderFields } from '@kalka/kiwi/schema-runtime'
-import type { Color, Rect, Size } from '@kalka/scene-graph/primitives'
+import {
+  decodeFigKiwiCanvas,
+  type FigKiwiDecodeOptions,
+  type FigKiwiPayload,
+  type FigRecordBytes,
+  parseFigKiwiContainer
+} from '@kalka/kiwi/fig/parse'
 
+import { renamedMetaJSON } from './archive-meta'
+import { canvasWithFigmaBlurs, FIG_CANVAS_COMMENT } from './older-blurs'
 import { hasPNGSignature } from './thumbnail'
+import {
+  decodeWrittenPages,
+  encodeWrittenPages,
+  WRITTEN_PAGES_FILE,
+  type WrittenPage
+} from './written-pages'
+
+/** Where an archive keeps files of Kalka's own, such as a document's fonts; Figma ignores them. */
+export const KALKA_ARCHIVE_PREFIX = 'kalka/'
+
+/**
+ * Where an archive keeps images, and the clips of video paints when a local copy carries them.
+ * Figma names both by the SHA-1 of their bytes.
+ */
+const MEDIA_FOLDERS = ['images/', 'videos/']
+
+const CANVAS_NAMES = ['canvas.fig', 'canvas']
+const THUMBNAIL_NAME = 'thumbnail.png'
+const META_NAME = 'meta.json'
+
+type NamedFile = [name: string, data: Uint8Array]
+
+/** What an archive holds beside its canvas. */
+interface FigArchiveResources {
+  /** Images and video clips by name. */
+  images: NamedFile[]
+  /** Files under `kalka/`, by their path below it, such as `fonts/fonts.json`. */
+  kalkaFiles: NamedFile[]
+  thumbnailPNG: Uint8Array | null
+  metaJSON: string | null
+}
+
+/** The pages written as HTML whose code an archive has, when it still goes with its records. */
+interface KeptCode {
+  writtenPages: WrittenPage[]
+}
+
+export interface FigParseResult extends FigArchiveResources, KeptCode {
+  nodeChanges: NodeChange[]
+  blobs: Uint8Array[]
+  figKiwiVersion: number
+  /** The schema the file came with, still compressed, to save it again under the same one. */
+  figSchemaDeflated: Uint8Array
+  /** The records as bytes, when they were decoded as headers through the engine. */
+  records?: FigRecordBytes
+}
+
+/** An opened `.fig` whose message is left undecoded, for a save that copies most of it. */
+export type FigArchiveParts = FigArchiveResources &
+  KeptCode &
+  Omit<FigKiwiPayload, 'version'> & {
+    figKiwiVersion: number
+  }
 
 export interface FigImageEntry {
   name: string
   data: Uint8Array
 }
 
+/** What a `.fig` file is made of: an encoded message with its schema, and what goes beside it. */
 export interface WriteFigArchiveInput {
-  schemaDeflated: Uint8Array
   kiwiData: Uint8Array
-  thumbnailPNG: Uint8Array
-  metaJSON: string
-  images?: FigImageEntry[]
+  schemaDeflated: Uint8Array
   figKiwiVersion?: number
+  images?: FigImageEntry[]
+  metaJSON: string
+  thumbnailPNG: Uint8Array
+  /** The code of the pages written as HTML. */
+  writtenPages?: WrittenPage[]
 }
 
-/** Where an archive keeps files of Kalka's own, such as a document's fonts; Figma ignores them. */
-export const KALKA_ARCHIVE_PREFIX = 'kalka/'
-
-export interface FigParseResult {
-  nodeChanges: NodeChange[]
-  blobs: Uint8Array[]
-  images: Array<[string, Uint8Array]>
-  /** Files under `kalka/`, by their path below it, such as `fonts/fonts.json`. */
-  kalkaFiles: Array<[string, Uint8Array]>
-  figKiwiVersion: number
-  /** Deflated Kiwi schema bytes from the original file, retained for round-trip fidelity. */
-  figSchemaDeflated: Uint8Array
-  thumbnailPNG: Uint8Array | null
-  metaJSON: string | null
+/** The files directly or further below one of `folders`, by their path below it. */
+function filesBelow(files: Unzipped, folders: readonly string[]): NamedFile[] {
+  const found: NamedFile[] = []
+  for (const [path, data] of Object.entries(files)) {
+    const folder = folders.find((prefix) => path.startsWith(prefix) && path !== prefix)
+    if (folder) found.push([path.slice(folder.length), data])
+  }
+  return found
 }
 
-function isLikelyAsset(name: string): boolean {
-  const lower = name.toLowerCase()
-  return (
-    lower.startsWith(KALKA_ARCHIVE_PREFIX) ||
-    lower.endsWith('.png') ||
-    lower.endsWith('.jpg') ||
-    lower.endsWith('.json')
-  )
+function fileNamed(files: Unzipped, name: string): Uint8Array | null {
+  return Object.hasOwn(files, name) ? files[name] : null
 }
 
-/** An archive's entries under `kalka/`, by their path below it. */
-function kalkaEntries(archive: Unzipped): Array<[string, Uint8Array]> {
-  return Object.entries(archive)
-    .filter(([name]) => name.startsWith(KALKA_ARCHIVE_PREFIX) && !name.endsWith('/'))
-    .map(([name, data]) => [name.slice(KALKA_ARCHIVE_PREFIX.length), data])
+function resourcesOf(files: Unzipped): FigArchiveResources {
+  const meta = fileNamed(files, META_NAME)
+  return {
+    images: filesBelow(files, MEDIA_FOLDERS),
+    kalkaFiles: filesBelow(files, [KALKA_ARCHIVE_PREFIX]).filter(([path]) => !path.endsWith('/')),
+    thumbnailPNG: fileNamed(files, THUMBNAIL_NAME),
+    metaJSON: meta && new TextDecoder().decode(meta)
+  }
 }
 
-function findCanvasData(entries: Partial<Record<string, Uint8Array>>): Uint8Array | null {
-  const canonical = entries['canvas.fig'] ?? entries.canvas
-  if (canonical) return canonical
-
+/** The canvas of an archive that gives it another name: its largest file of no known kind. */
+function unnamedCanvas(files: Unzipped): Uint8Array {
   let largest: Uint8Array | null = null
-  for (const [name, data] of Object.entries(entries)) {
-    if (!data || isLikelyAsset(name)) continue
+  for (const [path, data] of Object.entries(files)) {
+    const name = path.toLowerCase()
+    if (name.startsWith(KALKA_ARCHIVE_PREFIX) || /\.(?:png|jpg|json)$/.test(name)) continue
     if (!largest || data.byteLength > largest.byteLength) largest = data
   }
-  return largest
-}
-
-function isCanonicalCanvasEntry(name: string): boolean {
-  return name === 'canvas.fig' || name === 'canvas'
-}
-
-function parseRawFigKiwi(
-  bytes: Uint8Array,
-  onPages?: (pages: FigPageManifestEntry[]) => void,
-  headers?: HeaderFields
-): FigParseResult | null {
-  const chunks = parseFigKiwiChunks(bytes)
-  if (!chunks) return null
-
-  const decoded = decodeFigKiwiCanvas(bytes, onPages, headers)
-  const thumbnailPNG = chunks.slice(2).find(hasPNGSignature) ?? null
-  return { ...decoded, images: [], kalkaFiles: [], thumbnailPNG, metaJSON: null }
+  if (largest) return largest
+  throw new Error(`No canvas data found in .fig file. Entries: ${Object.keys(files).join(', ')}`)
 }
 
 /**
- * Parse a complete zipped or legacy raw `.fig` file into its protocol payload and resources.
- * Records decoded as `headers` keep only the named fields; `decodeWhole` reads one in full.
+ * A `.fig` file's canvas, and the rest of it once asked for: a reader decodes the canvas before
+ * the images are unzipped. Files older than the archive are the canvas alone, followed by their
+ * thumbnail.
  */
-export function parseFigBuffer(
-  buffer: ArrayBuffer,
-  onPages?: (pages: FigPageManifestEntry[]) => void,
-  headers?: HeaderFields
-): FigParseResult {
-  const bytes = new Uint8Array(buffer)
-  const raw = parseRawFigKiwi(bytes, onPages, headers)
-  if (raw) return raw
-
-  const canvasArchive = unzipSync(bytes, { filter: ({ name }) => isCanonicalCanvasEntry(name) })
-  let canvasData = findCanvasData(canvasArchive)
-  let archive: Unzipped
-  let decoded: ReturnType<typeof decodeFigKiwiCanvas>
-  if (canvasData) {
-    decoded = decodeFigKiwiCanvas(canvasData, onPages, headers)
-    archive = unzipSync(bytes, { filter: ({ name }) => !isCanonicalCanvasEntry(name) })
-  } else {
-    archive = unzipSync(bytes)
-    canvasData = findCanvasData(archive)
-    if (!canvasData) {
-      throw new Error(
-        `No canvas data found in .fig file. Entries: ${Object.keys(archive).join(', ')}`
-      )
-    }
-    decoded = decodeFigKiwiCanvas(canvasData, onPages, headers)
-  }
-
-  const metaBytes = archive['meta.json']
-  const images = mediaEntries(archive)
-
-  return {
-    ...decoded,
-    images,
-    kalkaFiles: kalkaEntries(archive),
-    thumbnailPNG: archive['thumbnail.png'] ?? null,
-    metaJSON: Object.hasOwn(archive, 'meta.json') ? new TextDecoder().decode(metaBytes) : null
-  }
-}
-
-/**
- * The images an archive holds by name, and the clips of video paints: Figma names both by the
- * SHA-1 of their bytes, and a local copy that carries video bytes keeps them under `videos/`.
- */
-function mediaEntries(archive: Unzipped): Array<[string, Uint8Array]> {
-  return Object.entries(archive).flatMap(([name, data]): Array<[string, Uint8Array]> => {
-    const folder = ['images/', 'videos/'].find((prefix) => name.startsWith(prefix))
-    return folder && name !== folder ? [[name.slice(folder.length), data]] : []
-  })
-}
-
-/** A `.fig` file's parts with its Kiwi message still encoded, for copying records as bytes. */
-export interface FigArchiveParts {
-  schemaDeflated: Uint8Array
-  /** The inflated Kiwi message. */
-  dataRaw: Uint8Array
-  figKiwiVersion: number
-  images: Array<[string, Uint8Array]>
-  thumbnailPNG: Uint8Array | null
-  metaJSON: string | null
-}
-
-function canvasParts(canvasData: Uint8Array) {
-  const payload = parseFigKiwiContainer(canvasData)
-  if (!payload) throw new Error('Invalid fig-kiwi container')
-  return {
-    schemaDeflated: payload.schemaDeflated,
-    dataRaw: payload.dataRaw,
-    figKiwiVersion: payload.version
-  }
-}
-
-export function readFigArchiveParts(buffer: ArrayBuffer): FigArchiveParts {
-  const bytes = new Uint8Array(buffer)
+function openFigFile(bytes: Uint8Array): {
+  canvas: Uint8Array
+  resources: () => FigArchiveResources
+} {
   const chunks = parseFigKiwiChunks(bytes)
   if (chunks) {
     const thumbnailPNG = chunks.slice(2).find(hasPNGSignature) ?? null
-    return { ...canvasParts(bytes), images: [], thumbnailPNG, metaJSON: null }
+    return { canvas: bytes, resources: () => ({ ...resourcesOf({}), thumbnailPNG }) }
   }
-  const canvasArchive = unzipSync(bytes, { filter: ({ name }) => isCanonicalCanvasEntry(name) })
-  const canonical = findCanvasData(canvasArchive)
-  const archive = unzipSync(
-    bytes,
-    canonical ? { filter: ({ name }) => !isCanonicalCanvasEntry(name) } : undefined
-  )
-  const canvasData = canonical ?? findCanvasData(archive)
-  if (!canvasData)
-    throw new Error(
-      `No canvas data found in .fig file. Entries: ${Object.keys(archive).join(', ')}`
-    )
-  const images = mediaEntries(archive)
-  return {
-    ...canvasParts(canvasData),
-    images,
-    thumbnailPNG: archive['thumbnail.png'] ?? null,
-    metaJSON: Object.hasOwn(archive, 'meta.json')
-      ? new TextDecoder().decode(archive['meta.json'])
-      : null
+
+  const isCanvas = ({ name }: { name: string }) => CANVAS_NAMES.includes(name)
+  const named = unzipSync(bytes, { filter: isCanvas })
+  for (const name of CANVAS_NAMES) {
+    const canvas = fileNamed(named, name)
+    if (!canvas) continue
+    const resources = () => resourcesOf(unzipSync(bytes, { filter: (file) => !isCanvas(file) }))
+    return { canvas: canvasWithFigmaBlurs(bytes, canvas), resources }
   }
+
+  const files = unzipSync(bytes)
+  return { canvas: unnamedCanvas(files), resources: () => resourcesOf(files) }
 }
 
-/** What an archive's `meta.json` records about the file and its `thumbnail.png`. */
-export interface FigArchiveMeta {
-  fileName: string
-  /** The background of the page the thumbnail shows. */
-  backgroundColor: Color
-  /** The thumbnail's size in pixels. */
-  thumbnailSize: Size
-  /** The page-space rectangle the thumbnail shows. */
-  renderCoordinates: Rect
-  exportedAt: Date
+function writtenPagesIn(
+  { kalkaFiles }: FigArchiveResources,
+  records: () => Uint8Array | undefined
+): WrittenPage[] {
+  return decodeWrittenPages(new Map(kalkaFiles).get(WRITTEN_PAGES_FILE), records)
 }
 
-/** The `meta.json` Figma's "Save local copy…" writes: these keys, and only these. */
-export const FigArchiveMetaSchema = v.strictObject({
-  client_meta: v.strictObject({
-    background_color: v.strictObject({
-      r: v.number(),
-      g: v.number(),
-      b: v.number(),
-      a: v.number()
-    }),
-    thumbnail_size: v.strictObject({ width: v.number(), height: v.number() }),
-    render_coordinates: v.strictObject({
-      x: v.number(),
-      y: v.number(),
-      width: v.number(),
-      height: v.number()
-    })
-  }),
-  file_name: v.string(),
-  developer_related_links: v.array(v.unknown()),
-  exported_at: v.pipe(v.string(), v.isoTimestamp())
-})
-
-export type FigArchiveMetaJSON = v.InferOutput<typeof FigArchiveMetaSchema>
+/** The files an archive keeps for the code of these pages: none without any. */
+export function writtenPagesEntries(
+  records: Uint8Array,
+  pages: readonly WrittenPage[] = []
+): FigImageEntry[] {
+  if (pages.length === 0) return []
+  const name = `${KALKA_ARCHIVE_PREFIX}${WRITTEN_PAGES_FILE}`
+  return [{ name, data: encodeWrittenPages(records, pages) }]
+}
 
 /**
- * The `meta.json` Figma's "Save local copy…" writes, in its key order. Colour channels are
- * rounded to the 32-bit floats the canvas records store, so they read as Figma's do.
+ * Opens a `.fig`, whether a zip or the bare canvas older files are. The types in `headers` come
+ * with only the fields it lists, until `decodeWhole` is asked for the rest.
  */
-export function figArchiveMetaJSON(meta: FigArchiveMeta): string {
-  const { r, g, b, a } = meta.backgroundColor
-  const { x, y, width, height } = meta.renderCoordinates
-  const json: FigArchiveMetaJSON = {
-    client_meta: {
-      background_color: {
-        r: Math.fround(r),
-        g: Math.fround(g),
-        b: Math.fround(b),
-        a: Math.fround(a)
-      },
-      thumbnail_size: { width: meta.thumbnailSize.width, height: meta.thumbnailSize.height },
-      render_coordinates: { x, y, width, height }
-    },
-    file_name: meta.fileName,
-    developer_related_links: [],
-    exported_at: meta.exportedAt.toISOString()
-  }
-  return JSON.stringify(json)
+export function parseFigBuffer(
+  buffer: ArrayBuffer,
+  options?: FigKiwiDecodeOptions
+): FigParseResult {
+  const file = openFigFile(new Uint8Array(buffer))
+  const decoded = decodeFigKiwiCanvas(file.canvas, options)
+  const resources = file.resources()
+  const records = () => parseFigKiwiContainer(file.canvas)?.dataRaw
+  return { ...decoded, ...resources, writtenPages: writtenPagesIn(resources, records) }
 }
 
-/** Decode an archive's `meta.json`, failing on malformed JSON and on a shape Figma does not write. */
-export function readFigArchiveMeta(text: string) {
-  return v.safeParse(v.pipe(v.string(), v.parseJson(), FigArchiveMetaSchema), text)
+export function readFigArchiveParts(buffer: ArrayBuffer): FigArchiveParts {
+  const file = openFigFile(new Uint8Array(buffer))
+  const container = parseFigKiwiContainer(file.canvas)
+  if (!container) throw new Error('Invalid fig-kiwi container')
+  const { schemaDeflated, dataRaw, version: figKiwiVersion } = container
+  const resources = file.resources()
+  const writtenPages = writtenPagesIn(resources, () => dataRaw)
+  return { schemaDeflated, dataRaw, figKiwiVersion, ...resources, writtenPages }
 }
 
-/** Any `meta.json` object, its keys in the order they were written. */
-const StoredMetaSchema = v.pipe(v.string(), v.parseJson(), v.record(v.string(), v.unknown()))
+/** A canvas as an archive stores it, with the comment that tells how strong its blurs are. */
+function storedCanvas(data: Uint8Array): Zippable[string] {
+  return [data, { level: 0, comment: FIG_CANVAS_COMMENT }]
+}
+
+/** Entries that are stored as they are: pictures are compressed already. */
+function stored(data: Uint8Array): Zippable[string] {
+  return [data, { level: 0 }]
+}
 
 /**
  * The archive with its `meta.json` recording `fileName`, every other entry's bytes and every
@@ -266,48 +207,29 @@ const StoredMetaSchema = v.pipe(v.string(), v.parseJson(), v.record(v.string(), 
  */
 export function renameFigArchive(bytes: Uint8Array, fileName: string): Uint8Array | null {
   if (parseFigKiwiChunks(bytes)) return null
-  const stored = unzipSync(bytes, { filter: ({ name }) => name === 'meta.json' })
-  if (!Object.hasOwn(stored, 'meta.json')) return null
-  const meta = v.safeParse(StoredMetaSchema, new TextDecoder().decode(stored['meta.json']))
-  if (!meta.success || typeof meta.output.file_name !== 'string') return null
-  if (meta.output.file_name === fileName) return bytes
-  const renamed: Zippable = {}
-  for (const [name, data] of Object.entries(unzipSync(bytes))) {
-    renamed[name] =
-      name === 'meta.json'
-        ? new TextEncoder().encode(JSON.stringify({ ...meta.output, file_name: fileName }))
-        : [data, { level: 0 }]
-  }
-  return zipSync(renamed)
-}
+  const { metaJSON } = resourcesOf(unzipSync(bytes, { filter: ({ name }) => name === META_NAME }))
+  const renamed = metaJSON === null ? null : renamedMetaJSON(metaJSON, fileName)
+  if (renamed === null) return null
+  if (renamed === metaJSON) return bytes
 
-/** Assemble a complete zipped `.fig` archive from an encoded Kiwi message and resources. */
-export function writeFigArchive(input: WriteFigArchiveInput): Uint8Array {
-  const canvasData = buildFigKiwi(input.schemaDeflated, input.kiwiData, input.figKiwiVersion)
-  const entries: Zippable = {
-    'canvas.fig': [canvasData, { level: 0 }],
-    'thumbnail.png': [input.thumbnailPNG, { level: 0 }],
-    'meta.json': new TextEncoder().encode(input.metaJSON)
-  }
-  for (const image of input.images ?? []) entries[image.name] = [image.data, { level: 0 }]
+  const entries: Zippable = {}
+  for (const [name, data] of Object.entries(unzipSync(bytes))) entries[name] = stored(data)
+  for (const name of CANVAS_NAMES)
+    if (name in entries) entries[name] = storedCanvas(openFigFile(bytes).canvas)
+  entries[META_NAME] = new TextEncoder().encode(renamed)
   return zipSync(entries)
 }
 
-/** Compatibility signature used by core while archive assembly migrates to this package. */
-export function compressFigDataSync(
-  schemaDeflated: Uint8Array,
-  kiwiData: Uint8Array,
-  thumbnailPNG: Uint8Array,
-  metaJSON: string,
-  imageEntries: FigImageEntry[],
-  figKiwiVersion?: number
-): Uint8Array {
-  return writeFigArchive({
-    schemaDeflated,
-    kiwiData,
-    thumbnailPNG,
-    metaJSON,
-    images: imageEntries,
-    figKiwiVersion
-  })
+/** Zips an encoded message with the pictures and details that go beside it in a `.fig`. */
+export function writeFigArchive(input: WriteFigArchiveInput): Uint8Array {
+  const canvas = buildFigKiwi(input.schemaDeflated, input.kiwiData, input.figKiwiVersion)
+  const entries: Zippable = {
+    [CANVAS_NAMES[0]]: storedCanvas(canvas),
+    [THUMBNAIL_NAME]: stored(input.thumbnailPNG),
+    [META_NAME]: new TextEncoder().encode(input.metaJSON)
+  }
+  for (const { name, data } of input.images ?? []) entries[name] = stored(data)
+  for (const { name, data } of writtenPagesEntries(input.kiwiData, input.writtenPages))
+    entries[name] = data
+  return zipSync(entries)
 }

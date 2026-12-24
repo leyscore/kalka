@@ -1,178 +1,168 @@
 import { isEqual } from 'es-toolkit/predicate'
 
-import type {
-  DocumentColorSpace,
-  EnabledLibraryBinding,
+import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
+
+/** What a document says beside its layers and fonts. */
+type DocumentSettings = Pick<
   SceneGraph,
-  SceneNode,
-  Variable,
-  VariableCollection
-} from '@kalka/scene-graph'
+  | 'variables'
+  | 'variableCollections'
+  | 'activeMode'
+  | 'documentColorSpace'
+  | 'enabledLibraries'
+  | 'thumbnailNodeId'
+>
 
-/**
- * How a document opened from a `.fig` archive has diverged from it, for writing only what
- * changed. Layers loading from the archive are not changes, nor is the layout a page gets as
- * it loads or as its fonts arrive; the layout an edit causes is, since it moves the layers
- * around the edit.
- */
-interface ArchiveChanges {
-  touched: Set<string>
-  /** Layers an edit changed, as they were before it: the archive's state of them. */
-  before: Map<string, SceneNode>
-  /** Layers added since the archive opened, which it does not hold. */
-  created: Set<string>
+/** The document as its file holds it, as far as edits made it differ. */
+export interface ArchiveBaseline {
+  /** The layers that edits changed, as they were. */
+  before: ReadonlyMap<string, SceneNode>
+  /** The layers that are not in the file. */
+  created: ReadonlySet<string>
   /**
-   * Layers loaded from the archive after an edit, so the edit may already show in them, as in
-   * instances of an edited component: their state before it is unknown.
+   * The layers that came from the file after an edit. It may already show in them, as in the
+   * instances of an edited component, so no one knows how they were.
    */
-  loadedAfterEdits: Set<string>
-  /** The variables, collections and modes the archive holds. */
-  resourceIds: Set<string>
-  variables: Map<string, Variable>
-  collections: CollectionsSnapshot
-  settings: SettingsSnapshot
-  /** The fonts the document carried, which are replaced whole rather than changed in place. */
-  fonts: ReadonlyMap<string, unknown>
+  loadedAfterEdits: ReadonlySet<string>
+  settings: DocumentSettings
 }
 
-/** The document's own settings, which its record holds rather than any layer. */
-interface SettingsSnapshot {
-  colorSpace: DocumentColorSpace
-  libraries: Array<[string, EnabledLibraryBinding]>
-  thumbnail: string | null
-}
-
-/** The variable collections and the modes the document shows them in. */
-interface CollectionsSnapshot {
-  collections: Array<[string, VariableCollection]>
-  activeMode: Array<[string, string]>
-}
-
-const changes = new WeakMap<SceneGraph, ArchiveChanges>()
-
-function settingsSnapshot(graph: SceneGraph): SettingsSnapshot {
-  return structuredClone({
-    colorSpace: graph.documentColorSpace,
-    libraries: [...graph.enabledLibraries],
-    thumbnail: graph.thumbnailNodeId
-  })
-}
-
-function collectionsSnapshot(graph: SceneGraph): CollectionsSnapshot {
-  return structuredClone({
-    collections: [...graph.variableCollections],
-    activeMode: [...graph.activeMode]
-  })
-}
-
-function resourceIdsOf(graph: SceneGraph): Set<string> {
-  const ids = new Set(graph.variables.keys())
-  for (const [id, collection] of graph.variableCollections) {
-    ids.add(id)
-    for (const mode of collection.modes) ids.add(mode.modeId)
-  }
-  return ids
-}
-
-export function trackArchiveChanges(graph: SceneGraph): void {
-  const entry: ArchiveChanges = {
-    touched: new Set(),
-    before: new Map(),
-    created: new Set(),
-    loadedAfterEdits: new Set(),
-    resourceIds: resourceIdsOf(graph),
-    variables: new Map(
-      [...graph.variables].map(([id, variable]) => [id, structuredClone(variable)])
-    ),
-    collections: collectionsSnapshot(graph),
-    settings: settingsSnapshot(graph),
-    fonts: new Map(graph.fonts)
-  }
-  const touch = (id: string) => {
-    if (!graph.isApplyingImportedState && !graph.isApplyingDerivedLayout) entry.touched.add(id)
-  }
-  const edits = () => !graph.isApplyingImportedState && !graph.isApplyingDerivedLayout
-  graph.observeNodeChanges({
-    before: (node) => {
-      if (!edits() || entry.created.has(node.id) || entry.before.has(node.id)) return
-      entry.before.set(node.id, structuredClone(node))
-    },
-    created: (node) => {
-      if (edits()) entry.created.add(node.id)
-      else if (entry.touched.size > 0) entry.loadedAfterEdits.add(node.id)
-    }
-  })
-  graph.onNodeEvents({
-    created: (node) => touch(node.id),
-    updated: touch,
-    reparented: touch,
-    reordered: touch,
-    // A removed layer has no record of its own to write: the instance or component holding it
-    // changes, and the parent leads there.
-    deleted: (_id, parentId) => {
-      if (parentId) touch(parentId)
-    }
-  })
-  changes.set(graph, entry)
-}
-
+/** What differs from the file, for writing only that. */
 export interface ArchiveChangeSummary {
   /**
-   * Layers created, updated or moved since the archive opened, and the parents of layers
-   * removed; some may be gone since.
+   * The layers that were added, changed or moved, or that lost a layer inside them. Some may be
+   * gone by now.
    */
   touched: ReadonlySet<string>
+  /** The variables, collections and modes that the file has. */
   resourceIds: ReadonlySet<string>
-  /** Variables whose value, binding or presence changed. */
+  /** The variables that are new, gone or no longer the same. */
   changedVariables: ReadonlySet<string>
   collectionsChanged: boolean
+  /** Whether the record of the document itself changed, with its settings and fonts. */
   documentChanged: boolean
 }
 
-/** Whether the document carries other fonts than it did: one added, removed or replaced. */
-function fontsChanged(before: ReadonlyMap<string, unknown>, now: ReadonlyMap<string, unknown>) {
-  return before.size !== now.size || [...now].some(([family, font]) => before.get(family) !== font)
+function settingsOf(graph: SceneGraph): DocumentSettings {
+  return structuredClone({
+    // The maps of a document can be ones that cannot be cloned, such as Vue's.
+    variables: new Map(graph.variables),
+    variableCollections: new Map(graph.variableCollections),
+    activeMode: new Map(graph.activeMode),
+    enabledLibraries: new Map(graph.enabledLibraries),
+    documentColorSpace: graph.documentColorSpace,
+    thumbnailNodeId: graph.thumbnailNodeId
+  })
 }
 
-export function archiveChanges(graph: SceneGraph): ArchiveChangeSummary | undefined {
-  const entry = changes.get(graph)
-  if (!entry) return undefined
-  const changedVariables = new Set<string>()
-  for (const [id, variable] of graph.variables)
-    if (!isEqual(entry.variables.get(id), variable)) changedVariables.add(id)
-  for (const id of entry.variables.keys()) if (!graph.variables.has(id)) changedVariables.add(id)
-  return {
-    touched: entry.touched,
-    resourceIds: entry.resourceIds,
-    changedVariables,
-    collectionsChanged: !isEqual(entry.collections, collectionsSnapshot(graph)),
-    documentChanged:
-      !isEqual(entry.settings, settingsSnapshot(graph)) || fontsChanged(entry.fonts, graph.fonts)
+/** Whether maps hold the same in the same order, which the file keeps too. */
+const isSameMap = (one: ReadonlyMap<string, unknown>, other: ReadonlyMap<string, unknown>) =>
+  isEqual([...one], [...other])
+
+function resourceIdsOf({ variables, variableCollections }: DocumentSettings): Set<string> {
+  const modeIds = [...variableCollections.values()].flatMap(({ modes }) =>
+    modes.map(({ modeId }) => modeId)
+  )
+  return new Set([...variables.keys(), ...variableCollections.keys(), ...modeIds])
+}
+
+/** Follows what edits do to a document from when its file was opened. */
+class ArchiveTracker implements ArchiveBaseline {
+  readonly before = new Map<string, SceneNode>()
+  readonly created = new Set<string>()
+  readonly loadedAfterEdits = new Set<string>()
+  readonly settings: DocumentSettings
+  readonly #touched = new Set<string>()
+  readonly #resourceIds: ReadonlySet<string>
+  /** Fonts are never changed, only replaced, so the same one is an unchanged one. */
+  readonly #fonts: ReadonlyMap<string, unknown>
+
+  constructor(readonly graph: SceneGraph) {
+    this.settings = settingsOf(graph)
+    this.#resourceIds = resourceIdsOf(this.settings)
+    this.#fonts = new Map(graph.fonts)
+    this.#follow()
+  }
+
+  /**
+   * Whether what happens now is an edit. Loading a page is none, nor is laying it out as it opens
+   * or once its fonts are there. What layout moves after an edit is.
+   */
+  #isEdit(): boolean {
+    return !this.graph.isApplyingImportedState && !this.graph.isApplyingDerivedLayout
+  }
+
+  #follow(): void {
+    const { graph, before, created, loadedAfterEdits } = this
+    const loaded = (ids: readonly string[]) => {
+      if (this.#touched.size > 0) for (const id of ids) loadedAfterEdits.add(id)
+    }
+    graph.observeNodeChanges({
+      before: (node) => {
+        const { id } = node
+        const isKnown = created.has(id) || before.has(id)
+        if (!isKnown && this.#isEdit()) before.set(id, structuredClone(node))
+      },
+      created: ({ id }) => {
+        if (this.#isEdit()) created.add(id)
+        else loaded([id])
+      },
+      loaded
+    })
+    const touch = (id: string | null) => {
+      if (id && this.#isEdit()) this.#touched.add(id)
+    }
+    graph.onNodeEvents({
+      created: ({ id }) => touch(id),
+      loaded: () => undefined,
+      updated: touch,
+      reordered: touch,
+      reparented: touch,
+      // Nothing is written for a layer that is gone, but what held it is written again.
+      deleted: (_id, parentId) => touch(parentId)
+    })
+  }
+
+  #changedVariables(): Set<string> {
+    const { variables } = this.graph
+    const saved = this.settings.variables
+    const ids = new Set([...variables.keys(), ...saved.keys()])
+    return new Set([...ids].filter((id) => !isEqual(saved.get(id), variables.get(id))))
+  }
+
+  #hasOtherFonts(): boolean {
+    const { fonts } = this.graph
+    if (fonts.size !== this.#fonts.size) return true
+    return [...fonts].some(([family, font]) => this.#fonts.get(family) !== font)
+  }
+
+  summary(): ArchiveChangeSummary {
+    const { graph, settings } = this
+    return {
+      touched: this.#touched,
+      resourceIds: this.#resourceIds,
+      changedVariables: this.#changedVariables(),
+      collectionsChanged:
+        !isSameMap(settings.variableCollections, graph.variableCollections) ||
+        !isSameMap(settings.activeMode, graph.activeMode),
+      documentChanged:
+        settings.documentColorSpace !== graph.documentColorSpace ||
+        settings.thumbnailNodeId !== graph.thumbnailNodeId ||
+        !isSameMap(settings.enabledLibraries, graph.enabledLibraries) ||
+        this.#hasOtherFonts()
+    }
   }
 }
 
-/** The document as the archive holds it, for the layers that have loaded. */
-export interface ArchiveBaseline {
-  /** Layers edits changed, as they were before. */
-  before: ReadonlyMap<string, SceneNode>
-  /** Layers added since, which the archive does not hold. */
-  created: ReadonlySet<string>
-  /** Layers loaded after an edit, whose state before it is unknown. */
-  loadedAfterEdits: ReadonlySet<string>
-  variables: ReadonlyMap<string, Variable>
-  collections: CollectionsSnapshot
-  settings: SettingsSnapshot
+const trackers = new WeakMap<SceneGraph, ArchiveTracker>()
+
+/** Takes the document as it is now for what its file holds. */
+export function trackArchiveChanges(graph: SceneGraph): void {
+  trackers.set(graph, new ArchiveTracker(graph))
 }
 
-export function archiveBaseline(graph: SceneGraph): ArchiveBaseline | undefined {
-  const entry = changes.get(graph)
-  if (!entry) return undefined
-  return {
-    before: entry.before,
-    created: entry.created,
-    loadedAfterEdits: entry.loadedAfterEdits,
-    variables: entry.variables,
-    collections: entry.collections,
-    settings: entry.settings
-  }
-}
+export const archiveChanges = (graph: SceneGraph): ArchiveChangeSummary | undefined =>
+  trackers.get(graph)?.summary()
+
+export const archiveBaseline = (graph: SceneGraph): ArchiveBaseline | undefined =>
+  trackers.get(graph)

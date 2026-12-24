@@ -1,94 +1,68 @@
 <script setup lang="ts">
 import { useClipboard } from '@vueuse/core'
 import { compact } from 'es-toolkit/array'
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 
 import { useAutomationMessages } from '@kalka/vue'
 
-import {
-  MCP_INSTALL_TARGET,
-  type MCPFailure,
-  type MCPFailureCode
-} from '@/app/automation/mcp/failure'
+import { MCP_INSTALL_TARGET, type MCPFailure } from '@/app/automation/mcp/failure'
 import { toast } from '@/app/shell/ui'
+import TechnicalDetails from '@/components/settings/layout/TechnicalDetails.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
-import AppCollapsible from '@/components/ui/collapsible/AppCollapsible.vue'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
 
-const {
-  failure,
-  restarting = false,
-  externallyManaged = false
-} = defineProps<{
+/** Why the local server is not running and what to do about it. */
+const { failure, externallyManaged } = defineProps<{
   failure: MCPFailure
-  restarting?: boolean
+  /** Something other than Kalka started the server, so only that can start it again. */
   externallyManaged?: boolean
+  restarting?: boolean
 }>()
-const emit = defineEmits<{ restart: [] }>()
-
-const automation = useAutomationMessages()
+defineEmits<{ restart: [] }>()
 const { copy } = useClipboard()
-const detailsOpen = ref(false)
+const automation = useAutomationMessages()
 
-/** Translated copy for each reason; the technical detail stays secondary. */
-const copy$ = computed(() => {
-  const messages = automation.value
-  const map: Record<MCPFailureCode, { heading: string; description: string }> = {
-    'not-installed': {
-      heading: messages.mcpFailureNotInstalled,
-      description: messages.mcpFailureNotInstalledHint({ package: MCP_INSTALL_TARGET })
-    },
-    'permission-denied': {
-      heading: messages.mcpFailurePermission,
-      description: messages.mcpFailurePermissionHint
-    },
-    exited: { heading: messages.mcpFailureExited, description: messages.mcpFailureExitedHint },
-    timeout: { heading: messages.mcpFailureTimeout, description: messages.mcpFailureTimeoutHint },
-    rejected: {
-      heading: messages.mcpFailureRejected,
-      description: messages.mcpFailureRejectedHint
-    },
-    malformed: {
-      heading: messages.mcpFailureMalformed,
-      description: messages.mcpFailureMalformedHint
-    },
-    unreachable: {
-      heading: messages.mcpFailureUnreachable,
-      description: messages.mcpFailureUnreachableHint({
-        endpoint: failure.detail ?? 'the local server'
-      })
-    },
-    'port-in-use': {
-      heading: messages.mcpFailurePortInUse({ port: failure.detail ?? '7600' }),
-      description: messages.mcpFailurePortInUseHint
-    },
-    unknown: { heading: messages.mcpFailureUnknown, description: messages.mcpFailureUnknownHint }
+const reason = computed((): [heading: string, advice: string] => {
+  const say = automation.value
+  const { code, detail } = failure
+  switch (code) {
+    case 'not-installed':
+      return [
+        say.mcpFailureNotInstalled,
+        say.mcpFailureNotInstalledHint({ package: MCP_INSTALL_TARGET })
+      ]
+    case 'permission-denied':
+      return [say.mcpFailurePermission, say.mcpFailurePermissionHint]
+    case 'exited':
+      return [say.mcpFailureExited, say.mcpFailureExitedHint]
+    case 'timeout':
+      return [say.mcpFailureTimeout, say.mcpFailureTimeoutHint]
+    case 'malformed':
+      return [say.mcpFailureMalformed, say.mcpFailureMalformedHint]
+    case 'rejected':
+      return [say.mcpFailureRejected, say.mcpFailureRejectedHint]
+    case 'unreachable':
+      return [
+        say.mcpFailureUnreachable,
+        say.mcpFailureUnreachableHint({ endpoint: detail ?? 'the local server' })
+      ]
+    case 'port-in-use':
+      return [say.mcpFailurePortInUse({ port: detail ?? '7600' }), say.mcpFailurePortInUseHint]
+    case 'unknown':
+      return [say.mcpFailureUnknown, say.mcpFailureUnknownHint]
   }
-  return map[failure.code]
 })
 
-/**
- * Reasons whose cause already appears in the guidance, so repeating the same
- * value under Details would only add noise.
- */
-const EXPLAINED_REASONS: ReadonlySet<MCPFailureCode> = new Set([
-  'rejected',
-  'unreachable',
-  'port-in-use'
-])
+/** The advice already names the address, the port or the refusal: only the rest has more to show. */
+const output = computed(() => {
+  const told = ['rejected', 'unreachable', 'port-in-use'].includes(failure.code)
+  return told ? undefined : failure.detail?.trim()
+})
 
-const detail = computed(() =>
-  EXPLAINED_REASONS.has(failure.code) ? null : failure.detail?.trim() || null
-)
-
-async function copyDetails(): Promise<void> {
-  const payload = compact([
-    `code=${failure.code}`,
-    failure.detail ? `detail=${failure.detail}` : null
-  ]).join('\n')
-  // VueUse falls back to a legacy write and never rejects, so awaiting the write
-  // is what keeps the confirmation honest.
-  await copy(payload)
+async function copyReport(): Promise<void> {
+  const { code, detail } = failure
+  // VueUse has a fallback of its own and never throws; waiting for it keeps the toast honest.
+  await copy(compact([`code=${code}`, detail && `detail=${detail}`]).join('\n'))
   toast.info(automation.value.mcpFailureCopied)
 }
 </script>
@@ -96,35 +70,25 @@ async function copyDetails(): Promise<void> {
 <template>
   <AppAlert
     tone="error"
-    :heading="copy$.heading"
-    :description="copy$.description"
     data-test-id="settings-mcp-failure"
+    :heading="reason[0]"
+    :description="reason[1]"
   >
-    <template v-if="detail" #details>
-      <AppCollapsible
-        v-model:open="detailsOpen"
-        :label="automation.mcpFailureDetails"
-        :ui="{ trigger: 'text-muted hover:text-surface', content: 'mt-1' }"
-        data-test-id="settings-mcp-failure-details"
-      >
-        <pre
-          class="max-h-40 overflow-auto rounded-md border border-hairline bg-panel-field p-2 font-mono text-[11px] whitespace-pre-wrap text-muted"
-          data-test-id="settings-mcp-failure-detail"
-          >{{ detail }}</pre>
-      </AppCollapsible>
+    <template v-if="output" #details>
+      <TechnicalDetails :output="output" data-test-id="settings-mcp-failure-detail" />
     </template>
     <template #actions>
-      <AppButton size="xs" variant="outline" @click="copyDetails">{{
-        automation.mcpFailureCopy
-      }}</AppButton>
+      <AppButton size="xs" variant="outline" @click="copyReport">
+        {{ automation.mcpFailureCopy }}
+      </AppButton>
       <AppButton
+        v-bind="{ disabled: externallyManaged, loading: restarting }"
         size="xs"
         variant="outline"
-        :disabled="externallyManaged"
-        :loading="restarting"
-        @click="emit('restart')"
-        >{{ externallyManaged ? automation.externallyManaged : automation.restart }}</AppButton
+        @click="$emit('restart')"
       >
+        {{ externallyManaged ? automation.externallyManaged : automation.restart }}
+      </AppButton>
     </template>
   </AppAlert>
 </template>

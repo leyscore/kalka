@@ -1,65 +1,7 @@
 import { IS_BROWSER, IS_TAURI } from '@kalka/core/constants'
-
-export {
-  IS_BROWSER,
-  IS_TAURI,
-  SELECTION_COLOR,
-  COMPONENT_COLOR,
-  SNAP_COLOR,
-  CANVAS_BG_COLOR,
-  SNAP_THRESHOLD_SCREEN_PX,
-  RULER_SIZE,
-  RULER_BG_COLOR,
-  RULER_TICK_COLOR,
-  RULER_TEXT_COLOR,
-  RULER_BADGE_HEIGHT,
-  RULER_BADGE_PADDING,
-  RULER_BADGE_RADIUS,
-  RULER_BADGE_EXCLUSION,
-  RULER_TEXT_BASELINE,
-  RULER_MAJOR_TICK,
-  RULER_MINOR_TICK,
-  RULER_HIGHLIGHT_ALPHA,
-  PEN_HANDLE_RADIUS,
-  PEN_VERTEX_RADIUS,
-  PEN_CLOSE_RADIUS_BOOST,
-  PEN_PATH_STROKE_WIDTH,
-  PARENT_OUTLINE_ALPHA,
-  PARENT_OUTLINE_DASH,
-  DEFAULT_FONT_FAMILY,
-  DEFAULT_FONT_SIZE,
-  LABEL_FONT_SIZE,
-  SIZE_FONT_SIZE,
-  HANDLE_HALF_SIZE,
-  LABEL_OFFSET_Y,
-  SIZE_PILL_PADDING_X,
-  SIZE_PILL_PADDING_Y,
-  SIZE_PILL_HEIGHT,
-  SIZE_PILL_RADIUS,
-  SIZE_PILL_TEXT_OFFSET_Y,
-  MARQUEE_FILL_ALPHA,
-  SELECTION_DASH_ALPHA,
-  DROP_HIGHLIGHT_ALPHA,
-  DROP_HIGHLIGHT_STROKE,
-  LAYOUT_INDICATOR_STROKE,
-  SECTION_CORNER_RADIUS,
-  SECTION_TITLE_HEIGHT,
-  SECTION_TITLE_PADDING_X,
-  SECTION_TITLE_RADIUS,
-  SECTION_TITLE_FONT_SIZE,
-  SECTION_TITLE_GAP,
-  COMPONENT_SET_DASH,
-  COMPONENT_SET_DASH_GAP,
-  COMPONENT_SET_BORDER_WIDTH,
-  COMPONENT_LABEL_FONT_SIZE,
-  COMPONENT_LABEL_GAP,
-  COMPONENT_LABEL_ICON_SIZE,
-  COMPONENT_LABEL_ICON_GAP,
-  RULER_TARGET_PIXEL_SPACING,
-  RULER_MAJOR_TOLERANCE
-} from '@kalka/core/constants'
-
 import type { Color } from '@kalka/scene-graph/primitives'
+
+export { IS_BROWSER, IS_TAURI }
 
 /**
  * The collaboration namespace. It names the shared document format and how peers send it, so
@@ -73,20 +15,27 @@ export const COLLAB_APP_ID = 'kalka/5'
  * before it is decoded, so a small compressed reply cannot expand without bound.
  */
 export const MAX_COLLAB_MESSAGE_BYTES = 256 * 1024 * 1024
-// 32 base36 characters provide roughly 165 bits of entropy. The room ID is a
-// bearer credential and must resist offline enumeration from public signaling topics.
-export const ROOM_ID_LENGTH = 32
+
+/**
+ * What a room's ID is drawn from. Knowing the ID is all it takes to join, and the topics that
+ * peers meet on are public, so an ID has to be too long to guess: these give it about 165 bits.
+ */
 export const ROOM_ID_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789'
-/** How long a room tab tries to reach the service that introduces peers before saying it cannot. */
+export const ROOM_ID_LENGTH = 32
+
+/** After this long without an answer, the tab says that the service is out of reach. */
 export const ROOM_UNREACHABLE_MS = 20_000
-/** How often a room tab rechecks its connection while it waits for the file. */
+/** Interval between two checks while a tab waits for its document. */
 export const ROOM_STATUS_TICK_MS = 500
 
 export const WEB_APP_ORIGIN = 'https://kalka.design'
-/** Where the desktop app's installers are published. */
-export const DESKTOP_DOWNLOAD_URL = 'https://github.com/leyscore/kalka/releases/latest'
+const REPOSITORY = 'https://github.com/leyscore/kalka'
+/** GitHub redirects this address to the newest release. */
+export const DESKTOP_DOWNLOAD_URL = `${REPOSITORY}/releases/latest`
+/** A desktop version's page, with its notes in full. */
+export const releaseNotesURL = (version: string) => `${REPOSITORY}/releases/tag/v${version}`
 /** What a Kalka server is and how to run one. */
-export const SERVER_GUIDE_URL = 'https://github.com/leyscore/kalka/tree/main/server#readme'
+export const SERVER_GUIDE_URL = `${REPOSITORY}/tree/main/server#readme`
 export const NODE_DOWNLOAD_URL = 'https://nodejs.org/en/download'
 
 /** The site's language folder for each app language; English is the site's root. */
@@ -107,58 +56,31 @@ export function docsURL(locale: string): string {
   return `${WEB_APP_ORIGIN}${language ? `/${language}` : ''}/docs`
 }
 
-/** The published release page, with its full notes, for a desktop version. */
-export function releaseNotesURL(version: string): string {
-  return `https://github.com/leyscore/kalka/releases/tag/v${version}`
-}
-
+/** The link that opens a room. The desktop app has no address of its own, so it gives the site's. */
 export function getShareURL(roomId: string): string {
-  const base = IS_TAURI || !IS_BROWSER ? WEB_APP_ORIGIN : window.location.origin
-  return `${base}/share/${roomId}`
+  const inBrowser = IS_BROWSER && !IS_TAURI
+  return new URL(`/share/${roomId}`, inBrowser ? location.origin : WEB_APP_ORIGIN).href
 }
 
-export const PEER_COLORS: Color[] = [
-  { r: 0.96, g: 0.26, b: 0.21, a: 1 },
-  { r: 0.13, g: 0.59, b: 0.95, a: 1 },
-  { r: 0.3, g: 0.69, b: 0.31, a: 1 },
-  { r: 1.0, g: 0.76, b: 0.03, a: 1 },
-  { r: 0.61, g: 0.15, b: 0.69, a: 1 },
-  { r: 1.0, g: 0.34, b: 0.13, a: 1 },
-  { r: 0.0, g: 0.74, b: 0.83, a: 1 },
-  { r: 0.91, g: 0.12, b: 0.39, a: 1 }
-]
+const opaque = (r: number, g: number, b: number): Color => ({ r, g, b, a: 1 })
 
-export {
-  DEFAULT_SHAPE_FILL,
-  DEFAULT_FRAME_FILL,
-  ZOOM_DIVISOR,
-  ZOOM_SCALE_MIN,
-  ZOOM_SCALE_MAX
-} from '@kalka/core/constants'
+/** The colors people in a room are told apart by, taken in turn. A saved choice is an index. */
+export const PEER_COLORS: Color[] = [
+  opaque(0.96, 0.26, 0.21), // red
+  opaque(0.13, 0.59, 0.95), // blue
+  opaque(0.3, 0.69, 0.31), // green
+  opaque(1, 0.76, 0.03), // amber
+  opaque(0.61, 0.15, 0.69), // purple
+  opaque(1, 0.34, 0.13), // orange
+  opaque(0, 0.74, 0.83), // cyan
+  opaque(0.91, 0.12, 0.39) // pink
+]
 
 export const ASSET_GRID_THUMBNAIL_SIZE = 96
 export const ASSET_LIST_THUMBNAIL_SIZE = 40
 export const ASSET_THUMBNAIL_RENDER_SCALE = 2
 
-export const HANDLE_SIZE = 6
-
-export const HALF_FRAC = 3 / 7
-export const HUD_TOP = 12 + 32 + 6 + 32 + 12
-
-export const SWIPE_THRESHOLD = 30
-export const SWIPE_VELOCITY_THRESHOLD = 500
-export const DRAWER_SPRING_STIFFNESS = 800
-export const DRAWER_SPRING_DAMPING = 50
-
 export const ACTION_TOAST_DURATION = 800
-export const DRAG_DEAD_ZONE = 4
-export const PEN_CLOSE_THRESHOLD = 8
-export const ROTATION_SNAP_DEGREES = 15
-export const CORNER_ROTATE_ZONE = 16
-export const DEFAULT_TEXT_WIDTH = 200
-export const DEFAULT_TEXT_HEIGHT = 24
-export const AUTO_LAYOUT_BREAK_THRESHOLD = 8
-export const HANDLE_HIT_RADIUS = 6
 
 export const ACP_PERMISSION_TIMEOUT_MS = 60_000
 

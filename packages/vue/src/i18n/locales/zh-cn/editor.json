@@ -7,7 +7,6 @@
   "leavePreview": "退出预览 ({shortcut})",
   "startPreview": "预览 ({shortcut})",
   "openPreviewWindow": "在新窗口中打开",
-  "startPreviewWindow": "在新窗口中预览",
   "previewWindowBlocked": "浏览器阻止了预览窗口。请允许此网站弹出窗口，然后重试。",
   "previewWindowTitle": "{name}（预览）",
   "workspaceLayout": "布局",
@@ -22,13 +21,14 @@
   "panelFloating": "浮动",
   "panelHidden": "隐藏",
   "moveToolbar": "拖动以移动工具栏",
+  "moreTools": "更多工具",
   "movePanel": "拖动以移动",
   "dockPanel": "停靠",
-  "floatPanel": "浮动",
   "hidePanel": "隐藏",
   "resizePanel": "拖动以调整大小",
   "resetLayout": "重置布局",
   "islandsHint": "按 {shortcut} 恢复完整界面",
+  "leaveFullCanvas": "退出全屏画布（{shortcut}）",
   "properties": "属性",
   "keepPropertiesOpen": "保持属性面板打开"
 }

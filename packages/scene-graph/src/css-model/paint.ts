@@ -1,10 +1,17 @@
 import { BLACK } from '../constants'
 import { parseCSSNumber } from '../css'
-import { drawsImage } from '../types'
+import { drawsImage, type Fill } from '../types'
 import { clipsBackgroundToText, colorToFillFromCSS, pickStyle } from './from-css'
 import { linearGradientFill } from './gradient'
 import { cssColor, fillToCSS, fillsToBackground } from './to-css'
-import type { PropertyFamily } from './types'
+import { declare, type FieldCSS, type PropertyFamily } from './types'
+
+/** The color of the lowest shown solid fill, as its token where it is bound to one. */
+function solidColor(fills: readonly Fill[], css: FieldCSS): string | undefined {
+  const index = fills.findIndex((fill) => fill.visible && !drawsImage(fill))
+  const color = fillToCSS(fills[index])
+  return color && css(`fills/${index}/color`, color)
+}
 
 const BACKGROUND = ['background-color', 'background-image', 'background-blend-mode']
 
@@ -19,8 +26,8 @@ export const fills: PropertyFamily = {
       Object.assign(style, layered)
       return
     }
-    const fill = fillToCSS(node.fills.at(0))
-    if (fill) style['background-color'] = css('fills/0/color', fill)
+    const color = solidColor(node.fills, css)
+    if (color) style['background-color'] = color
   },
   read(style, node, { box }) {
     const read = colorToFillFromCSS(pickStyle(style, 'background-color'))
@@ -37,6 +44,11 @@ export const fills: PropertyFamily = {
   }
 }
 
+const OBJECT_FIT: Partial<Record<NonNullable<Fill['imageScaleMode']>, string>> = {
+  FILL: 'cover',
+  FIT: 'contain'
+}
+
 /**
  * An image fill is an `<img>`: its scale mode as `object-fit`. Its source is the element's, which
  * DOM/CSS reads (`packages/dom-css/src/import/image.ts`).
@@ -47,10 +59,12 @@ export const image: PropertyFamily = {
   properties: ['aspect-ratio', 'object-fit'],
   write(style, node) {
     const fill = node.fills.at(0)
-    if (!fill || !drawsImage(fill) || !fill.visible) return
-    if (node.width > 0 && node.height > 0) style['aspect-ratio'] = `${node.width} / ${node.height}`
-    if (fill.imageScaleMode === 'FIT') style['object-fit'] = 'contain'
-    if (fill.imageScaleMode === 'FILL') style['object-fit'] = 'cover'
+    if (!fill?.visible || !drawsImage(fill)) return
+    declare(style, {
+      'aspect-ratio':
+        node.width > 0 && node.height > 0 ? `${node.width} / ${node.height}` : undefined,
+      'object-fit': fill.imageScaleMode && OBJECT_FIT[fill.imageScaleMode]
+    })
   }
 }
 
@@ -86,8 +100,7 @@ export const textFills: PropertyFamily = {
       style.color = 'transparent'
       return
     }
-    const color = fillToCSS(node.fills.at(0))
-    style.color = color ? css('fills/0/color', color) : cssColor(BLACK)
+    style.color = solidColor(node.fills, css) ?? cssColor(BLACK)
   },
   read(style, node) {
     const read = colorToFillFromCSS(pickStyle(style, 'color'))

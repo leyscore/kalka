@@ -1,277 +1,120 @@
 <script setup lang="ts">
-import type { BlendMode } from '@kalka/scene-graph'
-import { AppearanceControlsRoot, MIXED, useI18n } from '@kalka/vue'
+import { computed } from 'vue'
 
-import NumberField from '@/components/inputs/NumberField.vue'
+import type { BlendMode } from '@kalka/scene-graph'
+import { MIXED, useAppearance, useI18n } from '@kalka/vue'
+
 import { useBlendModeOptions } from '@/components/properties/blend-mode/use'
-import VariableNumberField from '@/components/properties/VariableNumberField.vue'
+import LayerNumberField from '@/components/properties/fields/LayerNumberField.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
-import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 import PanelGrid from '@/components/ui/panel/PanelGrid.vue'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 
+import CornerFields from './appearance/CornerFields.vue'
+import PolygonFields from './appearance/PolygonFields.vue'
+import RadiusField from './appearance/RadiusField.vue'
 import PropertyBindButton from './component-properties/PropertyBindButton.vue'
 import PropertyBoundField from './component-properties/PropertyBoundField.vue'
 import VariableModeMenu from './variable-mode/VariableModeMenu.vue'
 import VariableModeRows from './variable-mode/VariableModeRows.vue'
 
 const { panels } = useI18n()
-type BlendModeSelectValue = BlendMode | 'MIXED'
+const appearance = useAppearance()
+const {
+  active,
+  blendModeValue,
+  hasCornerRadius,
+  hasPointCount,
+  isMulti,
+  node,
+  opacityPercent,
+  visibilityState
+} = appearance
 
-const baseBlendModeOptions = useBlendModeOptions(true)
+const modes = useBlendModeOptions({ passThrough: true })
+/** Layers with different modes add a row that says so; it stands for no mode of its own. */
+const mixedModes = computed(() => blendModeValue.value === MIXED)
+const modeOptions = computed(() => [
+  ...(mixedModes.value ? [{ value: 'MIXED' as const, label: panels.value.mixed }] : []),
+  ...modes.value
+])
+const mode = computed(() => (blendModeValue.value === MIXED ? 'MIXED' : blendModeValue.value))
 
-function blendModeOptions(value: BlendMode | typeof MIXED) {
-  return value === MIXED
-    ? [{ value: 'MIXED' as const, label: panels.value.mixed }, ...baseBlendModeOptions.value]
-    : baseBlendModeOptions.value
+/** The button lights up once the layer blends in a way of its own. */
+const blends = computed(() => mode.value !== 'PASS_THROUGH' && mode.value !== 'NORMAL')
+const cornersOpen = computed(() => appearance.showIndependentCorners.value)
+
+function chooseMode(chosen: BlendMode | 'MIXED') {
+  if (chosen !== 'MIXED') appearance.setBlendMode(chosen)
+}
+
+function previewMode(hovered: BlendMode | 'MIXED' | null) {
+  appearance.previewBlendMode(hovered === 'MIXED' ? null : hovered)
 }
 </script>
 
 <template>
-  <AppearanceControlsRoot
-    v-slot="{
-      node,
-      isMulti,
-      active,
-      hasCornerRadius,
-      showIndependentCorners,
-      cornerRadiusValue,
-      cornerRadiusBindingPaths,
-      cornerSmoothingPercent,
-      opacityPercent,
-      blendModeValue,
-      visibilityState,
-      hasPointCount,
-      hasStarRatio,
-      pointCountValue,
-      starRatioPercent,
-      actions
-    }"
-  >
-    <PanelSection v-if="active" :label="panels.appearance">
-      <template #actions>
-        <VariableModeMenu />
-        <PropertyBindButton field="VISIBLE" />
-        <IconButton
-          :label="panels.toggleVisibility"
-          :active="visibilityState === 'hidden'"
-          @click="actions.toggleVisibility"
-        >
-          <icon-hugeicons-eye v-if="visibilityState === 'visible'" class="size-3.5" />
-          <icon-hugeicons-eye-off v-else-if="visibilityState === 'hidden'" class="size-3.5" />
-          <icon-hugeicons-eye v-else class="size-3.5 opacity-50" />
-        </IconButton>
-      </template>
-      <PropertyBoundField field="VISIBLE" />
-      <VariableModeRows />
-
-      <PanelGrid :columns="2">
-        <PanelFieldGroup :label="panels.blendMode">
-          <AppSelect
-            :model-value="blendModeValue === MIXED ? 'MIXED' : blendModeValue"
-            class="w-full"
-            :label="panels.blendMode"
-            :options="blendModeOptions(blendModeValue)"
-            :preview="
-              (value: BlendModeSelectValue | null) =>
-                actions.previewBlendMode(value === 'MIXED' ? null : value)
-            "
-            @update:model-value="
-              (value: BlendModeSelectValue) => value !== 'MIXED' && actions.setBlendMode(value)
-            "
-          />
-        </PanelFieldGroup>
-
-        <PanelFieldGroup :label="panels.opacity">
-          <VariableNumberField
-            v-if="node && !isMulti"
-            suffix="%"
-            :aria-label="panels.opacity"
-            :model-value="opacityPercent"
-            :min="0"
-            :max="100"
-            :node-id="node.id"
-            binding-path="opacity"
-            @update:model-value="actions.updateProp('opacity', $event / 100)"
-            @commit="(v: number, p: number) => actions.commitProp('opacity', v / 100, p / 100)"
-          >
-            <template #icon>
-              <icon-hugeicons-blend class="size-3" />
-            </template>
-          </VariableNumberField>
-          <NumberField
-            v-else
-            suffix="%"
-            data-property="opacity"
-            :aria-label="panels.opacity"
-            :model-value="opacityPercent"
-            :min="0"
-            :max="100"
-            @update:model-value="actions.updateProp('opacity', $event / 100)"
-            @commit="(v: number, p: number) => actions.commitProp('opacity', v / 100, p / 100)"
-          >
-            <template #icon>
-              <icon-hugeicons-blend class="size-3" />
-            </template>
-          </NumberField>
-        </PanelFieldGroup>
-      </PanelGrid>
-
-      <PanelGrid v-if="hasCornerRadius && !showIndependentCorners" :columns="2" class="mt-1.5">
-        <PanelFieldGroup :label="panels.radius">
-          <VariableNumberField
-            v-if="node && !isMulti"
-            :aria-label="panels.radius"
-            :model-value="cornerRadiusValue"
-            :min="0"
-            :node-id="node.id"
-            binding-path="cornerRadius"
-            :binding-paths="cornerRadiusBindingPaths"
-            @update:model-value="actions.updateUniformRadius"
-            @commit="actions.commitUniformRadius"
-          >
-            <template #icon>
-              <icon-hugeicons-square-round-corner class="size-3" />
-            </template>
-          </VariableNumberField>
-          <NumberField
-            v-else
-            data-property="cornerRadius"
-            :aria-label="panels.radius"
-            :model-value="cornerRadiusValue"
-            :min="0"
-            @update:model-value="actions.updateUniformRadius"
-            @commit="actions.commitUniformRadius"
-          >
-            <template #icon>
-              <icon-hugeicons-square-round-corner class="size-3" />
-            </template>
-          </NumberField>
-        </PanelFieldGroup>
-        <div class="flex h-6 items-center justify-end">
-          <IconButton
-            :label="panels.independentCornerRadii"
-            size="xs"
-            :active="showIndependentCorners"
-            @click="actions.toggleIndependentCorners"
-          >
-            <icon-hugeicons-square-round-corner class="size-3" />
-          </IconButton>
-        </div>
-      </PanelGrid>
-
-      <PanelGrid
-        v-else-if="hasCornerRadius && !isMulti && node"
-        :columns="2"
-        class="mt-1.5 [&>[data-slot=actions]]:self-start"
-        data-corner-grid
+  <PanelSection v-if="active" :label="panels.appearance">
+    <template #actions>
+      <VariableModeMenu />
+      <PropertyBindButton field="VISIBLE" />
+      <AppSelect
+        :label="panels.blendMode"
+        :options="modeOptions"
+        :model-value="mode"
+        :preview="previewMode"
+        @update:model-value="chooseMode"
       >
-        <VariableNumberField
-          label="TL"
-          :model-value="node.topLeftRadius"
-          :min="0"
-          :node-id="node.id"
-          binding-path="topLeftRadius"
-          @update:model-value="actions.updateCornerProp('topLeftRadius', $event)"
-          @commit="(v: number, p: number) => actions.commitCornerProp('topLeftRadius', v, p)"
-        />
-        <VariableNumberField
-          label="TR"
-          :model-value="node.topRightRadius"
-          :min="0"
-          :node-id="node.id"
-          binding-path="topRightRadius"
-          @update:model-value="actions.updateCornerProp('topRightRadius', $event)"
-          @commit="(v: number, p: number) => actions.commitCornerProp('topRightRadius', v, p)"
-        />
-        <VariableNumberField
-          label="BL"
-          :model-value="node.bottomLeftRadius"
-          :min="0"
-          :node-id="node.id"
-          binding-path="bottomLeftRadius"
-          @update:model-value="actions.updateCornerProp('bottomLeftRadius', $event)"
-          @commit="(v: number, p: number) => actions.commitCornerProp('bottomLeftRadius', v, p)"
-        />
-        <VariableNumberField
-          label="BR"
-          :model-value="node.bottomRightRadius"
-          :min="0"
-          :node-id="node.id"
-          binding-path="bottomRightRadius"
-          @update:model-value="actions.updateCornerProp('bottomRightRadius', $event)"
-          @commit="(v: number, p: number) => actions.commitCornerProp('bottomRightRadius', v, p)"
-        />
-        <template #actions>
-          <IconButton
-            :label="panels.independentCornerRadii"
-            size="xs"
-            active
-            @click="actions.toggleIndependentCorners"
-          >
-            <icon-hugeicons-square-round-corner class="size-3" />
+        <template #trigger>
+          <IconButton :label="panels.blendMode" :active="blends" data-property="blend-mode">
+            <icon-hugeicons-droplet class="size-3.5" />
           </IconButton>
         </template>
-      </PanelGrid>
+      </AppSelect>
+      <IconButton
+        :label="panels.toggleVisibility"
+        :active="visibilityState === 'hidden'"
+        @click="appearance.toggleVisibility"
+      >
+        <icon-hugeicons-eye-off v-if="visibilityState === 'hidden'" class="size-3.5" />
+        <icon-hugeicons-eye
+          v-else
+          :class="['size-3.5', visibilityState === 'mixed' && 'opacity-50']"
+        />
+      </IconButton>
+    </template>
+    <PropertyBoundField field="VISIBLE" />
+    <VariableModeRows />
 
-      <PanelGrid v-if="hasCornerRadius" :columns="2" class="mt-1.5">
-        <PanelFieldGroup :label="panels.cornerSmoothing">
-          <NumberField
-            suffix="%"
-            :model-value="cornerSmoothingPercent"
-            :min="0"
-            :max="100"
-            :aria-label="panels.cornerSmoothing"
-            data-property="corner-smoothing"
-            @update:model-value="actions.updateCornerProp('cornerSmoothing', $event / 100)"
-            @commit="
-              (v: number, p: number) =>
-                actions.commitCornerProp('cornerSmoothing', v / 100, p / 100)
-            "
-          >
-            <template #icon>
-              <icon-hugeicons-squircle class="size-3" />
-            </template>
-          </NumberField>
-        </PanelFieldGroup>
-      </PanelGrid>
+    <PanelGrid :columns="2">
+      <LayerNumberField
+        path="opacity"
+        suffix="%"
+        :node-id="isMulti ? undefined : node?.id"
+        :label="panels.opacity"
+        :model-value="opacityPercent"
+        :min="0"
+        :max="100"
+        @update:model-value="appearance.updateProp('opacity', $event / 100)"
+        @commit="(percent, before) => appearance.commitProp('opacity', percent / 100, before / 100)"
+      >
+        <template #icon><icon-hugeicons-blend class="size-3" /></template>
+      </LayerNumberField>
+      <RadiusField v-if="hasCornerRadius && !cornersOpen" :appearance="appearance" />
+      <template v-if="hasCornerRadius" #actions>
+        <IconButton
+          size="xs"
+          :active="cornersOpen"
+          :label="panels.independentCornerRadii"
+          @click="appearance.toggleIndependentCorners"
+        >
+          <icon-hugeicons-square-round-corner class="size-3" />
+        </IconButton>
+      </template>
+    </PanelGrid>
 
-      <PanelGrid v-if="hasPointCount" :columns="2" class="mt-1.5">
-        <PanelFieldGroup :label="panels.pointCount">
-          <NumberField
-            data-property="point-count"
-            :aria-label="panels.pointCount"
-            :model-value="pointCountValue"
-            :min="3"
-            :max="60"
-            :step="1"
-            :sensitivity="0.2"
-            @update:model-value="actions.updatePointCount"
-            @commit="actions.commitPointCount"
-          >
-            <template #icon>
-              <icon-hugeicons-pentagon class="size-3" />
-            </template>
-          </NumberField>
-        </PanelFieldGroup>
-        <PanelFieldGroup v-if="hasStarRatio" :label="panels.starRatio">
-          <NumberField
-            suffix="%"
-            data-property="star-ratio"
-            :aria-label="panels.starRatio"
-            :model-value="starRatioPercent"
-            :min="1"
-            :max="100"
-            @update:model-value="actions.updateStarRatio"
-            @commit="actions.commitStarRatio"
-          >
-            <template #icon>
-              <icon-hugeicons-star class="size-3" />
-            </template>
-          </NumberField>
-        </PanelFieldGroup>
-      </PanelGrid>
-    </PanelSection>
-  </AppearanceControlsRoot>
+    <CornerFields v-if="hasCornerRadius" :appearance="appearance" />
+    <PolygonFields v-if="hasPointCount" :appearance="appearance" />
+  </PanelSection>
 </template>

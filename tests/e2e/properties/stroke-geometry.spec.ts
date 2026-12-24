@@ -1,113 +1,66 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
-import { propertySection } from '#tests/helpers/properties'
+import { usePanel } from '#tests/helpers/panel'
+import { propertyField, propertySection } from '#tests/helpers/properties'
 
-let page: Page
-let canvas: CanvasHelper
+const bench = usePanel()
 
-test.describe.configure({ mode: 'serial' })
+const stroke = () => propertySection(bench().page, 'Stroke')
+const settings = () => bench().page.getByRole('dialog', { name: 'Stroke settings' })
+const openSettings = () => stroke().getByRole('button', { name: 'Stroke settings' }).click()
 
-test.beforeAll(async ({ browser }) => {
-  page = await browser.newPage()
-  await page.goto('/')
-  canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-})
-
-test.afterAll(async () => {
-  await page.close()
-})
-
-async function drawStrokedRectangle(x: number, y: number) {
-  await canvas.pressKey('r')
-  await canvas.drag(x, y, x + 120, y + 80)
-  await canvas.waitForRender()
-  await propertySection(page, 'Stroke').getByRole('button', { name: 'Add stroke' }).click()
-  await canvas.waitForRender()
+/** Draws a rectangle with one stroke, selected. */
+async function strokedRectangle(x: number) {
+  await bench().canvas.drawRect(x, 80, 120, 80)
+  await stroke().getByRole('button', { name: 'Add stroke' }).click()
+  await bench().canvas.waitForRender()
 }
 
-async function selectedStrokeGeometry() {
-  return page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return [...store.state.selectedIds].map((id) => {
-      const node = store.graph.getNode(id)
-      return node
-        ? {
-            cap: node.strokeCap,
-            join: node.strokeJoin,
-            miterLimit: node.strokeMiterLimit,
-            paintCaps: node.strokes.map((stroke) => stroke.cap),
-            paintJoins: node.strokes.map((stroke) => stroke.join)
-          }
-        : null
-    })
-  })
+/** While the settings are open, they have the keyboard. */
+async function closeAndUndo() {
+  await bench().page.keyboard.press('Escape')
+  await expect(settings()).toHaveCount(0)
+  await bench().canvas.undo()
 }
 
 test('shows geometry controls only after a stroke is added', async () => {
-  await canvas.pressKey('r')
-  await canvas.drag(100, 100, 220, 180)
-  await canvas.waitForRender()
-  await expect(page.locator('[data-property="stroke-cap"]')).not.toBeVisible()
-
-  await propertySection(page, 'Stroke').getByRole('button', { name: 'Add stroke' }).click()
-  await canvas.waitForRender()
-  await propertySection(page, 'Stroke').getByRole('button', { name: 'Stroke settings' }).click()
-  await expect(page.locator('[data-property="stroke-cap"]')).toBeVisible()
-  await expect(page.locator('[data-property="stroke-join"]')).toBeVisible()
-  await expect(page.locator('[data-property="stroke-miter-limit"]')).toBeVisible()
+  const { canvas, page } = bench()
+  await canvas.drawRect(100, 100, 120, 80)
+  await expect(propertyField(page, 'stroke-cap')).toBeHidden()
+  await stroke().getByRole('button', { name: 'Add stroke' }).click()
+  await openSettings()
+  for (const control of ['stroke-cap', 'stroke-join', 'stroke-miter-limit'])
+    await expect(propertyField(page, control)).toBeVisible()
 })
 
 test('updates cap, join, and miter state from compact controls', async () => {
-  const section = page.getByRole('dialog', { name: 'Stroke settings' })
-  await section.getByRole('button', { name: 'Round cap' }).click()
-  await section.getByRole('button', { name: 'Bevel join' }).click()
-  await section.getByRole('spinbutton', { name: 'Miter limit' }).focus()
-  const miter = section.getByRole('spinbutton', { name: 'Miter limit' })
-  await miter.fill('12')
-  await miter.press('Enter')
-  await canvas.waitForRender()
+  for (const name of ['Round cap', 'Bevel join'])
+    await settings().getByRole('button', { name }).click()
+  await bench().type(settings().getByRole('spinbutton', { name: 'Miter limit' }), '12')
 
-  expect(await selectedStrokeGeometry()).toEqual([
-    {
-      cap: 'ROUND',
-      join: 'BEVEL',
-      miterLimit: 12,
-      paintCaps: ['ROUND'],
-      paintJoins: ['BEVEL']
-    }
-  ])
+  // The layer and its stroke say the same.
+  const [layer] = await bench().readAll(
+    'selection',
+    'strokeCap',
+    'strokeJoin',
+    'strokeMiterLimit',
+    'strokes'
+  )
+  expect(layer).toMatchObject({ strokeCap: 'ROUND', strokeJoin: 'BEVEL', strokeMiterLimit: 12 })
+  expect(layer.strokes).toHaveLength(1)
+  expect(layer.strokes[0]).toMatchObject({ cap: 'ROUND', join: 'BEVEL' })
 
-  await page.keyboard.press('Escape')
-  // Undo goes to the canvas only once the settings popover is gone.
-  await expect(page.getByRole('dialog', { name: 'Stroke settings' })).toHaveCount(0)
-  await canvas.pressKey('Meta+z')
-  await canvas.waitForRender()
-  expect((await selectedStrokeGeometry())[0]?.miterLimit).toBe(4)
+  await closeAndUndo()
+  expect(await bench().selection('strokeMiterLimit')).toEqual([4])
 })
 
 test('applies mixed multi-selection joins in one undo step', async () => {
-  await canvas.clearCanvas()
-  await drawStrokedRectangle(80, 80)
-  await drawStrokedRectangle(260, 80)
-  await canvas.pressKey('Meta+a')
-  await canvas.waitForRender()
-
-  const roundJoin = page
-    .getByRole('dialog', { name: 'Stroke settings' })
-    .getByRole('button', { name: 'Round join' })
-  await propertySection(page, 'Stroke').getByRole('button', { name: 'Stroke settings' }).click()
-  await expect(roundJoin).toBeVisible()
-  await roundJoin.click()
-  await canvas.waitForRender()
-  expect((await selectedStrokeGeometry()).map((value) => value?.join)).toEqual(['ROUND', 'ROUND'])
-
-  await page.keyboard.press('Escape')
-  // Undo goes to the canvas only once the settings popover is gone.
-  await expect(page.getByRole('dialog', { name: 'Stroke settings' })).toHaveCount(0)
-  await canvas.pressKey('Meta+z')
-  await canvas.waitForRender()
-  expect((await selectedStrokeGeometry()).map((value) => value?.join)).toEqual(['MITER', 'MITER'])
+  await bench().canvas.clearCanvas()
+  for (const x of [80, 260]) await strokedRectangle(x)
+  await bench().canvas.selectAll()
+  await openSettings()
+  await settings().getByRole('button', { name: 'Round join' }).click()
+  await expect.poll(() => bench().selection('strokeJoin')).toEqual(['ROUND', 'ROUND'])
+  await closeAndUndo()
+  expect(await bench().selection('strokeJoin')).toEqual(['MITER', 'MITER'])
 })

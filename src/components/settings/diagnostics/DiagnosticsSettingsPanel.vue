@@ -3,161 +3,116 @@ import { computed, ref } from 'vue'
 
 import { useI18n } from '@kalka/vue'
 
-import { diagnostics } from '@/app/diagnostics'
-import { diagnosticsEnvironment } from '@/app/diagnostics/environment'
-import { saveDiagnosticsReport } from '@/app/diagnostics/save'
 import {
-  DIAGNOSTICS_RETENTION_MAX,
-  DIAGNOSTICS_RETENTION_MIN,
+  DIAGNOSTICS_RETENTION_MAX as LONGEST,
+  DIAGNOSTICS_RETENTION_MIN as SHORTEST,
   diagnosticsRetentionPresets,
   pruneDiagnostics,
   useDiagnosticsSettings
 } from '@/app/diagnostics/settings'
+import { useDiagnosticsReport } from '@/app/diagnostics/settings/report'
 import { toast } from '@/app/shell/ui'
-import DiagnosticsEventList from '@/components/settings/diagnostics/DiagnosticsEventList.vue'
+import { clearUsage } from '@/app/usage'
 import SettingsGroup from '@/components/settings/layout/SettingsGroup.vue'
 import SettingsRow from '@/components/settings/layout/SettingsRow.vue'
 import SettingsSection from '@/components/settings/layout/SettingsSection.vue'
+import SettingsSwitch from '@/components/settings/layout/SettingsSwitch.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
-import { AppConfirmationDialog } from '@/components/ui/dialog'
+import { AppDeletionDialog } from '@/components/ui/dialog'
 import PresetNumberField from '@/components/ui/input/PresetNumberField.vue'
-import AppSwitch from '@/components/ui/toggle/AppSwitch.vue'
 
-const { common, diagnostics: diagnosticMessages } = useI18n()
-const clearOpen = ref(false)
+import DiagnosticsEventList from './DiagnosticsEventList.vue'
 
+/** What Kalka records on this device to explain a problem: how much, for how long, and the list. */
+const { diagnostics: messages } = useI18n()
 const {
   diagnosticsEnabled,
   usageEnabled,
-  diagnosticsCount,
-  diagnosticsSize,
-  diagnosticsRetention,
-  refreshDiagnosticsStats
+  diagnosticsRetention: kept,
+  recordedSize,
+  measureRecorded
 } = useDiagnosticsSettings()
+const kilobytes = computed(() => Math.ceil(recordedSize.value.characters / 1024))
 
-const retentionValue = computed({
-  get: () => diagnosticsRetention.value,
-  set: (value) => {
-    diagnosticsRetention.value = value
-  }
+const report = useDiagnosticsReport((outcome) => {
+  const failed = outcome === 'copyFailed' || outcome === 'saveFailed'
+  toast[failed ? 'error' : 'info'](messages.value[outcome])
 })
 
-/** Retention is a stored policy change, so pruning follows the committed value. */
-async function commitRetention(value: number): Promise<void> {
-  await pruneDiagnostics(value)
-  await refreshDiagnosticsStats()
+/** Keeping fewer events drops the oldest at once, when the number is settled rather than typed. */
+async function prune(limit: number): Promise<void> {
+  await pruneDiagnostics(limit)
+  await measureRecorded()
 }
 
-async function clearDiagnostics() {
-  await diagnostics.clear()
-  await refreshDiagnosticsStats()
-  clearOpen.value = false
-  toast.info(diagnosticMessages.value.cleared)
-}
-
-async function exportDiagnostics() {
-  const text = await diagnostics.export(diagnosticsEnvironment())
-  try {
-    await navigator.clipboard.writeText(text)
-    toast.info(diagnosticMessages.value.copied)
-  } catch {
-    toast.error(diagnosticMessages.value.copyFailed)
-  }
-}
-
-async function saveDiagnostics() {
-  try {
-    await saveDiagnosticsReport()
-  } catch {
-    toast.error(diagnosticMessages.value.saveFailed)
-  }
+const confirmingClear = ref(false)
+async function clear(): Promise<void> {
+  await report.clear()
+  clearUsage()
+  await measureRecorded()
+  confirmingClear.value = false
 }
 </script>
 
 <template>
-  <SettingsSection data-test-id="settings-diagnostics-panel">
-    <template #title>{{ diagnosticMessages.title }}</template>
-    <template #description>{{ diagnosticMessages.description }}</template>
+  <SettingsSection
+    data-test-id="settings-diagnostics-panel"
+    :heading="messages.title"
+    :description="messages.description"
+  >
     <SettingsGroup>
-      <label class="flex min-h-12 items-center justify-between gap-4 px-4 py-2.5">
-        <span
-          ><span class="block text-[13px] text-surface">{{
-            diagnosticMessages.localDiagnostics
-          }}</span
-          ><span class="mt-0.5 block text-xs text-muted">{{
-            diagnosticMessages.localDiagnosticsDescription
-          }}</span></span
-        >
-        <AppSwitch v-model="diagnosticsEnabled" :label="diagnosticMessages.localDiagnostics" />
-      </label>
-      <label class="flex min-h-12 items-center justify-between gap-4 px-4 py-2.5">
-        <span
-          ><span class="block text-[13px] text-surface">{{ diagnosticMessages.usageHistory }}</span
-          ><span v-if="usageEnabled" class="mt-0.5 block text-xs text-muted">{{
-            diagnosticMessages.usageHistoryDescription
-          }}</span></span
-        >
-        <AppSwitch v-model="usageEnabled" :label="diagnosticMessages.usageHistory" />
-      </label>
-      <SettingsRow
-        :label="diagnosticMessages.retention"
-        :description="diagnosticMessages.retentionDescription"
-        class="max-sm:flex-col max-sm:items-stretch"
-      >
+      <SettingsSwitch
+        v-model="diagnosticsEnabled"
+        :label="messages.localDiagnostics"
+        :description="messages.localDiagnosticsDescription"
+      />
+      <SettingsSwitch
+        v-model="usageEnabled"
+        :label="messages.usageHistory"
+        :description="usageEnabled ? messages.usageHistoryDescription : undefined"
+      />
+      <SettingsRow stacked :label="messages.retention" :description="messages.retentionDescription">
         <PresetNumberField
-          v-model:number="retentionValue"
+          v-model:number="kept"
+          :label="messages.retention"
+          :custom-label="messages.retentionCustom"
+          :range-message="messages.retentionRange({ min: SHORTEST, max: LONGEST })"
           :presets="diagnosticsRetentionPresets"
-          :min="DIAGNOSTICS_RETENTION_MIN"
-          :max="DIAGNOSTICS_RETENTION_MAX"
-          :label="diagnosticMessages.retention"
-          :custom-label="diagnosticMessages.retentionCustom"
-          :range-message="
-            diagnosticMessages.retentionRange({
-              min: DIAGNOSTICS_RETENTION_MIN,
-              max: DIAGNOSTICS_RETENTION_MAX
-            })
-          "
-          @commit="commitRetention"
+          :min="SHORTEST"
+          :max="LONGEST"
+          @commit="prune"
         />
       </SettingsRow>
     </SettingsGroup>
-    <DiagnosticsEventList :refresh-stats="refreshDiagnosticsStats" />
-    <div class="flex items-center justify-between text-[11px] text-muted">
-      <span>{{
-        diagnosticMessages.eventCount({
-          count: diagnosticsCount,
-          size: Math.ceil(diagnosticsSize / 1024)
-        })
-      }}</span>
+    <DiagnosticsEventList @recorded="measureRecorded" />
+    <div class="flex items-center justify-between text-2xs text-muted">
+      <span>{{ messages.eventCount({ count: recordedSize.events, size: kilobytes }) }}</span>
       <div class="flex items-center gap-1.5">
-        <AppButton size="xs" color="neutral" variant="ghost" @click="exportDiagnostics"
-          ><template #leading><icon-hugeicons-copy /></template
-          >{{ diagnosticMessages.copy }}</AppButton
-        >
-        <AppButton size="xs" color="neutral" variant="ghost" @click="saveDiagnostics"
-          ><template #leading><icon-hugeicons-download-01 /></template
-          >{{ diagnosticMessages.save }}</AppButton
-        >
+        <AppButton size="xs" @click="report.copy">
+          <template #leading><icon-hugeicons-copy /></template>
+          {{ messages.copy }}
+        </AppButton>
+        <AppButton size="xs" @click="report.save">
+          <template #leading><icon-hugeicons-download-01 /></template>
+          {{ messages.save }}
+        </AppButton>
         <AppButton
           size="xs"
           color="error"
-          variant="ghost"
-          :disabled="diagnosticsCount === 0"
-          @click="clearOpen = true"
-          ><template #leading><icon-hugeicons-delete-02 /></template
-          >{{ diagnosticMessages.clear }}</AppButton
+          :disabled="recordedSize.events === 0"
+          @click="confirmingClear = true"
         >
+          <template #leading><icon-hugeicons-delete-02 /></template>
+          {{ messages.clear }}
+        </AppButton>
       </div>
     </div>
   </SettingsSection>
 
-  <AppConfirmationDialog
-    v-model:open="clearOpen"
-    :heading="diagnosticMessages.clear"
-    :description="diagnosticMessages.clearDescription"
-    :cancel-label="common.cancel"
-    :confirm-label="diagnosticMessages.clear"
-    tone="danger"
-    @confirm="clearDiagnostics"
+  <AppDeletionDialog
+    v-model:open="confirmingClear"
+    :action="messages.clear"
+    :description="messages.clearDescription"
+    @confirm="clear"
   />
 </template>

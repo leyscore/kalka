@@ -9,12 +9,13 @@ import {
   setInstanceOverride
 } from './instance-overrides'
 import { INSTANCE_SYNC_FIELDS } from './instances/fields'
-import { layoutSizingInParent } from './layout-sizing'
+import { LayerSizing } from './layout-sizing'
 import type { Vector } from './primitives'
 import { claimSlotContent, slotScope } from './slots/content'
 import { instanceSlotFrames, ownsSlotContent, slotPropertyId } from './slots/frames'
 import { isInstance, layersInside } from './tree'
 import type { SceneNode } from './types'
+import { writtenAtWidth } from './written'
 
 /**
  * Breakpoints: one page design shown at several widths. A top-level frame is the primary
@@ -85,14 +86,16 @@ function isArtboard(graph: SceneGraph, node: SceneNode): boolean {
 
 /** The breakpoint artboards of a primary artboard, widest first. */
 export function breakpointsOf(graph: SceneGraph, primaryId: string): Breakpoint[] {
+  if (!graph.mayHaveResponsiveCopies(primaryId)) return []
   const primary = graph.getNode(primaryId)
   const page = primary?.parentId ? graph.getNode(primary.parentId) : undefined
   if (!primary || page?.type !== 'CANVAS') return []
-  return graph
-    .getChildren(page.id)
-    .filter((node) => node.responsiveSource === primaryId)
-    .map((root) => ({ root, width: root.width }))
-    .sort((a, b) => b.width - a.width)
+  const breakpoints: Breakpoint[] = []
+  for (const id of page.childIds) {
+    const root = graph.getNode(id)
+    if (root?.responsiveSource === primaryId) breakpoints.push({ root, width: root.width })
+  }
+  return breakpoints.sort((a, b) => b.width - a.width)
 }
 
 /** The primary artboard a layer belongs to, through its breakpoint if it is a copy. */
@@ -192,8 +195,8 @@ export function isLayoutResult(
       node.layoutPositioning !== 'ABSOLUTE'
     )
   }
-  if (field === 'width') return layoutSizingInParent(parent, node, 'HORIZONTAL') !== 'FIXED'
-  if (field === 'height') return layoutSizingInParent(parent, node, 'VERTICAL') !== 'FIXED'
+  if (field === 'width') return new LayerSizing(node, parent).on('HORIZONTAL') !== 'FIXED'
+  if (field === 'height') return new LayerSizing(node, parent).on('VERTICAL') !== 'FIXED'
   return false
 }
 
@@ -354,7 +357,13 @@ export function createBreakpoint(
   if (!wider) return undefined
   const { x, y } = placement(graph, primary)
   // A copy of the next wider artboard starts from what that width already shows.
-  const clone = graph.cloneTree(wider.id, primary.parentId, { name, x, y, width })
+  const clone = graph.cloneTree(wider.id, primary.parentId, {
+    name,
+    x,
+    y,
+    width,
+    ...(wider.written && { written: writtenAtWidth(wider.written, wider.writtenElement, width) })
+  })
   if (!clone) return undefined
   linkCopies(graph, clone, primary)
   graph.updateNode(clone.id, { responsiveSource: primary.id })
@@ -575,7 +584,7 @@ export function reconcileBreakpoints(graph: SceneGraph, primaryId: string): void
       const source = graph.getNode(sourceId)
       const inGroup =
         source && (source.id === primaryId || topLevel(graph, source)?.id === primaryId)
-      if (inGroup || copy.id === root.id || !copy.parentId || !graph.getNode(copy.id)) continue
+      if (inGroup || copy.id === root.id || !copy.parentId || !graph.hasNode(copy.id)) continue
       if (readyToRestructure(graph, [copy.parentId])) graph.deleteNode(copy.id)
       else graph.updateNode(copy.id, { responsiveSource: null })
     }

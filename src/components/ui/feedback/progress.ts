@@ -1,23 +1,17 @@
-import { tv, type VariantProps } from 'tailwind-variants'
+import { clamp } from 'es-toolkit/math'
 
-import type { ComponentUI } from '@/components/ui/types'
-import progressTheme from '@/theme/feedback/progress'
-
-export const progress = tv(progressTheme)
-export type ProgressUI = ComponentUI<typeof progressTheme>
-export type ProgressTone = VariantProps<typeof progress>['tone']
-
-/** Work reported by a long-running operation. */
+/** How far a long operation has come, as its producer reports it. */
 export interface ProgressAmount {
-  /** Completed units. */
+  /** Units done so far. */
   value?: number
-  /** Total units; omit alongside `value` when the producer cannot measure the work. */
+  /** Units in all; left out, with `value`, when the producer cannot tell how much work remains. */
   max?: number
 }
 
-/** The rounded share of the work done, or null when it cannot be measured. */
+/** Whole percent done, or `null` for work that cannot be measured (the bar then pulses). */
 export function progressPercent(amount?: ProgressAmount | null): number | null {
-  if (amount?.value === undefined || amount.max === undefined) return null
-  if (amount.max <= 0) return null
-  return Math.min(100, Math.max(0, Math.round((amount.value / amount.max) * 100)))
+  const done = amount?.value
+  const total = amount?.max
+  if (done === undefined || total === undefined || total <= 0) return null
+  return clamp(Math.round((done / total) * 100), 0, 100)
 }

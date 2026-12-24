@@ -1,138 +1,90 @@
 import type { SceneGraph, SceneNode, VectorNetwork } from '@kalka/scene-graph'
-import type { Rect } from '@kalka/scene-graph/primitives'
+import Matrix from '@kalka/scene-graph/matrix'
+import type { Rect, Vector } from '@kalka/scene-graph/primitives'
+import { transformVectorNetwork } from '@kalka/scene-graph/vector-network'
 
 import { pathStrokeLineStyle } from '#core/icons/path-style'
-import { computeAccurateBounds } from '#core/vector/curve-math'
+import { computeAccurateBounds } from '#core/vector/segment'
 
 import type { SVGVectorizeResult, VectorizedPath } from './svg/to-vectors'
 
+/** Where the frame that replaces an image goes, and how far into the image it starts. */
 export interface VectorFramePlacement {
-  x: number
-  y: number
-  width: number
-  height: number
-  offsetX: number
-  offsetY: number
+  frame: Rect
+  inset: Vector
 }
 
-interface NormalizedVectorGeometry {
-  network: VectorNetwork
-  bounds: Rect
-}
+/** Less room than this around a drawing, in pixels, is not worth cutting. */
+const SPARE_ROOM = 0.5
 
-function shouldTightenToContent(
-  node: Pick<SceneNode, 'width' | 'height' | 'rotation'>,
-  content: Rect
-): boolean {
-  return (
-    node.rotation === 0 &&
-    content.width > 0 &&
-    content.height > 0 &&
-    (content.x > 0 ||
-      content.y > 0 ||
-      content.width < node.width - 0.5 ||
-      content.height < node.height - 0.5)
-  )
-}
-
+/** The frame around what was drawn from an image: tight, unless the image is turned or full. */
 export function resolveVectorFramePlacement(
-  node: Pick<SceneNode, 'x' | 'y' | 'width' | 'height' | 'rotation'>,
+  image: Pick<SceneNode, keyof Rect | 'rotation'>,
   content: Rect
 ): VectorFramePlacement {
-  const tighten = shouldTightenToContent(node, content)
-  const offsetX = tighten ? content.x : 0
-  const offsetY = tighten ? content.y : 0
-  return {
-    x: node.x + offsetX,
-    y: node.y + offsetY,
-    width: tighten ? content.width : node.width,
-    height: tighten ? content.height : node.height,
-    offsetX,
-    offsetY
+  const { x, y, width, height } = image
+  const isEmpty = content.width <= 0 || content.height <= 0
+  const hasRoom =
+    content.x > 0 ||
+    content.y > 0 ||
+    content.width < width - SPARE_ROOM ||
+    content.height < height - SPARE_ROOM
+  if (image.rotation !== 0 || isEmpty || !hasRoom) {
+    return { frame: { x, y, width, height }, inset: { x: 0, y: 0 } }
   }
+  const inset = { x: content.x, y: content.y }
+  return { frame: { ...content, x: x + inset.x, y: y + inset.y }, inset }
 }
 
-function offsetVectorNetwork(
-  network: VectorNetwork,
-  offsetX: number,
-  offsetY: number
-): VectorNetwork {
-  if (offsetX === 0 && offsetY === 0) return network
-  return {
-    vertices: network.vertices.map((vertex) => ({
-      ...vertex,
-      x: vertex.x - offsetX,
-      y: vertex.y - offsetY
-    })),
-    segments: network.segments,
-    regions: network.regions
-  }
+/** The same drawing with `origin` as its new origin. */
+function drawnFrom(network: VectorNetwork, origin: Vector): VectorNetwork {
+  const vertices = network.vertices.map((vertex) => ({
+    ...vertex,
+    x: vertex.x - origin.x,
+    y: vertex.y - origin.y
+  }))
+  return { ...network, vertices }
 }
 
-/** Fit vector geometry to node-local coordinates and a tight width/height (pen-tool pattern). */
-function normalizeVectorToNodeBounds(network: VectorNetwork): NormalizedVectorGeometry | null {
-  if (network.vertices.length === 0) return null
-  const bounds = computeAccurateBounds(network)
-
-  return {
-    bounds,
-    network: {
-      vertices: network.vertices.map((vertex) => ({
-        ...vertex,
-        x: vertex.x - bounds.x,
-        y: vertex.y - bounds.y
-      })),
-      segments: network.segments,
-      regions: network.regions
-    }
-  }
+/** What a vector layer drawing this path has: a box as tight as it goes, and the path in it. */
+export function placedVector(network: VectorNetwork): Rect & { vectorNetwork: VectorNetwork } {
+  const box = computeAccurateBounds(network)
+  return { ...box, vectorNetwork: drawnFrom(network, box) }
 }
 
-/** A vector of this geometry, in its parent's coordinates and sized to it. */
-export function createPlacedVector(
-  graph: SceneGraph,
-  parentId: string,
-  network: VectorNetwork,
-  props: Partial<SceneNode>
-): SceneNode | null {
-  const normalized = normalizeVectorToNodeBounds(network)
-  if (!normalized) return null
-  return graph.createNode('VECTOR', parentId, {
-    x: normalized.bounds.x,
-    y: normalized.bounds.y,
-    width: normalized.bounds.width,
-    height: normalized.bounds.height,
-    vectorNetwork: normalized.network,
-    ...props
-  })
+/** {@link placedVector} for a path turned by so many degrees: its box turns with it. */
+export function turnedVector(network: VectorNetwork, rotation: number) {
+  if (rotation === 0) return { ...placedVector(network), rotation }
+  const radians = (rotation * Math.PI) / 180
+  const upright = placedVector(transformVectorNetwork(Matrix.rotated(-radians), network))
+  const { x, y, width, height } = upright
+  // Layers turn about their middle, and this one was turned back about the origin.
+  const middle = Matrix.mapPoint(Matrix.rotated(radians), { x: x + width / 2, y: y + height / 2 })
+  return { ...upright, x: middle.x - width / 2, y: middle.y - height / 2, rotation }
 }
 
-/** The paints and stroke line style a vectorized SVG path draws with. */
-export function vectorizedPathPaints(
-  path: VectorizedPath
-): Pick<SceneNode, 'fillGeometry' | 'fills' | 'strokes'> &
+/** The look of a traced path, as fields of its layer. */
+export function vectorizedPathPaints({
+  fills,
+  strokes
+}: VectorizedPath): Pick<SceneNode, 'fillGeometry' | 'fills' | 'strokes'> &
   Partial<Pick<SceneNode, 'strokeCap' | 'strokeJoin'>> {
-  const stroke = path.strokes.at(0)
-  return {
-    fillGeometry: [],
-    fills: path.fills,
-    strokes: path.strokes,
-    ...(stroke ? pathStrokeLineStyle(stroke) : {})
-  }
+  const lineStyle = strokes.length > 0 ? pathStrokeLineStyle(strokes[0]) : {}
+  return { fillGeometry: [], fills, strokes, ...lineStyle }
 }
 
+/** Puts each path of a drawing in the frame placed for it. */
 export function createVectorFrameChildren(
   graph: SceneGraph,
   frameId: string,
-  vectorized: SVGVectorizeResult,
-  placement: VectorFramePlacement
+  { paths }: SVGVectorizeResult,
+  { inset }: VectorFramePlacement
 ): void {
-  for (const [index, path] of vectorized.paths.entries()) {
-    createPlacedVector(
-      graph,
-      frameId,
-      offsetVectorNetwork(path.vectorNetwork, placement.offsetX, placement.offsetY),
-      { name: `path ${index + 1}`, ...vectorizedPathPaints(path) }
-    )
+  for (const [index, path] of paths.entries()) {
+    const network = drawnFrom(path.vectorNetwork, inset)
+    if (network.vertices.length === 0) continue
+    const name = `path ${index + 1}`
+    const paints = vectorizedPathPaints(path)
+    graph.createNode('VECTOR', frameId, { ...placedVector(network), name, ...paints })
   }
 }

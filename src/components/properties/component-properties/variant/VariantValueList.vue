@@ -1,156 +1,115 @@
 <script setup lang="ts">
-import { omit } from 'es-toolkit'
-import { ref, type ComponentPublicInstance } from 'vue'
+import { computed, ref } from 'vue'
 
 import type { VariantMutationResult } from '@kalka/core/editor'
-import { useFlatReorderDrag, useI18n } from '@kalka/vue'
+import { usePanelMessages } from '@kalka/vue'
 
+import DraftField from '@/components/properties/fields/DraftField.vue'
+import ReorderList from '@/components/properties/item-list/ReorderList.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
-import AppInput from '@/components/ui/input/AppInput.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 
 /**
- * A variant property's values: rename in place, drag to reorder, add one, or remove one. A value
- * variants still use is removed by moving them to another value first.
+ * The values a variant property can take, in their order. Removing a value that variants still
+ * have first asks which other value those variants move to.
  */
-const {
-  name,
-  values,
-  used,
-  disabled = false,
-  rename,
-  reorder,
-  add,
-  remove
-} = defineProps<{
-  name: string
-  values: string[]
-  used: string[]
+const { add, disabled, property, remove, rename, reorder } = defineProps<{
+  property: { name: string; values: string[]; used: string[] }
   disabled?: boolean
-  rename: (previous: string, value: string) => boolean | undefined
-  reorder: (values: string[]) => boolean | undefined
   add: (value: string) => boolean | undefined
-  remove: (value: string, replacement?: string) => VariantMutationResult | undefined
+  rename: (value: string, next: string) => boolean | undefined
+  reorder: (values: string[]) => boolean | undefined
+  /** `heir` is the value the variants that still have this one move to. */
+  remove: (value: string, heir?: string) => VariantMutationResult | undefined
 }>()
-const { panels } = useI18n()
-const drafts = ref<Record<string, string>>({})
-const newValue = ref('')
-const replacing = ref<string | null>(null)
-const conflict = ref(false)
+const panels = usePanelMessages()
 
-const drag = useFlatReorderDrag({
-  items: () => values.map((value) => ({ id: value })),
-  onMove: (value, index) => {
-    const next = values.filter((item) => item !== value)
-    next.splice(index, 0, value)
-    reorder(next)
-  }
-})
+/** The value being removed while its heir is chosen, and whether the last choice clashed. */
+const leaving = ref<{ value: string; clash: boolean } | null>(null)
+const rows = computed(() => property.values.map((value) => ({ id: value })))
 
-function setupRow(element: Element | ComponentPublicInstance | null, value: string) {
-  drag.setupItem(element instanceof HTMLElement ? element : null, () => ({ id: value }))
+const heirs = (value: string) =>
+  property.values.flatMap((other) => (other === value ? [] : [{ value: other, label: other }]))
+
+function move(value: string, index: number) {
+  const others = property.values.filter((other) => other !== value)
+  reorder([...others.slice(0, index), value, ...others.slice(index)])
 }
 
-function commitRename(value: string) {
-  const next = drafts.value[value]?.trim()
+function acceptRename(value: string, entry: string) {
+  const next = entry.trim()
   if (next && next !== value) rename(value, next)
-  // The row shows the stored value again, renamed or not.
-  drafts.value = omit(drafts.value, [value])
+  // A renamed value is a new row; this one always goes back to what is stored.
+  return false
 }
 
-function commitAdd() {
-  if (newValue.value.trim() && add(newValue.value.trim())) newValue.value = ''
+/** The empty last field empties again once its value is in. */
+function acceptNew(entry: string) {
+  const value = entry.trim()
+  return !value || !add(value)
 }
 
-function startRemove(value: string) {
-  conflict.value = false
-  if (!used.includes(value)) {
-    remove(value)
-    return
-  }
-  replacing.value = value
+function takeOut(value: string) {
+  if (property.used.includes(value)) leaving.value = { value, clash: false }
+  else remove(value)
 }
 
-function replace(value: string, replacement: string) {
-  const result = remove(value, replacement)
-  conflict.value = result?.kind === 'conflict'
-  if (result?.kind === 'changed') replacing.value = null
+function handOver(value: string, heir: string) {
+  const outcome = remove(value, heir)?.kind
+  leaving.value = outcome === 'changed' ? null : { value, clash: outcome === 'conflict' }
 }
 </script>
 
 <template>
-  <div class="flex flex-col gap-1" :data-variant-values="name">
-    <div
-      v-for="value in values"
-      :key="value"
-      :ref="(element) => setupRow(element, value)"
-      class="group/value relative flex flex-col gap-1"
-      :data-dragging="drag.draggingId.value === value || undefined"
+  <div :data-variant-values="property.name" class="flex flex-col gap-1">
+    <ReorderList
+      v-slot="{ item: { id: value } }"
+      spaced
+      row-class="group/value flex flex-col gap-1"
+      :items="rows"
+      @move="move"
     >
-      <div
-        v-if="drag.instructionTargetId.value === value"
-        class="pointer-events-none absolute inset-x-1 z-10 h-0.5 rounded-full bg-accent"
-        :class="drag.instruction.value?.operation === 'reorder-before' ? '-top-0.5' : '-bottom-0.5'"
-      />
       <div class="flex items-center gap-1">
         <icon-hugeicons-grip-vertical
-          class="size-3.5 shrink-0 cursor-grab text-muted opacity-0 group-hover/value:opacity-100"
           aria-hidden="true"
+          class="size-3.5 shrink-0 cursor-grab text-muted opacity-0 group-hover/value:opacity-100"
         />
-        <AppInput
-          :model-value="drafts[value] ?? value"
-          size="sm"
-          tone="panel"
-          :aria-label="`${name}: ${value}`"
+        <DraftField
+          :value="value"
+          :label="`${property.name}: ${value}`"
           :disabled="disabled"
-          @update:model-value="drafts[value] = String($event)"
-          @change="commitRename(value)"
-          @enter="commitRename(value)"
+          :accept="(entry) => acceptRename(value, entry)"
         />
         <IconButton
+          :disabled="disabled || rows.length < 2"
           :label="panels.removeVariantValue({ value })"
-          :disabled="disabled || values.length < 2"
-          @click="startRemove(value)"
+          @click="takeOut(value)"
         >
           <icon-hugeicons-minus class="size-3.5" />
         </IconButton>
       </div>
-      <div v-if="replacing === value" class="flex flex-col gap-1 pl-5">
-        <span class="text-[11px] text-muted">{{ panels.moveVariantsTo({ value }) }}</span>
+      <div v-if="leaving?.value === value" class="flex flex-col gap-1 pl-5">
+        <span class="text-2xs text-muted">{{ panels.moveVariantsTo({ value }) }}</span>
         <AppSelect
+          model-value=""
           :label="panels.moveVariantsTo({ value })"
-          :model-value="''"
-          :options="
-            values.filter((item) => item !== value).map((item) => ({ value: item, label: item }))
-          "
-          @update:model-value="replace(value, $event)"
+          :options="heirs(value)"
+          @update:model-value="(heir) => handOver(value, heir)"
         />
-        <span v-if="conflict" role="alert" class="text-[11px] text-issue-warning">
+        <span v-if="leaving.clash" role="alert" class="text-2xs text-issue-warning">
           {{ panels.duplicateVariantValues }}
         </span>
       </div>
-    </div>
-    <div class="flex items-center gap-1">
-      <span class="size-3.5 shrink-0" aria-hidden="true" />
-      <AppInput
-        v-model="newValue"
-        size="sm"
-        tone="panel"
-        :placeholder="panels.addVariantValue"
-        :aria-label="panels.addVariantValue"
+    </ReorderList>
+    <!-- As wide as the fields above, between a grip and a remove button. -->
+    <div class="flex pr-7 pl-[18px]">
+      <DraftField
+        value=""
+        :accept="acceptNew"
         :disabled="disabled"
-        @enter="commitAdd"
-        @change="commitAdd"
-      />
-      <!-- Keeps the field as wide as the values above, whose rows end in a remove button. -->
-      <IconButton
         :label="panels.addVariantValue"
-        class="invisible"
-        aria-hidden="true"
-        tabindex="-1"
-      >
-        <icon-hugeicons-minus class="size-3.5" />
-      </IconButton>
+        :placeholder="panels.addVariantValue"
+      />
     </div>
   </div>
 </template>

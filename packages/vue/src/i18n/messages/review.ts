@@ -1,9 +1,7 @@
 import { count, params } from '@nanostores/i18n'
 
-import { i18n } from '#vue/i18n/create'
-
 /** Design review and comparison: the second agent's notes on the canvas, and Compare. */
-export const reviewMessageDefaults = {
+export const review = {
   askReview: 'Get a review',
   askReviewHint: 'A second agent reviews what was just made and pins its notes on the canvas',
   reviewerName: 'Reviewer',
@@ -31,7 +29,7 @@ export const reviewMessageDefaults = {
   decisionIgnored: params('Keep note {number} as it is'),
   nothingToReview: 'Select a frame to review, or ask an agent to make one first.',
   reviewBusy: params('{max} agents are already at work. Try again when one has finished.'),
-  reviewNeedsModel: 'A review needs a model connected with an API key in Settings › AI & agents.',
+  reviewNeedsModel: 'A review needs a model connected with an API key in Settings › Models.',
   openAISettings: 'Open settings',
   sentToAgent: 'Sent to the agent',
   noteIgnored: 'Note ignored',
@@ -39,7 +37,7 @@ export const reviewMessageDefaults = {
   pinLabel: params('Review note {number}: {text}'),
   review: 'Review',
   allHandled: 'Every note has an answer.',
-  compare: 'Compare',
+  compare: 'Compare two frames',
   compareHint: 'Compare two frames side by side, overlaid, or by their differences',
   compareToReference: 'Compare to the reference',
   sideBySide: 'Side by side',
@@ -58,5 +56,3 @@ export const reviewMessageDefaults = {
   nothingToCompare: 'Another frame is needed to compare with.',
   renderFailed: 'These frames could not be rendered for comparison.'
 } as const
-
-export const reviewMessages = i18n('review', reviewMessageDefaults)

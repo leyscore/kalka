@@ -5,113 +5,90 @@ import * as v from 'valibot'
 
 import { ALL_TOOLS, isToolExposed, toolChangesDocument, type ToolDef } from '@kalka/core/tools'
 
-import { appTargetOptions } from '#cli/app/target'
-import { bold, dim, entity, fmtList, kv, printError, warn } from '#cli/format'
-import { documentWriteOptions, saveDocument } from '#cli/headless'
-import { readTextSource } from '#cli/input'
-import { runToolData } from '#cli/tool-data'
+import { appOptions, documentArg, jsonOption, writeOptions } from '#cli/args'
+import { bold, dim, entity, kv, list } from '#cli/format'
+import { input, option } from '#cli/options'
+import { heading, orStop, print, printJSON } from '#cli/output'
+import { runTool } from '#cli/read-document'
+import { readText } from '#cli/read-text'
+import { saveChanges } from '#cli/save-document'
 
-const json = { type: 'boolean', description: 'Output as JSON' } as const
+/** The running app takes the tools that MCP exposes, so the CLI offers the same ones. */
+const TOOLS = ALL_TOOLS.filter((tool) => isToolExposed(tool, 'mcp'))
 
-const toolArgsSchema = v.record(v.string(), v.unknown())
-
-// The running app accepts the same tools as MCP, so the CLI lists and calls that set.
-const TOOLS = ALL_TOOLS.filter((def) => isToolExposed(def, 'mcp'))
-
-function findTool(name: string): ToolDef {
-  const def = TOOLS.find((candidate) => candidate.name === name)
-  if (!def) throw new Error(`Unknown tool "${name}". Run \`kalka tool list\` to see tools.`)
-  return def
+function toolNamed(name: string): ToolDef {
+  const tool = TOOLS.find((candidate) => candidate.name === name)
+  if (tool) return tool
+  throw new Error(`Unknown tool "${name}". Run \`kalka tool list\` to see tools.`)
 }
 
-function effectOf(def: ToolDef): 'read' | 'write' {
-  return toolChangesDocument(def) ? 'write' : 'read'
-}
+const effectOf = (tool: ToolDef) => (toolChangesDocument(tool) ? 'write' : 'read')
 
-function summaryOf(def: ToolDef): string {
-  return def.description.split(/(?<=\.)\s/)[0] ?? def.description
-}
+const firstSentence = (text: string) => text.split(/(?<=\.)\s/, 1).join('')
 
-const list = defineCommand({
+const listTools = defineCommand({
   meta: { description: 'List the tools available to `tool call`' },
-  args: { json },
+  args: jsonOption,
   run({ args }) {
-    if (args.json) {
-      const rows = TOOLS.map((def) => ({
-        name: def.name,
-        effect: effectOf(def),
-        description: def.description
-      }))
-      console.log(JSON.stringify(rows, null, 2))
-      return
-    }
-    console.log('')
-    console.log(bold(`  ${TOOLS.length} tools`))
-    console.log('')
-    console.log(
-      fmtList(
-        TOOLS.map((def) => ({
-          header: `${def.name} ${dim(`[${effectOf(def)}]`)}`,
-          details: { about: summaryOf(def) }
-        })),
-        { compact: true }
-      )
-    )
-    console.log('')
+    const tools = TOOLS.map((tool) => ({
+      name: tool.name,
+      effect: effectOf(tool),
+      description: tool.description
+    }))
+    if (args.json) return printJSON(tools)
+    const rows = tools.map(({ name, effect, description }) => ({
+      header: `${name} ${dim(`[${effect}]`)}`,
+      details: { about: firstSentence(description) }
+    }))
+    return print([heading(`${tools.length} tools`), list(rows, { compact: true })])
   }
 })
 
 const describe = defineCommand({
   meta: { description: "Show a tool's description and JSON Schema for its arguments" },
   args: {
-    name: { type: 'positional', description: 'Tool name', required: true },
-    json
+    name: input('Tool name'),
+    ...jsonOption
   },
-  run({ args }) {
-    try {
-      const def = findTool(args.name)
-      const schema = toJSONSchema(def.input, { errorMode: 'ignore' })
-      if (args.json) {
-        const info = { name: def.name, effect: effectOf(def), description: def.description, schema }
-        console.log(JSON.stringify(info, null, 2))
-        return
-      }
-      const header = entity('tool', def.name)
-      console.log('')
-      console.log(fmtList([{ header, details: { effect: effectOf(def), about: def.description } }]))
-      console.log('')
-      console.log(bold('  Arguments (JSON Schema)'))
-      console.log(JSON.stringify(schema, null, 2))
-      console.log('')
-    } catch (error) {
-      printError(error)
-      process.exit(1)
-    }
-  }
+  run: ({ args }) =>
+    orStop(() => {
+      const tool = toolNamed(args.name)
+      const { name, description } = tool
+      const effect = effectOf(tool)
+      const schema = toJSONSchema(tool.input, { errorMode: 'ignore' })
+      if (args.json) return printJSON({ name, effect, description, schema })
+      return print([
+        list([{ header: entity('tool', name), details: { effect, about: description } }]),
+        `${bold('  Arguments (JSON Schema)')}\n${JSON.stringify(schema, null, 2)}`
+      ])
+    })
 })
 
-async function readToolArgs(args: {
-  args?: string
-  'args-file'?: string
-}): Promise<Record<string, unknown>> {
-  const source = args['args-file'] ? await readTextSource(args['args-file']) : args.args
-  if (!source) return {}
-  const value: unknown = JSON.parse(source)
-  // Valibot records accept arrays as index-keyed objects; tools never take them.
-  const parsed = v.safeParse(toolArgsSchema, value)
-  if (Array.isArray(value) || !parsed.success)
-    throw new Error('Tool arguments must be a JSON object')
+const ToolArguments = v.pipe(
+  v.unknown(),
+  // A record would take an array, by its indexes.
+  v.check((value) => !Array.isArray(value)),
+  v.record(v.string(), v.unknown())
+)
+
+/** The arguments in `--args-file`, or in `--args`. */
+async function toolArguments(inline?: string, file?: string): Promise<Record<string, unknown>> {
+  const json = file ? await readText(file) : inline
+  if (!json) return {}
+  const parsed = v.safeParse(ToolArguments, JSON.parse(json))
+  if (!parsed.success) throw new Error('Tool arguments must be a JSON object')
   return parsed.output
 }
 
+const FileResult = v.object({ base64: v.string(), mimeType: v.string() })
+
+/** A file is announced, not printed. */
 function printResult(result: unknown): void {
-  const binary = result as { base64?: unknown; mimeType?: unknown } | null
-  if (binary && typeof binary.base64 === 'string' && typeof binary.mimeType === 'string') {
-    const bytes = Math.floor((binary.base64.length * 3) / 4)
-    console.log(kv(binary.mimeType, `${bytes} bytes; use kalka export to write files`))
-    return
-  }
-  console.log(JSON.stringify(result, null, 2))
+  const file = v.safeParse(FileResult, result)
+  if (!file.success) return printJSON(result)
+  const { base64, mimeType } = file.output
+  const bytes = Math.floor((base64.length * 3) / 4)
+  return print(kv(mimeType, `${bytes} bytes; use kalka export to write files`))
 }
 
 const call = defineCommand({
@@ -119,50 +96,34 @@ const call = defineCommand({
     description: 'Run one tool against the running app, or headlessly against a document file'
   },
   args: {
-    name: { type: 'positional', description: 'Tool name from `tool list`', required: true },
-    file: {
-      type: 'positional',
-      description: 'Document file path (omit to connect to running app)',
-      required: false
-    },
-    args: { type: 'string', description: 'Tool arguments as a JSON object' },
-    'args-file': {
-      type: 'string',
-      description: 'Read tool arguments from a JSON file, or - for stdin'
-    },
-    ...documentWriteOptions,
-    ...appTargetOptions,
-    json
+    name: input('Tool name from `tool list`'),
+    ...documentArg,
+    args: option('Tool arguments as a JSON object'),
+    'args-file': option('Read tool arguments from a JSON file, or - for stdin'),
+    ...writeOptions,
+    ...appOptions
   },
-  async run({ args }) {
-    try {
+  run: ({ args }) =>
+    orStop(async () => {
       if (!args.file && (args.write || args.output)) {
         throw new Error(
           '--write and --output need a document file; in the running app, use `kalka documents save`'
         )
       }
-      const def = findTool(args.name)
-      const toolArgs = await readToolArgs(args)
-      const { result, graph } = await runToolData(args.file, def.name, toolArgs, args)
-      if (args.json) console.log(JSON.stringify(result, null, 2))
+      const tool = toolNamed(args.name)
+      const input = await toolArguments(args.args, args['args-file'])
+      const { result, graph } = await runTool(args.file, tool.name, input, args)
+      if (args.json) printJSON(result)
       else printResult(result)
-
-      const outPath = args.output || (args.write ? args.file : undefined)
-      if (!graph || !toolChangesDocument(def)) return
-      if (outPath) {
-        await saveDocument(graph, outPath)
-        if (!args.json) console.error(dim(`Written to ${outPath}`))
-      } else if (!args.json) {
-        console.error(warn('Changes were not saved; pass --write or --output'))
-      }
-    } catch (error) {
-      printError(error)
-      process.exit(1)
-    }
-  }
+      if (!graph || !toolChangesDocument(tool)) return
+      await saveChanges(graph, args, {
+        quiet: args.json,
+        notSaved: 'Changes were not saved; pass --write or --output'
+      })
+    })
 })
 
 export default defineCommand({
   meta: { description: 'List, describe, and call editor tools (the same set MCP exposes)' },
-  subCommands: { list, describe, call }
+  subCommands: { list: listTools, describe, call }
 })

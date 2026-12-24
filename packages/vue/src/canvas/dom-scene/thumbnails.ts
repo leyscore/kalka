@@ -26,7 +26,48 @@ export interface ArtboardThumbnail {
   kept: boolean
   /** Device pixels per canvas unit. */
   scale: number
-  bitmap: ImageBitmap
+  /** Its pixels, in the canvas that shows them: a large document holds thousands of these. */
+  canvas: HTMLCanvasElement
+}
+
+/** Pixels all thumbnails of a page hold together before each gives some up: 64 MiB. */
+const THUMBNAILS_BUDGET_PIXELS = 16_777_216
+
+/**
+ * Pixels each thumbnail of a page of `artboards` holds at most. One kept on disk has 384 on its
+ * longest side, which a page of thousands would hold most of a gigabyte of: there, each comes
+ * down to what a thumbnail taken in the page has.
+ */
+export function thumbnailRoom(artboards: number): number {
+  return Math.max(THUMBNAIL_MAX_PIXELS, THUMBNAILS_BUDGET_PIXELS / Math.max(1, artboards))
+}
+
+/**
+ * A thumbnail as an artboard keeps it, of at most `maxPixels`, from the bitmap it was taken as,
+ * which is closed: its pixels are held once, not by the bitmap and by the canvas showing it.
+ */
+export function keptThumbnail(
+  taken: Omit<ArtboardThumbnail, 'canvas'>,
+  bitmap: ImageBitmap,
+  maxPixels: number,
+  owner: Document
+): ArtboardThumbnail {
+  const { width, height } = bitmap
+  const shrink = Math.min(1, Math.sqrt(maxPixels / (width * height)))
+  const canvas = owner.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(width * shrink))
+  canvas.height = Math.max(1, Math.round(height * shrink))
+  const context = canvas.getContext('2d')
+  if (context) context.imageSmoothingQuality = 'high'
+  context?.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  bitmap.close()
+  return { ...taken, scale: taken.scale * shrink, canvas }
+}
+
+/** Lets a canvas's pixels go now, rather than when the garbage collector finds it. */
+export function releaseCanvas(canvas: HTMLCanvasElement): void {
+  canvas.width = 0
+  canvas.height = 0
 }
 
 /**
@@ -63,7 +104,7 @@ export interface ParkedThumbnail {
   key: string
   kept: boolean
   scale: number
-  bitmap: ImageBitmap
+  canvas: HTMLCanvasElement
 }
 
 /** Parked thumbnails by document and artboard; they go with the document. */
@@ -116,6 +157,27 @@ function hex(bytes: ArrayBuffer): string {
   return [...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
+async function sha256(text: string): Promise<string> {
+  return hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))
+}
+
+const nextTask = () =>
+  new Promise<void>((resolve) => {
+    setTimeout(resolve, 0)
+  })
+
+/**
+ * Layers hashed together at most. An artboard of a hundred thousand, taken whole, filled the
+ * memory of the page and stopped it.
+ */
+const KEYED_AT_ONCE = 2000
+
+/**
+ * Layers read and written out in one task. An artboard of a thousand took 65 ms in one go, which
+ * dropped the first frames of a drag that began while the page took its thumbnails.
+ */
+const READ_IN_A_TASK = 100
+
 /**
  * What a layer holds that the page never draws from: the file's own record of it, kept to write
  * the file back, and glyph outlines the file drew its text with. Together they were most of a
@@ -137,17 +199,26 @@ export async function thumbnailKey(
 ): Promise<string | null> {
   // Pages served over plain HTTP have none.
   if (!globalThis.isSecureContext) return null
-  const root = graph.getNode(nodeId)
-  if (!root) return null
-  const nodes = []
-  const stack = [root]
-  for (let node = stack.pop(); node; node = stack.pop()) {
-    nodes.push(omit(node, UNDRAWN))
-    for (let index = node.childIds.length - 1; index >= 0; index--) {
-      const child = graph.getNode(node.childIds[index])
-      if (child) stack.push(child)
+  if (!graph.hasNode(nodeId)) return null
+  const ids = [nodeId, ...graph.idsInside(nodeId)]
+  const head = `${THUMBNAIL_FORMAT}\n${context}\n`
+  const digests: string[] = []
+  let layers: string[] = []
+  for (let start = 0; start < ids.length; start += READ_IN_A_TASK) {
+    // A layer read stays in memory until the task that read it ends.
+    if (start > 0) await nextTask()
+    for (const id of ids.slice(start, start + READ_IN_A_TASK)) {
+      const node = graph.getNode(id)
+      if (!node) continue
+      // Where an artboard lies on the page changes nothing it draws.
+      const undrawn = id === nodeId ? [...UNDRAWN, 'x' as const, 'y' as const] : UNDRAWN
+      layers.push(JSON.stringify(omit(node, undrawn)))
+    }
+    const read = start + READ_IN_A_TASK
+    if (read % KEYED_AT_ONCE === 0 || read >= ids.length) {
+      digests.push(await sha256(`${head}[${layers.join(',')}]`))
+      layers = []
     }
   }
-  const text = `${THUMBNAIL_FORMAT}\n${context}\n${JSON.stringify(nodes)}`
-  return hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))
+  return digests.length > 1 ? sha256(head + digests.join('\n')) : digests[0]
 }

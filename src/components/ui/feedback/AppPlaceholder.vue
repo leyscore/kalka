@@ -1,62 +1,48 @@
 <script setup lang="ts">
-import { tv, type VariantProps } from 'tailwind-variants'
-import { computed, useSlots } from 'vue'
+import { tv } from 'tailwind-variants'
 
-import type { ComponentUI } from '@/components/ui/types'
-import placeholderTheme from '@/theme/feedback/placeholder'
+import { useSlotClasses, type ThemeUI } from '@/components/ui/styles'
+import theme from '@/theme/feedback/placeholder'
 
-const placeholder = tv(placeholderTheme)
-type PlaceholderVariants = VariantProps<typeof placeholder>
-type PlaceholderUI = ComponentUI<typeof placeholderTheme>
-
+/** What an empty list, panel or page shows instead: an icon, a line, and what to do next. */
 const {
-  label,
-  description,
   fill = true,
-  size = 'panel',
   labelAs = 'p',
+  size = 'panel',
   ui
 } = defineProps<{
   label: string
-  /** A heading level when the placeholder stands for a whole page or view. */
-  labelAs?: 'p' | 'h1' | 'h2' | 'h3'
   description?: string
+  /** Choose a heading when nothing else on the page has one. */
+  labelAs?: 'p' | 'h1' | 'h2' | 'h3'
+  /** Fills and centers in the space it is given. */
   fill?: boolean
-  size?: PlaceholderVariants['size']
-  ui?: PlaceholderUI
+  size?: keyof (typeof theme)['variants']['size']
+  ui?: ThemeUI<typeof theme>
 }>()
-
-const slots = useSlots()
-const styles = computed(() => {
-  const theme = placeholder({ fill, size })
-  return {
-    root: theme.root({ class: ui?.root }),
-    content: theme.content({ class: ui?.content }),
-    icon: theme.icon({ class: ui?.icon }),
-    label: theme.label({ class: ui?.label }),
-    description: theme.description({ class: ui?.description }),
-    body: theme.body({ class: ui?.body }),
-    action: theme.action({ class: ui?.action })
-  }
-})
+const placeholder = tv(theme)
+const classes = useSlotClasses(
+  () => placeholder({ fill: fill, size: size }),
+  () => ui
+)
 </script>
 
 <template>
-  <div :class="styles.root" data-slot="placeholder">
-    <div :class="styles.content" data-slot="placeholder-content">
-      <div v-if="slots.icon" :class="styles.icon" data-slot="placeholder-icon" aria-hidden="true">
+  <div data-slot="placeholder" :class="classes.root">
+    <div data-slot="placeholder-content" :class="classes.content">
+      <div v-if="$slots.icon" data-slot="placeholder-icon" aria-hidden="true" :class="classes.icon">
         <slot name="icon" />
       </div>
-      <component :is="labelAs" :class="styles.label" data-slot="placeholder-label">
+      <component :is="labelAs" data-slot="placeholder-label" :class="classes.label">
         {{ label }}
       </component>
-      <p v-if="description" :class="styles.description" data-slot="placeholder-description">
+      <p v-if="description" data-slot="placeholder-description" :class="classes.description">
         {{ description }}
       </p>
-      <div v-if="slots.default" :class="styles.body" data-slot="placeholder-body">
+      <div v-if="$slots.default" data-slot="placeholder-body" :class="classes.body">
         <slot />
       </div>
-      <div v-if="slots.action" :class="styles.action" data-slot="placeholder-action">
+      <div v-if="$slots.action" data-slot="placeholder-action" :class="classes.action">
         <slot name="action" />
       </div>
     </div>

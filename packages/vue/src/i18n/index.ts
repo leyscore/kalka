@@ -1,6 +1,7 @@
 export {
   useI18n,
   useI18nNamespace,
+  useAgentsMessages,
   useAIMessages,
   useAutomationMessages,
   useBriefMessages,
@@ -11,6 +12,7 @@ export {
   useCredentialMessages,
   useDesignCheckMessages,
   useDiagnosticsMessages,
+  useDictationMessages,
   useDrawingMessages,
   useEditorMessages,
   useEffectMessages,
@@ -30,6 +32,7 @@ export {
   useReviewMessages,
   useSettingsMessages,
   useShortcutsMessages,
+  useStateMessages,
   useStorageMessages,
   useToolMessages,
   useUpdateMessages,

@@ -6,6 +6,7 @@ import { useProjectMessages } from '@kalka/vue'
 
 import { useImageDrop } from '@/components/chat/input/useImageDrop'
 import IconButton from '@/components/ui/button/IconButton.vue'
+import { useFocusOnShow } from '@/components/ui/input/useFocusOnShow'
 import { projectPanel } from '@/theme/panel/project'
 
 import ProjectReferenceTile from './ProjectReferenceTile.vue'
@@ -47,6 +48,7 @@ const { dragging } = useImageDrop(zone, {
 const adding = ref(false)
 const typed = ref('')
 const invalid = ref(false)
+useFocusOnShow(useTemplateRef<HTMLInputElement>('link'))
 
 function submit(): void {
   emit('link', typed.value, (accepted) => {
@@ -66,7 +68,6 @@ function submit(): void {
     data-test-id="project-references"
   >
     <h4 :class="styles.heading()">
-      <icon-hugeicons-image-01 class="size-3" />
       {{ m.references }}
       <span v-if="references.length" :class="styles.count()">{{ references.length }}</span>
       <IconButton
@@ -79,11 +80,11 @@ function submit(): void {
       </IconButton>
     </h4>
     <ProjectUndo v-if="removed" :text="m.referenceRemoved" @undo="emit('undo')" />
-    <form v-if="adding" :class="styles.composer()" @submit.prevent="submit">
+    <form v-if="adding" :class="[styles.card(), styles.composer()]" @submit.prevent="submit">
       <icon-hugeicons-link-01 class="size-3 shrink-0" />
       <input
+        ref="link"
         v-model="typed"
-        autofocus
         inputmode="url"
         data-test-id="project-reference-input"
         :aria-label="m.addLink"
@@ -98,7 +99,7 @@ function submit(): void {
     <p v-if="invalid" role="alert" :class="styles.error()">{{ m.invalidLink }}</p>
     <p v-if="rejected" role="alert" :class="styles.error()">{{ m.notAnImage }}</p>
     <template v-if="references.length === 0">
-      <p :class="styles.hint()">{{ dragging ? m.dropImage : m.referencesEmpty }}</p>
+      <p :class="styles.note()">{{ dragging ? m.dropImage : m.referencesEmpty }}</p>
       <button
         v-if="!adding"
         type="button"

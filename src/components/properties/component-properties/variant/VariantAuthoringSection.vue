@@ -1,82 +1,63 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 
-import { useI18n, useVariantAuthoring } from '@kalka/vue'
+import { usePanelMessages, useVariantAuthoring } from '@kalka/vue'
 
-import AppInput from '@/components/ui/input/AppInput.vue'
+import DraftField from '@/components/properties/fields/DraftField.vue'
 import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
 
-/**
- * The selected variant's own values. The set's variant properties and their values are edited
- * in the Properties list, and Add variant sits in the panel header.
- */
-const { variant, definitions, diagnostics, setVariantValue } = useVariantAuthoring()
-const { panels } = useI18n()
-const selectedValues = reactive<Record<string, string>>({})
-const mutationConflictIds = ref<string[]>([])
-const selectedHasConflict = computed(() => {
-  const variantId = variant.value?.id
-  if (!variantId) return false
-  return (
-    mutationConflictIds.value.includes(variantId) ||
-    diagnostics.value.some((diagnostic) => diagnostic.componentIds.includes(variantId))
-  )
+/** The value the selected variant has for each of its set's variant properties. */
+const { definitions, diagnostics, setVariantValue, variant } = useVariantAuthoring()
+const panels = usePanelMessages()
+
+/** Variants the last refused change would have made alike. */
+const refused = ref<string[]>([])
+const clashes = computed(() => {
+  const alike = [refused.value, ...diagnostics.value.map((conflict) => conflict.componentIds)]
+  return alike.some((ids) => ids.some((id) => id === variant.value?.id))
 })
 
-watch(
-  [definitions, variant],
-  ([items, selected]) => {
-    for (const definition of items) {
-      selectedValues[definition.id] =
-        selected?.componentPropertyValues[definition.name] ?? definition.values[0] ?? ''
-    }
-  },
-  { immediate: true }
-)
+const fields = computed(() => {
+  const selected = variant.value
+  if (!selected) return []
+  return definitions.value.map(({ id, name, values }) => ({
+    id,
+    // A field left blank on one variant starts afresh on the next.
+    key: `${selected.id}/${id}`,
+    name,
+    value: selected.componentPropertyValues[name] ?? values.at(0) ?? ''
+  }))
+})
 
-function blurInput(event: KeyboardEvent) {
-  const target = event.currentTarget
-  if (target instanceof HTMLInputElement) target.blur()
-}
-
-function commitSelectedValue(propertyId: string) {
-  const value = selectedValues[propertyId]?.trim()
-  const definition = definitions.value.find((item) => item.id === propertyId)
-  if (!value || !definition) return
-  const result = setVariantValue(propertyId, value)
-  mutationConflictIds.value = result.kind === 'conflict' ? result.componentIds : []
-  if (result.kind === 'invalid' || result.kind === 'conflict') {
-    selectedValues[propertyId] = variant.value?.componentPropertyValues[definition.name] ?? ''
-  }
+function accept(propertyId: string, entry: string) {
+  const value = entry.trim()
+  if (!value) return true
+  const outcome = setVariantValue(propertyId, value)
+  refused.value = outcome.kind === 'conflict' ? outcome.componentIds : []
+  return outcome.kind !== 'conflict' && outcome.kind !== 'invalid'
 }
 </script>
 
 <template>
-  <PanelSection v-if="variant && definitions.length" :label="panels.variants">
+  <PanelSection v-if="fields.length" :label="panels.variants">
     <div class="flex flex-col gap-1.5">
-      <PanelFieldGroup
-        v-for="definition in definitions"
-        :key="definition.id"
-        :label="definition.name"
-      >
-        <AppInput
-          v-model="selectedValues[definition.id]"
-          size="sm"
-          tone="panel"
-          :state="selectedHasConflict ? 'invalid' : 'idle'"
-          :aria-label="definition.name"
-          :data-property="definition.id"
-          @change="commitSelectedValue(definition.id)"
-          @enter="blurInput"
+      <PanelFieldGroup v-for="{ id, key, name, value } in fields" :key="key" :label="name">
+        <DraftField
+          leave-on-enter
+          :accept="(entry) => accept(id, entry)"
+          :data-property="id"
+          :label="name"
+          :state="clashes ? 'invalid' : 'idle'"
+          :value="value"
         />
       </PanelFieldGroup>
       <p
-        v-if="selectedHasConflict"
+        v-if="clashes"
+        class="rounded bg-error-bg px-2 py-1.5 text-3xs leading-4 text-error"
         role="alert"
-        class="rounded bg-error-bg px-2 py-1.5 text-[10px] leading-4 text-error"
       >
-        {{ panels.duplicateVariantValues }}. {{ panels.variantConflictHelp }}.
+        {{ `${panels.duplicateVariantValues}. ${panels.variantConflictHelp}.` }}
       </p>
     </div>
   </PanelSection>

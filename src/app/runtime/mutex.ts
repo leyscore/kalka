@@ -1,15 +1,16 @@
-import { createDeferred } from '@/app/runtime/deferred'
-
-/** Runs holders one at a time, in arrival order. `acquire` resolves with the release function. */
+/** A lock whose holders have it one after the other, in the order they ask. */
 export function createMutex() {
-  let tail: Promise<unknown> = Promise.resolve()
-  return async function acquire(): Promise<() => void> {
-    const { promise, resolve } = createDeferred<undefined>()
-    const previous = tail
-    tail = previous.then(() => promise)
-    await previous
-    return () => resolve(undefined)
-  }
+  let free = Promise.resolve()
+  /** Waits for its turn, and gives what ends it. */
+  return () =>
+    new Promise<() => void>((begin) => {
+      free = free.then(
+        () =>
+          new Promise((end) => {
+            begin(end)
+          })
+      )
+    })
 }
 
 const documentLocks = new WeakMap<object, ReturnType<typeof createMutex>>()
@@ -27,4 +28,17 @@ export function documentEditLock(document: object): ReturnType<typeof createMute
     documentLocks.set(document, lock)
   }
   return lock
+}
+
+/** Runs the tasks it is given one at a time, in order; one that fails does not hold the next. */
+export function createTaskQueue() {
+  const acquire = createMutex()
+  return async function enqueue<T>(task: () => Promise<T>): Promise<T> {
+    const release = await acquire()
+    try {
+      return await task()
+    } finally {
+      release()
+    }
+  }
 }

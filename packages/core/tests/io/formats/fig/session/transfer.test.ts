@@ -13,19 +13,19 @@ test('a graph crosses from the worker with every layer as it was', () => {
   const opened = openReaderSession(readFixtureArrayBuffer('gold-preview.fig'), 'first-page')
   const graph = opened.graph
   // A layer from an older reader lacks a field a new layer has.
-  const [first] = graph.nodes.values()
+  const [first] = graph.getAllNodes()
   Reflect.deleteProperty(first, 'guides')
 
   const sent = structuredClone(serializeSceneGraph(graph))
   const received = deserializeSceneGraph(sent)
 
-  expect(received.nodes.size).toBe(graph.nodes.size)
-  for (const [id, node] of graph.nodes) {
+  expect(received.nodeCount).toBe(graph.nodeCount)
+  for (const [id, node] of graph.nodeEntries()) {
     const copy = received.getNode(id)
     expect(copy).toEqual(id === first.id ? { ...node, guides: [] } : node)
   }
   // Layers own their lists and records, as new layers do, so writing into one changes no other.
-  const [a, b] = [...received.nodes.values()].filter((node) => node.type === 'FRAME')
+  const [a, b] = [...received.getAllNodes()].filter((node) => node.type === 'FRAME')
   for (const key of Object.keys(a) as (keyof typeof a)[]) {
     if (typeof a[key] === 'object' && a[key] !== null) expect(a[key]).not.toBe(b[key])
   }
@@ -45,6 +45,6 @@ test('layers sent in parts ahead of the graph make the graph sent whole', () => 
     layers.read(sent.nodes.slice(start, start + 7))
   const parts = deserializeSceneGraph({ ...sent, nodes: [] }, layers)
 
-  expect([...parts.nodes.keys()]).toEqual([...whole.nodes.keys()])
-  for (const [id, node] of whole.nodes) expect(parts.getNode(id)).toEqual(node)
+  expect([...parts.nodeIds()]).toEqual([...whole.nodeIds()])
+  for (const [id, node] of whole.nodeEntries()) expect(parts.getNode(id)).toEqual(node)
 })

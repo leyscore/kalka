@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { ref } from 'vue'
 
 import type { CatalogueFont } from '@kalka/core/text'
@@ -117,6 +117,6 @@ export const NarrowSearch: Story = {
     const dialog = within(await within(document.body).findByRole('dialog'))
     await userEvent.type(dialog.getByRole('searchbox', { name: 'Search free fonts' }), 'mono')
     await expect(await dialog.findByText('Space Mono')).toBeVisible()
-    await expect(dialog.queryByText('Fraunces')).not.toBeInTheDocument()
+    await waitFor(() => expect(dialog.queryByText('Fraunces')).not.toBeInTheDocument())
   }
 }

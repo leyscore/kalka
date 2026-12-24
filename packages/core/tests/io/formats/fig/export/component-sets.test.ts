@@ -5,7 +5,7 @@ import { deflateSync } from 'fflate'
 
 import { FigmaAPI, type FigmaComponentSetNode } from '@kalka/core/figma-api'
 import { exportFigFile, parseFigFile } from '@kalka/core/io/formats/fig'
-import { compressFigDataSync, parseFigBuffer } from '@kalka/fig'
+import { writeFigArchive, parseFigBuffer } from '@kalka/fig'
 import type { GUID } from '@kalka/kiwi/fig'
 import {
   getCompiledSchema,
@@ -71,13 +71,12 @@ async function kitStyleArchive(): Promise<Uint8Array> {
     ackID: 0,
     nodeChanges: parsed.nodeChanges
   })
-  return compressFigDataSync(
-    deflateSync(getSchemaBytes()),
-    kiwi,
-    expectDefined(parsed.thumbnailPNG, 'thumbnail'),
-    parsed.metaJSON ?? '{}',
-    []
-  )
+  return writeFigArchive({
+    schemaDeflated: deflateSync(getSchemaBytes()),
+    kiwiData: kiwi,
+    thumbnailPNG: expectDefined(parsed.thumbnailPNG, 'thumbnail'),
+    metaJSON: parsed.metaJSON ?? '{}'
+  })
 }
 
 /** The set's record: the one whose properties include a variant property. */
@@ -187,7 +186,7 @@ describe('saving variants edited in a set read from a .fig', () => {
         { property: 'Invalid', values: ['Off', 'On'] }
       ])
       const reopened = await open(saved)
-      const values = [...reopened.nodes.values()]
+      const values = [...reopened.getAllNodes()]
         .filter((node) => node.type === 'COMPONENT')
         .map((node) => node.componentPropertyValues)
       expect(values).toEqual(variants.map((variant) => variant.name))

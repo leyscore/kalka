@@ -1,45 +1,29 @@
 import { expect, test } from '@playwright/test'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { inBothThemes, PanelBench } from '#tests/helpers/panel'
+import { propertyField, propertySection } from '#tests/helpers/properties'
 
-for (const theme of ['light', 'dark']) {
-  test(`typography groups remain directly editable in ${theme}`, async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 1200 })
-    await page.goto('/?test')
-    await new CanvasHelper(page).waitForInit()
-    const id = await page.evaluate(async (mode) => {
-      const path = '/src/app/shell/theme.ts'
-      const module = await import(path)
-      module.useAppTheme().setTheme(mode)
-      const editor = window.kalka?.getStore?.()
-      if (!editor) throw new Error('Editor unavailable')
-      const id = editor.createShape('TEXT', 100, 100, 240, 80)
-      editor.updateNode(id, { text: 'Typography review', fontSize: 24 })
-      editor.select([id])
-      return id
-    }, theme)
-    const section = page.getByRole('region', { name: 'Typography', exact: true })
-    await expect(section.locator('[data-property="letterSpacing"]')).toContainText('px')
-    await expect(section.locator('[data-property="lineHeight"]')).toContainText('Auto')
-    await expect(section).toHaveScreenshot(`typography-groups-${theme}.png`)
-    await section.getByRole('button', { name: 'Align center horizontally', exact: true }).click()
+test.use({ viewport: { width: 1280, height: 1200 } })
+
+inBothThemes((theme) => {
+  test('typography groups remain directly editable', async ({ page }) => {
+    const bench = await new PanelBench(page).open()
+    const look = { text: 'Typography review', fontSize: 24 }
+    const text = await bench.shape('TEXT', [100, 100, 240, 80], look)
+    const typography = propertySection(page, 'Typography')
+    await expect(propertyField(page, 'letterSpacing')).toContainText('px')
+    await expect(propertyField(page, 'lineHeight')).toContainText('Auto')
+    await expect(typography).toHaveScreenshot(`typography-groups-${theme}.png`)
+
+    const center = { name: 'Align center horizontally', exact: true }
+    await typography.getByRole('button', center).click()
     await expect
-      .poll(() =>
-        page.evaluate((id) => window.kalka?.getStore?.().graph.getNode(id)?.textAlignHorizontal, id)
-      )
-      .toBe('CENTER')
-    await section.getByRole('switch', { name: 'Standard ligatures', exact: true }).click()
-    await expect
-      .poll(() =>
-        page.evaluate(
-          (id) =>
-            window.kalka
-              ?.getStore?.()
-              .graph.getNode(id)
-              ?.fontFeatures.find((feature) => feature.tag === 'LIGA')?.enabled,
-          id
-        )
-      )
-      .toBe(false)
+      .poll(() => bench.read(text, 'textAlignHorizontal'))
+      .toEqual({ textAlignHorizontal: 'CENTER' })
+
+    await typography.getByRole('button', { name: 'More text settings' }).click()
+    await page.getByRole('switch', { name: 'Standard ligatures', exact: true }).click()
+    const features = async () => (await bench.read(text, 'fontFeatures')).fontFeatures
+    await expect.poll(features).toContainEqual({ tag: 'LIGA', enabled: false })
   })
-}
+})

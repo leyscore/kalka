@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, h, Teleport, useTemplateRef } from 'vue'
 
 import {
   applyPersona,
@@ -11,19 +11,19 @@ import {
 } from '@kalka/core/editor'
 import {
   ALL_ANIMATION_KEYFRAMES_CSS,
-  behaviourControls,
-  controlRoles,
-  sceneNodeToDesignDocument
+  sceneNodeToDesignDocument,
+  type DesignNode
 } from '@kalka/dom-css/export'
 import { findLayerByPath, layerPath, type SceneGraph } from '@kalka/scene-graph'
 
 import { renderNode } from '#vue/canvas/islands/render'
 import { useShadowContainer } from '#vue/canvas/islands/shadow'
-import { createIslandState, instanceStates } from '#vue/canvas/islands/state'
+import { useRunningControls } from '#vue/canvas/islands/state'
 import { useEditor } from '#vue/editor/context'
 import { locale } from '#vue/i18n/locale'
 
 import { usePresentVideos, type PresentMediaEvent } from './media'
+import { playsFromCode, useWrittenScreen } from './written'
 
 /**
  * One frame of a presented prototype, a screen or an overlay: its layers as live DOM in a shadow
@@ -33,7 +33,7 @@ import { usePresentVideos, type PresentMediaEvent } from './media'
  */
 const { rootId, revision, variants, variables, persona, width } = defineProps<{
   rootId: string
-  /** Changing it starts every control again as designed. */
+  /** A new number resets the controls to their designed state. */
   revision: number
   /** Change to: variant values by the layer path of each changed instance. */
   variants?: Readonly<Record<string, Record<string, string>>>
@@ -57,20 +57,15 @@ const container = useShadowContainer(
 )
 const videos = usePresentVideos((event) => emit('media', event))
 
-const controls = computed(() => {
-  void editor.state.sceneVersion
-  return behaviourControls(editor.graph, rootId)
-})
-const roles = computed(() => controlRoles(controls.value))
-const state = shallowRef(createIslandState(controls.value))
-watch(
-  () => [rootId, revision, [...controls.value.keys()].join('\n')],
-  () => (state.value = createIslandState(controls.value))
+const { roles, running, instances } = useRunningControls(
+  editor,
+  () => rootId,
+  () => revision
 )
 
 const projection = computed(() => {
   void editor.state.sceneVersion
-  const states = new Map<string, InstanceState>(instanceStates(controls.value, state.value))
+  const states = new Map<string, InstanceState>(instances.value)
   for (const [path, values] of Object.entries(variants ?? {}))
     states.set(path, {
       ...states.get(path),
@@ -86,26 +81,70 @@ const projection = computed(() => {
   // The screen's shadow root has no variables stylesheet, so variables are written as the values
   // this copy resolved them to, in the modes the prototype and the persona chose: a `var()` would
   // be left undefined, and a dark button bound to a colour would lose its fill.
-  const [root] = sceneNodeToDesignDocument(graph, rootId, { tokens: false }).children
-  return { graph, root }
+  return { graph, node: graph.getNode(rootId) }
 })
 
+/** The layers as elements, for what is drawn from them rather than from a page's code. */
+const drawn = computed(
+  () => sceneNodeToDesignDocument(projection.value.graph, rootId, { tokens: false }).children[0]
+)
+
+/** A screen kept as it was written plays from its code, as the prototype and its persona change it. */
+const written = computed(() => {
+  const { graph, node } = projection.value
+  if (!node || !playsFromCode(node)) return null
+  // A control in another is drawn with it.
+  const controls = [...running.value.keys()].filter(
+    (path, _at, all) => !all.some((other) => path.startsWith(`${other}/`))
+  )
+  const clips = [node, ...graph.flattenTree(rootId).map((entry) => entry.node)]
+    .filter(({ fills }) => fills.some(({ type }) => type === 'VIDEO'))
+    .map(({ id }) => (id === rootId ? '' : layerPath(graph, rootId, id)))
+  return { graph, node, dark: persona === 'dark', controls, clips }
+})
+const places = useWrittenScreen(container, () => written.value)
+
+const media = (layerId: string) => videos.videoOf(projection.value.graph, layerId)
+
+function draw(element: DesignNode, parentPath: string) {
+  const { graph } = projection.value
+  return renderNode(
+    { graph, rootId, roles: roles.value, state: running.value, media },
+    element,
+    parentPath
+  )
+}
+
+/** The element drawing the layer at a path, among those of `node`. */
+function elementAt(node: DesignNode | undefined, path: string): DesignNode | undefined {
+  if (node?.type !== 'element') return undefined
+  const { graph } = projection.value
+  const layer = node.sourceSceneNodeId
+  if (layer && (layer === rootId ? '' : layerPath(graph, rootId, layer)) === path) return node
+  for (const child of node.children) {
+    const found = elementAt(child, path)
+    if (found) return found
+  }
+  return undefined
+}
+
+/** What runs in a place of a page: a control, or the clip behind a layer. */
+function drawPlace(path: string) {
+  if (running.value.has(path)) {
+    const element = elementAt(drawn.value, path)
+    return element ? draw(element, path.split('/').slice(0, -1).join('/')) : null
+  }
+  const { graph } = projection.value
+  const layer = path === '' ? graph.getNode(rootId) : findLayerByPath(graph, rootId, path)
+  return layer ? media(layer.id) : null
+}
+
 function Layers() {
-  const { graph, root } = projection.value
-  return root
-    ? renderNode(
-        {
-          graph,
-          rootId,
-          controls: controls.value,
-          roles: roles.value,
-          state: state.value,
-          media: (nodeId) => videos.videoOf(graph, nodeId)
-        },
-        root,
-        ''
-      )
-    : null
+  if (written.value)
+    return [...places.value].map(([path, place]) =>
+      h(Teleport, { key: path, to: place }, [drawPlace(path)])
+    )
+  return drawn.value ? draw(drawn.value, '') : null
 }
 
 /** The layers at an element of this frame, innermost first, as the presenter's graph has them. */

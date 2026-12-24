@@ -1,31 +1,37 @@
 import * as v from 'valibot'
 
-/** One icon set in the Iconify catalogue, keeping only what pickers show. */
-const CollectionInfo = v.object({
-  name: v.string(),
-  total: v.number(),
-  category: v.optional(v.string()),
-  license: v.optional(v.object({ title: v.string() })),
-  /** True for sets drawn in their own colors, which an icon color cannot change. */
-  palette: v.optional(v.boolean()),
-  /** Iconify lists retired sets for old links; pickers leave them out. */
-  hidden: v.optional(v.boolean())
-})
+const names = v.array(v.string())
 
-/** `GET /collections`: every set by prefix. */
+/** The answer to `GET /collections`, cut down to what Kalka uses. */
 export const CollectionsJSON = v.pipe(
   v.string(),
   v.parseJson(),
-  v.record(v.string(), CollectionInfo)
+  v.record(
+    v.string(),
+    v.object({
+      name: v.string(),
+      total: v.number(),
+      ...v.partial(
+        v.object({
+          category: v.string(),
+          license: v.object({ title: v.string() }),
+          /** Multicolored sets, such as emoji, ignore the color people choose. */
+          palette: v.boolean(),
+          /** Set for collections that no longer change and that Kalka does not offer. */
+          hidden: v.boolean()
+        })
+      ).entries
+    })
+  )
 )
 
-/** `GET /collection?prefix=…`: the names in one set, loose or by category. */
+/**
+ * The answer to `GET /collection`. Icon names are in one list, in lists by category, or in both.
+ */
 export const CollectionListJSON = v.pipe(
   v.string(),
   v.parseJson(),
-  v.object({
-    uncategorized: v.optional(v.array(v.string())),
-    categories: v.optional(v.record(v.string(), v.array(v.string()))),
-    hidden: v.optional(v.array(v.string()))
-  })
+  v.partial(
+    v.object({ uncategorized: names, categories: v.record(v.string(), names), hidden: names })
+  )
 )

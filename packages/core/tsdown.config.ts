@@ -1,25 +1,15 @@
-import { readFileSync } from 'node:fs'
-
 import { defineConfig } from 'tsdown'
 import raw from 'unplugin-raw/rolldown'
 
-const packageJSON = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as {
-  dependencies?: Record<string, string>
-}
-
+// Each module is a file of its own, so that an app loads only what it uses. What the manifest
+// lists as a dependency stays an import.
 export default defineConfig({
   entry: ['src/**/*.ts', '!src/**/*.d.ts'],
-  // Prompts and the authoring reference import Markdown as text.
-  plugins: [raw()],
   unbundle: true,
+  // Some modules import a .md file for its text, such as a prompt or the guide to design JSX.
+  plugins: [raw()],
+  deps: { onlyBundle: false },
   platform: 'neutral',
-  format: ['esm'],
   dts: true,
-  sourcemap: true,
-  clean: true,
-  outDir: './dist',
-  deps: {
-    neverBundle: [...Object.keys(packageJSON.dependencies ?? {}), /^node:/],
-    onlyBundle: false
-  }
+  sourcemap: true
 })

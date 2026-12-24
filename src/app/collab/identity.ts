@@ -1,32 +1,31 @@
 import { createGlobalState, useLocalStorage } from '@vueuse/core'
 import { computed } from 'vue'
 
-import type { Color } from '@kalka/scene-graph/primitives'
 import { randomIndex } from '@kalka/scene-graph/random'
 
 import { generateGuestName } from '@/app/collab/guest-name'
 import { PEER_COLORS } from '@/constants'
 
 export const COLLAB_NAME_STORAGE_KEY = 'op-collab-name'
-const COLLAB_COLOR_STORAGE_KEY = 'kalka:collab-color'
 
 /**
- * Who this person is in every room: one name for the whole app, kept across sessions, and one
- * color, both kept across sessions. Until they set a name they join as a generated one, such as
- * "Teal Fox", so a room opens without asking first.
+ * Who this person is in every room: one name and one color for the whole app, both kept on this
+ * device. Until they choose a name they go by a generated one, such as "Teal Fox", so opening a
+ * room never starts with a question.
  */
 export const useCollabIdentity = createGlobalState(() => {
-  const storedName = useLocalStorage(COLLAB_NAME_STORAGE_KEY, '')
+  const chosenName = useLocalStorage(COLLAB_NAME_STORAGE_KEY, '')
   const guestName = generateGuestName()
-  // The color stays the same on every launch, like the avatar drawn in it.
-  const colorIndex = useLocalStorage(COLLAB_COLOR_STORAGE_KEY, randomIndex(PEER_COLORS.length))
-  const color: Color = PEER_COLORS[colorIndex.value] ?? PEER_COLORS[0]
-  const name = computed(() => storedName.value.trim() || guestName)
-  const hasChosenName = computed(() => storedName.value.trim().length > 0)
+  const colorIndex = useLocalStorage('kalka:collab-color', randomIndex(PEER_COLORS.length))
 
-  function setName(next: string) {
-    storedName.value = next.trim()
+  return {
+    name: computed(() => chosenName.value.trim() || guestName),
+    guestName,
+    // Fixed at launch: the avatar and everything already drawn in a room use it.
+    color: PEER_COLORS[colorIndex.value] ?? PEER_COLORS[0],
+    hasChosenName: computed(() => chosenName.value.trim() !== ''),
+    setName: (name: string): void => {
+      chosenName.value = name.trim()
+    }
   }
-
-  return { name, guestName, color, hasChosenName, setName }
 })

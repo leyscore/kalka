@@ -1,8 +1,10 @@
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
 import { expectDefined } from '#core-tests/helpers/assert'
+import { paintOf } from '#core-tests/helpers/sketch'
+import { frame, stage, words } from '#core-tests/helpers/stage'
 
-import { createEditor, graphFromPageSnapshot } from '@kalka/core/editor'
+import { graphFromPageSnapshot } from '@kalka/core/editor'
 import {
   comparePNGs,
   createCanvasKitRasterCodec,
@@ -10,63 +12,60 @@ import {
   renderRegionToImage
 } from '@kalka/core/io/formats/raster'
 
-function setup() {
-  const editor = createEditor()
-  const pageId = editor.state.currentPageId
-  const card = editor.graph.createNode('FRAME', pageId, { name: 'Card', width: 120, height: 80 })
-  const label = editor.graph.createNode('TEXT', card.id, { name: 'Label', text: 'Hello' })
-  return { editor, pageId, card, label }
+/** A card and the page as it was at any time, in a document of its own. */
+function card() {
+  const drawn = stage([frame('Card', { width: 120, height: 80 }, words('Label', { text: 'Then' }))])
+  const { editor, page, id } = drawn
+  return {
+    ...drawn,
+    paint: (grey: number) => {
+      const color = { r: grey, g: grey, b: grey, a: 1 }
+      const fills = [paintOf(color)]
+      editor.graph.updateNode(id('Card'), { fills })
+    },
+    remember: () => {
+      const snapshot = editor.snapshotPage(page)
+      return () => expectDefined(graphFromPageSnapshot(editor.graph, snapshot), 'the past page')
+    }
+  }
 }
 
-describe('page snapshot graphs', () => {
-  test('rebuilds the past page apart from the live document', () => {
-    const { editor, pageId, label } = setup()
-    const before = editor.snapshotPage(pageId)
-    editor.graph.updateNode(label.id, { text: 'Changed' })
+test('the page as it was and the page as it is do not touch each other', () => {
+  const { editor, id, layer, remember } = card()
+  const past = remember()
+  editor.graph.updateNode(id('Label'), { text: 'Now' })
+  const then = past()
+  expect(then.getNode(id('Label'))?.text).toBe('Then')
+  then.updateNode(id('Label'), { text: 'Written over' })
+  expect(layer('Label').text).toBe('Now')
+  expect(past().getNode(id('Label'))?.text).toBe('Then')
+})
 
-    const past = expectDefined(graphFromPageSnapshot(editor.graph, before), 'past graph')
-    expect(past.getNode(label.id)?.text).toBe('Hello')
-    past.updateNode(label.id, { text: 'Edited copy' })
-    expect(editor.graph.getNode(label.id)?.text).toBe('Changed')
-  })
+test('two moments of the page are drawn alike and compared by their pixels', async () => {
+  const { page, paint, remember } = card()
+  paint(1)
+  const white = remember()
+  paint(0.3)
+  const grey = remember()
 
-  test('renders both states of a region at one size and finds the changed pixels', async () => {
-    const { editor, pageId, card } = setup()
-    editor.graph.updateNode(card.id, {
-      fills: [{ type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 }, opacity: 1, visible: true }]
-    })
-    const before = editor.snapshotPage(pageId)
-    editor.graph.updateNode(card.id, {
-      fills: [{ type: 'SOLID', color: { r: 0.2, g: 0.4, b: 1, a: 1 }, opacity: 1, visible: true }]
-    })
-    const after = editor.snapshotPage(pageId)
-
-    const ck = await initCanvasKit()
-    const codec = createCanvasKitRasterCodec(ck)
-    const bounds = { minX: -10, minY: -10, maxX: 130, maxY: 90 }
-    const render = async (snapshot: typeof before) =>
-      expectDefined(
-        await renderRegionToImage(
-          ck,
-          expectDefined(graphFromPageSnapshot(editor.graph, snapshot), 'graph'),
-          pageId,
-          bounds,
-          0.5
-        ),
-        'region PNG'
-      )
-
-    const unchanged = expectDefined(
-      comparePNGs(codec, await render(before), await render(before)),
-      'same'
+  const kit = await initCanvasKit()
+  const bounds = { minX: -10, minY: -10, maxX: 130, maxY: 90 }
+  const draw = async (moment: typeof white) =>
+    expectDefined(
+      await renderRegionToImage(kit, { graph: moment(), pageId: page, bounds, scale: 0.5 }),
+      'the picture'
     )
-    expect(unchanged).toMatchObject({ width: 70, height: 50, changedPixels: 0, mask: null })
-
-    const changed = expectDefined(
-      comparePNGs(codec, await render(before), await render(after)),
-      'changed'
+  const compare = async (a: typeof white, b: typeof white) =>
+    expectDefined(
+      comparePNGs(createCanvasKitRasterCodec(kit), await draw(a), await draw(b)),
+      'the comparison'
     )
-    expect(changed.changedPixels / changed.totalPixels).toBeGreaterThan(0.5)
-    expect(changed.mask).toBeInstanceOf(Uint8Array)
-  })
+
+  const same = await compare(white, white)
+  expect(same).toMatchObject({ width: 70, height: 50, changedPixels: 0, mask: null })
+  // The card covers 60 by 40 of the 70 by 50 pixels.
+  const other = await compare(white, grey)
+  expect(other.changedPixels).toBeGreaterThan(0.95 * 60 * 40)
+  expect(other.changedPixels).toBeLessThan(1.05 * 60 * 40)
+  expect(other.mask).toBeInstanceOf(Uint8Array)
 })

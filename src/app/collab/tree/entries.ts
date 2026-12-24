@@ -1,44 +1,37 @@
 /**
- * A layer's parent history: every parent it has been placed under, each with the move counter
- * of its latest placement there. The entry with the highest counter is where the layer belongs.
+ * Every parent a layer has been put under, with the move counter of the last time it was put
+ * there. The highest counter is where the layer wants to be.
  */
 export type ParentEntries = ReadonlyMap<string, number>
 
-/** One placement of a layer, as the tree resolution ranks it. */
-export interface ParentEdge {
-  parentId: string
-  counter: number
+/** One of those parents, with its counter. */
+export type ParentEdge = { parentId: string; counter: number }
+
+/** Negative when `a` comes first; plain string order, the same on every device. */
+function compareIds(a: string, b: string): number {
+  if (a === b) return 0
+  return a < b ? -1 : 1
 }
 
-/** Newer placements first; equal counters from concurrent moves fall back to the parent id. */
-export function compareEdges(a: ParentEdge, b: ParentEdge): number {
-  if (a.counter !== b.counter) return b.counter - a.counter
-  if (a.parentId === b.parentId) return 0
-  return a.parentId < b.parentId ? 1 : -1
+/**
+ * A layer's placements, newest first. Moves made at the same time can share a counter; the
+ * higher parent id then wins, so every peer picks the same one.
+ */
+export function rankPlacements(entries: ParentEntries): ParentEdge[] {
+  const placements = Array.from(entries, ([parentId, counter]) => ({ parentId, counter }))
+  if (placements.length < 2) return placements
+  return placements.sort((a, b) => b.counter - a.counter || compareIds(b.parentId, a.parentId))
 }
 
-export function rankedEdges(entries: ParentEntries): ParentEdge[] {
-  return [...entries].map(([parentId, counter]) => ({ parentId, counter })).sort(compareEdges)
+/** The parent a layer would sit under if nothing stopped it; undefined for the root. */
+export function newestParent(entries: ParentEntries): string | undefined {
+  return rankPlacements(entries).at(0)?.parentId
 }
 
-/** The entry a layer would sit under if nothing stopped it. */
-export function topEdge(entries: ParentEntries): ParentEdge | undefined {
-  let top: ParentEdge | undefined
-  for (const [parentId, counter] of entries) {
-    const edge = { parentId, counter }
-    if (!top || compareEdges(edge, top) < 0) top = edge
-  }
-  return top
-}
-
-/** Siblings sort by order key, and layers that share a key by id, so every peer agrees. */
+/** Order keys place siblings, and the id those that share one; a missing key sorts first. */
 export function compareSiblings(
-  a: { id: string; orderKey: string | undefined },
-  b: { id: string; orderKey: string | undefined }
+  [a, keyA = '']: readonly [id: string, orderKey: string | undefined],
+  [b, keyB = '']: readonly [id: string, orderKey: string | undefined]
 ): number {
-  const keyA = a.orderKey ?? ''
-  const keyB = b.orderKey ?? ''
-  if (keyA !== keyB) return keyA < keyB ? -1 : 1
-  if (a.id === b.id) return 0
-  return a.id < b.id ? -1 : 1
+  return compareIds(keyA, keyB) || compareIds(a, b)
 }

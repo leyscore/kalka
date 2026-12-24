@@ -1,38 +1,41 @@
 # @kalka/emit
 
-How Kalka's exporters emit source code. Build JavaScript, TypeScript, and JSX as ESTree nodes and print them with [esrap](https://github.com/sveltejs/esrap), instead of concatenating strings.
+The code Kalka exports is written here. An exporter makes a tree of ESTree nodes, for JavaScript, TypeScript or JSX, and [esrap](https://github.com/sveltejs/esrap) prints it, so no code is put together from strings.
 
 ```ts
 import { jsx } from '@kalka/emit'
 
 const card = jsx.element(
   'Card',
-  [jsx.attribute('title', jsx.stringValue('Fish & chips'))],
+  [jsx.attribute('label', jsx.stringValue('Salt & pepper'))],
   [jsx.text('Hello')],
   0,
   true
 )
-jsx.printJSX(card) // <Card title={"Fish & chips"}>Hello</Card>
+jsx.printJSX(card) // <Card label={"Salt & pepper"}>Hello</Card>
 ```
 
-`jsx.stringValue` and `jsx.text` keep a value as plain JSX only when JSX reads it back unchanged; anything with quotes, entities, braces, angle brackets, backslashes, or line breaks becomes a string literal. `jsx.printModule` prints a whole TSX module, such as an `es` template filled with JSX, quoting every string the same way; dotted tags such as `Switch.Root` print as members of a namespace, and `jsx.spread` passes an object on as attributes.
+`jsx.stringValue` and `jsx.text` write a value as plain JSX when JSX would read the same value back, and as a string in braces otherwise, as here for `&`. `jsx.printModule` prints a whole file. `Switch.Root` gives a tag with a dot, and `jsx.spread` passes an object on as attributes.
 
-`es` parses TypeScript templates, fills `$name` placeholders, and prints modules:
+`es` reads a piece of TypeScript, puts nodes where it says `$name`, and prints it:
 
 ```ts
 import { es } from '@kalka/emit'
 
-const module = es.fill(es.parseModule("export const title = '$title'"), {
-  $title: es.string('Checkout')
+const file = es.fill(es.parseModule("export const label = '$label'"), {
+  $label: es.string('Pay now')
 })
-es.printModule(module) // export const title = 'Checkout';
+es.printModule(file) // export const label = 'Pay now';
 ```
 
-`vue` builds templates and single-file components. Text and attribute values are escaped as HTML with `entities`, and text also writes `{` as an entity, since Vue reads `{{` as an interpolation before it decodes entities:
+`vue` writes templates and single-file components. Text is escaped as HTML, and a `{` in it too, or Vue would take `{{` for code:
 
 ```ts
 import { es, vue } from '@kalka/emit'
 
-const template = vue.element('SwitchRoot', [vue.attribute('class', 'switch'), vue.model(es.identifier('checked'))])
-vue.printTemplate(template) // <SwitchRoot class="switch" v-model="checked" />
+const toggle = vue.element('SwitchRoot', [
+  vue.model(es.identifier('sound')),
+  vue.attribute('class', 'toggle')
+])
+vue.printTemplate(toggle) // <SwitchRoot v-model="sound" class="toggle" />
 ```

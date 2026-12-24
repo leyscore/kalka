@@ -1,40 +1,39 @@
 import type { SceneNode, Stroke } from '@kalka/scene-graph'
 import type { Color } from '@kalka/scene-graph/primitives'
 
-const STROKE_CAP_MAP: Record<string, SceneNode['strokeCap']> = {
-  butt: 'NONE',
-  round: 'ROUND',
-  square: 'SQUARE'
-}
+import type { PathStroke } from './types'
 
-const STROKE_JOIN_MAP: Record<string, SceneNode['strokeJoin']> = {
-  miter: 'MITER',
-  round: 'ROUND',
-  bevel: 'BEVEL'
-}
+/** Each SVG `stroke-linecap` and `stroke-linejoin` as layers name them. */
+const CAPS = new Map<string, SceneNode['strokeCap']>([
+  ['round', 'ROUND'],
+  ['square', 'SQUARE']
+])
+const JOINS = new Map<string, SceneNode['strokeJoin']>([
+  ['round', 'ROUND'],
+  ['bevel', 'BEVEL']
+])
 
-export function createPathStroke(
-  color: Color,
-  weight: number,
-  strokeCap: string,
-  strokeJoin: string
-): Stroke {
+/** A stroke as an SVG draws it: centered on the path, with flat ends and sharp corners unless set. */
+export function strokeOf({ width, linecap, linejoin }: PathStroke, color: Color): Stroke {
   return {
     type: 'SOLID',
     color,
-    weight,
     opacity: 1,
     visible: true,
+    weight: width,
     align: 'CENTER',
-    cap: STROKE_CAP_MAP[strokeCap] ?? 'NONE',
-    join: STROKE_JOIN_MAP[strokeJoin] ?? 'MITER'
+    cap: CAPS.get(linecap) ?? 'NONE',
+    join: JOINS.get(linejoin) ?? 'MITER'
   }
 }
 
 /**
- * Node-level cap and join for an SVG path stroke. `.fig` files store these on the node, not on the
- * stroke paint, so a vector that sets only `Stroke.cap`/`Stroke.join` loses them when reopened.
+ * A stroke's cap and join as fields of the layer. Without them there, a saved `.fig` would forget
+ * both.
  */
-export function pathStrokeLineStyle(stroke: Stroke): Pick<SceneNode, 'strokeCap' | 'strokeJoin'> {
-  return { strokeCap: stroke.cap ?? 'NONE', strokeJoin: stroke.join ?? 'MITER' }
+export function pathStrokeLineStyle({
+  cap = 'NONE',
+  join = 'MITER'
+}: Stroke): Pick<SceneNode, 'strokeCap' | 'strokeJoin'> {
+  return { strokeCap: cap, strokeJoin: join }
 }

@@ -2,7 +2,7 @@ import type { DesignElement, DesignNode, DesignStyleDeclaration } from '#dom-css
 
 import type { SceneNode } from '@kalka/scene-graph'
 
-import { escapeAttr, escapeText, VOID_ELEMENTS } from '../html'
+import { escapeAttribute, escapeText, isVoidTag } from '../markup-text'
 import { HTML_TAG_RESET_CSS } from '../tag-reset'
 
 /**
@@ -26,7 +26,7 @@ const PROJECTION_ID_ATTR = 'data-kalka-node-id'
 export const ARTBOARD_SANDBOX = 'allow-same-origin'
 
 export const ARTBOARD_CSP =
-  "default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:"
+  "default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:; media-src data: blob:"
 
 /** The base stylesheet of every artboard document, which raster exports share. */
 export const ARTBOARD_CSS = [
@@ -109,10 +109,10 @@ function markup(
   const svg = inSVG || node.tagName === 'svg'
   out.push(`<${node.tagName}`)
   for (const [name, value] of attrs ?? elementAttributes(node)) {
-    out.push(` ${name}="`, escapeAttr(value), '"')
+    out.push(` ${name}="`, escapeAttribute(value), '"')
   }
   out.push('>')
-  if (!svg && VOID_ELEMENTS.has(node.tagName.toLowerCase())) return
+  if (!svg && isVoidTag(node.tagName)) return
   for (const child of node.children) markup(child, null, svg, out)
   out.push(`</${node.tagName}>`)
 }

@@ -3,23 +3,15 @@ import { useTimeoutFn } from '@vueuse/core'
 import { useEditorStore } from '@/app/editor/active-store'
 import { ACTION_TOAST_DURATION } from '@/constants'
 
+/** Names the action just taken from the phone toolbar, briefly, over the canvas. */
 export function useActionToast() {
-  const store = useEditorStore()
-  const { start: scheduleHideToast, stop: cancelHideToast } = useTimeoutFn(
-    () => {
-      store.state.actionToast = null
-    },
-    ACTION_TOAST_DURATION,
-    { immediate: false }
-  )
-
-  function showActionToast(label: string) {
-    store.state.actionToast = label
-    cancelHideToast()
-    scheduleHideToast()
+  const { state } = useEditorStore()
+  const clear = () => {
+    state.actionToast = null
   }
-
-  return {
-    showActionToast
+  const { start: clearLater } = useTimeoutFn(clear, ACTION_TOAST_DURATION, { immediate: false })
+  return (label: string) => {
+    state.actionToast = label
+    clearLater()
   }
 }

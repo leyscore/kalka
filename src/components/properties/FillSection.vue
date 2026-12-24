@@ -1,217 +1,82 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-
-import type { Fill } from '@kalka/scene-graph'
-import { colorToHexRaw } from '@kalka/scene-graph/color'
-import type { Color } from '@kalka/scene-graph/primitives'
-import {
-  BindableValueRoot,
-  useColorBindingProvider,
-  useFillControls,
-  useHoverPreview,
-  useI18n,
-  useOkHCL,
-  useSharedStyleBinding
-} from '@kalka/vue'
-import type { BindableValueActions } from '@kalka/vue'
+import { DEFAULT_SHAPE_FILL } from '@kalka/core/constants'
+import type { BlendMode, Fill } from '@kalka/scene-graph'
+import { useHoverPreview, useOkHCL } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
-import FillPicker from '@/components/fill-picker/FillPicker.vue'
-import VariableBindingPicker from '@/components/properties/binding/VariableBindingPicker.vue'
-import {
-  commitDiscretePropertyListChange,
-  useBlendModeOptions
-} from '@/components/properties/blend-mode/use'
-import { fillLabel } from '@/components/properties/fill-label'
+import FillBlendMode from '@/components/properties/blend-mode/FillBlendMode.vue'
+import ListSection from '@/components/properties/item-list/ListSection.vue'
 import { topFirst } from '@/components/properties/item-list/order'
-import PropertyItemRow from '@/components/properties/item-list/PropertyItemRow.vue'
-import {
-  applyPaintMutation,
-  cancelPaintMutation,
-  commitPaintMutation,
-  paintBindingTargets
-} from '@/components/properties/paint/binding'
-import { createFillOkhclAdapter } from '@/components/properties/paint/okhcl'
-import PaintField from '@/components/properties/paint/PaintField.vue'
-import PaintValue from '@/components/properties/paint/PaintValue.vue'
-import PropertyListRoot from '@/components/properties/PropertyListRoot.vue'
-import AppliedStyle from '@/components/properties/styles/AppliedStyle.vue'
-import StylePicker from '@/components/properties/styles/StylePicker.vue'
-import IconButton from '@/components/ui/button/IconButton.vue'
-import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
-import PanelSection from '@/components/ui/panel/PanelSection.vue'
-import AppSelect from '@/components/ui/select/AppSelect.vue'
+import { paintOkHCL } from '@/components/properties/paint/okhcl'
+import PaintRow from '@/components/properties/paint/PaintRow.vue'
 
-const fillCtx = useFillControls()
-const okhcl = useOkHCL()
-const colorProvider = useColorBindingProvider()
-const { panels, common } = useI18n()
-const blendModeOptions = useBlendModeOptions()
 const store = useEditorStore()
-const hoverFill = useHoverPreview(store, 'Preview fill')
+const okhcl = useOkHCL()
+const preview = useHoverPreview(store, 'Preview fill')
 
-/** Shows a fill's blend mode on the selection while it is hovered in the list; `null` takes it away. */
-function previewFillBlend(index: number, blendMode: string | null) {
-  if (blendMode === null) {
-    hoverFill([], null)
-    return
-  }
-  hoverFill([...store.state.selectedIds], (id) => ({
-    fills: (store.graph.getNode(id)?.fills ?? []).map((fill, at) =>
-      at === index ? { ...fill, blendMode: blendMode as Fill['blendMode'] } : fill
-    )
-  }))
-}
-const fillStyle = useSharedStyleBinding('fill')
-/** An applied colour style stands in for the fills, as in Figma. */
-const hasStyle = computed(() => typeof fillStyle.styleId.value === 'string')
-
-function displayFill(fill: Fill, resolvedColor: Color | undefined): Fill {
-  return fill.type === 'SOLID' && resolvedColor ? { ...fill, color: resolvedColor } : fill
+/** Shows a fill's blend mode on the selection while it is hovered; `null` takes it away. */
+function previewBlend(index: number, blendMode: BlendMode | null) {
+  if (blendMode === null) return preview([], null)
+  preview([...store.state.selectedIds], (id) => {
+    const fills = store.graph.getNode(id)?.fills ?? []
+    return {
+      fills: fills.map((fill, at) => (at === index ? { ...fill, blendMode } : fill))
+    }
+  })
 }
 
-function updatePickerFill(
-  binding: BindableValueActions<Color>,
-  flush: () => void,
-  nextFill: Fill,
-  update: (fill: Fill) => void
+/** A fill that mixes in its own way says so in its row; the others keep it in their picker. */
+const blends = ({ blendMode = 'NORMAL' }: Fill) => blendMode !== 'NORMAL'
+
+function chooseBlend(
+  actions: { patch: (index: number, changes: Partial<Fill>) => void },
+  index: number,
+  blendMode: BlendMode,
+  flush: () => void
 ) {
-  applyPaintMutation(binding, flush, () => update(nextFill))
-}
-
-function updateSolidColor(
-  binding: BindableValueActions<Color>,
-  flush: () => void,
-  fill: Fill,
-  color: Color,
-  update: (fill: Fill) => void
-) {
-  if (fill.type !== 'SOLID') return
-  if (applyPaintMutation(binding, flush, () => update({ ...fill, color })))
-    commitPaintMutation(binding)
+  actions.patch(index, { blendMode })
+  flush()
 }
 </script>
 
 <template>
-  <PropertyListRoot
-    v-slot="{ items, isMixed, activeNode, selectedNodeIds, flush, actions }"
-    prop-key="fills"
-    :label="panels.fill"
+  <ListSection
+    v-slot="{ actions, activeNode, flush, rows, selectedNodeIds }"
+    list="fills"
+    :create="() => DEFAULT_SHAPE_FILL"
   >
-    <PanelSection :label="panels.fill" :empty="!isMixed && items.length === 0">
-      <template #actions>
-        <StylePicker
-          v-if="fillStyle.active.value && !hasStyle"
-          kind="fill"
-          :current-style-id="null"
-          @apply="fillStyle.bind"
-          @create="fillStyle.createStyle"
-        />
-        <IconButton :label="panels.addFill" @click="actions.add({ ...fillCtx.defaultFill })">
-          <icon-hugeicons-plus class="size-3.5" />
-        </IconButton>
-      </template>
-
-      <AppliedStyle :binding="fillStyle" />
-
-      <p v-if="isMixed && !hasStyle" class="text-[11px] text-muted">{{ panels.mixedFillsHelp }}</p>
-
-      <div
-        v-for="{ item: fill, index } in hasStyle ? [] : topFirst(items)"
-        :key="`${index}:${fill.visible ? 'visible' : 'hidden'}`"
+    <div
+      v-for="{ item: fill, index } in topFirst(rows)"
+      :key="`${index}:${fill.visible ? 'visible' : 'hidden'}`"
+    >
+      <PaintRow
+        class="items-start"
+        list="fills"
+        :paint="fill"
+        :index="index"
+        :node-ids="selectedNodeIds"
+        :okhcl="paintOkHCL(okhcl, activeNode, 'fills', index)"
+        :flush="flush"
+        @replace="actions.update(index, $event)"
+        @recolor="actions.update(index, { ...fill, color: $event })"
+        @opacity="actions.patch(index, { opacity: $event })"
       >
-        <PropertyItemRow
-          class="items-start"
-          prop-key="fills"
-          :index="index"
-          :visibility-label="panels.toggleVisibility"
-          :remove-label="panels.removeFill"
-        >
-          <BindableValueRoot
-            v-slot="binding"
-            :provider="colorProvider"
-            :targets="paintBindingTargets(selectedNodeIds, 'fills', index)"
-            :value="fill.color"
-            batch-label="Change fill color"
-          >
-            <PaintField
-              class="w-full flex-none"
-              :opacity="fill.opacity"
-              :opacity-label="panels.opacity"
-              @update:opacity="actions.patch(index, { opacity: $event })"
-            >
-              <template #preview>
-                <FillPicker
-                  :fill="displayFill(fill, binding.resolvedValue)"
-                  :okhcl="createFillOkhclAdapter(okhcl, activeNode, index)"
-                  paint="fills"
-                  :index="index"
-                  @update="
-                    updatePickerFill(binding.actions, flush, $event, (next) =>
-                      actions.update(index, next)
-                    )
-                  "
-                  @open-change="!$event && commitPaintMutation(binding.actions)"
-                  @settle="commitPaintMutation(binding.actions)"
-                  @cancel="cancelPaintMutation(binding.actions)"
-                />
-              </template>
-
-              <template #value>
-                <PaintValue
-                  v-if="fill.type === 'SOLID'"
-                  :color="fill.color"
-                  :resolved-color="binding.resolvedValue"
-                  :variable-name="binding.variable?.name ?? binding.bindingId"
-                  :unavailable-label="
-                    binding.state === 'unresolved' ? panels.unresolvedVariable : undefined
-                  "
-                  :label="panels.fill"
-                  @update="
-                    updateSolidColor(binding.actions, flush, fill, $event, (next) =>
-                      actions.update(index, next)
-                    )
-                  "
-                />
-                <span v-else class="min-w-0 flex-1 truncate font-mono text-xs text-surface">
-                  {{ fillLabel(fill) }}
-                </span>
-              </template>
-
-              <template v-if="fill.type === 'SOLID'" #binding>
-                <VariableBindingPicker
-                  :trigger-label="panels.applyVariable"
-                  :search-placeholder="common.search"
-                  :empty-label="panels.noVariablesFound"
-                  :detach-label="panels.detachVariable"
-                  :create-label="
-                    panels.createColorVariable({ value: `#${colorToHexRaw(fill.color)}` })
-                  "
-                  :create-name-placeholder="panels.variableName"
-                  :create-submit-label="panels.create"
-                />
-              </template>
-            </PaintField>
-          </BindableValueRoot>
-
-          <template #details>
-            <PanelFieldGroup :label="panels.blendMode">
-              <AppSelect
-                :model-value="fill.blendMode ?? 'NORMAL'"
-                :options="blendModeOptions"
-                :label="panels.blendMode"
-                data-property="fill-blend-mode"
-                :preview="(mode: string | null) => previewFillBlend(index, mode)"
-                @update:model-value="
-                  commitDiscretePropertyListChange(flush, () =>
-                    actions.patch(index, { blendMode: $event as Fill['blendMode'] })
-                  )
-                "
-              />
-            </PanelFieldGroup>
-          </template>
-        </PropertyItemRow>
-      </div>
-    </PanelSection>
-  </PropertyListRoot>
+        <template #settings>
+          <FillBlendMode
+            compact
+            :mode="fill.blendMode"
+            :preview="(mode) => previewBlend(index, mode)"
+            @choose="chooseBlend(actions, index, $event, flush)"
+          />
+        </template>
+        <template v-if="blends(fill)" #details>
+          <FillBlendMode
+            :mode="fill.blendMode"
+            :preview="(mode) => previewBlend(index, mode)"
+            @choose="chooseBlend(actions, index, $event, flush)"
+          />
+        </template>
+      </PaintRow>
+    </div>
+  </ListSection>
 </template>

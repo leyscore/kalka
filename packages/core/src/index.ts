@@ -83,7 +83,6 @@ export {
   EXTENDED_TOOLS,
   defineTool,
   toolsToAI,
-  buildDebugLog,
   requireNode,
   NodeNotFoundError,
   calcClusterConfidence
@@ -93,7 +92,6 @@ export type {
   ToolExecution,
   ToolCapability,
   ToolLogEntry,
-  ToolDebugLog,
   AIAdapterOptions,
   StepBudget
 } from './tools'
@@ -140,7 +138,7 @@ export type {
   TypographyStyle
 } from './rpc'
 export { SkiaRenderer, type RenderOverlays } from './canvas'
-export { LabelCache, type CachedSection, type CachedComponent } from './canvas/labels/cache'
+export { LabelCache } from './canvas/labels/cache'
 export { computeLayout, computeAllLayouts, setTextMeasurer } from './layout'
 export type { TextMeasurer } from './layout'
 export { getCanvasKit, type CanvasKitOptions } from './canvaskit'
@@ -148,9 +146,7 @@ export {
   detectTextDirection,
   resolveTextDirection,
   resolveNodeTextDirection,
-  resolveNodeLayoutDirection,
-  isLogicalTextAlignStart,
-  isLogicalTextAlignEnd
+  resolveNodeLayoutDirection
 } from '@kalka/scene-graph/text-direction'
 export {
   FONT_WEIGHT_NAMES,
@@ -174,23 +170,8 @@ export {
   type DocumentFontStatus,
   type FontFaceStatus
 } from './text/font/status'
-export {
-  fontFaceFromFigmaFontName,
-  fontFaceRenderFamily,
-  normalizeFontStyleName,
-  parseFontStyle,
-  type FontFaceRef,
-  type ParsedFontStyle
-} from './text/face'
-export {
-  ARABIC_LOCAL_FALLBACK_FAMILIES,
-  ARABIC_REMOTE_FALLBACK_FAMILIES,
-  cjkLocalFallbackFamilies,
-  fontFallbackEntry,
-  fontFallbackManifest,
-  type FontFallbackManifestEntry,
-  type FontFallbackScript
-} from './text/fallbacks'
+export { normalizeFontStyleName, parseFontStyle, type ParsedFontStyle } from './text/font/style'
+export { fontFallbackEntry, type FontFallbackScript } from './text/fallbacks'
 export {
   parseColor,
   normalizeColor,
@@ -207,12 +188,8 @@ export {
 export {
   resolveOkHCLForPreview,
   resolveRGBAForPreview,
-  resolveNodeFillColor,
-  resolveNodeStrokeColor,
   colorToDisplayCSS,
-  getDefaultRenderColorSpace,
   type RenderColorSpace,
-  type ColorIntentSpace,
   type ColorPreviewOptions,
   type ResolvedRenderColor
 } from '@kalka/scene-graph/color'
@@ -224,42 +201,27 @@ export {
   buildStyleOverrideTable,
   regenerateFillGeometry
 } from './vector'
+export { cubicExtrema, pointOnCubic, splitCubicAt, type CubicPoints } from './vector/curve'
+export { findAllHandles, findOppositeHandle, mirrorHandle } from './vector/handles'
+export { extractSubNetwork, findConnectedComponents } from './vector/parts'
+export { breakAtVertex, deleteVertex, removeVertex, splitSegmentAt } from './vector/points'
 export {
-  evalCubic,
-  splitCubicAt,
-  segmentToAbsolute,
-  isLineSegment,
-  cubicExtrema,
   computeAccurateBounds,
+  isLineSegment,
   nearestPointOnCubic,
   nearestPointOnNetwork,
-  splitSegmentAt,
-  removeVertex,
-  breakAtVertex,
-  deleteVertex,
-  mirrorHandle,
-  findOppositeHandle,
-  findAllHandles,
-  findConnectedComponents,
-  extractSubNetwork,
-  type CubicPoints,
+  segmentToAbsolute,
   type NearestResult,
   type NetworkNearestResult
-} from './vector/bezier'
+} from './vector/segment'
 export { computeSelectionBounds, computeSnap, type SnapGuide } from '@kalka/scene-graph/snap'
 export { UndoManager, type UndoEntry, type UndoManagerOptions } from '@kalka/scene-graph/undo'
-export { TextEditor, type TextCaret, type TextEditorState } from './text/editor'
+export { TextEditor, type TextEditorState } from './text/editor'
 export {
-  getStyleAt,
-  applyStyleToRange,
-  removeStyleFromRange,
-  selectionHasStyle,
-  toggleBoldInRange,
-  toggleItalicInRange,
-  toggleDecorationInRange,
-  adjustRunsForInsert,
-  adjustRunsForDelete,
-  replaceRangeInRuns
+  replacedCharacters,
+  styledRange,
+  type CharacterRange,
+  type StyledText
 } from './text/style-runs'
 export {
   renderNodesToImage,
@@ -294,14 +256,12 @@ export {
   type IconSearchResult,
   type PlaceIconOptions
 } from './icons'
-export { exportFigFile, compressFigData, compressFigDataSync } from './io/formats/fig/export'
+export { exportFigFile } from './io/formats/fig/export'
 export {
   FIG_KIWI_DEFAULT_VERSION,
   buildFigKiwi,
   parseFigKiwiChunks,
   decompressFigKiwiDataAsync,
-  buildFontDigestMap,
-  sceneNodeToKiwi,
   mapToFigmaType
 } from './kiwi/fig/node-change/serialize'
 export { fractionalPosition } from '@kalka/scene-graph/order-keys'
@@ -319,7 +279,6 @@ export {
   type TextPictureBuilder,
   type KalkaClipboardData
 } from './clipboard'
-export { probeGlyphOutlineCommands, type GlyphOutlineProbe } from './text/opentype'
 
 export { readPenFile, parsePenFile } from '@kalka/pen'
 
@@ -335,7 +294,7 @@ export {
   getSchemaBytes,
   isCodecReady,
   peekMessageType,
-  createNodeChangesMessage,
+  nodeChangesMessage,
   createNodeChange,
   parseVariableId,
   type NodeChange,

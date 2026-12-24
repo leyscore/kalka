@@ -1,4 +1,4 @@
-import { uniq } from 'es-toolkit'
+import { pick, uniq } from 'es-toolkit'
 
 import { readIcon, type SceneNode } from '@kalka/scene-graph'
 import { BLACK } from '@kalka/scene-graph/constants'
@@ -6,19 +6,25 @@ import type { Color, Vector } from '@kalka/scene-graph/primitives'
 
 import { resolvePasteTarget } from '#core/editor/clipboard/paste/target'
 import { acceptingParent } from '#core/editor/components/slots'
+import { recordCreated } from '#core/editor/history/created'
 import { restoreSubtree, snapshotSubtree } from '#core/editor/history/subtree'
 import type { EditorContext } from '#core/editor/types'
-import { pushCreatedSubtreesUndo } from '#core/editor/undo'
+import { viewCenter } from '#core/editor/viewport/center'
 import { matchIconSet } from '#core/icons/match'
 import { detachIcon, placeIcon, recolorIcon, swapIcon } from '#core/icons/render'
 import type { IconData } from '#core/icons/types'
 
-/** The size a picked icon is placed at, as Iconify sets draw them. */
+/** The side of a new icon, in pixels; most Iconify sets are drawn on this grid. */
 const ICON_SIZE = 24
 
+const PAINTS = ['fills', 'strokes'] as const
+
+/** The size an icon's glyph is drawn at in its frame. */
+const sizeOf = ({ width, height }: SceneNode) => Math.min(width, height)
+
 /**
- * Icon commands: insert, swap, and recolor, each one undo step. An icon is a frame of paths,
- * so inserting and swapping record the frame's whole subtree and swap between the copies.
+ * The commands for icons. The paths of an icon are ordinary layers, so undo keeps the frame with
+ * all of them and puts one version or the other back.
  */
 export function createIconActions(ctx: EditorContext) {
   async function fetchIcon(name: string, size: number): Promise<IconData> {
@@ -27,38 +33,28 @@ export function createIconActions(ctx: EditorContext) {
     return icon
   }
 
-  /** Runs `change` on the icon `frameId`, undoably, putting back the subtree it had before. */
-  function changeIcon(label: string, frameId: string, change: () => void): void {
-    changeIcons(label, [frameId], change)
-  }
-
-  /** Runs `change` on the icons `frameIds` as one undo step that puts back their subtrees. */
+  /** Runs `change` on icons as one undo step that puts back every layer they had. */
   function changeIcons(label: string, frameIds: readonly string[], change: () => void): void {
-    const places = frameIds.flatMap((frameId) => {
-      const parentId = ctx.graph.getNode(frameId)?.parentId
-      if (!parentId) return []
-      const index = ctx.graph.getNode(parentId)?.childIds.indexOf(frameId) ?? -1
-      return [{ frameId, parentId, index, before: snapshotSubtree(ctx.graph, frameId) }]
+    const icons = frameIds.flatMap((id) => {
+      const parentId = ctx.graph.getNode(id)?.parentId
+      const parent = parentId ? ctx.graph.getNode(parentId) : undefined
+      if (!parent) return []
+      const index = parent.childIds.indexOf(id)
+      return [{ id, parentId: parent.id, index, before: snapshotSubtree(ctx.graph, id) }]
     })
-    if (places.length === 0) return
+    if (icons.length === 0) return
     change()
-    const after = places.map((place) => snapshotSubtree(ctx.graph, place.frameId))
-    const show = (snapshots: Map<string, SceneNode>[]) => () => {
-      places.forEach(({ frameId, parentId, index }, at) => {
-        const snapshot = snapshots[at]
-        const root = snapshot.get(frameId)
-        if (!root) return
-        if (ctx.graph.getNode(frameId)) ctx.graph.deleteNode(frameId)
-        restoreSubtree(ctx.graph, root, parentId, snapshot)
-        if (index !== -1) ctx.graph.insertChildAt(frameId, parentId, index)
-      })
+    const drawn = icons.map((icon) => ({ ...icon, after: snapshotSubtree(ctx.graph, icon.id) }))
+    const show = (state: 'before' | 'after') => () => {
+      for (const { id, parentId, index, [state]: layers } of drawn) {
+        if (!layers.has(id)) continue
+        if (ctx.graph.getNode(id)) ctx.graph.deleteNode(id)
+        restoreSubtree(ctx.graph, layers, id, parentId)
+        if (index !== -1) ctx.graph.insertChildAt(id, parentId, index)
+      }
       ctx.requestRender()
     }
-    ctx.undo.push({
-      label,
-      forward: show(after),
-      inverse: show(places.map((place) => place.before))
-    })
+    ctx.undo.push({ label, forward: show('after'), inverse: show('before') })
     ctx.requestRender()
   }
 
@@ -74,7 +70,7 @@ export function createIconActions(ctx: EditorContext) {
       if (!target) return pageId
       return readIcon(target) ? acceptingParent(ctx, target.parentId ?? pageId) : target.id
     }
-    const under = ctx.graph.hitTestDropTarget(center.x, center.y, new Set(), pageId)
+    const under = ctx.graph.hitTestDropTarget(center, { scopeId: pageId })
     return under ? acceptingParent(ctx, under.id) : pageId
   }
 
@@ -84,62 +80,53 @@ export function createIconActions(ctx: EditorContext) {
    * null when the document was replaced while the icon loaded.
    */
   async function insertIcon(name: string, color: Color = BLACK): Promise<string | null> {
-    const graph = ctx.graph
+    const { graph } = ctx
     const icon = await fetchIcon(name, ICON_SIZE)
-    // Opening another document while the icon loaded leaves nothing to insert it into.
+    // Fetching takes time, and people can open another file meanwhile.
     if (ctx.graph !== graph) return null
-    const { width, height } = ctx.getViewportSize()
-    const center = {
-      x: (width / 2 - ctx.state.panX) / ctx.state.zoom,
-      y: (height / 2 - ctx.state.panY) / ctx.state.zoom
-    }
+    const center = viewCenter(ctx)
     const parentId = insertionParent(center)
-    const parent = ctx.graph.getNode(parentId)
-    let x = center.x - ICON_SIZE / 2
-    let y = center.y - ICON_SIZE / 2
-    if (parent && parent.type !== 'CANVAS') {
-      const origin = ctx.graph.getAbsolutePosition(parentId)
-      const inside =
-        center.x >= origin.x &&
-        center.x <= origin.x + parent.width &&
-        center.y >= origin.y &&
-        center.y <= origin.y + parent.height
-      x = inside ? center.x - origin.x - ICON_SIZE / 2 : (parent.width - ICON_SIZE) / 2
-      y = inside ? center.y - origin.y - ICON_SIZE / 2 : (parent.height - ICON_SIZE) / 2
-    }
-    const previousSelection = new Set(ctx.state.selectedIds)
-    const frame = placeIcon(ctx.graph, parentId, icon, {
+    const middle = middleOfParent(parentId, center)
+    const selected = new Set(ctx.state.selectedIds)
+    const { id } = placeIcon(graph, parentId, icon, {
       size: ICON_SIZE,
       color,
-      overrides: { x: Math.round(x), y: Math.round(y) }
+      overrides: {
+        x: Math.round(middle.x - ICON_SIZE / 2),
+        y: Math.round(middle.y - ICON_SIZE / 2)
+      }
     })
-    pushCreatedSubtreesUndo(ctx, 'Insert icon', [frame.id], previousSelection)
-    ctx.setSelectedIds(new Set([frame.id]))
+    recordCreated(ctx, 'Insert icon', [id], selected)
+    ctx.setSelectedIds(new Set([id]))
     ctx.requestRender()
-    return frame.id
+    return id
   }
 
-  /** Draws the icon `name` fresh in the icon `frameId`, as one step called `label`. */
-  async function drawIcon(label: string, frameId: string, name: string) {
-    const graph = ctx.graph
+  /** Where in its parent an icon is centered: on `center` when that is inside, or in the middle. */
+  function middleOfParent(parentId: string, center: Vector): Vector {
+    const parent = ctx.graph.getNode(parentId)
+    if (!parent || parent.type === 'CANVAS') return center
+    const { width, height } = parent
+    const origin = ctx.graph.getAbsolutePosition(parentId)
+    const x = center.x - origin.x
+    const y = center.y - origin.y
+    const inside = x >= 0 && x <= width && y >= 0 && y <= height
+    return inside ? { x, y } : { x: width / 2, y: height / 2 }
+  }
+
+  /**
+   * Draws an icon's paths anew as one step, from the icon `name` or else the one it was placed as.
+   * It keeps its size, position and color.
+   */
+  async function redraw(label: string, frameId: string, name?: string): Promise<void> {
+    const { graph } = ctx
     const frame = graph.getNode(frameId)
-    if (!frame || !readIcon(frame)) return
-    const icon = await fetchIcon(name, Math.min(frame.width, frame.height))
-    // The document or the frame may have been replaced while the icon loaded.
-    if (ctx.graph !== graph || graph.getNode(frameId) !== frame) return
-    changeIcon(label, frameId, () => swapIcon(graph, frameId, icon))
-  }
-
-  /** Draws the icon `name` in the icon `frameId`, keeping its size, position, and color. */
-  async function swapIconGlyph(frameId: string, name: string) {
-    await drawIcon('Swap icon', frameId, name)
-  }
-
-  /** Draws the icon `frameId` was placed as afresh, undoing edits to its paths. */
-  async function resetIcon(frameId: string) {
-    const frame = ctx.graph.getNode(frameId)
-    const icon = frame && readIcon(frame)
-    if (icon) await drawIcon('Reset icon', frameId, icon.name)
+    const placed = frame && readIcon(frame)
+    if (!placed) return
+    const drawing = await fetchIcon(name ?? placed.name, sizeOf(frame))
+    // As above, or someone deleted the frame meanwhile.
+    const isThere = ctx.graph === graph && graph.getNode(frameId) === frame
+    if (isThere) changeIcons(label, [frameId], () => swapIcon(graph, frameId, drawing))
   }
 
   /** The icons inside `rootIds`, the roots included, each once. */
@@ -165,77 +152,73 @@ export function createIconActions(ctx: EditorContext) {
     rootIds: readonly string[],
     prefix: string
   ): Promise<{ swapped: number; missing: string[] }> {
-    const graph = ctx.graph
-    const frames = iconsWithin(rootIds).filter(
-      (frame) => readIcon(frame)?.name.split(':')[0] !== prefix
-    )
-    const names = uniq(frames.flatMap((frame) => readIcon(frame)?.name ?? []))
-    if (names.length === 0) return { swapped: 0, missing: [] }
-    const matches = await matchIconSet(ctx.icons, names, prefix)
-    const sizes = uniq(frames.map((frame) => Math.min(frame.width, frame.height)))
-    const drawn = new Map<number, Map<string, IconData>>()
-    await Promise.all(
-      sizes.map(async (size) => {
-        drawn.set(size, await ctx.icons.icons(uniq([...matches.values()]), size))
-      })
+    const { graph } = ctx
+    const icons = iconsWithin(rootIds).flatMap((frame) => {
+      const name = readIcon(frame)?.name
+      if (!name || name.split(':')[0] === prefix) return []
+      return [{ frame, name, size: sizeOf(frame) }]
+    })
+    if (icons.length === 0) return { swapped: 0, missing: [] }
+    const matches = await matchIconSet(ctx.icons, uniq(icons.map(({ name }) => name)), prefix)
+    const wanted = uniq([...matches.values()])
+    const drawings = new Map(
+      await Promise.all(
+        uniq(icons.map(({ size }) => size)).map(
+          async (size) => [size, await ctx.icons.icons(wanted, size)] as const
+        )
+      )
     )
     // The document may have been replaced while the icons loaded.
     if (ctx.graph !== graph) return { swapped: 0, missing: [] }
-    const plan = frames.flatMap((frame) => {
-      const name = readIcon(frame)?.name
-      const target = name ? matches.get(name) : undefined
-      const icon = target ? drawn.get(Math.min(frame.width, frame.height))?.get(target) : undefined
-      return icon && icon.paths.length > 0 && graph.getNode(frame.id) === frame
-        ? [{ frameId: frame.id, icon }]
-        : []
+    const missing = new Set<string>()
+    const swaps = new Map<string, IconData>()
+    for (const { frame, name, size } of icons) {
+      const drawing = drawings.get(size)?.get(matches.get(name) ?? '')
+      if (drawing?.paths.length && graph.getNode(frame.id) === frame) swaps.set(frame.id, drawing)
+      else missing.add(name)
+    }
+    changeIcons('Swap icon set', [...swaps.keys()], () => {
+      for (const [id, drawing] of swaps) swapIcon(graph, id, drawing)
     })
-    const swappedIds = new Set(plan.map((step) => step.frameId))
-    changeIcons(
-      'Swap icon set',
-      plan.map((step) => step.frameId),
-      () => {
-        for (const { frameId, icon } of plan) swapIcon(graph, frameId, icon)
-      }
-    )
-    const missing = uniq(
-      frames.flatMap((frame) => (swappedIds.has(frame.id) ? [] : (readIcon(frame)?.name ?? [])))
-    )
-    return { swapped: plan.length, missing }
-  }
-
-  /** Makes the icon `frameId` plain artwork that keeps its paths; see `detachIcon`. */
-  function detachIconFrame(frameId: string) {
-    const frame = ctx.graph.getNode(frameId)
-    if (!frame || !readIcon(frame)) return
-    changeIcon('Detach icon', frameId, () => detachIcon(ctx.graph, frameId))
+    return { swapped: swaps.size, missing: [...missing] }
   }
 
   /**
-   * Sets the color of the icon `frameId`'s tinted paths. Only their paints are recorded, so a
-   * color drag batched into one step stays cheap.
+   * Recolors the paths that follow the icon's color. A color picker calls this on every move, so
+   * only paints go into the undo step.
    */
   function setIconColor(frameId: string, color: Color) {
     const paints = () =>
-      ctx.graph.getChildren(frameId).map(({ id, fills, strokes }) => ({ id, fills, strokes }))
-    const before = paints()
-    recolorIcon(ctx.graph, frameId, color)
-    const after = paints()
-    const apply = (state: typeof before) => () => {
-      for (const { id, ...rest } of state) ctx.graph.updateNode(id, rest)
+      ctx.graph.getChildren(frameId).map((path) => [path.id, pick(path, PAINTS)] as const)
+    const write = (painted: ReturnType<typeof paints>) => () => {
+      for (const [id, changes] of painted) ctx.graph.updateNode(id, changes)
       ctx.requestRender()
     }
-    ctx.undo.push({ label: 'Change icon color', forward: apply(after), inverse: apply(before) })
+    const before = paints()
+    recolorIcon(ctx.graph, frameId, color)
+    ctx.undo.push({
+      label: 'Change icon color',
+      forward: write(paints()),
+      inverse: write(before)
+    })
     ctx.requestRender()
   }
 
   return {
-    /** Where the editor's icons come from, for pickers to search and preview. */
+    /** The source of icons for whoever lists or previews them. */
     iconProvider: ctx.icons,
     insertIcon,
-    swapIconGlyph,
+    /** Turns an icon into the icon `name`. */
+    swapIconGlyph: (frameId: string, name: string) => redraw('Swap icon', frameId, name),
     swapIconSet,
-    resetIcon,
-    detachIcon: detachIconFrame,
+    /** Undoes edits to an icon's paths. */
+    resetIcon: (frameId: string) => redraw('Reset icon', frameId),
+    /** Forgets that a frame is an icon; what it draws stays. */
+    detachIcon(frameId: string) {
+      const frame = ctx.graph.getNode(frameId)
+      if (frame && readIcon(frame))
+        changeIcons('Detach icon', [frameId], () => detachIcon(ctx.graph, frameId))
+    },
     setIconColor
   }
 }

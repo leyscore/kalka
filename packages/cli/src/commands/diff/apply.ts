@@ -1,89 +1,60 @@
 import { defineCommand } from 'citty'
 
-import { appTargetOptions } from '#cli/app/target'
-import { dim, entity, fail, fmtList, ok, printError, warn } from '#cli/format'
-import { documentWriteOptions, saveDocument } from '#cli/headless'
-import { readTextSource } from '#cli/input'
-import { runToolData } from '#cli/tool-data'
+import type { PatchedLayer } from '@kalka/core/tools'
 
-interface PatchResult {
-  path: string
-  id: string | null
-  status: string
-  changes?: string[]
-  error?: string
-}
+import { appOptions, documentArg, writeOptions } from '#cli/args'
+import { entity, fail, list, ok } from '#cli/format'
+import { flag, input } from '#cli/options'
+import { print, printError, printJSON } from '#cli/output'
+import { runTool } from '#cli/read-document'
+import { readText } from '#cli/read-text'
+import { saveChanges } from '#cli/save-document'
 
-interface ApplyResult {
+interface PatchReport {
   error?: string
-  dryRun?: boolean
+  /** What the patch did to each layer it names. */
+  results?: PatchedLayer[]
   applied?: number
   failed?: number
-  results?: PatchResult[]
 }
 
-function patchDetails(row: PatchResult) {
-  if (row.error) return [fail(row.error)]
-  if (row.changes) return { changes: row.changes.join(', ') }
-  return undefined
+function layerRow({ path, id, status, changes, error }: PatchedLayer) {
+  const header = entity(status, path, id ?? undefined)
+  if (error) return { header, details: [fail(error)] }
+  return changes ? { header, details: { changes: changes.join(', ') } } : { header }
 }
 
-function printApplyResult(result: ApplyResult, dryRun: boolean): void {
-  if (result.error) printError(result.error)
-  const rows = result.results ?? []
-  if (rows.length > 0) {
-    console.log(
-      fmtList(
-        rows.map((row) => ({
-          header: entity(row.status, row.path, row.id ?? undefined),
-          details: patchDetails(row)
-        }))
-      )
-    )
-  }
-  if (result.error) return
-  const failed = result.failed ?? 0
-  const line = `${result.applied ?? 0} ${dryRun ? 'would apply' : 'applied'}, ${failed} failed`
-  console.log(failed > 0 ? fail(line) : ok(line))
+function printReport(report: PatchReport, dryRun: boolean): void {
+  const { error, applied = 0, failed = 0, results = [] } = report
+  if (error) printError(error)
+  if (results.length > 0) print(list(results.map(layerRow)))
+  if (error) return
+  const outcome = `${applied} ${dryRun ? 'would apply' : 'applied'}, ${failed} failed`
+  print(failed > 0 ? fail(outcome) : ok(outcome))
 }
 
 export default defineCommand({
   meta: { description: 'Apply a patch from diff create or diff show' },
   args: {
-    patch: { type: 'positional', description: 'Patch file path, or - for stdin', required: true },
-    file: {
-      type: 'positional',
-      description: 'Document file path (omit to connect to running app)',
-      required: false
-    },
-    'dry-run': { type: 'boolean', description: 'Validate and list changes without applying' },
-    force: { type: 'boolean', description: 'Apply even when current values differ from the patch' },
-    ...documentWriteOptions,
-    ...appTargetOptions,
-    json: { type: 'boolean', description: 'Output as JSON' }
+    patch: input('Patch file path, or - for stdin'),
+    ...documentArg,
+    'dry-run': flag('Validate and list changes without applying'),
+    force: flag('Apply even when current values differ from the patch'),
+    ...writeOptions,
+    ...appOptions
   },
   async run({ args }) {
-    const dryRun = !!args['dry-run']
-    const { result, graph } = await runToolData(
-      args.file,
-      'diff_apply',
-      { patch: await readTextSource(args.patch), dryRun, force: !!args.force },
-      args
-    )
-    const report = result as ApplyResult
-    if (args.json) console.log(JSON.stringify(report, null, 2))
-    else printApplyResult(report, dryRun)
+    const dryRun = Boolean(args['dry-run'])
+    const input = { patch: await readText(args.patch), dryRun, force: Boolean(args.force) }
+    const { result, graph } = await runTool<PatchReport>(args.file, 'diff_apply', input, args)
+    if (args.json) printJSON(result)
+    else printReport(result, dryRun)
 
-    const failed = Boolean(report.error) || (report.failed ?? 0) > 0
-    if (graph && !dryRun && !failed) {
-      const outPath = args.output || (args.write ? args.file : undefined)
-      if (outPath) {
-        await saveDocument(graph, outPath)
-        if (!args.json) console.error(dim(`Written to ${outPath}`))
-      } else if (!args.json) {
-        console.error(warn('Not saved; pass --write or --output to save the document'))
-      }
-    }
-    if (failed) process.exit(1)
+    if (result.error || result.failed) process.exit(1)
+    if (!graph || dryRun) return
+    await saveChanges(graph, args, {
+      quiet: args.json,
+      notSaved: 'Not saved; pass --write or --output to save the document'
+    })
   }
 })

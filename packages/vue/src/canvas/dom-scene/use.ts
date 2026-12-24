@@ -6,13 +6,14 @@ import { installLayoutEngine } from '@kalka/core/layout'
 import { fontManager } from '@kalka/core/text'
 import type { VectorElementRenderer } from '@kalka/dom-css/export'
 
+import { carriedOn, carriedView } from '#vue/canvas/carried-view'
 import { createFrameRequest } from '#vue/canvas/frame-request'
 
 import { bindSceneEvents, redrawAfter } from './events'
 import { GhostLayer, type DomScenePreview } from './ghosts'
 import { DomLayoutEngine } from './layout'
 import { LiveEdits } from './live'
-import { DomSceneProjector, type DomSceneProjectorOptions } from './projector'
+import { DomSceneProjector, type RestingPictureOptions } from './projector'
 import type { RevealStep } from './reveal/plan'
 import { RevealPlayer } from './reveal/play'
 import { ShaderLayers } from './shaders'
@@ -21,7 +22,7 @@ import { ArtboardTierWork, activeLayers } from './tier-work'
 import { CanvasTokens } from './tokens'
 import { ViewModes, viewModeDependencies } from './view-modes'
 
-export interface UseDomSceneOptions extends Pick<DomSceneProjectorOptions, 'thumbnails'> {
+export interface UseDomSceneOptions extends RestingPictureOptions {
   /** The view drawn by this pane. Defaults to `editor.state`. */
   getRenderState?: () => EditorState
   vectorElement?: VectorElementRenderer
@@ -81,9 +82,9 @@ export function useDomScene(
   function tick(): boolean {
     if (!projector) return false
     // The world moves to the view; artboards take their tiers from it.
-    tiers?.follow(view())
+    tiers?.follow(carriedView(view(), editor), carriedOn(view(), editor))
     live.sync(projector)
-    if (projector.needsFlush) projector.flush()
+    projector.draw()
     // Whatever changed the DOM this frame is read back before the next one draws.
     if (reflowed.size > 0) {
       engine?.refresh(reflowed)
@@ -96,13 +97,11 @@ export function useDomScene(
     modes.sync(state)
     drawAgentWork(state.currentPageId)
     shaders?.sync(state.sceneVersion)
-    if (state.sceneVersion !== presentedScene) void tokens?.sync()
     if (state.sceneVersion !== presentedScene) {
+      void tokens?.sync()
       presentedScene = state.sceneVersion
-      options.onPresented?.({
-        renderVersion: state.renderVersion,
-        sceneVersion: state.sceneVersion
-      })
+      const { renderVersion, sceneVersion } = state
+      options.onPresented?.({ renderVersion, sceneVersion })
     }
     return projector.needsFlush || reflowed.size > 0 || (reveals?.busy ?? false) || tiersLeft
   }
@@ -122,6 +121,7 @@ export function useDomScene(
         state.panX,
         state.panY,
         state.zoom,
+        editor.state.carried,
         pixelRatio.value,
         state.currentPageId,
         state.sceneVersion,
@@ -159,7 +159,8 @@ export function useDomScene(
       fontFallbacks: () => fontManager.fallbackFamilies(),
       onTiersChanged: () => redraw(),
       activeLayers: () => activeLayers(view()),
-      thumbnails: options.thumbnails
+      thumbnails: options.thumbnails,
+      oneSurface: options.oneSurface
     })
     const p = projector
     tiers = new ArtboardTierWork(p, () => editor.graph, redraw, editor.state)
@@ -172,7 +173,7 @@ export function useDomScene(
     )
     tokens = canvasTokens
     void canvasTokens.sync()
-    engine = new DomLayoutEngine(p, () => editor.graph)
+    engine = new DomLayoutEngine(p, editor)
     shaders = new ShaderLayers(p, () => editor.graph)
     ghosts = new GhostLayer(p, {
       vectorElement: options.vectorElement,
@@ -180,11 +181,10 @@ export function useDomScene(
       fontFallbacks: () => fontManager.fallbackFamilies()
     })
     reveals = new RevealPlayer(p)
-    const ghostLayer = ghosts
     // Text is edited in place, in the page, instead of by the canvas text engine.
     editor.setExternalTextEditor(new DomTextEditor(editor, p))
     stops.push(
-      ...bindSceneEvents(editor, p, canvasTokens, ghostLayer, redraw),
+      ...bindSceneEvents(editor, p, canvasTokens, ghosts, redraw),
       installLayoutEngine(engine)
     )
     redraw()
@@ -236,8 +236,8 @@ export function useDomScene(
     /** Redraws the page's boolean operations, once path operations can combine their operands. */
     redrawBooleanOperations() {
       if (!projector) return
-      for (const node of editor.graph.getAllNodes()) {
-        if (node.type === 'BOOLEAN_OPERATION') projector.nodeUpdated(node.id, {})
+      for (const node of editor.graph.nodesOfType('BOOLEAN_OPERATION')) {
+        projector.nodeUpdated(node.id, {})
       }
       redraw()
     },

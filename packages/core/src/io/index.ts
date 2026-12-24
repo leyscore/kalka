@@ -1,5 +1,6 @@
 export { IORegistry } from './registry'
 export { extractExportGraph, findPageId } from './subgraph'
+export type { PageRef } from '#core/document-refs'
 export {
   BUILTIN_IO_FORMATS,
   type BuiltinIOFormatId,
@@ -27,32 +28,28 @@ export {
   type ExportFormat
 } from './formats/raster'
 export {
-  createSVGNodes,
-  createSVGNodesFromImport,
+  SVGDrawing,
   isSVGMarkup,
-  prepareSVGImport,
   renderNodesToSVG,
   geometryBlobToSVGPath,
   vectorNetworkToSVGPaths,
-  type SVGImportData,
-  type SVGImportOptions
+  type SVGPlacement
 } from './formats/svg'
 export { renderNodesToHTML } from './formats/html'
 export { documentFrames, renderFramesToPDF, type DocumentFrame } from './formats/pdf'
 export { createVectorElement, vectorElement } from './formats/html/vectors'
-export type { BooleanPathResolver, SVGPathOutline } from './formats/svg/defs'
+export type { BooleanPathResolver, SVGPathOutline } from './formats/svg/drawing'
 export {
   renderNodesToPPTX,
   type PPTXExportOptions,
   type PPTXExportStats,
+  type PPTXPicture,
   type PPTXRasterize
 } from './formats/pptx'
 export type {
   IOFormatRole,
   IOFormatCategory,
   IOTextEncoding,
-  IOBinaryData,
-  IOTextData,
   IOData,
   ReadDocumentInput,
   ReadDocumentResult,

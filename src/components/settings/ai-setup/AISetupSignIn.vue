@@ -1,65 +1,79 @@
 <script setup lang="ts">
-import { tv } from 'tailwind-variants'
 import { computed } from 'vue'
 
-import { useI18n } from '@kalka/vue'
+import { useAIMessages, useCommonMessages } from '@kalka/vue'
 
-import type { OnboardingConnectionState } from '@/app/ai/models/settings/onboarding/connections'
-import type { OnboardingSignInStatus } from '@/app/ai/models/settings/onboarding/sign-in'
+import type { OnboardingSignIn } from '@/app/ai/models/settings/onboarding/way'
+import type { OpenRouterAccount } from '@/app/ai/providers/openrouter/api'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
-import theme from '@/theme/settings/ai-setup/flow'
+import { aiSetupSignIn } from '@/theme/settings/ai-setup'
 
-/** Signing in to OpenRouter instead of pasting a key, and the account it signed in to. */
-const {
-  account,
-  status = 'idle',
-  disabled = false
-} = defineProps<{
-  account: OnboardingConnectionState['account']
-  status?: OnboardingSignInStatus
-  disabled?: boolean
+/** OpenRouter gives a key to whoever signs in there. Pasting one stays possible underneath. */
+const { account, signIn } = defineProps<{
+  signIn: OnboardingSignIn
+  /** Who signed in, once that is done. */
+  account: OpenRouterAccount | null
+  /** The setup is being saved. */
+  busy?: boolean
 }>()
-const emit = defineEmits<{ signIn: []; reopen: []; cancel: []; signOut: [] }>()
-const { ai, common } = useI18n()
-const styles = tv(theme)()
+const ai = useAIMessages()
+const common = useCommonMessages()
+const ui = aiSetupSignIn()
 
-const failure = computed(() => {
-  if (status === 'blocked') return ai.value.aiSetupOpenRouterBlocked
-  if (status === 'cancelled') return ai.value.aiSetupOpenRouterCancelled
-  if (status === 'expired') return ai.value.aiSetupOpenRouterExpired
-  if (status === 'failed') return ai.value.aiSetupOpenRouterFailed
-  return null
+const progress = computed(() => {
+  const { aiSetupOpenRouterWaiting: waiting, aiSetupOpenRouterVerifying: verifying } = ai.value
+  return { waiting, verifying }[signIn.status as 'waiting' | 'verifying']
 })
+const failure = computed(() => {
+  const say = ai.value
+  switch (signIn.status) {
+    case 'failed':
+      return say.aiSetupOpenRouterFailed
+    case 'expired':
+      return say.aiSetupOpenRouterExpired
+    case 'cancelled':
+      return say.aiSetupOpenRouterCancelled
+    case 'blocked':
+      return say.aiSetupOpenRouterBlocked
+    default:
+      return null
+  }
+})
+/** The account's own name for the key it gave. */
+const keyName = computed(() => account?.label && ai.value.aiSetupOpenRouterKeyLabel(account))
 </script>
 
 <template>
   <template v-if="account">
-    <div :class="styles.signIn()" data-slot="signed-in">
-      <p role="status" :class="styles.signInStatus()">
-        <icon-hugeicons-circle-check :class="styles.signedInIcon()" aria-hidden="true" />
+    <div :class="ui.root()" data-slot="signed-in">
+      <p :class="ui.status()" role="status">
+        <icon-hugeicons-circle-check :class="ui.done()" aria-hidden="true" />
         <span>
           {{ ai.aiSetupOpenRouterSignedInTitle }}
-          <span v-if="account.label" :class="styles.signInDetail()">
-            {{ ai.aiSetupOpenRouterKeyLabel({ label: account.label }) }}
-          </span>
+          <span v-if="keyName" :class="ui.account()">{{ keyName }}</span>
         </span>
       </p>
-      <AppButton size="xs" @click="emit('signOut')">{{ ai.aiSetupOpenRouterChange }}</AppButton>
+      <AppButton size="xs" @click="signIn.leave()">{{ ai.aiSetupOpenRouterChange }}</AppButton>
     </div>
     <AppAlert v-if="account.freeTier" tone="warning" :heading="ai.aiSetupOpenRouterNoCredits" />
   </template>
   <template v-else>
-    <div v-if="status === 'waiting' || status === 'verifying'" :class="styles.signIn()">
-      <p role="status" :class="styles.signInStatus()">
-        <icon-hugeicons-loading-03 :class="styles.spinner()" aria-hidden="true" />
-        {{ status === 'waiting' ? ai.aiSetupOpenRouterWaiting : ai.aiSetupOpenRouterVerifying }}
+    <div v-if="progress" :class="ui.root()">
+      <p :class="ui.status()" role="status">
+        <icon-hugeicons-loading-03 :class="ui.waiting()" aria-hidden="true" />
+        {{ progress }}
       </p>
-      <div :class="styles.signInActions()">
-        <AppButton v-if="status === 'waiting'" size="xs" variant="outline" @click="emit('reopen')">
+      <div :class="ui.buttons()">
+        <AppButton
+          v-if="signIn.status === 'waiting'"
+          variant="outline"
+          size="xs"
+          @click="signIn.reopen()"
+        >
           {{ ai.aiSetupOpenRouterReopen }}
         </AppButton>
-        <AppButton size="xs" @click="emit('cancel')">{{ common.cancel }}</AppButton>
+        <AppButton size="xs" @click="signIn.cancel()">{{ common.cancel }}</AppButton>
       </div>
     </div>
     <AppButton
@@ -67,12 +81,12 @@ const failure = computed(() => {
       class="self-start"
       color="primary"
       variant="solid"
-      :disabled="disabled"
-      @click="emit('signIn')"
+      :disabled="busy"
+      @click="signIn.start()"
     >
       {{ ai.aiSetupOpenRouterSignIn }}
     </AppButton>
-    <AppAlert v-if="failure" tone="warning" :heading="failure" />
-    <p :class="styles.groupHeading()">{{ ai.aiSetupOpenRouterOrKey }}</p>
+    <AppAlert v-if="failure" :heading="failure" tone="warning" />
+    <p :class="ui.or()">{{ ai.aiSetupOpenRouterOrKey }}</p>
   </template>
 </template>

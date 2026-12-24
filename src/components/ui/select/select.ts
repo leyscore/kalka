@@ -1,23 +1,18 @@
 import { tv } from 'tailwind-variants'
 
-import type { ComponentUI } from '@/components/ui/types'
+import { slotClasses, type ThemeUI } from '@/components/ui/styles'
 import theme from '@/theme/select/select'
 
-export interface SelectContentVariants {
-  padding?: keyof typeof theme.variants.padding
+const select = tv(theme)
+
+export type SelectUI = ThemeUI<typeof theme> & {
+  contentVariants?: { padding?: keyof (typeof theme)['variants']['padding'] }
 }
 
-export type SelectUI = ComponentUI<typeof theme> & {
-  contentVariants?: SelectContentVariants
-}
-
-export function useSelectUI(ui?: SelectUI) {
-  const styles = tv(theme)(ui?.contentVariants)
-  return {
-    trigger: styles.trigger({ class: ui?.trigger }),
-    value: styles.value({ class: ui?.value }),
-    content: styles.content({ class: ui?.content }),
-    viewport: styles.viewport({ class: ui?.viewport }),
-    item: styles.item({ class: ui?.item })
-  }
+/**
+ * The parts of a plain select for controls that compose Reka's select themselves, such as the
+ * font picker and the size fields of the properties panel.
+ */
+export function useSelectUI({ contentVariants, ...ui }: SelectUI = {}) {
+  return slotClasses(select(contentVariants), ui)
 }

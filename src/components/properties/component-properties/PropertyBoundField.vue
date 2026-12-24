@@ -1,89 +1,85 @@
 <script setup lang="ts">
-import {
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuPortal,
-  DropdownMenuRoot,
-  DropdownMenuTrigger
-} from 'reka-ui'
+import { DropdownMenuTrigger } from 'reka-ui'
+import { computed } from 'vue'
+import IconCrosshair from '~icons/hugeicons/crosshair'
+import IconUnlink from '~icons/hugeicons/unlink-01'
 
 import { usePanelMessages } from '@kalka/vue'
 
+import type { MenuAction } from '@/components/menu-rows/rows'
+import ActionMenu from '@/components/properties/panel/ActionMenu.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
-import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
 import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 
 import PropertyTypeIcon from './PropertyTypeIcon.vue'
 import { usePropertyBinding, type BindableField } from './usePropertyBinding'
 
-/** A bound field: the property it follows, with go-to and detach, in place of the value. */
+/**
+ * Stands in for a field that follows a component property: the property's name, with ways to go
+ * to it and to unlink it. `compact` keeps only the name, which then opens those as a menu.
+ */
 const {
+  compact = false,
   field,
-  label,
-  compact = false
-} = defineProps<{
-  field: BindableField
-  label?: string
-  compact?: boolean
-}>()
-const binding = usePropertyBinding(field)
+  label
+} = defineProps<{ field: BindableField; label?: string; compact?: boolean }>()
+
+const { available, bind, definition, editable, fieldLabel, goToProperty } =
+  usePropertyBinding(field)
 const panels = usePanelMessages()
-const menu = useMenuUI({ content: 'min-w-40' })
-const item = menuItem({ justify: 'start' })
-const chip =
+
+const property = computed(() => (available.value ? definition.value : undefined))
+const actions = computed((): (MenuAction & { icon: typeof IconUnlink })[] => [
+  {
+    id: 'go-to',
+    icon: IconCrosshair,
+    label: panels.value.goToComponentProperty,
+    run: goToProperty
+  },
+  {
+    id: 'unlink',
+    icon: IconUnlink,
+    label: panels.value.detachComponentProperty,
+    disabled: !editable.value,
+    run: () => bind(null)
+  }
+])
+
+const CHIP =
   'flex h-7 min-w-0 items-center gap-1.5 rounded bg-component/15 px-2 text-xs text-component'
 </script>
 
 <template>
-  <DropdownMenuRoot v-if="compact && binding.available.value && binding.definition.value">
-    <DropdownMenuTrigger as-child>
-      <button
-        type="button"
-        :class="[chip, 'max-w-40']"
-        :aria-label="`${binding.fieldLabel.value}: ${binding.definition.value.name}`"
-        :data-property-bound="field"
-      >
-        <PropertyTypeIcon :kind="binding.definition.value.type" class="!text-component" />
-        <span class="truncate">{{ binding.definition.value.name }}</span>
-      </button>
-    </DropdownMenuTrigger>
-    <DropdownMenuPortal>
-      <DropdownMenuContent side="bottom" align="end" :side-offset="4" :class="menu.content">
-        <DropdownMenuItem :class="item" @select="binding.goToProperty()">
-          <icon-hugeicons-crosshair :class="menu.icon" />
-          {{ panels.goToComponentProperty }}
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          :class="item"
-          :disabled="!binding.editable.value"
-          @select="binding.bind(null)"
+  <template v-if="property">
+    <ActionMenu v-if="compact" :groups="[{ actions }]" width="min-w-40">
+      <DropdownMenuTrigger as-child>
+        <button
+          type="button"
+          :aria-label="`${fieldLabel}: ${property.name}`"
+          :class="[CHIP, 'max-w-40']"
+          :data-property-bound="field"
         >
-          <icon-hugeicons-unlink-01 :class="menu.icon" />
-          {{ panels.detachComponentProperty }}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenuPortal>
-  </DropdownMenuRoot>
-  <PanelFieldGroup
-    v-else-if="binding.available.value && binding.definition.value"
-    class="mb-1.5"
-    :label="label ?? binding.fieldLabel.value"
-  >
-    <div class="flex min-w-0 flex-1 items-center gap-1" :data-property-bound="field">
-      <span :class="[chip, 'flex-1']">
-        <PropertyTypeIcon :kind="binding.definition.value.type" class="!text-component" />
-        <span class="truncate">{{ binding.definition.value.name }}</span>
-      </span>
-      <IconButton :label="panels.goToComponentProperty" @click="binding.goToProperty()">
-        <icon-hugeicons-crosshair class="size-3.5" />
-      </IconButton>
-      <IconButton
-        :label="panels.detachComponentProperty"
-        :disabled="!binding.editable.value"
-        @click="binding.bind(null)"
-      >
-        <icon-hugeicons-unlink-01 class="size-3.5" />
-      </IconButton>
-    </div>
-  </PanelFieldGroup>
+          <PropertyTypeIcon class="!text-component" :kind="property.type" />
+          <span class="truncate">{{ property.name }}</span>
+        </button>
+      </DropdownMenuTrigger>
+    </ActionMenu>
+    <PanelFieldGroup v-else class="mb-1.5" :label="label ?? fieldLabel">
+      <div :data-property-bound="field" class="flex min-w-0 flex-1 items-center gap-1">
+        <span :class="[CHIP, 'flex-1']">
+          <PropertyTypeIcon class="!text-component" :kind="property.type" />
+          <span class="truncate">{{ property.name }}</span>
+        </span>
+        <IconButton
+          v-for="action in actions"
+          :key="action.id"
+          :disabled="action.disabled"
+          :label="action.label"
+          @click="action.run?.()"
+        >
+          <component :is="action.icon" class="size-3.5" />
+        </IconButton>
+      </div>
+    </PanelFieldGroup>
+  </template>
 </template>

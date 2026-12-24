@@ -1,15 +1,26 @@
+import { clamp } from 'es-toolkit'
+
 import type { SceneNode } from '@kalka/scene-graph'
 import { getAxisAlignedWorldBounds } from '@kalka/scene-graph/coordinate'
-import { computeBounds, computeAbsoluteBounds } from '@kalka/scene-graph/geometry'
-import type { Rect, Size } from '@kalka/scene-graph/primitives'
+import { computeAbsoluteBounds, computeBounds } from '@kalka/scene-graph/geometry'
+import type { Rect, Size, Vector } from '@kalka/scene-graph/primitives'
 
-import { ZOOM_DIVISOR, ZOOM_SCALE_MAX, ZOOM_SCALE_MIN } from '#core/constants'
 import type { ViewportTransform } from '#core/geometry'
 import { emitNavigationTrace } from '#core/profiler'
 
 import type { EditorContext } from './types'
+import { createViewportGlide } from './viewport/glide'
 
-/** Space kept between revealed layers and the viewport edge. */
+const MIN_ZOOM = 0.02
+const MAX_ZOOM = 256
+
+/** Space kept around what a view is fitted to, in canvas units. */
+const FIT_PADDING = 80
+
+/** How far the wheel turns to zoom by a factor of e; one event zooms by a quarter at most. */
+const WHEEL_PER_ZOOM_STEP = 50
+
+/** How close to the screen's edge a revealed layer may be. */
 const REVEAL_MARGIN = 48
 
 /** Top-level layers Figma's next and previous frame keys go through. */
@@ -21,204 +32,119 @@ const NAVIGABLE_FRAME_TYPES: ReadonlySet<SceneNode['type']> = new Set([
   'SECTION'
 ])
 
-/** Space kept around what a view is fitted to, in canvas units. */
-const FIT_PADDING = 80
-
-/** The pan and zoom that fit `bounds` in a view of `width` by `height`, no closer than `maxZoom`. */
-export function fitViewport(
-  bounds: Rect,
-  view: Size,
-  maxZoom = 1
-): { panX: number; panY: number; zoom: number } {
-  const w = bounds.width + FIT_PADDING * 2
-  const h = bounds.height + FIT_PADDING * 2
-  const zoom = Math.min(view.width / w, view.height / h, maxZoom, 256)
-  return {
-    zoom,
-    panX: (view.width - w * zoom) / 2 - bounds.x * zoom + FIT_PADDING * zoom,
-    panY: (view.height - h * zoom) / 2 - bounds.y * zoom + FIT_PADDING * zoom
-  }
-}
-
-/** How long an animated zoom (fit, zoom to selection, next frame) takes. */
-const VIEWPORT_ANIMATION_MS = 280
-
 export type ViewportMotion = { animate?: boolean }
 
-function prefersReducedMotion() {
-  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+const clampZoom = (zoom: number) => Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom))
+
+/** The pan and zoom that fit `bounds` in a view of `width` by `height`, no closer than `maxZoom`. */
+export function fitViewport(bounds: Rect, view: Size, maxZoom = 1): ViewportTransform {
+  const width = bounds.width + FIT_PADDING * 2
+  const height = bounds.height + FIT_PADDING * 2
+  const zoom = Math.min(view.width / width, view.height / height, maxZoom, MAX_ZOOM)
+  return {
+    zoom,
+    panX: (view.width - width * zoom) / 2 - (bounds.x - FIT_PADDING) * zoom,
+    panY: (view.height - height * zoom) / 2 - (bounds.y - FIT_PADDING) * zoom
+  }
 }
 
 export function createViewportActions(ctx: EditorContext) {
-  let animationFrame: number | null = null
+  const viewport = (): ViewportTransform => ({
+    panX: ctx.state.panX,
+    panY: ctx.state.panY,
+    zoom: ctx.state.zoom
+  })
 
-  /** Any other viewport change wins over an animation still running. */
-  function stopViewportAnimation() {
-    if (animationFrame === null) return
-    cancelAnimationFrame(animationFrame)
-    animationFrame = null
-  }
-
-  function applyViewport(next: ViewportTransform) {
-    const previous = currentViewport()
-    ctx.state.zoom = next.zoom
+  function show(next: ViewportTransform) {
+    const previous = viewport()
     ctx.state.panX = next.panX
     ctx.state.panY = next.panY
+    ctx.state.zoom = next.zoom
     ctx.requestRepaint()
-    emitViewportChanged(previous)
+    const panned = next.panX !== previous.panX || next.panY !== previous.panY
+    if (!panned && next.zoom === previous.zoom) return
+    emitNavigationTrace('viewport:changed', {
+      ...next,
+      previousPanX: previous.panX,
+      previousPanY: previous.panY,
+      previousZoom: previous.zoom
+    })
+    ctx.emitEditorEvent('viewport:changed', next, previous)
   }
 
-  /**
-   * Glides to `target`: the zoom changes at a steady rate and the view's centre travels with it, so
-   * the move reads as one camera motion. Without a frame clock, or with reduced motion, it jumps.
-   */
-  function moveViewport(target: ViewportTransform, motion: ViewportMotion = {}) {
-    stopViewportAnimation()
-    if (!motion.animate || typeof requestAnimationFrame !== 'function' || prefersReducedMotion()) {
-      applyViewport(target)
-      return
-    }
-    const start = currentViewport()
-    const { width, height } = ctx.getViewportSize()
-    const from = {
-      x: (width / 2 - start.panX) / start.zoom,
-      y: (height / 2 - start.panY) / start.zoom
-    }
-    const to = {
-      x: (width / 2 - target.panX) / target.zoom,
-      y: (height / 2 - target.panY) / target.zoom
-    }
-    const startedAt = performance.now()
-    const step = (now: number) => {
-      const t = Math.min(1, (now - startedAt) / VIEWPORT_ANIMATION_MS)
-      if (t >= 1) {
-        animationFrame = null
-        applyViewport(target)
-        return
-      }
-      const eased = 1 - (1 - t) ** 3
-      const zoom = start.zoom * (target.zoom / start.zoom) ** eased
-      const x = from.x + (to.x - from.x) * eased
-      const y = from.y + (to.y - from.y) * eased
-      applyViewport({ zoom, panX: width / 2 - x * zoom, panY: height / 2 - y * zoom })
-      animationFrame = requestAnimationFrame(step)
-    }
-    animationFrame = requestAnimationFrame(step)
+  const glide = createViewportGlide(show)
+
+  /** Moves the view at once. Any glide still running gives way to it. */
+  function jumpTo(next: ViewportTransform) {
+    glide.stop()
+    show(next)
   }
 
-  function currentViewport() {
-    return { panX: ctx.state.panX, panY: ctx.state.panY, zoom: ctx.state.zoom }
+  function screenToCanvas(sx: number, sy: number): Vector {
+    const { panX, panY, zoom } = ctx.state
+    return { x: (sx - panX) / zoom, y: (sy - panY) / zoom }
   }
 
-  function emitViewportChanged(previous: ReturnType<typeof currentViewport>) {
-    const next = currentViewport()
-    if (next.panX !== previous.panX || next.panY !== previous.panY || next.zoom !== previous.zoom) {
-      emitNavigationTrace('viewport:changed', {
-        panX: next.panX,
-        panY: next.panY,
-        zoom: next.zoom,
-        previousPanX: previous.panX,
-        previousPanY: previous.panY,
-        previousZoom: previous.zoom
-      })
-      ctx.emitEditorEvent('viewport:changed', next, previous)
-    }
-  }
-
-  function screenToCanvas(sx: number, sy: number) {
-    return {
-      x: (sx - ctx.state.panX) / ctx.state.zoom,
-      y: (sy - ctx.state.panY) / ctx.state.zoom
-    }
-  }
-
+  /** Zooms with the canvas point under (centerX, centerY), in screen pixels, staying there. */
   function setZoomAroundPoint(level: number, centerX: number, centerY: number) {
-    stopViewportAnimation()
-    const previous = currentViewport()
-    const newZoom = Math.max(0.02, Math.min(256, level))
-    ctx.state.panX = centerX - (centerX - ctx.state.panX) * (newZoom / ctx.state.zoom)
-    ctx.state.panY = centerY - (centerY - ctx.state.panY) * (newZoom / ctx.state.zoom)
-    ctx.state.zoom = newZoom
-    ctx.requestRepaint()
-    emitViewportChanged(previous)
+    const { panX, panY, zoom: current } = ctx.state
+    const zoom = clampZoom(level)
+    const growth = zoom / current - 1
+    jumpTo({
+      zoom,
+      panX: panX - (centerX - panX) * growth,
+      panY: panY - (centerY - panY) * growth
+    })
   }
 
+  /** Zooms by a wheel or pinch `delta`, which one event can only take so far. */
   function applyZoom(delta: number, centerX: number, centerY: number) {
-    const factor = Math.min(
-      ZOOM_SCALE_MAX,
-      Math.max(ZOOM_SCALE_MIN, Math.exp(-delta / ZOOM_DIVISOR))
-    )
+    const factor = clamp(Math.exp(-delta / WHEEL_PER_ZOOM_STEP), 0.75, 1.25)
     setZoomAroundPoint(ctx.state.zoom * factor, centerX, centerY)
   }
 
   function pan(dx: number, dy: number) {
-    stopViewportAnimation()
-    const previous = currentViewport()
-    ctx.state.panX += dx
-    ctx.state.panY += dy
-    ctx.requestRepaint()
-    emitViewportChanged(previous)
+    const { panX, panY, zoom } = ctx.state
+    jumpTo({ panX: panX + dx, panY: panY + dy, zoom })
+  }
+
+  function fit(bounds: Rect, maxZoom: number, { animate }: ViewportMotion) {
+    const view = ctx.getViewportSize()
+    const target = fitViewport(bounds, view, maxZoom)
+    if (animate) glide.start(viewport(), target, view)
+    else jumpTo(target)
   }
 
   /** Fits the bounds in view, zooming in no further than `maxZoom` (100% by default). */
-  function zoomToBounds(
-    minX: number,
-    minY: number,
-    maxX: number,
-    maxY: number,
-    maxZoom = 1,
-    motion: ViewportMotion = {}
-  ) {
-    const fitted = fitViewport(
-      { x: minX, y: minY, width: maxX - minX, height: maxY - minY },
-      ctx.getViewportSize(),
-      maxZoom
-    )
-    moveViewport(fitted, motion)
-  }
+  const zoomToBounds = (bounds: Rect, maxZoom = 1, motion: ViewportMotion = {}) =>
+    fit(bounds, maxZoom, motion)
 
-  /** Put the world point (x, y) at the center of the viewport, at `zoom` (the current one by default). */
+  /** Looks at a point of the page, from as far as now unless `zoom` says otherwise. */
   function centerOn(x: number, y: number, zoom = ctx.state.zoom) {
-    stopViewportAnimation()
-    const previous = currentViewport()
-    const { width, height } = ctx.getViewportSize()
-    const nextZoom = Math.max(0.02, Math.min(256, zoom))
-    const panX = width / 2 - x * nextZoom
-    const panY = height / 2 - y * nextZoom
-    // Remote cursors are finite but unbounded; a point that overflows leaves the view alone.
-    if (!Number.isFinite(panX) || !Number.isFinite(panY)) return
-    ctx.state.zoom = nextZoom
-    ctx.state.panX = panX
-    ctx.state.panY = panY
-    ctx.requestRepaint()
-    emitViewportChanged(previous)
+    const view = ctx.getViewportSize()
+    const level = clampZoom(zoom)
+    const panX = view.width / 2 - x * level
+    const panY = view.height / 2 - y * level
+    glide.stop()
+    // Another person's cursor can be so far away that the pan is no longer a number.
+    if (Number.isFinite(panX) && Number.isFinite(panY)) show({ panX, panY, zoom: level })
   }
 
   function zoomToFit(motion: ViewportMotion = {}) {
-    const nodes = ctx.graph.getChildren(ctx.state.currentPageId)
-    if (nodes.length === 0) return
-
-    const b = computeBounds(nodes)
-    zoomToBounds(b.x, b.y, b.x + b.width, b.y + b.height, 1, motion)
+    const layers = ctx.graph.getChildren(ctx.state.currentPageId)
+    if (layers.length > 0) fit(computeBounds(layers), 1, motion)
   }
 
+  /** Zooms to `level` with the middle of the view staying where it is. */
   function zoomToLevel(level: number) {
-    const { width: viewW, height: viewH } = ctx.getViewportSize()
-    const centerX = (-ctx.state.panX + viewW / 2) / ctx.state.zoom
-    const centerY = (-ctx.state.panY + viewH / 2) / ctx.state.zoom
-
-    stopViewportAnimation()
-    const previous = currentViewport()
-    ctx.state.zoom = Math.max(0.02, Math.min(256, level))
-    // Keep the world point at the center of the viewport where it was.
-    ctx.state.panX = viewW / 2 - centerX * ctx.state.zoom
-    ctx.state.panY = viewH / 2 - centerY * ctx.state.zoom
-    ctx.requestRepaint()
-    emitViewportChanged(previous)
+    const { width, height } = ctx.getViewportSize()
+    setZoomAroundPoint(level, width / 2, height / 2)
   }
 
-  function zoomTo100() {
-    zoomToLevel(1)
+  const zoomTo100 = () => zoomToLevel(1)
+
+  function layersOf(ids: Iterable<string>): SceneNode[] {
+    return Array.from(ids, (id) => ctx.graph.getNode(id)).filter((node) => node !== undefined)
   }
 
   /**
@@ -226,41 +152,36 @@ export function createViewportActions(ctx: EditorContext) {
    * `maxZoom` above 100%; other callers keep the selection at its size or smaller.
    */
   function zoomToSelection(maxZoom = 1, motion: ViewportMotion = {}) {
-    if (ctx.state.selectedIds.size === 0) return
-
-    const nodes = [...ctx.state.selectedIds]
-      .map((id) => ctx.graph.getNode(id))
-      .filter((n): n is NonNullable<typeof n> => n != null)
-    if (nodes.length === 0) return
-
-    const b = computeAbsoluteBounds(nodes, (id) => ctx.graph.getAbsolutePosition(id))
-    zoomToBounds(b.x, b.y, b.x + b.width, b.y + b.height, maxZoom, motion)
+    const selected = layersOf(ctx.state.selectedIds)
+    if (selected.length === 0) return
+    const bounds = computeAbsoluteBounds(selected, (id) => ctx.graph.getAbsolutePosition(id))
+    fit(bounds, maxZoom, motion)
   }
 
   /**
-   * Brings layers into view: pans to center them when they fit at the current zoom and are not
-   * already visible, and zooms out to fit them only when they do not fit.
+   * Shows some layers with as little movement as possible: none if they are in view, a pan if they
+   * would fit, and a zoom out only for layers larger than the screen.
    */
   function revealNodes(nodeIds: readonly string[], margin = REVEAL_MARGIN) {
-    const nodes = nodeIds.map((id) => ctx.graph.getNode(id)).filter((node) => node !== undefined)
+    const nodes = layersOf(nodeIds)
     if (nodes.length === 0) return
     const bounds = computeBounds(nodes.map((node) => getAxisAlignedWorldBounds(node, ctx.graph)))
-    const { width, height } = ctx.getViewportSize()
+    const view = ctx.getViewportSize()
     const { zoom, panX, panY } = ctx.state
-    const fits =
-      bounds.width * zoom <= width - margin * 2 && bounds.height * zoom <= height - margin * 2
-    if (!fits) {
-      zoomToBounds(bounds.x, bounds.y, bounds.x + bounds.width, bounds.y + bounds.height)
+    const width = bounds.width * zoom
+    const height = bounds.height * zoom
+    if (width > view.width - margin * 2 || height > view.height - margin * 2) {
+      fit(bounds, 1, {})
       return
     }
     const left = bounds.x * zoom + panX
     const top = bounds.y * zoom + panY
-    const right = left + bounds.width * zoom
-    const bottom = top + bounds.height * zoom
     const visible =
-      left >= margin && top >= margin && right <= width - margin && bottom <= height - margin
-    if (visible) return
-    pan(width / 2 - (left + right) / 2, height / 2 - (top + bottom) / 2)
+      left >= margin &&
+      top >= margin &&
+      left + width <= view.width - margin &&
+      top + height <= view.height - margin
+    if (!visible) pan((view.width - width) / 2 - left, (view.height - height) / 2 - top)
   }
 
   /**
@@ -269,26 +190,26 @@ export function createViewportActions(ctx: EditorContext) {
    * in view. Without one it starts from the first or the last.
    */
   function zoomToAdjacentFrame(step: 1 | -1, motion: ViewportMotion = {}): string | null {
-    const pageId = ctx.state.currentPageId
     // The layers panel lists the topmost layer first.
     const frames = ctx.graph
-      .getChildren(pageId)
+      .getChildren(ctx.state.currentPageId)
       .filter((node) => node.visible && NAVIGABLE_FRAME_TYPES.has(node.type))
       .toReversed()
-    if (frames.length === 0) return null
-    const current = frames.findIndex(({ id }) =>
-      [...ctx.state.selectedIds].some((selected) => ctx.graph.isDescendant(selected, id))
+    const selected = [...ctx.state.selectedIds]
+    const current = frames.findIndex((frame) =>
+      selected.some((id) => ctx.graph.isDescendant(id, frame.id))
     )
-    const first = step > 0 ? 0 : frames.length - 1
-    const index = current === -1 ? first : (current + step + frames.length) % frames.length
-    const frame = frames[index]
+    const next = current === -1 && step < 0 ? -1 : current + step
+    const frame = frames.at(next % frames.length)
+    if (!frame) return null
     ctx.setSelectedIds(new Set([frame.id]))
-    const bounds = getAxisAlignedWorldBounds(frame, ctx.graph)
-    zoomToBounds(bounds.x, bounds.y, bounds.x + bounds.width, bounds.y + bounds.height, 1, motion)
+    fit(getAxisAlignedWorldBounds(frame, ctx.graph), 1, motion)
     return frame.id
   }
 
   return {
+    /** The size of the canvas on screen. */
+    getViewportSize: () => ctx.getViewportSize(),
     zoomToAdjacentFrame,
     revealNodes,
     screenToCanvas,

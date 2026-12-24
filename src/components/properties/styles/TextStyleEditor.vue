@@ -7,12 +7,13 @@ import { useEditor, useI18n } from '@kalka/vue'
 
 import { loadFont } from '@/app/editor/fonts'
 import FontPicker from '@/components/font-picker/FontPicker.vue'
-import NumberField from '@/components/inputs/NumberField.vue'
+import LabelledNumber from '@/components/inputs/LabelledNumber.vue'
 import LetterSpacingField from '@/components/properties/typography/LetterSpacingField.vue'
 import LineHeightField from '@/components/properties/typography/LineHeightField.vue'
 import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 import PanelGrid from '@/components/ui/panel/PanelGrid.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
+import { namedChoices } from '@/components/ui/select/choices'
 
 import StyleNameField from './StyleNameField.vue'
 
@@ -24,132 +25,129 @@ const { definition } = defineProps<{ definition: SceneNode }>()
 const editor = useEditor()
 const { panels } = useI18n()
 
-const weights = Object.entries(FONT_WEIGHT_NAMES).map(([value, label]) => ({
-  value: Number(value),
+type Measure = 'fontSize' | 'lineHeight' | 'letterSpacing' | 'paragraphSpacing' | 'paragraphIndent'
+
+const weights = Object.entries(FONT_WEIGHT_NAMES).map(([weight, label]) => ({
+  value: Number(weight),
   label
 }))
-const textCaseOptions = computed(() => [
-  { value: 'ORIGINAL', label: panels.value.textCaseOriginal },
-  { value: 'UPPER', label: panels.value.textCaseUpper },
-  { value: 'LOWER', label: panels.value.textCaseLower },
-  { value: 'TITLE', label: panels.value.textCaseTitle }
-])
+const textCases = computed(() =>
+  namedChoices(panels.value, {
+    ORIGINAL: 'textCaseOriginal',
+    UPPER: 'textCaseUpper',
+    LOWER: 'textCaseLower',
+    TITLE: 'textCaseTitle'
+  })
+)
 
 function change(changes: Partial<SceneNode>) {
   editor.updateTextStyle(definition.id, changes)
 }
 
-/** Shows a dragged value on the style alone, before the change reaches the layers. */
-function preview(field: keyof SceneNode, value: number) {
-  editor.updateNode(definition.id, { [field]: value })
+/** What a drag does: each step shows on the style alone, and its end reaches the layers. */
+function dragged(measure: Measure) {
+  const show = (value: number) => editor.updateNode(definition.id, { [measure]: value })
+  return {
+    show,
+    /** Records from the value the drag started at. */
+    record(value: number, previous: number) {
+      show(previous)
+      change({ [measure]: value })
+    }
+  }
 }
+const fontSize = dragged('fontSize')
+const lineHeight = dragged('lineHeight')
+const letterSpacing = dragged('letterSpacing')
+const paragraphSpacing = dragged('paragraphSpacing')
+const paragraphIndent = dragged('paragraphIndent')
 
-/** Puts back the value the drag started from, so the change is recorded from it. */
-function commit(field: keyof SceneNode, value: number, previous: number) {
-  editor.updateNode(definition.id, { [field]: previous })
-  change({ [field]: value })
-}
-
-async function setFamily(family: string) {
-  await loadFont(family, weightToStyle(definition.fontWeight))
-  change({ fontFamily: family })
-}
-
-async function setWeight(weight: number) {
-  await loadFont(definition.fontFamily, weightToStyle(weight))
-  change({ fontWeight: weight })
+/** The face is loaded first, so the layers are laid out with it. */
+async function setFace(face: Partial<Pick<SceneNode, 'fontFamily' | 'fontWeight'>>) {
+  const { fontFamily, fontWeight } = { ...definition, ...face }
+  await loadFont(fontFamily, weightToStyle(fontWeight))
+  change(face)
 }
 
 function setTextCase(value: string) {
-  if (value === 'ORIGINAL' || value === 'UPPER' || value === 'LOWER' || value === 'TITLE')
-    change({ textCase: value })
+  const picked = textCases.value.find((option) => option.value === value)
+  if (picked) change({ textCase: picked.value })
 }
 </script>
 
 <template>
   <div class="flex flex-col gap-3" data-test-id="text-style-editor">
     <StyleNameField :definition="definition" />
-
     <FontPicker
-      :model-value="definition.fontFamily"
       :label="panels.fontFamily"
-      @select="setFamily"
+      :model-value="definition.fontFamily"
+      @select="setFace({ fontFamily: $event })"
     />
-
     <PanelGrid :columns="2">
       <PanelFieldGroup :label="panels.fontWeight">
         <AppSelect
           :label="panels.fontWeight"
           :model-value="definition.fontWeight"
           :options="weights"
-          @update:model-value="setWeight(+$event)"
+          @update:model-value="setFace({ fontWeight: Number($event) })"
         />
       </PanelFieldGroup>
-      <PanelFieldGroup :label="panels.fontSize">
-        <NumberField
-          :model-value="definition.fontSize"
-          :aria-label="panels.fontSize"
-          :min="1"
-          :max="1000"
-          data-property="text-style-font-size"
-          @update:model-value="preview('fontSize', $event)"
-          @commit="(value: number, previous: number) => commit('fontSize', value, previous)"
-        />
-      </PanelFieldGroup>
+      <LabelledNumber
+        property="text-style-font-size"
+        :label="panels.fontSize"
+        :model-value="definition.fontSize"
+        :min="1"
+        :max="1000"
+        @update:model-value="fontSize.show"
+        @commit="fontSize.record"
+      />
     </PanelGrid>
-
     <PanelGrid :columns="2">
       <PanelFieldGroup :label="panels.lineHeight">
         <LineHeightField
           :node="definition"
           :apply="change"
-          @update="preview('lineHeight', $event)"
-          @commit="(value, previous) => commit('lineHeight', value, previous)"
+          @update="lineHeight.show"
+          @commit="lineHeight.record"
         />
       </PanelFieldGroup>
       <PanelFieldGroup :label="panels.letterSpacing">
         <LetterSpacingField
           :node="definition"
           :apply="change"
-          @update="preview('letterSpacing', $event)"
-          @commit="(value, previous) => commit('letterSpacing', value, previous)"
+          @update="letterSpacing.show"
+          @commit="letterSpacing.record"
         />
       </PanelFieldGroup>
     </PanelGrid>
-
     <PanelGrid :columns="2">
-      <PanelFieldGroup :label="panels.paragraphSpacing">
-        <NumberField
-          :model-value="definition.paragraphSpacing"
-          :aria-label="panels.paragraphSpacing"
-          suffix="px"
-          :min="0"
-          data-property="text-style-paragraph-spacing"
-          @update:model-value="preview('paragraphSpacing', $event)"
-          @commit="(value: number, previous: number) => commit('paragraphSpacing', value, previous)"
-        >
-          <template #icon><icon-hugeicons-paragraph-spacing class="size-3" /></template>
-        </NumberField>
-      </PanelFieldGroup>
-      <PanelFieldGroup :label="panels.paragraphIndent">
-        <NumberField
-          :model-value="definition.paragraphIndent"
-          :aria-label="panels.paragraphIndent"
-          suffix="px"
-          data-property="text-style-paragraph-indent"
-          @update:model-value="preview('paragraphIndent', $event)"
-          @commit="(value: number, previous: number) => commit('paragraphIndent', value, previous)"
-        >
-          <template #icon><icon-hugeicons-text-indent class="size-3" /></template>
-        </NumberField>
-      </PanelFieldGroup>
+      <LabelledNumber
+        property="text-style-paragraph-spacing"
+        :label="panels.paragraphSpacing"
+        suffix="px"
+        :model-value="definition.paragraphSpacing"
+        :min="0"
+        @update:model-value="paragraphSpacing.show"
+        @commit="paragraphSpacing.record"
+      >
+        <template #icon><icon-hugeicons-paragraph-spacing class="size-3" /></template>
+      </LabelledNumber>
+      <LabelledNumber
+        property="text-style-paragraph-indent"
+        :label="panels.paragraphIndent"
+        suffix="px"
+        :model-value="definition.paragraphIndent"
+        @update:model-value="paragraphIndent.show"
+        @commit="paragraphIndent.record"
+      >
+        <template #icon><icon-hugeicons-text-indent class="size-3" /></template>
+      </LabelledNumber>
     </PanelGrid>
-
     <PanelFieldGroup :label="panels.textCase">
       <AppSelect
         :label="panels.textCase"
         :model-value="definition.textCase"
-        :options="textCaseOptions"
+        :options="textCases"
         @update:model-value="setTextCase"
       />
     </PanelFieldGroup>

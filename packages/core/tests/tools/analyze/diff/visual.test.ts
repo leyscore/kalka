@@ -1,26 +1,12 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
-import { expectDefined } from '#core-tests/helpers/assert'
-
-import { FigmaAPI } from '@kalka/core/figma-api'
 import {
   createCanvasKitRasterCodec,
   headlessRenderNodes,
   initCanvasKit
 } from '@kalka/core/io/formats/raster'
-import { ALL_TOOLS } from '@kalka/core/tools'
-import { SceneGraph, type Color } from '@kalka/scene-graph'
-import type { Rect } from '@kalka/scene-graph/primitives'
 
-type VisualDiff = {
-  error?: string
-  mimeType?: string
-  width?: number
-  height?: number
-  changedPixels?: number
-  changedRatio?: number
-  changedBounds?: Rect | null
-}
+import { diffTool, menuDocument, solid } from './helpers'
 
 let codec: ReturnType<typeof createCanvasKitRasterCodec>
 
@@ -28,67 +14,51 @@ beforeAll(async () => {
   codec = createCanvasKitRasterCodec(await initCanvasKit())
 })
 
-const WHITE: Color = { r: 1, g: 1, b: 1, a: 1 }
-const BLUE: Color = { r: 0, g: 0, b: 1, a: 1 }
-
-function setup() {
-  const graph = new SceneGraph()
-  const figma = new FigmaAPI(graph)
-  figma.exportImage = (ids, options) =>
-    headlessRenderNodes(graph, options.pageId ?? figma.currentPageId, ids, options)
+/** A menu that can be rendered, with a blue logo at 60, 20, and an identical copy of it. */
+function renderedPair() {
+  const { graph, figma, page, menu, logo } = menuDocument()
   figma.rasterCodec = codec
-
-  const card = figma.createFrame()
-  card.resize(100, 60)
-  card.fills = [{ type: 'SOLID', color: WHITE, opacity: 1, visible: true }]
-  const swatch = figma.createRectangle()
-  swatch.x = 60
-  swatch.y = 20
-  swatch.resize(20, 20)
-  swatch.fills = [{ type: 'SOLID', color: BLUE, opacity: 1, visible: true }]
-  card.appendChild(swatch)
-  return { figma, card }
-}
-
-async function visualDiff(figma: FigmaAPI, args: Record<string, unknown>) {
-  const tool = expectDefined(ALL_TOOLS.find((candidate) => candidate.name === 'diff_visual'))
-  return (await tool.execute(figma, args)) as VisualDiff
+  figma.exportImage = (nodeIds, { pageId = page.id, ...image }) =>
+    headlessRenderNodes({ graph, pageId, nodeIds }, image)
+  graph.updateNode(logo.id, { x: 60, y: 20, width: 20, fills: solid(0, 0, 1) })
+  const copy = graph.cloneTree(menu.id, page.id)
+  if (!copy) throw new Error('The menu was not copied')
+  graph.updateNode(copy.id, { x: 300 })
+  const compare = (options: Record<string, unknown> = {}) =>
+    diffTool('diff_visual').execute(figma, { from: menu.id, to: copy.id, ...options })
+  return { graph, copy, copiedLogo: copy.childIds[0], compare }
 }
 
 describe('diff_visual', () => {
-  test('reports no changed pixels for an identical copy', async () => {
-    const { figma, card } = setup()
-    const copy = card.clone()
-    copy.x = 300
-
-    const result = await visualDiff(figma, { from: card.id, to: copy.id })
-    expect(result.error).toBeUndefined()
-    expect(result.mimeType).toBe('image/png')
-    expect(result.changedPixels).toBe(0)
-    expect(result.changedBounds).toBeNull()
+  test('finds no change in a copy placed elsewhere', async () => {
+    const answer = await renderedPair().compare()
+    const same = { changedPixels: 0, changedRatio: 0, changedBounds: null, sizeChanged: false }
+    expect(answer).toMatchObject({ mimeType: 'image/png', ...same })
   })
 
-  test('locates a fill change in source-node coordinates', async () => {
-    const { figma, card } = setup()
-    const copy = card.clone()
-    copy.x = 300
-    const copiedSwatch = expectDefined(copy.children[0], 'copied swatch')
-    copiedSwatch.fills = [
-      { type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }
-    ]
-
-    const result = await visualDiff(figma, { from: card.id, to: copy.id, scale: 2 })
-    expect(result.width).toBe(200)
-    expect(result.changedPixels).toBeGreaterThan(0)
-    expect(result.changedRatio).toBeCloseTo((40 * 40) / (200 * 120), 2)
-    expect(result.changedBounds).toEqual({ x: 60, y: 20, width: 20, height: 20 })
+  test('boxes the change in the source layer’s coordinates, at any scale', async () => {
+    const { graph, copiedLogo, compare } = renderedPair()
+    graph.updateNode(copiedLogo, { fills: solid(1, 0, 0) })
+    expect(await compare({ scale: 2 })).toMatchObject({
+      width: 400,
+      height: 200,
+      changedPixels: 40 * 40,
+      changedRatio: 0.02,
+      changedBounds: { x: 60, y: 20, width: 20, height: 20 }
+    })
   })
 
-  test('applies the same max-edge bound as export_image', async () => {
-    const { figma, card } = setup()
-    const copy = card.clone()
+  test('pads the smaller render when the sizes differ', async () => {
+    const { graph, copy, compare } = renderedPair()
+    graph.updateNode(copy.id, { width: 240 })
+    expect(await compare()).toMatchObject({
+      width: 240,
+      sizeChanged: true,
+      changedBounds: { x: 200, y: 0, width: 40, height: 100 }
+    })
+  })
 
-    const result = await visualDiff(figma, { from: card.id, to: copy.id, scale: 4, maxEdge: 64 })
-    expect(result.width).toBe(64)
+  test('keeps to the edge limit image exports have', async () => {
+    expect(await renderedPair().compare({ scale: 4, maxEdge: 64 })).toMatchObject({ width: 64 })
   })
 })

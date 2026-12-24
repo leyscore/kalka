@@ -1,130 +1,100 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 
-import { WEB_FONT_PROVIDER_IDS, type CatalogueFont, type FontFamilyOption } from '@kalka/core/text'
-import { FontPickerRoot, useEditorEvent, useI18n } from '@kalka/vue'
-import type { FontPickerUI } from '@kalka/vue'
+import { WEB_FONT_PROVIDER_IDS, type CatalogueFont } from '@kalka/core/text'
+import { FontPickerRoot, useI18n, type FontPickerUI } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
-import {
-  listFamilies,
-  loadFont,
-  localFontAccessState,
-  requestLocalFontAccess
-} from '@/app/editor/fonts'
+import { loadFont, localFontAccessState, requestLocalFontAccess } from '@/app/editor/fonts'
 import { addCatalogueFont, addFontFiles, searchCatalogue } from '@/app/editor/fonts/project'
 import { toast } from '@/app/shell/ui'
 import { isTauri } from '@/app/tauri/env'
-import FontCatalogueDialog from '@/components/font-picker/FontCatalogueDialog.vue'
 import { usePopoverUI } from '@/components/ui/overlay/popover'
 import { useSelectUI } from '@/components/ui/select/select'
 
-const { panels, fonts: fontMessages } = useI18n()
-// The catalogue dialog is a second root, so the layout classes a caller sets go to the picker.
-defineOptions({ inheritAttrs: false })
+import { useDocumentFamilies } from './document-families'
+import FontCatalogueDialog from './FontCatalogueDialog.vue'
 
-const { label: labelProp, preview } = defineProps<{
+/**
+ * Chooses a font family among the document's, the computer's and the web's, each name drawn in
+ * its own font. Its foot opens the catalogue, to add one that is not listed.
+ */
+// The dialog is a second root, so the attributes a caller sets go to the picker.
+defineOptions({ inheritAttrs: false })
+const { label, preview } = defineProps<{
   label?: string
   /** Shows a hovered family on the canvas; `null` when the list closes or a family is chosen. */
   preview?: (family: string | null) => void
 }>()
-const label = computed(() => labelProp ?? panels.value.fontFamily)
-const modelValue = defineModel<string>({ required: true })
+const family = defineModel<string>({ required: true })
 const emit = defineEmits<{ select: [family: string] }>()
 
+const { panels, fonts } = useI18n()
+const name = computed(() => label ?? panels.value.fontFamily)
 const store = useEditorStore()
+const own = useDocumentFamilies()
 
-const cls = usePopoverUI({
-  content: 'flex w-[var(--reka-combobox-trigger-width)] min-w-56 flex-col overflow-hidden p-0'
-})
-const selectCls = useSelectUI({
+const select = useSelectUI({
   trigger: 'w-full rounded px-2 py-1 text-xs',
-  item: 'w-full gap-2 px-3 py-2.5 text-sm leading-tight'
+  item: 'w-full gap-2 px-3 py-2.5 text-md leading-tight'
 })
-
-const ui = computed<FontPickerUI>(() => ({
-  trigger: selectCls.trigger,
-  content: cls.content,
-  item: selectCls.item,
+const ui: FontPickerUI = {
+  trigger: select.trigger,
+  item: select.item,
+  content: usePopoverUI({
+    content: 'flex w-[var(--reka-combobox-trigger-width)] min-w-56 flex-col overflow-hidden p-0'
+  }).content,
   viewport: 'max-h-72 min-h-0 overflow-y-auto',
   search:
-    'w-full shrink-0 border-b border-border bg-transparent px-3 py-2 text-sm text-surface outline-none placeholder:text-muted',
+    'w-full shrink-0 border-b border-border bg-transparent px-3 py-2 text-md text-surface outline-none placeholder:text-muted',
   empty: 'px-2 py-3 text-center text-xs text-muted',
   emptyAction: 'mt-2 rounded bg-accent px-2 py-1 text-xs font-medium text-white disabled:opacity-50'
-}))
+}
+const FOOT_ROW =
+  'flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-surface hover:bg-hover'
 
-const previewFontLoads = new Set<string>()
+const access = { state: localFontAccessState, load: requestLocalFontAccess }
 
-const localFontAccess = {
-  state: localFontAccessState,
-  load: requestLocalFontAccess
+/** Web fonts are fetched once their name comes on screen; the computer's need no loading. */
+const WEB_SOURCES: ReadonlySet<string> = new Set(WEB_FONT_PROVIDER_IDS)
+const fetched = new Set<string>()
+function fetchForPreview(name: string) {
+  if (fetched.has(name)) return
+  fetched.add(name)
+  void loadFont(name)
 }
 
-/** Bumped when the document's own fonts change, so the list shows them. */
-const fontsRevision = ref(0)
-useEditorEvent('fonts:changed', () => fontsRevision.value++)
-useEditorEvent('graph:replaced', () => fontsRevision.value++)
-
-const documentFamilies = computed(() => {
-  void fontsRevision.value
-  return [...store.graph.fonts.keys()]
-})
-
-/** The families the host lists, with the document's own fonts marked as the document's. */
-async function listWithDocumentFonts(): Promise<FontFamilyOption[]> {
-  const own = new Set(documentFamilies.value)
-  const listed = (await listFamilies()).filter((option) => !own.has(option.family))
-  const ownOptions = [...own].map((family): FontFamilyOption => ({ family, source: 'project' }))
-  return [...ownOptions, ...listed].sort((a, b) => a.family.localeCompare(b.family))
+/** Open on a search, or on nothing in particular. */
+const catalogue = ref({ open: false, query: '' })
+function browse(query: string, closeList: () => void) {
+  closeList()
+  catalogue.value = { open: true, query }
 }
-
-function sourceLabel(source: string) {
-  return source === 'project' ? fontMessages.value.documentSource : source
-}
-
-function loadPreviewFont(family: string, source: string) {
-  if (!WEB_FONT_PROVIDER_IDS.includes(source as (typeof WEB_FONT_PROVIDER_IDS)[number])) return
-  loadCataloguePreview(family)
-}
-
-function loadCataloguePreview(family: string) {
-  if (previewFontLoads.has(family)) return
-  previewFontLoads.add(family)
-  void loadFont(family)
-}
-
-const catalogueOpen = ref(false)
-const catalogueQuery = ref('')
 
 /** The selected text, to preview fonts on the person's own words. */
-const selectedText = computed(() => {
+const sample = computed(() => {
   for (const id of store.state.selectedIds) {
-    const node = store.graph.getNode(id)
-    if (node?.type === 'TEXT' && node.text.trim()) return node.text.trim().slice(0, 80)
+    const layer = store.graph.getNode(id)
+    const words = layer?.type === 'TEXT' ? layer.text.trim() : ''
+    if (words) return words.slice(0, 80)
   }
   return ''
 })
 
-function openCatalogue(query: string, close: () => void) {
-  close()
-  catalogueQuery.value = query
-  catalogueOpen.value = true
+function use(added: string) {
+  family.value = added
+  emit('select', added)
 }
 
-async function addFromCatalogue(font: CatalogueFont, { install }: { install: boolean }) {
-  await addCatalogueFont(store, font, { install })
-  toast.info(fontMessages.value.fontAdded({ family: font.family }))
-  modelValue.value = font.family
-  emit('select', font.family)
+async function addFont(font: CatalogueFont, options: { install: boolean }) {
+  await addCatalogueFont(store, font, options)
+  toast.info(fonts.value.fontAdded({ family: font.family }))
+  use(font.family)
 }
 
-async function addFiles(files: File[], { install }: { install: boolean }) {
-  const { fonts, rejected } = await addFontFiles(store, files, { install })
-  const first = fonts[0]
-  if (first) {
-    modelValue.value = first.family
-    emit('select', first.family)
-  }
+async function addFiles(files: File[], options: { install: boolean }) {
+  const { fonts: added, rejected } = await addFontFiles(store, files, options)
+  if (added.length > 0) use(added[0].family)
   return { rejected }
 }
 </script>
@@ -132,50 +102,51 @@ async function addFiles(files: File[], { install }: { install: boolean }) {
 <template>
   <FontPickerRoot
     v-bind="$attrs"
-    v-model="modelValue"
+    v-model="family"
     data-test-id="font-picker-root"
-    :list-families="listWithDocumentFonts"
-    :refresh-key="fontsRevision"
-    :local-font-access="localFontAccess"
-    :ui="ui"
+    :list-families="own.list"
+    :refresh-key="own.revision.value"
+    :local-font-access="access"
     :search-placeholder="panels.searchFonts"
     :empty-search-text="panels.noFontsFound"
     :empty-fonts-text="panels.noLocalFontsAvailable"
     :empty-fonts-hint="panels.localFontsAccessHint"
-    @select="emit('select', $event)"
+    :ui
     @highlight="preview?.($event)"
+    @select="emit('select', $event)"
   >
     <template #trigger>
       <!-- A caller with its own button, such as Replace in the font issues, puts it here. -->
-      <slot name="trigger" :label="label">
+      <slot name="trigger" :label="name">
         <button
           type="button"
           data-test-id="font-picker-trigger"
-          :aria-label="label"
-          :class="selectCls.trigger"
+          :aria-label="name"
+          :class="select.trigger"
         >
-          <span class="truncate">{{ modelValue }}</span>
+          <span class="truncate">{{ family }}</span>
           <icon-hugeicons-chevron-down class="size-3 shrink-0 text-muted" />
         </button>
       </slot>
     </template>
 
-    <template #item="{ family, selected, source }">
+    <template #item="option">
       <div
         data-test-id="font-picker-item"
         class="flex min-w-0 flex-1 items-center gap-2"
-        @vue:mounted="loadPreviewFont(family, source)"
+        @vue:mounted="WEB_SOURCES.has(option.source) && fetchForPreview(option.family)"
       >
-        <icon-hugeicons-check v-if="selected" class="size-3 shrink-0 text-primary" />
-        <span v-else class="size-3 shrink-0" />
-        <span class="truncate" :style="{ fontFamily: `'${family}', sans-serif` }">{{
-          family
-        }}</span>
-        <span
-          class="font-sans ml-auto shrink-0 rounded bg-input px-1.5 py-0.5 text-[10px] uppercase text-muted"
-        >
-          {{ sourceLabel(source) }}
+        <span class="flex size-3 shrink-0">
+          <icon-hugeicons-check v-if="option.selected" class="size-full text-primary" />
         </span>
+        <span class="truncate" :style="{ fontFamily: `'${option.family}', sans-serif` }">
+          {{ option.family }}
+        </span>
+        <small
+          class="ml-auto shrink-0 rounded bg-input px-1.5 py-0.5 font-sans text-3xs text-muted uppercase"
+        >
+          {{ option.source === 'project' ? fonts.documentSource : option.source }}
+        </small>
       </div>
     </template>
 
@@ -184,33 +155,29 @@ async function addFiles(files: File[], { install }: { install: boolean }) {
         <button
           v-if="searchTerm"
           type="button"
-          class="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-surface hover:bg-hover"
-          @click="openCatalogue(searchTerm, close)"
+          :class="FOOT_ROW"
+          @click="browse(searchTerm, close)"
         >
           <icon-hugeicons-search-01 class="size-3.5 shrink-0 text-muted" />
-          <span class="truncate">{{ fontMessages.searchCatalogueFor({ query: searchTerm }) }}</span>
+          <span class="truncate">{{ fonts.searchCatalogueFor({ query: searchTerm }) }}</span>
         </button>
-        <button
-          type="button"
-          class="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-surface hover:bg-hover"
-          @click="openCatalogue('', close)"
-        >
+        <button type="button" :class="FOOT_ROW" @click="browse('', close)">
           <icon-hugeicons-add-01 class="size-3.5 shrink-0 text-muted" />
-          <span>{{ fontMessages.addFont }}</span>
+          <span>{{ fonts.addFont }}</span>
         </button>
       </div>
     </template>
   </FontPickerRoot>
 
   <FontCatalogueDialog
-    v-model:open="catalogueOpen"
+    v-model:open="catalogue.open"
+    :initial-query="catalogue.query"
+    :initial-preview="sample"
     :search="searchCatalogue"
-    :load-preview="loadCataloguePreview"
-    :add-font="addFromCatalogue"
+    :load-preview="fetchForPreview"
+    :add-font="addFont"
     :add-files="addFiles"
-    :added-families="documentFamilies"
+    :added-families="own.families.value"
     :can-install="isTauri()"
-    :initial-query="catalogueQuery"
-    :initial-preview="selectedText"
   />
 </template>

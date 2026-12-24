@@ -6,102 +6,84 @@ import * as v from 'valibot'
 
 import { toolNumber } from '@kalka/core/tools'
 
-import { getTool, setupToolTest } from '#tests/helpers/tools'
+import { getTool } from '#tests/helpers/tools'
+import { Workbench } from '#tests/helpers/workbench'
 
-describe('native tool input contracts', () => {
-  const schema = v.object({ value: toolNumber(v.pipe(v.number(), v.minValue(0), v.maxValue(100))) })
+type Standard = Parameters<typeof toStandardJSONSchema>[0]
 
-  test.each([
-    Infinity,
-    -Infinity,
-    Number.NaN,
-    'Infinity',
-    '-Infinity',
-    'NaN',
-    '1e999',
-    'abc',
-    '',
-    ' ',
-    '\t\n'
-  ])('rejects non-finite or invalid numeric input %s', async (value) => {
-    expect(v.safeParse(schema, { value }).success).toBe(false)
-    const standard = toStandardJSONSchema(schema)
-    expect((await standard['~standard'].validate({ value })).issues).toBeDefined()
+const advertised = (schema: Standard) =>
+  toStandardJSONSchema(schema)['~standard'].jsonSchema.input({ target: 'draft-07' })
+
+const accepts = (tool: string, args: object) => v.safeParse(getTool(tool).input, args).success
+
+describe('a number that a model sends', () => {
+  const percent = v.object({
+    value: toolNumber(v.pipe(v.number(), v.minValue(0), v.maxValue(100)))
   })
 
-  test('numeric strings share numeric bounds and output types', () => {
-    expect(v.parse(schema, { value: '42' })).toEqual({ value: 42 })
-    expect(v.parse(schema, { value: ' 42 ' })).toEqual({ value: 42 })
-    expect(v.safeParse(schema, { value: '101' }).success).toBe(false)
-    expect(v.safeParse(schema, { value: '-1' }).success).toBe(false)
+  test('can come as text, and is a number from there on', () => {
+    for (const value of [42, '42', ' 42 '])
+      expect(v.parse(percent, { value })).toEqual({ value: 42 })
   })
 
-  test('JSON Schema advertises canonical numeric bounds and the string compatibility input', () => {
-    const standard = toStandardJSONSchema(schema)
-    expect(standard['~standard'].jsonSchema.input({ target: 'draft-07' })).toMatchObject({
-      properties: {
-        value: { anyOf: [{ type: 'number', minimum: 0, maximum: 100 }, { type: 'string' }] }
-      }
-    })
-  })
-
-  test('direct execution validates and normalizes the same declared schema', () => {
-    const { figma } = setupToolTest()
-    const node = figma.createRectangle()
-    const tool = getTool('set_opacity')
-    tool.execute(figma, { id: node.id, value: '0.5' })
-    expect(node.opacity).toBe(0.5)
-    expect(() => tool.execute(figma, { id: node.id, value: 'Infinity' })).toThrow()
-    expect(() => tool.execute(figma, { id: node.id, value: '  ' })).toThrow()
-    expect(node.opacity).toBe(0.5)
-  })
-
-  test.each([
-    { name: 'analyze_spacing', field: 'grid', invalid: [0, -1], valid: [0.5, 8] },
-    { name: 'arrange', field: 'cols', invalid: [0, -1, 1.5], valid: [1, 3] },
-    { name: 'get_components', field: 'limit', invalid: [-1, 1.5], valid: [0, 50] },
-    { name: 'update_node', field: 'font_weight', invalid: [99, 901], valid: [100, 900] }
-  ])('$name validates $field before execution', ({ name, field, invalid, valid }) => {
-    const input = getTool(name).input
-    const base = 'id' in input.entries ? { id: 'node' } : {}
-    for (const value of invalid) {
-      expect(v.safeParse(input, { ...base, [field]: value }).success).toBe(false)
-      expect(v.safeParse(input, { ...base, [field]: String(value) }).success).toBe(false)
+  const nonsense = ['Infinity', '-Infinity', 'NaN', '1e999', 'abc', '', ' ', '\t\n']
+  test.each([Infinity, -Infinity, Number.NaN, ...nonsense, '101', '-1'])(
+    'is refused when it is %p',
+    async (value) => {
+      expect(v.is(percent, { value })).toBe(false)
+      const { issues } = await toStandardJSONSchema(percent)['~standard'].validate({ value })
+      expect(issues).toBeDefined()
     }
-    for (const value of valid) {
-      expect(v.safeParse(input, { ...base, [field]: value }).success).toBe(true)
-      expect(v.safeParse(input, { ...base, [field]: String(value) }).success).toBe(true)
+  )
+
+  test('is advertised as a number with its bounds, or text', () => {
+    const value = { anyOf: [{ type: 'number', minimum: 0, maximum: 100 }, { type: 'string' }] }
+    expect(advertised(percent)).toMatchObject({ properties: { value } })
+    const font_weight = { anyOf: [{ minimum: 100, maximum: 900 }, { type: 'string' }] }
+    expect(advertised(getTool('update_node').input)).toMatchObject({ properties: { font_weight } })
+  })
+
+  test('is checked in the same way when a tool runs', () => {
+    const bench = new Workbench()
+    const id = bench.add('RECTANGLE')
+    bench.run('set_opacity', { id, value: '0.5' })
+    for (const value of ['Infinity', '  ']) {
+      expect(() => bench.run('set_opacity', { id, value })).toThrow()
     }
+    expect(bench.stored(id).opacity).toBe(0.5)
+  })
+})
+
+describe('the limits of a field', () => {
+  test.each([
+    { tool: 'analyze_spacing', field: 'grid', within: [0.5, 8], beyond: [0, -1] },
+    { tool: 'arrange', field: 'cols', within: [1, 3], beyond: [0, -1, 1.5] },
+    { tool: 'get_components', field: 'limit', within: [0, 50], beyond: [-1, 1.5] },
+    { tool: 'update_node', field: 'font_weight', within: [100, 900], beyond: [99, 901] }
+  ])('hold for $field of $tool, as a number and as text', ({ tool, field, within, beyond }) => {
+    const others = 'id' in getTool(tool).input.entries ? { id: 'node' } : {}
+    const accepted = (value: unknown) => accepts(tool, { ...others, [field]: value })
+    const bothWays = (values: readonly number[]) => [...values, ...values.map(String)]
+
+    expect(bothWays(within).filter((value) => !accepted(value))).toEqual([])
+    expect(bothWays(beyond).filter(accepted)).toEqual([])
   })
 
   test.each([
     'group_nodes',
-    'boolean_subtract',
-    'boolean_union',
-    'boolean_intersect',
-    'boolean_exclude'
-  ])('%s advertises and enforces at least two operands', (name) => {
-    const input = getTool(name).input
-    expect(v.safeParse(input, { ids: ['one'] }).success).toBe(false)
-    expect(v.safeParse(input, { ids: ['one', 'two'] }).success).toBe(true)
-    const standard = toStandardJSONSchema(input)
-    expect(standard['~standard'].jsonSchema.input({ target: 'draft-07' })).toMatchObject({
-      properties: { ids: { minItems: 2 } }
-    })
+    ...['subtract', 'union', 'intersect', 'exclude'].map((operation) => `boolean_${operation}`)
+  ])('ask for two layers or more in %s', (tool) => {
+    expect(accepts(tool, { ids: ['one'] })).toBe(false)
+    expect(accepts(tool, { ids: ['one', 'two'] })).toBe(true)
+    expect(advertised(getTool(tool).input)).toMatchObject({ properties: { ids: { minItems: 2 } } })
   })
 
-  test('font weight bounds also appear in the generated schema', () => {
-    const standard = toStandardJSONSchema(getTool('update_node').input)
-    expect(standard['~standard'].jsonSchema.input({ target: 'draft-07' })).toMatchObject({
-      properties: { font_weight: { anyOf: [{ minimum: 100, maximum: 900 }, { type: 'string' }] } }
-    })
-  })
-
-  test('defaults and enum aliases remain schema-owned', () => {
-    const tool = getTool('create_shape')
-    const args = v.parse(tool.input, { type: 'RECTANGLE', x: 0, y: 0, width: 10, height: 10 })
-    expect(args.type).toBe('RECTANGLE')
+  test('come from the schema, as do the choices and the defaults', () => {
+    const box = { x: 0, y: 0, width: 10, height: 10 }
+    expect(v.parse(getTool('create_shape').input, { type: 'RECTANGLE', ...box }).type).toBe(
+      'RECTANGLE'
+    )
+    expect(accepts('create_shape', { type: 'not-a-shape', ...box })).toBe(false)
     expect(v.parse(getTool('get_components').input, {}).source).toBe('all')
-    expect(v.safeParse(tool.input, { type: 'not-a-shape' }).success).toBe(false)
   })
 })

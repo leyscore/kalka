@@ -1,21 +1,21 @@
+import { centered } from '../vocabulary'
+
+/** The transparent edge keeps the button's size when keyboard focus colours it. */
+const squares = {
+  md: 'size-8 text-base leading-none',
+  sm: 'size-7 text-md leading-none',
+  xs: 'size-6 text-md leading-none'
+}
+
 export default {
-  base: 'flex cursor-pointer items-center justify-center bg-transparent text-muted outline-none hover:bg-hover hover:text-surface focus-visible:border-panel-focus',
+  base: [
+    centered,
+    'cursor-pointer rounded-md border border-transparent bg-transparent text-muted outline-none hover:bg-hover hover:text-surface focus-visible:border-panel-focus'
+  ],
   variants: {
-    size: {
-      xs: 'size-6 rounded-md border border-transparent text-sm leading-none',
-      sm: 'size-7 rounded-md border border-transparent text-sm leading-none',
-      md: 'size-8 rounded-md border border-transparent text-base leading-none'
-    },
-    active: {
-      true: 'bg-hover text-panel-focus'
-    },
-    disabled: {
-      true: 'cursor-not-allowed opacity-50 hover:bg-transparent hover:text-muted'
-    }
+    size: squares,
+    active: { true: 'bg-hover text-panel-focus' },
+    disabled: { true: 'cursor-not-allowed opacity-50 hover:bg-transparent hover:text-muted' }
   },
-  defaultVariants: {
-    size: 'sm' as const,
-    active: false as const,
-    disabled: false as const
-  }
+  defaultVariants: { active: false as const, disabled: false as const, size: 'sm' as const }
 }

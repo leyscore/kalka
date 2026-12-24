@@ -48,7 +48,7 @@ async function openGoldPreview(): Promise<{ bytes: ArrayBuffer; graph: SceneGrap
 
 test('an edit rewrites only the fields it changed, keeping those Kalka does not model', async () => {
   const { bytes, graph } = await openGoldPreview()
-  const list = expectDefined([...graph.nodes.values()].find((node) => node.name === 'Checked List'))
+  const list = expectDefined([...graph.getAllNodes()].find((node) => node.name === 'Checked List'))
   const [instance] = graph.getChildren(list.id)
   graph.updateNode(instance.id, { name: 'Lists renamed' })
 
@@ -59,7 +59,7 @@ test('an edit rewrites only the fields it changed, keeping those Kalka does not 
 
 test('renaming an instance adds its name to the overrides Figma saved, and changes no other', async () => {
   const { bytes, graph } = await openGoldPreview()
-  const list = expectDefined([...graph.nodes.values()].find((node) => node.name === 'Checked List'))
+  const list = expectDefined([...graph.getAllNodes()].find((node) => node.name === 'Checked List'))
   const [instance] = graph.getChildren(list.id)
   const saved = recordsOf(bytes)
   const listGuid = [...saved].find(([, record]) => record.name === 'Checked List')?.[0]

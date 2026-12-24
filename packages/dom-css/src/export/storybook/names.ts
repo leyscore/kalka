@@ -1,42 +1,16 @@
-import { pascalCase } from 'es-toolkit/string'
+import { compact } from 'es-toolkit/array'
+
+export { claimName, identifierName } from '#dom-css/names'
+
+/** What a story's id has a dash for, however many come in a row. */
+const NOT_IN_ID = /[- ’–—―′¿'`~!@#$%^&*()_|+=?;:",.<>{}[\]\\/]+/
 
 /**
- * Claim `base`, or the first free `base<separator><n>` from 2 on. `key` decides which
- * names collide, e.g. ignoring case for file names on case-insensitive file systems.
+ * The id Storybook makes of a title, which it only has a function for in `storybook/internal/csf`,
+ * out of reach of a browser. A test holds this against that function.
  */
-export function claimName(
-  base: string,
-  taken: Set<string>,
-  { separator = '', key = (name: string) => name } = {}
-): string {
-  let name = base
-  for (let n = 2; taken.has(key(name)); n++) name = `${base}${separator}${n}`
-  taken.add(key(name))
-  return name
-}
-
-const NOT_IDENTIFIER_PART = /[^\p{ID_Continue}]/gu
-const IDENTIFIER_START = /^\p{ID_Start}/u
-
-/** A PascalCase JavaScript identifier for `text`, prefixed with `fallback` when it cannot start one. */
-export function identifierName(text: string, fallback: string): string {
-  const name = pascalCase(text).replace(NOT_IDENTIFIER_PART, '')
-  return IDENTIFIER_START.test(name) ? name : `${fallback}${name}`
-}
-
-/**
- * Storybook's `sanitize` from `src/csf/csf-utils.ts`, which turns titles into story ids.
- * It is only exported from `storybook/internal/csf`, so it is copied here; a test keeps
- * the copy equal to the installed Storybook.
- */
-export function storyId(title: string): string {
-  return title
-    .toLowerCase()
-    .replace(/[ ’–—―′¿'`~!@#$%^&*()_|+\-=?;:'",.<>{}[\]\\/]/gi, '-')
-    .replace(/-+/g, '-')
-    .replace(/^-+/, '')
-    .replace(/-+$/, '')
-}
+export const storyId = (title: string): string =>
+  compact(title.toLowerCase().split(NOT_IN_ID)).join('-')
 
 /**
  * Tags a story file carries, which Storybook's sidebar filter and `main.ts` `tags` options

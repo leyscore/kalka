@@ -1,22 +1,18 @@
-/** Images of the changed region before and after one AI edit, kept with the chat history. */
-export interface ToolChangeImages {
-  before: Blob | null
-  after: Blob | null
-  /** The after image with changed pixels highlighted; null when nothing visible changed. */
-  highlight: Blob | null
-  width: number
-  height: number
-  /** Share of the region's pixels that differ, from 0 to 1. */
-  changedRatio: number
-}
-
-/** What one document-changing tool call did to its page, for review in the transcript. */
+/** What one AI edit did to its page, kept with the chat history for review in the transcript. */
 export interface ToolChange {
   toolCallId: string
+  /** The page, and its outermost layers that were added, removed or changed. */
   pageId: string
-  /** Top-level layers added, removed, or changed. */
   nodeIds: string[]
-  jsx: { before: string; after: string }
-  /** Absent while rendering, or when previews are off. */
+  /** Their source around the edit. */
+  jsx: Record<'before' | 'after', string>
+  /** Drawn afterwards, and only if Settings asks for pictures. */
   images?: ToolChangeImages
 }
+
+/**
+ * The changed region in pictures, each null when that state had nothing to show. `highlight` is
+ * the one after the edit with the pixels that changed marked, `changedRatio` being their share.
+ */
+export type ToolChangeImages = Record<'before' | 'after' | 'highlight', Blob | null> &
+  Record<'width' | 'height' | 'changedRatio', number>

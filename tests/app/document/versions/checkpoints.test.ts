@@ -1,25 +1,24 @@
 import 'fake-indexeddb/auto'
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import { chatDocumentId } from '@/app/ai/chat/history/document'
+import { holdsEdits } from '@/app/document/versions/checkpoints/edits'
 import { listCheckpoints, MAX_PER_DOCUMENT } from '@/app/document/versions/checkpoints/store'
 import { captureCheckpoint, restoreCheckpoint } from '@/app/document/versions/checkpoints/use'
-import { createEditorStore } from '@/app/editor/session/create'
+import type { EditorStore } from '@/app/editor/session'
 
-const stores: ReturnType<typeof createEditorStore>[] = []
-afterEach(() => {
-  for (const store of stores.splice(0)) store.dispose()
-})
+import { documentsPerTest } from '#tests/helpers/editor/stores'
+
+const openDocument = documentsPerTest()
 
 function document() {
-  const store = createEditorStore()
-  stores.push(store)
+  const store = openDocument()
   const page = store.graph.getPages()[0]
   const card = store.graph.createNode('FRAME', page.id, { name: 'Card', width: 200, height: 100 })
   return { store, page, card }
 }
 
-const names = (store: ReturnType<typeof createEditorStore>, pageId: string) =>
+const names = (store: EditorStore, pageId: string) =>
   store.graph.getChildren(pageId).map((node) => node.name)
 
 describe('the version history of a file Git does not keep', () => {
@@ -47,6 +46,20 @@ describe('the version history of a file Git does not keep', () => {
     if (!before) throw new Error('No version kept before restoring')
     await restoreCheckpoint(store, before, 'Before restoring again')
     expect(names(store, page.id)).toEqual(['Pricing card', 'Title'])
+  })
+
+  test('opening a document is not an edit to keep a version of, and an edit is', () => {
+    const { store } = document()
+    expect(store.hasUnsavedChanges()).toBe(true)
+    const opening = store.preparationController.begin({ kind: 'document-open', subject: 'Big' })
+    expect(holdsEdits(store)).toBe(false)
+    opening.complete()
+    expect(holdsEdits(store)).toBe(true)
+
+    // The fonts are fetched again while the person goes on editing.
+    const fonts = store.preparationController.begin({ kind: 'font-retry' })
+    expect(holdsEdits(store)).toBe(true)
+    fonts.complete()
   })
 
   test(`a document keeps its latest ${MAX_PER_DOCUMENT} versions`, async () => {

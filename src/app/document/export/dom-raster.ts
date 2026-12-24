@@ -1,39 +1,29 @@
 import type { NodePrinter, NodeRasterizer, NodeRasterRequest } from '@kalka/core/io'
 import { fontManager } from '@kalka/core/text'
-import { rasterDocument } from '@kalka/vue'
+import { rasterDocument, readClipFrames } from '@kalka/vue'
 
 import { isTauri } from '@/app/tauri/env'
 
+import { drawInPage, isFromCode } from './in-page'
+
 type DesktopRenderCommand = 'render_html_image' | 'render_html_pdf'
 
-/**
- * Builds a standalone page of the layers and has the desktop app draw it in a hidden window.
- * Null in the web build, for an empty selection, or when the desktop cannot draw it.
- */
-async function drawInDesktop(
-  command: DesktopRenderCommand,
-  request: Pick<NodeRasterRequest, 'graph' | 'nodeIds'> & Record<string, unknown>
-): Promise<Uint8Array | null> {
-  if (!isTauri()) return null
-  const { graph, nodeIds, ...options } = request
+/** Layers to draw as a page of their own, with what else the drawing depends on. */
+type DrawnLayers = Pick<NodeRasterRequest, 'graph' | 'nodeIds'>
+
+/** A standalone page of the layers, `scale` being that of an image; null for nothing to draw. */
+async function pageOf({ graph, nodeIds }: DrawnLayers, scale?: number) {
+  await readClipFrames(
+    graph,
+    nodeIds.map((id) => graph.getNode(id))
+  )
+  return rasterDocument(graph, nodeIds, fontManager.browserFacesFor(graph.interVersion), scale)
+}
+
+/** Null, for the fallback to draw instead, when the browser fails to. */
+async function orFallback(draw: () => Promise<Uint8Array | null>): Promise<Uint8Array | null> {
   try {
-    // An image snaps strokes to device pixels; a PDF keeps them as drawn.
-    const scale =
-      command === 'render_html_image' && typeof options.scale === 'number'
-        ? options.scale
-        : undefined
-    const page = rasterDocument(
-      graph,
-      nodeIds,
-      fontManager.browserFacesFor(graph.interVersion),
-      scale
-    )
-    if (!page) return null
-    const { invoke } = await import('@tauri-apps/api/core')
-    const bytes = await invoke<Uint8Array | number[] | null>(command, {
-      request: { ...options, html: page.html, width: page.width, height: page.height }
-    })
-    return bytes ? new Uint8Array(bytes) : null
+    return await draw()
   } catch (error) {
     console.warn('[export] Drawing with the browser failed; using the fallback instead.', error)
     return null
@@ -41,19 +31,45 @@ async function drawInDesktop(
 }
 
 /**
+ * Builds a standalone page of the layers and has the desktop app draw it in a hidden window.
+ * Null in the web build, for an empty selection, or when the desktop cannot draw it.
+ */
+async function drawInDesktop(
+  command: DesktopRenderCommand,
+  { graph, nodeIds, ...options }: DrawnLayers & Partial<NodeRasterRequest>
+): Promise<Uint8Array | null> {
+  if (!isTauri()) return null
+  return orFallback(async () => {
+    // An image snaps strokes to device pixels; a PDF keeps them as drawn.
+    const page = await pageOf(
+      { graph, nodeIds },
+      command === 'render_html_image' ? options.scale : undefined
+    )
+    if (!page) return null
+    const { invoke } = await import('@tauri-apps/api/core')
+    const bytes = await invoke<Uint8Array | number[] | null>(command, {
+      request: { ...options, html: page.html, width: page.width, height: page.height }
+    })
+    return bytes ? new Uint8Array(bytes) : null
+  })
+}
+
+/**
  * Draws layers for an image export with the browser, as the canvas draws them: the desktop app
  * renders a standalone page of the layers in a hidden window and captures it. `.fig` thumbnails
- * come the same way. WebP, the web build, and images too large to capture fall back to CanvasKit.
+ * come the same way. In the web build, and for WebP, the app itself draws those of a page written
+ * as HTML. The rest, and images too large to capture, fall back to CanvasKit.
  */
 export const domRasterize: NodeRasterizer = async (request) => {
-  if (request.format === 'WEBP') return null
-  return drawInDesktop('render_html_image', {
-    graph: request.graph,
-    nodeIds: request.nodeIds,
-    scale: request.scale,
-    format: request.format,
-    quality: request.quality,
-    background: request.background
+  const { graph, pageId: _pageId, ...options } = request
+  if (request.format !== 'WEBP') {
+    const captured = await drawInDesktop('render_html_image', { graph, ...options })
+    if (captured) return captured
+  }
+  if (!isFromCode(request)) return null
+  return orFallback(async () => {
+    const page = await pageOf(request, request.scale)
+    return page && drawInPage(page, request)
   })
 }
 

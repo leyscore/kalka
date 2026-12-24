@@ -1,23 +1,38 @@
 import type { Emitter } from 'nanoevents'
 
-import type { SceneGraphEventHandlers, SceneGraphEvents } from './types'
+import { HANDLED_EVENTS, type HandlerName } from './model/events'
+import type { SceneGraphEventHandlers, SceneGraphEvents, SceneNode } from './types'
+
+interface NodeSource {
+  getNode(id: string): SceneNode | undefined
+}
+
+/** Calls `created` for each layer of `ids`, for listeners that do not take them together. */
+export function createdOneByOne(
+  graph: NodeSource,
+  created: (node: SceneNode) => void
+): (ids: readonly string[]) => void {
+  return (ids) => {
+    for (const id of ids) {
+      const node = graph.getNode(id)
+      if (node) created(node)
+    }
+  }
+}
 
 export function bindNodeEvents(
+  graph: NodeSource,
   emitter: Emitter<SceneGraphEvents>,
   handlers: SceneGraphEventHandlers
 ): () => void {
-  const unbinds = [
-    handlers.created ? emitter.on('node:created', handlers.created) : null,
-    handlers.updated ? emitter.on('node:updated', handlers.updated) : null,
-    handlers.previewUpdated ? emitter.on('node:previewUpdated', handlers.previewUpdated) : null,
-    handlers.styleGaveWay ? emitter.on('node:styleGaveWay', handlers.styleGaveWay) : null,
-    handlers.deleted ? emitter.on('node:deleted', handlers.deleted) : null,
-    handlers.reparented ? emitter.on('node:reparented', handlers.reparented) : null,
-    handlers.reordered ? emitter.on('node:reordered', handlers.reordered) : null,
-    handlers.fontsChanged ? emitter.on('fonts:changed', handlers.fontsChanged) : null
-  ].filter((unbind): unbind is () => void => !!unbind)
-
+  const { created, loaded = created && createdOneByOne(graph, created) } = handlers
+  const heard: SceneGraphEventHandlers = { ...handlers, loaded }
+  const stops: Array<() => void> = []
+  for (const name of Object.keys(HANDLED_EVENTS) as HandlerName[]) {
+    const handler = heard[name]
+    if (handler) stops.push(emitter.on(HANDLED_EVENTS[name], handler))
+  }
   return () => {
-    for (const unbind of unbinds) unbind()
+    for (const stop of stops) stop()
   }
 }

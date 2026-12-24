@@ -2,40 +2,41 @@ import type {
   HarnessAdapterID,
   HarnessProviderCapability,
   HarnessSessionConfiguration,
+  HarnessTurnEvent,
   JSONValue
 } from '../protocol'
 
+export type BackendEvent = HarnessTurnEvent
+
+/** What a backend needs to take a session up again. Only the backend that wrote it reads it. */
 export type HarnessResumeState = {
   type: 'resume-session'
-  harnessId: string
   specificationVersion: 'harness-v1'
-  data: JSONValue
-  continueFrom?: JSONValue
-}
+  harnessId: string
+} & Record<'data', JSONValue> &
+  Partial<Record<'continueFrom', JSONValue>>
 
 export interface BackendSession {
-  readonly sessionId: string
+  /** Whether it goes on from a saved state. */
   readonly isResume: boolean
+  readonly sessionId: string
   runTurn(prompt: string, signal?: AbortSignal): AsyncIterable<BackendEvent>
+  /** Ends the session, and tells how to resume it. */
   stop(): Promise<HarnessResumeState>
+  /** Ends the session for good. */
   destroy(): Promise<void>
 }
 
-export type BackendEvent =
-  | { type: 'text-delta'; text: string }
-  | { type: 'reasoning-delta'; text: string }
-  | { type: 'tool-call'; toolCallId: string; toolName: string; input: JSONValue }
-  | { type: 'tool-result'; toolCallId: string; toolName: string; output: JSONValue }
-  | { type: 'finish'; finishReason: string }
-  | { type: 'error'; message: string }
+export interface SessionOptions {
+  sessionId: string
+  configuration?: HarnessSessionConfiguration
+  resumeState?: HarnessResumeState
+  signal?: AbortSignal
+}
 
+/** An agent the companion can run sessions of. */
 export interface HarnessBackend {
   readonly id: HarnessAdapterID
   readonly capabilities: HarnessProviderCapability
-  createSession(options: {
-    sessionId: string
-    resumeState?: HarnessResumeState
-    configuration?: HarnessSessionConfiguration
-    signal?: AbortSignal
-  }): Promise<BackendSession>
+  createSession(options: SessionOptions): Promise<BackendSession>
 }

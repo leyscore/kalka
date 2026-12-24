@@ -3,6 +3,7 @@
 // nothing is hovered), the path to it, and, once clicked, a bar to copy it. The panel floats
 // where it is dragged or docks along the right edge. Everything lives in a shadow root, so the page's styles never
 // reach it and it never changes the page.
+import { KEYS } from '../keys'
 import {
   BREAKPOINTS,
   captureAtWidths,
@@ -12,38 +13,32 @@ import {
 } from './breakpoints'
 import { captureElement, type Capture, type CaptureFormat } from './capture'
 import type { ReadFiles } from './data-url'
-import { describe, elementLabel } from './describe'
-import { icon, make } from './dom'
-import { inlineFonts } from './fonts'
+import { describe, elementLabel, parentBox } from './describe'
+import { icon, ICONS, make } from './dom'
+import { withFiles } from './files'
 import { readHiddenSheets } from './hidden-sheets'
-import { inlineImages } from './images'
+import { oneAtATime } from './one-at-a-time'
+import { addOwnFonts, type OwnFonts } from './own-fonts'
 import { Panel, type PanelLayout } from './panel'
+import { section, swatches } from './rows'
 import { takeShots, type Shoot, type Shots } from './shots'
-import { STYLES } from './styles'
+import { captureSource } from './source'
 
-const KALKA_BLUE = '#2F5BEA'
-function section(title: string, rows: [string, string][]): HTMLElement {
-  const block = make('div', 'sec')
-  block.append(make('h3', '', title))
-  for (const [key, value] of rows) {
-    const row = make('div', 'kv')
-    row.append(make('span', '', key), make('span', '', value))
-    block.append(row)
-  }
-  return block
-}
+import STYLES from './inspector.css' with { type: 'text' }
 
-function swatches(colors: [string, string][]): HTMLElement {
-  const block = make('div', 'sec')
-  block.append(make('h3', '', 'COLORS'))
-  for (const [value, role] of colors) {
-    const row = make('div', 'sw')
-    const chip = make('i')
-    chip.style.background = value.split(' ')[0] ?? value
-    row.append(chip, make('span', '', value), make('span', 'role', role))
-    block.append(row)
-  }
-  return block
+const KEY_HELP = [
+  ['↑', 'Parent'],
+  ['↓', 'Child'],
+  ['← →', 'Siblings'],
+  ['Esc', 'Quit']
+] as const
+
+/** How long the page is given to see that the pointer left it. */
+const POINTER_LEAVES_MS = 250
+
+/** The copy Kalka takes instead for a page whose own rules would change the site's. */
+function inPageCopy(html: string): string {
+  return `<template data-kalka-in-page>${html}</template>`
 }
 
 /** What a copy writes to the clipboard, in each format a target can read. */
@@ -90,6 +85,24 @@ function edges(
   return [read('top'), read('right'), read('bottom'), read('left')]
 }
 
+/**
+ * Runs `work` with the page laid out as where scrollbars take no room, such as on a Mac: a window
+ * would be wider for the page's `@media` rules than for its elements, which no copy can be.
+ */
+async function withoutScrollbar<T>(work: () => Promise<T>): Promise<T> {
+  const { style } = document.documentElement
+  const own = style.getPropertyValue('scrollbar-width')
+  const priority = style.getPropertyPriority('scrollbar-width')
+  style.setProperty('scrollbar-width', 'none', 'important')
+  try {
+    return await work()
+  } finally {
+    style.setProperty('scrollbar-width', own, priority)
+    if (!document.documentElement.getAttribute('style'))
+      document.documentElement.removeAttribute('style')
+  }
+}
+
 export class Inspector {
   private readonly host = make('div')
   private readonly root: ShadowRoot
@@ -105,6 +118,8 @@ export class Inspector {
   private hovered: Element | null = null
   private locked: Element | null = null
   private toastTimer = 0
+  private readonly alone = oneAtATime()
+  private removeFonts: (() => void) | undefined
   private readonly listeners: [EventTarget, string, EventListener, boolean][] = []
   /** The breakpoints a copy for Kalka also takes, and their buttons. */
   private breakpoints: BreakpointKey[] = []
@@ -135,6 +150,8 @@ export class Inspector {
       saveLayout: widths.saveLayout
     })
     const style = make('style', '', STYLES)
+    // The corners of a selected element, as on Kalka's canvas.
+    this.border.append(make('i'), make('i'), make('i'), make('i'))
     this.root.append(
       style,
       this.margin,
@@ -174,7 +191,12 @@ export class Inspector {
     this.listeners.length = 0
     window.clearTimeout(this.toastTimer)
     this.host.remove()
+    this.removeFonts?.()
     this.onStop()
+  }
+
+  setFonts(fonts: OwnFonts): void {
+    if (this.host.isConnected) this.removeFonts ??= addOwnFonts(fonts)
   }
 
   setFormat(format: CaptureFormat): void {
@@ -266,7 +288,7 @@ export class Inspector {
     }
     if (!current) return
     const moves: Record<string, () => Element | null> = {
-      ArrowUp: () => (current.parentElement === document.body ? null : current.parentElement),
+      ArrowUp: () => parentBox(current),
       ArrowDown: () => current.firstElementChild,
       ArrowLeft: () => current.previousElementSibling,
       ArrowRight: () => current.nextElementSibling
@@ -283,7 +305,7 @@ export class Inspector {
       event.preventDefault()
       event.stopPropagation()
       this.select(current)
-      void this.copy(event.altKey ? 'html' : this.format)
+      void this.alone(() => this.copy(event.altKey ? 'html' : this.format))
     }
   }
 
@@ -295,8 +317,8 @@ export class Inspector {
   private buildBar(): void {
     const copy = make('button', 'go')
     copy.type = 'button'
-    copy.append(make('span', '', 'Copy for Kalka'), make('span', 'k', '⌘C'))
-    copy.addEventListener('click', () => void this.copy('kalka'))
+    copy.append(make('span', '', 'Copy for Kalka'), make('span', 'k', KEYS.copy))
+    copy.addEventListener('click', () => void this.alone(() => this.copy('kalka')))
     // The other copy formats open from a chevron joined to the copy button, as one split button.
     const more = make('button', 'go more')
     more.type = 'button'
@@ -307,10 +329,11 @@ export class Inspector {
     more.addEventListener('click', () => this.toggleMenu())
     const parent = make('button')
     parent.type = 'button'
-    parent.append(make('span', 'k', '↑'), make('span', '', 'Parent'))
+    parent.append(icon(...ICONS.up), make('span', '', 'Parent'))
+    parent.title = 'Select what holds it (↑)'
     parent.addEventListener('click', () => {
-      const up = this.locked?.parentElement
-      if (up && up !== document.body) this.select(up)
+      const up = this.locked && parentBox(this.locked)
+      if (up) this.select(up)
     })
     const quit = make('button')
     quit.type = 'button'
@@ -322,7 +345,8 @@ export class Inspector {
       // Breakpoints the copy for Kalka also takes, each pasted as a breakpoint of the artboard.
       this.bar.append(make('span', 'sep'))
       for (const { key, name, width } of BREAKPOINTS) {
-        const chip = make('button', 'chip', name)
+        const chip = make('button', 'chip')
+        chip.append(icon(...ICONS[key]), make('span', '', name))
         chip.type = 'button'
         chip.title = `Also copy at ${width} px, as a ${name.toLowerCase()} breakpoint`
         chip.setAttribute('aria-pressed', 'false')
@@ -334,9 +358,9 @@ export class Inspector {
     this.bar.append(make('span', 'sep'), parent, quit)
 
     const items: [string, string, () => void][] = [
-      ['HTML and CSS', '⌥⌘C', () => void this.copy('html')],
-      ['CSS of this element', '', () => void this.copyCSS()],
-      ['Text only', '', () => void this.copyText()]
+      ['HTML and CSS', KEYS.copyCode, () => void this.alone(() => this.copy('html'))],
+      ['CSS of this element', '', () => void this.alone(() => this.copyCSS())],
+      ['Text only', '', () => void this.alone(() => this.copyText())]
     ]
     for (const [text, keys, run] of items) {
       const item = make('button')
@@ -380,17 +404,46 @@ export class Inspector {
     await readHiddenSheets(this.widths.read)
     const emulate = this.widths.emulate
     if (format !== 'kalka' || !emulate || this.breakpoints.length === 0)
-      return { capture: captureElement(element, format, { shots }), widths: [] }
+      return { capture: await this.captureAsWritten(element, format, shots), widths: [] }
     // The inspector stays out of sight while the page is shown at other widths.
-    this.host.style.visibility = 'hidden'
+    this.host.style.opacity = '0'
+    // Between the pointer and the page, which then shows nothing as hovered.
+    this.host.style.pointerEvents = 'auto'
     try {
       return await captureAtWidths(element, this.breakpoints, emulate, shots, this.widths.read)
     } catch {
       this.showToast('Other widths could not be shown; copying at this width only.', 0)
       return { capture: captureElement(element, format, { shots }), widths: [] }
     } finally {
-      this.host.style.visibility = ''
+      this.host.style.opacity = ''
+      this.host.style.pointerEvents = 'none'
       this.draw()
+    }
+  }
+
+  /**
+   * The element with its site's own HTML and CSS. Where those cannot give what the page shows, and
+   * for a paste in a page with rules of its own, the styles the browser computed.
+   */
+  private async captureAsWritten(
+    element: Element,
+    format: CaptureFormat,
+    shots?: Shots
+  ): Promise<Capture> {
+    // The inspector is between the pointer and the page, which then shows nothing as hovered.
+    this.host.style.pointerEvents = 'auto'
+    try {
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, POINTER_LEAVES_MS)
+      })
+      const computed = captureElement(element, format, { shots })
+      const source = await captureSource(element, shots)
+      if (!source) return computed
+      // A whole page goes beside the others, in none of them.
+      if (format === 'html' || element === document.body) return source
+      return { ...source, html: `${source.html}\n${inPageCopy(computed.html)}` }
+    } finally {
+      this.host.style.pointerEvents = 'none'
     }
   }
 
@@ -398,10 +451,9 @@ export class Inspector {
     const element = this.locked
     if (!element) return
     this.showToast(`Capturing ${elementLabel(element)}…`, 0)
-    const { capture, widths } = await this.captureFor(element, format)
+    const { capture, widths } = await withoutScrollbar(() => this.captureFor(element, format))
     // Kalka shows only the images a copy carries; other editors load the links themselves.
-    const fonts = await inlineFonts(capture.html, this.widths.read)
-    const html = format === 'kalka' ? await inlineImages(fonts, undefined, this.widths.read) : fonts
+    const html = await withFiles(capture.html, this.widths.read, format === 'kalka')
     await writeClipboard({ html, text: html })
     const what = [
       `${capture.layers} layer${capture.layers === 1 ? '' : 's'}`,
@@ -411,7 +463,7 @@ export class Inspector {
     const at = widths.length > 0 ? ` with breakpoints at ${widths.join(' and ')} px` : ''
     const tail =
       format === 'kalka'
-        ? 'Paste it into any Kalka file with ⌘V.'
+        ? `Paste it into any Kalka file with ${KEYS.paste}.`
         : 'Paste it into any editor as HTML and CSS.'
     const replaced = capture.replaced
       ? ` ${capture.replaced} part${capture.replaced === 1 ? '' : 's'} from other sites kept as placeholders.`
@@ -435,7 +487,9 @@ export class Inspector {
 
   private showToast(message: string, duration: number, done = false): void {
     window.clearTimeout(this.toastTimer)
-    this.toast.textContent = message
+    this.toast.textContent = ''
+    if (done) this.toast.append(icon(...ICONS.done))
+    this.toast.append(make('span', '', message))
     this.toast.dataset.done = String(done)
     this.toast.dataset.open = 'true'
     if (duration > 0) {
@@ -465,7 +519,7 @@ export class Inspector {
       width: `${box.width}px`,
       height: `${box.height}px`
     }
-    Object.assign(this.border.style, { ...frame, borderColor: KALKA_BLUE })
+    Object.assign(this.border.style, frame)
     Object.assign(this.padding.style, { ...frame, borderWidth: `${pt}px ${pr}px ${pb}px ${pl}px` })
     return box
   }
@@ -499,16 +553,15 @@ export class Inspector {
 
     this.panel.clear()
     const head = make('div', 'head')
-    head.append(
-      make('b', '', info.label),
-      make('span', 'dim', this.locked ? 'Selected' : 'Click to select')
-    )
+    const state = make('span', 'dim', this.locked ? 'Selected' : 'Click to select')
+    state.dataset.on = String(Boolean(this.locked))
+    head.append(make('b', '', info.label), state)
     this.panel.body.append(
       head,
-      section('TYPOGRAPHY', info.typography),
+      section('Typography', info.typography),
       swatches(info.colors),
-      section('LAYOUT', info.layout),
-      section('INSIDE', info.inside)
+      section('Layout', info.layout),
+      section('Inside', info.inside)
     )
 
     this.crumb.textContent = ''
@@ -527,7 +580,9 @@ export class Inspector {
       step.addEventListener('click', () => this.select(node))
       this.crumb.append(step)
     }
-    this.crumb.append(make('span', 'keys', '↑ parent  ↓ child  ← → siblings  Esc quit'))
+    const keys = make('span', 'keys')
+    for (const [key, does] of KEY_HELP) keys.append(make('span', 'k', key), make('span', '', does))
+    this.crumb.append(keys)
 
     if (this.locked) {
       // Under the element, after the label when the label sits there too; above it near the bottom.

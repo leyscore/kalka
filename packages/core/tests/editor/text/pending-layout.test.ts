@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 
+import { keepStoredLayout } from '#core-tests/helpers/layout'
+import { stacked } from '#core-tests/helpers/sketch'
+
 import { createEditor } from '@kalka/core/editor'
 
 import {
@@ -7,7 +10,6 @@ import {
   type PendingLayoutRenderer
 } from '#core/editor/text/pending-layout'
 import { createLayoutRunner } from '#core/layout/mutations'
-import { keepStoredLayout } from '#core-tests/helpers/layout'
 
 // What the pending text measures and lays out again, not what a browser would make of it.
 let restoreLayout: (() => void) | undefined
@@ -21,9 +23,7 @@ function setup() {
   const editor = createEditor()
   const graph = editor.graph
   const frame = graph.createNode('FRAME', editor.state.currentPageId, {
-    layoutMode: 'HORIZONTAL',
-    primaryAxisSizing: 'HUG',
-    counterAxisSizing: 'HUG',
+    ...stacked('HORIZONTAL'),
     paddingLeft: 16,
     paddingRight: 16,
     paddingTop: 12,

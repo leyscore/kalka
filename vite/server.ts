@@ -2,48 +2,47 @@ import { resolve } from 'node:path'
 
 import { normalizePath, type ServerOptions } from 'vite'
 
-const WATCHED_MARKDOWN_ROOTS = ['/src/', '/packages/core/src/', '/packages/vue/src/']
+/** Where the app imports Markdown from; any other is documentation. */
+const MARKDOWN_SOURCES = /\/(?:src|packages\/(?:core|vue)\/src)\//
 
-function ignoreMarkdownOutsideSource(path: string): boolean {
-  const normalized = normalizePath(path)
-  if (!normalized.endsWith('.md')) return false
-  return !WATCHED_MARKDOWN_ROOTS.some((root) => normalized.includes(root))
-}
-
-export const WATCH_IGNORED = [
-  '**/electron/**',
-  '**/packages/cli/**',
-  '**/packages/mcp/**',
-  '**/packages/docs/**',
-  '**/tests/**',
-  '**/.github/**',
-  '**/.pi/**',
-  ignoreMarkdownOutsideSource
+/** Parts of the repository that no page of the app is made from. */
+const NOT_THE_APP = [
+  'electron',
+  'packages/cli',
+  'packages/mcp',
+  'packages/docs',
+  'tests',
+  '.github',
+  '.pi'
 ]
 
+/**
+ * Checkouts inside this one, such as agents' worktrees, whose edits must not reload this app.
+ * They are named by their full path because this checkout can itself be one of them.
+ */
+const NESTED_CHECKOUTS = ['.worktrees', '.claude']
+
+function isDocumentation(path: string): boolean {
+  const file = normalizePath(path)
+  return file.endsWith('.md') && !MARKDOWN_SOURCES.test(file)
+}
+
+/** The development server; `host` serves it, and its reloads, to other devices as well. */
 export function createDevServerOptions(host: string | undefined, rootDir: string): ServerOptions {
+  const port = 1420
   return {
-    port: 1420,
+    port,
     strictPort: true,
     host: host || false,
-    hmr: host
-      ? {
-          protocol: 'ws',
-          host,
-          port: 1421
-        }
-      : undefined,
-    // Vite forwards browser logs to the terminal when an agent starts it. Vue warnings carry the
-    // component's props, and serializing the editor state behind them freezes the tab, so only
-    // errors are forwarded.
+    hmr: host ? { protocol: 'ws', host, port: port + 1 } : undefined,
+    // Started by an agent, Vite prints the browser's console too. Not Vue's warnings: they come
+    // with props, so with a whole document, and the tab hangs while it is turned into text.
     forwardConsole: { unhandledErrors: true, logLevels: ['error'] },
     watch: {
-      // Ignore nested checkouts, not an active checkout whose own path contains .worktrees.
       ignored: [
-        ...WATCH_IGNORED,
-        `${normalizePath(resolve(rootDir, '.worktrees'))}/**`,
-        // Agent worktrees are whole checkouts; their edits must not reload this app.
-        `${normalizePath(resolve(rootDir, '.claude'))}/**`
+        ...NOT_THE_APP.map((folder) => `**/${folder}/**`),
+        ...NESTED_CHECKOUTS.map((folder) => `${normalizePath(resolve(rootDir, folder))}/**`),
+        isDocumentation
       ]
     }
   }

@@ -1,73 +1,69 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import type { LayoutDirection } from '@kalka/scene-graph'
+import type { LayoutAlign, LayoutCounterAlign } from '@kalka/scene-graph'
 import { useI18n, useLayoutControlsContext } from '@kalka/vue'
 
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 
+import { alignmentLabels } from '../alignment/labels'
 import LayoutAlignmentControl from '../alignment/LayoutAlignmentControl.vue'
-import ClipContentControl from '../ClipContentControl.vue'
-import PaddingControls from '../padding/PaddingControls.vue'
 import FlexGapField from './FlexGapField.vue'
 import FlexSettingsPopover from './FlexSettingsPopover.vue'
 
 const ctx = useLayoutControlsContext()
 const { panels } = useI18n()
-const alignmentCells = computed(() => {
-  const horizontal = [
-    panels.value.alignLeft,
-    panels.value.alignCenterHorizontally,
-    panels.value.alignRight
-  ]
-  const vertical = [
-    panels.value.alignTop,
-    panels.value.alignCenterVertically,
-    panels.value.alignBottom
-  ]
+
+const directions = computed(() => [
+  { value: 'AUTO' as const, label: panels.value.auto },
+  { value: 'LTR' as const, label: 'LTR' },
+  { value: 'RTL' as const, label: 'RTL' }
+])
+
+/** An automatic gap spreads the layers along the flow, so only the other axis has a place. */
+const alongFlow = (place: LayoutAlign) => (ctx.gapAuto ? 'SPACE_BETWEEN' : place)
+
+const places = computed(() => {
+  const { counterAxisAlign, primaryAxisAlign } = ctx.node
   // Text baseline alignment sits in the top row, as Figma shows it.
-  const counter = ctx.node.counterAxisAlign === 'BASELINE' ? 'MIN' : ctx.node.counterAxisAlign
-  return ctx.alignGrid.map((cell, index) => ({
-    ...cell,
-    label: `${vertical[Math.floor(index / 3)]}, ${horizontal[index % 3]}`,
-    active:
-      ctx.node.primaryAxisAlign === (ctx.gapAuto ? 'SPACE_BETWEEN' : cell.primary) &&
-      counter === cell.counter
+  const across = counterAxisAlign === 'BASELINE' ? 'MIN' : counterAxisAlign
+  const labels = alignmentLabels(panels.value)
+  return ctx.alignGrid.map(({ counter, primary }, index) => ({
+    primary,
+    counter,
+    label: labels[index],
+    active: counter === across && primaryAxisAlign === alongFlow(primary)
   }))
 })
+
+function place(primary: LayoutAlign, counter: LayoutCounterAlign) {
+  ctx.setAlignment(alongFlow(primary), counter)
+}
 </script>
 
 <template>
   <div class="mt-2">
     <div class="mb-1 flex items-center justify-between">
-      <label class="text-[11px] text-muted">{{ panels.direction }}</label>
+      <label class="text-2xs text-muted">{{ panels.direction }}</label>
       <FlexSettingsPopover />
     </div>
     <AppSelect
-      :label="panels.direction"
       :model-value="ctx.layoutDirection"
-      :options="[
-        { value: 'AUTO', label: panels.auto },
-        { value: 'LTR', label: 'LTR' },
-        { value: 'RTL', label: 'RTL' }
-      ]"
-      @update:model-value="ctx.setLayoutDirection($event as LayoutDirection)"
+      :options="directions"
+      :label="panels.direction"
+      @update:model-value="ctx.setLayoutDirection"
     />
   </div>
   <div class="mt-2 grid grid-cols-[78px_minmax(0,1fr)] items-start gap-3">
     <LayoutAlignmentControl
       data-test-id="layout-alignment-grid"
+      :cells="places"
       :label="panels.alignment"
-      :cells="alignmentCells"
-      @select="
-        (primary, counter) => ctx.setAlignment(ctx.gapAuto ? 'SPACE_BETWEEN' : primary, counter)
-      "
+      @select="place"
     />
     <div class="flex min-w-0 flex-col gap-1.5">
-      <FlexGapField />
+      <FlexGapField axis="primary" />
       <FlexGapField v-if="ctx.node.layoutWrap === 'WRAP'" axis="counter" />
     </div>
   </div>
-  <PaddingControls />
-  <ClipContentControl />
 </template>

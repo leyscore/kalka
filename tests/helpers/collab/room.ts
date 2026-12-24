@@ -1,136 +1,122 @@
-import type { Browser, BrowserContext, Page } from '@playwright/test'
+import { once } from 'node:events'
+
+import type { Browser, Page } from '@playwright/test'
 import { WebSocketServer, type WebSocket } from 'ws'
 
 import { CanvasHelper } from '#tests/helpers/canvas'
 
-/** Two-browser collaboration: a local WebSocket relay and peers connected through it. */
+/** Several browsers in one room, connected through a relay on this machine. */
+
 export const ROOM_ID = 'e2ecollaborationroom000000000000'
-/** A second room, for a peer in two rooms at once. */
 export const SECOND_ROOM_ID = 'e2ecollaborationroom111111111111'
 
-export type TestRelay = {
-  url: string
-  pause: () => void
-  resume: () => void
-  queuedCount: () => number
-  close: () => Promise<void>
+/** Someone connected to the relay: their room, and the name they sign with, once they wrote. */
+interface Seat {
+  room: string
+  signature?: string
 }
 
-/** The sender of a relayed frame; frames that are not JSON are still forwarded. */
-function senderOf(text: string): string | undefined {
+/** Who signed a message, if it is one that is signed. */
+function signatureOf(message: string): string | undefined {
   try {
-    const message: unknown = JSON.parse(text)
-    return typeof message === 'object' && message !== null && 'senderId' in message
-      ? String(message.senderId)
-      : undefined
+    const { senderId }: { senderId?: string } = JSON.parse(message) ?? {}
+    return senderId
   } catch {
     return undefined
   }
 }
 
-export async function startRelay(): Promise<TestRelay> {
-  const rooms = new Map<string, Set<WebSocket>>()
-  const sockets = new Map<WebSocket, { room: Set<WebSocket>; peerId: string | null }>()
-  const queuedMessages: Array<{ sender: WebSocket; room: Set<WebSocket>; text: string }> = []
-  let paused = false
-  const server = new WebSocketServer({ host: '127.0.0.1', port: 0 })
-  server.on('connection', (socket, request) => {
-    const roomId = new URL(request.url ?? '/', 'ws://127.0.0.1').searchParams.get('roomId') ?? ''
-    let room = rooms.get(roomId)
-    if (!room) {
-      room = new Set()
-      rooms.set(roomId, room)
-    }
-    room.add(socket)
-    sockets.set(socket, { room, peerId: null })
-    socket.on('message', (data) => {
-      const text = data.toString()
-      const state = sockets.get(socket)
-      const senderId = senderOf(text)
-      if (state && senderId) state.peerId = senderId
-      if (paused) {
-        queuedMessages.push({ sender: socket, room, text })
-        return
-      }
-      for (const peer of room) {
-        if (peer !== socket && peer.readyState === peer.OPEN) peer.send(text)
-      }
-    })
-    socket.on('close', () => {
-      const state = sockets.get(socket)
-      room?.delete(socket)
-      sockets.delete(socket)
-      if (!state?.peerId) return
-      const leave = JSON.stringify({ type: 'leave', senderId: state.peerId })
-      for (const peer of state.room) if (peer.readyState === peer.OPEN) peer.send(leave)
-    })
-  })
-  await new Promise<void>((resolve, reject) => {
-    server.once('listening', () => resolve())
-    server.once('error', reject)
-  })
-  const address = server.address()
-  if (typeof address === 'string' || address === null) throw new Error('Test relay unavailable')
-  return {
-    url: `ws://127.0.0.1:${address.port}`,
-    pause: () => {
-      paused = true
-    },
-    resume: () => {
-      paused = false
-      for (const message of queuedMessages.splice(0)) {
-        for (const peer of message.room) {
-          if (peer !== message.sender && peer.readyState === peer.OPEN) peer.send(message.text)
-        }
-      }
-    },
-    queuedCount: () => queuedMessages.length,
-    close: async () => {
-      for (const room of rooms.values()) for (const socket of room) socket.terminate()
-      await new Promise<void>((resolve, reject) => {
-        server.close((error) => {
-          if (error) reject(error)
-          else resolve()
-        })
+/** Passes on what each browser says to the others in its room, and says so when one leaves. */
+class Relay {
+  /** What waits while the relay is paused. */
+  private held: (() => void)[] | null = null
+  private readonly seats = new Map<WebSocket, Seat>()
+
+  constructor(private readonly server: WebSocketServer) {
+    server.on('connection', (socket, { url = '/' }) => {
+      const seat: Seat = { room: new URL(url, this.url).searchParams.get('roomId') ?? '' }
+      this.seats.set(socket, seat)
+      socket.on('message', (data) => {
+        const message = String(data)
+        seat.signature = signatureOf(message) ?? seat.signature
+        const pass = () => this.tellOthers(socket, seat.room, message)
+        if (this.held) this.held.push(pass)
+        else pass()
       })
+      socket.on('close', () => {
+        this.seats.delete(socket)
+        const { room, signature: senderId } = seat
+        if (senderId) this.tellOthers(socket, room, JSON.stringify({ type: 'leave', senderId }))
+      })
+    })
+  }
+
+  get url(): string {
+    const address = this.server.address()
+    if (!address || typeof address === 'string') throw new Error('The relay is not listening')
+    return `ws://127.0.0.1:${address.port}`
+  }
+
+  pause(): void {
+    this.held ??= []
+  }
+
+  resume(): void {
+    const held = this.held ?? []
+    this.held = null
+    for (const pass of held) pass()
+  }
+
+  /** How many messages wait for `resume`. */
+  queuedCount(): number {
+    return this.held?.length ?? 0
+  }
+
+  async close(): Promise<void> {
+    for (const socket of this.seats.keys()) socket.terminate()
+    const closed = once(this.server, 'close')
+    this.server.close()
+    await closed
+  }
+
+  private tellOthers(from: WebSocket, room: string, message: string): void {
+    for (const [socket, seat] of this.seats) {
+      const listens = seat.room === room && socket.readyState === socket.OPEN
+      if (listens && socket !== from) socket.send(message)
     }
   }
 }
 
-export type Peer = {
-  context: BrowserContext
-  page: Page
-  canvas: CanvasHelper
+export type TestRelay = Relay
+
+export async function startRelay(): Promise<TestRelay> {
+  const server = new WebSocketServer({ host: '127.0.0.1', port: 0 })
+  await once(server, 'listening')
+  return new Relay(server)
 }
 
-/** The app URL for a path, on the test transport through the given relay. */
-export function relayURLFor(path: string, relayURL: string): string {
-  return `${path}?test&collabTransport=test&collabRelay=${encodeURIComponent(relayURL)}`
-}
-
-export function shareLinkPath(roomId = ROOM_ID): string {
-  return `/share/${roomId}`
-}
+export const shareLinkPath = (roomId = ROOM_ID): string => `/share/${roomId}`
 
 /**
- * A browser with the app open at `path`: `/` by default, or a share link. A share link shows the
- * room's screen instead of a canvas until the room's document arrives, so only `/` waits for the
- * canvas.
+ * Opens the app as someone named `name` who meets others on the relay. A share link has no canvas
+ * until the room's document has come, so the canvas is waited for only on `/`.
  */
 export async function createPeer(
   browser: Browser,
   name: string,
   relayURL: string,
   { path = '/' }: { path?: string } = {}
-): Promise<Peer> {
+) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } })
   try {
     const page = await context.newPage()
-    await page.goto(relayURLFor(path, relayURL))
-    await page.waitForFunction(() => window.kalka?.test?.collab !== undefined)
-    await page.evaluate((localName) => window.kalka?.test?.collab?.setLocalName(localName), name)
     const canvas = new CanvasHelper(page)
+    const query = new URLSearchParams({ collabTransport: 'test', collabRelay: relayURL })
+    await page.goto(`${path}?test&${query}`)
+    const bridge = await collabBridge(page)
+    await bridge.evaluate((collab, localName) => collab.setLocalName(localName), name)
     if (path === '/') await canvas.waitForInit()
+    // Only what goes wrong from here on is about the room.
     canvas.errors.length = 0
     return { context, page, canvas }
   } catch (error) {
@@ -139,29 +125,37 @@ export async function createPeer(
   }
 }
 
-export function collaborationErrors(peer: Peer): string[] {
-  return peer.canvas.errors.filter((error) => !error.includes('127.0.0.1:7600'))
-}
+export type Peer = Awaited<ReturnType<typeof createPeer>>
 
-/** Joins the room in a tab of its own, as pasting its link does. */
-export async function connect(peer: Peer, roomId = ROOM_ID) {
-  await peer.page.evaluate((id) => {
+/** What tests can ask of the page's rooms, once the app offers it. */
+async function collabBridge(page: Page) {
+  await page.waitForFunction(() => window.kalka?.test?.collab)
+  return page.evaluateHandle(() => {
     const collab = window.kalka?.test?.collab
-    if (!collab) throw new Error('Collaboration bridge unavailable')
-    if (!collab.connect(id)) throw new Error(`Not a room ID: ${id}`)
-  }, roomId)
+    if (!collab) throw new Error('The app does not offer its rooms to tests')
+    return collab
+  })
 }
 
-/** Shares the peer's document into the test room, as Share does. */
-export async function share(peer: Peer, roomId = ROOM_ID) {
-  await peer.page.evaluate((id) => {
-    const collab = window.kalka?.test?.collab
-    if (!collab) throw new Error('Collaboration bridge unavailable')
-    collab.share(id)
-  }, roomId)
+/** Joins a room in a new tab, as opening its link does. */
+export async function connect({ page }: Peer, roomId = ROOM_ID): Promise<void> {
+  const bridge = await collabBridge(page)
+  const joined = await bridge.evaluate((collab, id) => collab.connect(id), roomId)
+  if (!joined) throw new Error(`The app refused the room ${roomId}`)
 }
 
-/** The active tab's room status, from the test bridge. */
-export function roomStatus(peer: Peer) {
-  return peer.page.evaluate(() => window.kalka?.test?.collab?.status() ?? null)
+/** Shares the open document in a room, as the Share button does. */
+export async function share({ page }: Peer, roomId = ROOM_ID): Promise<void> {
+  const bridge = await collabBridge(page)
+  await bridge.evaluate((collab, id) => void collab.share(id), roomId)
 }
+
+/** How the room of the open tab is doing. */
+export async function roomStatus({ page }: Peer) {
+  const bridge = await collabBridge(page)
+  return bridge.evaluate((collab) => collab.status())
+}
+
+/** The page's errors, without those about the local MCP server, which no test runs. */
+export const collaborationErrors = ({ canvas }: Peer): string[] =>
+  canvas.errors.filter((error) => !error.includes('127.0.0.1:7600'))

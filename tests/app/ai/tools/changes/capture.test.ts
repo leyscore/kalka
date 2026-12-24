@@ -1,197 +1,161 @@
 import 'fake-indexeddb/auto'
-import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 
-import type { ToolExecutionOptions } from 'ai'
-import { toRaw } from 'vue'
+import type { UIMessage } from 'ai'
 
-import { FigmaAPI } from '@kalka/core/figma-api'
-
-import { snapshotMessages, restoreMessages } from '@/app/ai/chat/history/messages'
+import { restoreMessages, snapshotMessages } from '@/app/ai/chat/history/messages'
 import { changePreviewSize } from '@/app/ai/chat/preferences'
-import { createAITools, startRun } from '@/app/ai/tools'
+import { startRun } from '@/app/ai/tools'
 import { clipChangedJSX } from '@/app/ai/tools/changes/capture'
 import { clearToolChanges, readToolChange } from '@/app/ai/tools/changes/store'
-import * as figmaFactory from '@/app/automation/bridge/figma-factory'
-import { createEditorStore } from '@/app/editor/session/create'
-import { appPreferences } from '@/app/settings/preferences/store'
 
-type EditorStore = ReturnType<typeof createEditorStore>
+import { openAgentDocument, type AgentDocument } from '#tests/helpers/chat/agent-document'
 
-let store: EditorStore
-let previousPreferences: typeof appPreferences.value
-let factory: ReturnType<typeof spyOn>
+const CARD = { name: 'Card', width: 100, height: 60 }
+
+let document: AgentDocument
 
 beforeEach(() => {
-  previousPreferences = structuredClone(toRaw(appPreferences.value))
-  // No canvas renders here; the structural record is the contract under test.
+  document = openAgentDocument()
+  // Nothing draws here, so a change is recorded without pictures.
   changePreviewSize.value = 'off'
-  store = createEditorStore()
-  factory = spyOn(figmaFactory, 'makeFigmaFromStore').mockImplementation((editor, pageId) => {
-    const api = new FigmaAPI(editor.graph)
-    api.currentPage = api.wrapNode(pageId ?? editor.state.currentPageId)
-    return api
-  })
 })
 
 afterEach(() => {
-  appPreferences.value = previousPreferences
-  factory.mockRestore()
   clearToolChanges()
-  store.dispose()
+  document.close()
 })
 
-function call(toolCallId: string): ToolExecutionOptions<unknown> {
-  return { toolCallId, messages: [], context: undefined }
+const layer = (id: string) => document.store.graph.getNode(id)
+
+function addFrame(props: object = {}, pageId = document.store.state.currentPageId): string {
+  return document.store.graph.createNode('FRAME', pageId, { ...CARD, ...props }).id
 }
 
-async function execute(name: string, input: Record<string, unknown>, toolCallId: string) {
-  const tool = createAITools(store)[name]
-  if (!tool?.execute) throw new Error(`Missing ${name}`)
-  return tool.execute(input, call(toolCallId))
-}
+/** The agent paints a frame; `call` names that call. */
+const paint = (id: string, color: string, call: string) =>
+  document.runTool('set_fill', { id, color }, call)
 
-test('records the layers a call changed with their JSX before and after', async () => {
-  const pageId = store.state.currentPageId
-  const card = store.graph.createNode('FRAME', pageId, { name: 'Card', width: 100, height: 60 })
-  store.graph.createNode('RECTANGLE', pageId, { name: 'Untouched', x: 300 })
+describe('what a call changed', () => {
+  test('is kept as the JSX of its layers before and after, without the others', async () => {
+    const card = addFrame()
+    addFrame({ name: 'Untouched', x: 300 })
 
-  await execute('set_fill', { id: card.id, color: '#ff0000' }, 'fill-call')
+    await paint(card, '#ff0000', 'paint')
 
-  const change = readToolChange('fill-call')
-  expect(change?.nodeIds).toEqual([card.id])
-  expect(change?.jsx.before).toContain('name="Card"')
-  expect(change?.jsx.after).toContain('#FF0000')
-  expect(change?.jsx.before).not.toContain('#FF0000')
-  expect(change?.images).toBeUndefined()
-})
+    const change = readToolChange('paint')
+    expect(change?.nodeIds).toEqual([card])
+    expect(change?.jsx.before).toContain('name="Card"')
+    expect(change?.jsx.before).not.toContain('#FF0000')
+    expect(change?.jsx.after).toContain('#FF0000')
+    expect(change?.images).toBeUndefined()
+  })
 
-test('records a call that changed only another page on that page', async () => {
-  const second = store.graph.addPage('Settings')
-  const card = store.graph.createNode('FRAME', second.id, { name: 'Profile', width: 100 })
+  test('is kept with the page it is on, also when nobody looks at that page', async () => {
+    const settings = document.store.graph.addPage('Settings').id
+    const profile = addFrame({ name: 'Profile' }, settings)
 
-  await execute('set_fill', { id: card.id, color: '#ff0000' }, 'other-page-call')
+    await paint(profile, '#ff0000', 'paint')
 
-  const change = readToolChange('other-page-call')
-  expect(change?.pageId).toBe(second.id)
-  expect(change?.nodeIds).toEqual([card.id])
-  expect(change?.jsx.after).toContain('#FF0000')
-})
+    const { pageId, nodeIds, jsx } = readToolChange('paint') ?? {}
+    expect(pageId).toBe(settings)
+    expect(nodeIds).toEqual([profile])
+    expect(jsx?.after).toContain('#FF0000')
+  })
 
-test('records nothing for calls that leave the page as it was', async () => {
-  const card = store.graph.createNode('FRAME', store.state.currentPageId, { name: 'Card' })
-  await execute('get_node', { id: card.id }, 'read-call')
-  await execute('set_fill', { id: card.id, color: '#123456' }, 'first-fill')
-  await execute('set_fill', { id: card.id, color: '#123456' }, 'same-fill')
+  test('is nothing when it only read, or wrote what was there', async () => {
+    const card = addFrame()
+    await document.runTool('get_node', { id: card }, 'look')
+    await paint(card, '#123456', 'paint')
+    await paint(card, '#123456', 'paint the same')
 
-  expect(readToolChange('read-call')).toBeNull()
-  expect(readToolChange('first-fill')).not.toBeNull()
-  expect(readToolChange('same-fill')).toBeNull()
-})
+    expect(readToolChange('look')).toBeNull()
+    expect(readToolChange('paint')).not.toBeNull()
+    expect(readToolChange('paint the same')).toBeNull()
+  })
 
-test('keeps an undo step per structural call and records removed layers', async () => {
-  const card = store.graph.createNode('FRAME', store.state.currentPageId, { name: 'Card' })
+  test('has no "after" for a layer it deleted, which Undo brings back', async () => {
+    const card = addFrame()
+    await document.runTool('delete_node', { id: card }, 'delete')
 
-  await execute('delete_node', { id: card.id }, 'delete-call')
+    expect(readToolChange('delete')).toMatchObject({ nodeIds: [card], jsx: { after: '' } })
+    document.store.undo.undo()
+    expect(layer(card)?.name).toBe('Card')
+  })
 
-  const change = readToolChange('delete-call')
-  expect(change?.nodeIds).toEqual([card.id])
-  expect(change?.jsx.after).toBe('')
-  store.undo.undo()
-  expect(store.graph.getNode(card.id)?.name).toBe('Card')
-})
-
-test('diff_changes compares the run page with its state before the run first edited it', async () => {
-  const pageId = store.state.currentPageId
-  const card = store.graph.createNode('FRAME', pageId, { name: 'Card', width: 100, height: 60 })
-  startRun(store, 10)
-
-  await execute('set_fill', { id: card.id, color: '#ff0000' }, 'first')
-  await execute('node_resize', { id: card.id, width: 240, height: 60 }, 'second')
-  const result = (await execute('diff_changes', {}, 'check')) as { diff: string | null }
-
-  // Both calls show up against the state before the first one.
-  expect(result.diff).toBe(`@@ /Page 1/Card #${card.id}\n-w={100}\n+w={240}\n+bg="#FF0000"`)
-})
-
-test('saves recorded changes with the conversation and restores them', async () => {
-  const card = store.graph.createNode('FRAME', store.state.currentPageId, { name: 'Card' })
-  await execute('set_fill', { id: card.id, color: '#00ff00' }, 'saved-call')
-  const recorded = readToolChange('saved-call')
-
-  const rows = snapshotMessages([
-    {
-      id: 'assistant',
+  test('is saved with the conversation and there again when it is reopened', async () => {
+    const card = addFrame()
+    const input = { id: card, color: '#00ff00' }
+    await document.runTool('set_fill', input, 'paint')
+    const recorded = readToolChange('paint')
+    const call = { type: 'tool-set_fill', toolCallId: 'paint', input } as const
+    const reply: UIMessage = {
+      id: 'reply',
       role: 'assistant',
-      parts: [
-        {
-          type: 'tool-set_fill',
-          toolCallId: 'saved-call',
-          state: 'output-available',
-          input: { id: card.id, color: '#00ff00' },
-          output: { id: card.id }
-        }
-      ]
+      parts: [{ ...call, state: 'output-available', output: { id: card } }]
     }
-  ])
-  clearToolChanges()
-  expect(readToolChange('saved-call')).toBeNull()
 
-  restoreMessages(rows)
-  expect(readToolChange('saved-call')).toEqual(recorded)
+    const saved = snapshotMessages([reply])
+    clearToolChanges()
+    expect(readToolChange('paint')).toBeNull()
+    restoreMessages(saved)
+
+    expect(recorded).not.toBeNull()
+    expect(readToolChange('paint')).toEqual(recorded)
+  })
 })
 
-test('concurrent calls in one step each undo only their own edit', async () => {
-  const pageId = store.state.currentPageId
-  const left = store.graph.createNode('FRAME', pageId, { name: 'Left', width: 100, height: 60 })
-  const right = store.graph.createNode('FRAME', pageId, { name: 'Right', width: 100, height: 60 })
-  const tools = createAITools(store)
-  const resize = (id: string, width: number, toolCallId: string) =>
-    tools.node_resize?.execute?.({ id, width, height: 60 }, call(toolCallId))
+test('diff_changes tells all the reply did to the page so far', async () => {
+  const card = addFrame()
+  startRun(document.store, 10)
+  await paint(card, '#ff0000', 'paint')
+  await document.runTool('node_resize', { id: card, width: 240, height: CARD.height }, 'widen')
 
-  await Promise.all([resize(left.id, 200, 'left'), resize(right.id, 300, 'right')])
-  expect(store.graph.getNode(left.id)?.width).toBe(200)
-  expect(store.graph.getNode(right.id)?.width).toBe(300)
-
-  store.undo.undo()
-  expect(store.graph.getNode(right.id)?.width).toBe(100)
-  expect(store.graph.getNode(left.id)?.width).toBe(200)
-  store.undo.undo()
-  expect(store.graph.getNode(left.id)?.width).toBe(100)
-
-  // Overlapping page snapshots would make redoing the first call bring back the second too.
-  store.undo.redo()
-  expect(store.graph.getNode(left.id)?.width).toBe(200)
-  expect(store.graph.getNode(right.id)?.width).toBe(100)
+  expect(await document.runTool('diff_changes', {})).toMatchObject({
+    diff: [`@@ /Page 1/Card #${card}`, '-w={100}', '+w={240}', '+bg="#FF0000"'].join('\n')
+  })
 })
 
-test('long sources keep the changed region instead of their beginning', () => {
-  const head = Array.from({ length: 3000 }, (_, index) => `<Rectangle name="R${index}" />`).join(
-    '\n'
-  )
-  const [before, after] = clipChangedJSX(`${head}\n<Text>Old</Text>`, `${head}\n<Text>New</Text>`)
+test('calls made together are undone and redone one by one', async () => {
+  const left = addFrame({ name: 'Left' })
+  const right = addFrame({ name: 'Right' })
+  const widths = () => [layer(left)?.width, layer(right)?.width]
+  const widen = (id: string, width: number) =>
+    document.runTool('node_resize', { id, width, height: CARD.height }, `widen ${id}`)
+
+  await Promise.all([widen(left, 200), widen(right, 300)])
+  expect(widths()).toEqual([200, 300])
+
+  const { undo } = document.store
+  undo.undo()
+  expect(widths()).toEqual([200, 100])
+  undo.undo()
+  expect(widths()).toEqual([100, 100])
+  // Had each kept the whole page, redoing the first would bring the second back with it.
+  undo.redo()
+  expect(widths()).toEqual([200, 100])
+})
+
+test('sources too long to keep whole keep what differs', () => {
+  const rows = Array.from({ length: 3000 }, (_, row) => `<Rectangle name="R${row}" />\n`).join('')
+  const [before, after] = clipChangedJSX(`${rows}<Text>Old</Text>`, `${rows}<Text>New</Text>`)
+
+  expect(before).toStartWith('…\n')
   expect(before).toContain('<Text>Old</Text>')
   expect(after).toContain('<Text>New</Text>')
-  expect(before.startsWith('…\n')).toBe(true)
-  expect(before.length).toBeLessThan(head.length)
+  expect(before.length).toBeLessThan(rows.length)
   expect(clipChangedJSX('<A />', '<B />')).toEqual(['<A />', '<B />'])
 })
 
-test('inspecting and writing HTML defers CanvasKit until a tool needs it', async () => {
+test('CanvasKit loads only for a tool that computes with it, not for HTML', async () => {
+  const { store, runTool } = document
   const load = spyOn(store, 'loadCanvasKit')
-  try {
-    await execute('get_selection', {}, 'selection')
-    await execute(
-      'write_html',
-      { html: '<div style="width:100px;height:80px">Card</div>' },
-      'write'
-    )
-    const [card] = store.graph.getChildren(store.state.currentPageId)
-    expect(card).toBeDefined()
-    await execute('get_html', { id: card.id }, 'html')
-    expect(load).not.toHaveBeenCalled()
-    await execute('group_nodes', { ids: [card.id, 'missing'] }, 'group')
-    expect(load).toHaveBeenCalledTimes(1)
-  } finally {
-    load.mockRestore()
-  }
+  await runTool('get_selection', {})
+  await runTool('write_html', { html: '<div style="width:100px;height:80px">Card</div>' })
+  const [card] = store.graph.getChildren(store.state.currentPageId)
+  await runTool('get_html', { id: card.id })
+  expect(load).not.toHaveBeenCalled()
+
+  await runTool('group_nodes', { ids: [card.id, 'missing'] })
+  expect(load).toHaveBeenCalledTimes(1)
 })

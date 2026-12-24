@@ -79,12 +79,10 @@ describe('pattern source', () => {
     const page = graph.getPages()[0].id
     const dot = graph.createNode('ELLIPSE', page, { width: 10, height: 10 })
     const filled = graph.createNode('RECTANGLE', page, { width: 100, height: 100 })
-    dot.source.id = 'file:dot'
+    graph.setNodeFieldsRaw(dot.id, { source: { ...dot.source, id: 'file:dot' } })
 
     expect(patternSource(graph, filled, patternFill({ sourceNodeId: dot.id }))?.id).toBe(dot.id)
-    expect(patternSource(graph, filled, patternFill({ sourceNodeId: 'file:dot' }))?.id).toBe(
-      dot.id
-    )
+    expect(patternSource(graph, filled, patternFill({ sourceNodeId: 'file:dot' }))?.id).toBe(dot.id)
     expect(patternSource(graph, filled, patternFill({ sourceNodeId: filled.id }))).toBeNull()
     expect(patternSource(graph, filled, patternFill({ sourceNodeId: 'missing' }))).toBeNull()
   })

@@ -1,19 +1,20 @@
 import type { Locator, Page } from '@playwright/test'
 
-export function propertySection(page: Page, name: string): Locator {
-  return page.getByRole('region', { name, exact: true })
-}
+/** A section of the properties panel, by its title. */
+export const propertySection = (page: Page, name: string): Locator =>
+  page.getByRole('region', { name, exact: true })
 
-export function propertyField(page: Page, property: string): Locator {
-  return page.locator(`[data-property=${JSON.stringify(property)}]`)
-}
+const labelled = (property: string) => `[data-property=${JSON.stringify(property)}]`
 
-export function propertyItems(page: Page, property: string): Locator {
-  return page.locator(`[data-property=${JSON.stringify(property)}][data-index]`)
-}
+export const propertyField = (page: Page, property: string): Locator =>
+  page.locator(labelled(property))
 
-export function propertyItem(page: Page, property: string, index = 0): Locator {
-  return page.locator(
-    `[data-property=${JSON.stringify(property)}][data-index=${JSON.stringify(String(index))}]`
-  )
+/** The rows of a property that is a list, such as fills. */
+export const propertyItems = (page: Page, property: string): Locator =>
+  page.locator(`${labelled(property)}[data-index]`)
+
+/** Shows a section that waits in the menu beside the layer's name until the layer uses it. */
+export async function openLayerSection(page: Page, id: string): Promise<void> {
+  await page.getByTestId('layer-more').click()
+  await page.getByTestId(`open-section-${id}`).click()
 }

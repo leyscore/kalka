@@ -10,32 +10,35 @@ import Matrix, { type Mat3 } from '@kalka/scene-graph/matrix'
 import { figmaRotation } from '#core/geometry/figma'
 
 /**
- * A node's transform into its container's space, which Figma's plugin API reports as
- * `relativeTransform` and reads `x`, `y`, and `rotation` from. Groups and booleans set no space of
- * their own, so the container is the nearest ancestor that is neither.
+ * Where a layer is, for scripts: from its own axes to those of the first frame or page around it.
+ * Groups and booleans in between do not count.
  */
-export function containerTransform(node: SceneNode, scene: SceneGraph): Mat3 {
-  return Matrix.multiply(getParentToContainerMatrix(node, scene), getNodeLocalMatrix(node))
-}
+export const containerTransform = (node: SceneNode, scene: SceneGraph): Mat3 =>
+  Matrix.multiply(getParentToContainerMatrix(node, scene), getNodeLocalMatrix(node))
 
-/** Places a node so its transform into its container's space is `matrix`; scale and skew drop. */
+/**
+ * The reverse of `containerTransform`: moves a layer there. A layer can turn and flip only, so any
+ * scale or skew is lost.
+ */
 export function setContainerTransform(scene: SceneGraph, node: SceneNode, matrix: Mat3): void {
-  const toParent = Matrix.invert(getParentToContainerMatrix(node, scene)) ?? Matrix.identity()
-  const local = localTransformFromWorld(node, Matrix.multiply(toParent, matrix), Matrix.identity())
-  if (local) scene.updateNode(node.id, local)
+  const { invert, identity, multiply } = Matrix
+  const intoParent = invert(getParentToContainerMatrix(node, scene)) ?? identity()
+  const place = localTransformFromWorld(node, multiply(intoParent, matrix), identity())
+  if (place) scene.updateNode(node.id, place)
 }
 
 /**
- * `matrix` turned to Figma's rotation `degrees` about its origin, the node's top-left corner, as
- * Figma's plugin API turns a node; its flip and position stay.
+ * Gives a transform the rotation `degrees`, counted as Figma counts it. The top-left corner does
+ * not move, and a flipped layer stays flipped.
  */
 export function withFigmaRotation(matrix: Mat3, degrees: number): Mat3 {
-  const turn = Matrix.rotated(((figmaRotation(matrix) - degrees) * Math.PI) / 180)
-  const linear = Matrix.multiply(turn, [matrix[0], matrix[1], 0, matrix[3], matrix[4], 0, 0, 0, 1])
-  return [linear[0], linear[1], matrix[2], linear[3], linear[4], matrix[5], 0, 0, 1]
+  const [a, b, x, c, d, y] = matrix
+  const { multiply, rotated } = Matrix
+  const turn = rotated(((figmaRotation(matrix) - degrees) * Math.PI) / 180)
+  return withOrigin(multiply(turn, [a, b, 0, c, d, 0, 0, 0, 1]), x, y)
 }
 
-/** `matrix` moved so its origin is at `x`, `y`. */
-export function withOrigin(matrix: Mat3, x: number, y: number): Mat3 {
-  return [matrix[0], matrix[1], x, matrix[3], matrix[4], y, 0, 0, 1]
+/** The same transform with the corner at another point. */
+export function withOrigin([a, b, , c, d]: Mat3, x: number, y: number): Mat3 {
+  return [a, b, x, c, d, y, 0, 0, 1]
 }

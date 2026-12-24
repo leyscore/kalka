@@ -1,129 +1,66 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { shadow, solid, usePanel } from '#tests/helpers/panel'
 import { propertySection } from '#tests/helpers/properties'
 
-let page: Page
-let canvas: CanvasHelper
-let firstId = ''
-let secondId = ''
+/** Two rectangles, each following a fill style and an effect style the document lacks. */
+let pair: string[] = []
 
-async function chooseBlend(sectionName: string, option: string) {
-  const section = propertySection(page, sectionName)
-  await section.getByRole('combobox', { name: 'Blend mode' }).click()
-  await page.getByRole('option', { name: option, exact: true }).click()
-  await canvas.waitForRender()
-}
-
-async function nodeState(id: string) {
-  return page.evaluate((nodeId) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const node = store.graph.getNode(nodeId)
-    return node
-      ? {
-          fillBlend: node.fills[0]?.blendMode ?? 'NORMAL',
-          effectBlend: node.effects[0]?.blendMode ?? 'NORMAL',
-          fillStyleId: node.fillStyleId,
-          effectStyleId: node.effectStyleId
-        }
-      : null
-  }, id)
-}
-
-test.describe.configure({ mode: 'serial' })
-
-test.beforeAll(async ({ browser }) => {
-  page = await browser.newPage()
-  await page.goto('/')
-  canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  ;[firstId, secondId] = await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const props = {
-      fills: [
-        {
-          type: 'SOLID' as const,
-          color: { r: 0.85, g: 0.2, b: 0.15, a: 1 },
-          opacity: 1,
-          visible: true,
-          blendMode: 'NORMAL' as const
-        }
-      ],
-      effects: [
-        {
-          type: 'DROP_SHADOW' as const,
-          color: { r: 0, g: 0, b: 0, a: 0.25 },
-          offset: { x: 0, y: 4 },
-          radius: 8,
-          spread: 0,
-          visible: true,
-          blendMode: 'NORMAL' as const
-        }
-      ],
-      fillStyleId: '1:10',
-      effectStyleId: '1:11',
+const bench = usePanel('/', async (opened) => {
+  pair = await opened.sketch(
+    ...[160, 360].map((x) => ({
+      type: 'RECTANGLE' as const,
+      x,
+      y: 160,
       width: 160,
-      height: 100
-    }
-    const first = store.graph.createNode('RECTANGLE', store.state.currentPageId, {
-      ...structuredClone(props),
-      name: 'Blend first',
-      x: 160,
-      y: 160
-    })
-    const second = store.graph.createNode('RECTANGLE', store.state.currentPageId, {
-      ...structuredClone(props),
-      name: 'Blend second',
-      x: 360,
-      y: 160
-    })
-    store.select([first.id])
-    return [first.id, second.id]
-  })
-  await canvas.waitForRender()
+      height: 100,
+      fills: [{ ...solid(0.85, 0.2, 0.15), blendMode: 'NORMAL' as const }],
+      fillStyleId: '1:10',
+      effects: [shadow({ radius: 8, blendMode: 'NORMAL' })],
+      effectStyleId: '1:11'
+    }))
+  )
+  await opened.select(pair[0])
 })
 
-test.afterAll(async () => {
-  await page.close()
-})
+const section = (name: string) => propertySection(bench().page, name)
+const blend = (name: string, mode: string) =>
+  bench().choose(section(name).getByRole('combobox', { name: 'Blend mode' }), mode)
+/** A fill keeps its blend mode in its picker, until it has one of its own. */
+async function blendFill(mode: string) {
+  const { page } = bench()
+  await section('Fill').getByTestId('fill-picker-swatch').click()
+  await bench().choose(page.getByTestId('fill-picker-blend-mode'), mode)
+  await page.keyboard.press('Escape')
+}
+const fillBlends = async (ids = pair) =>
+  (await bench().readAll(ids, 'fills')).map(({ fills }) => fills[0].blendMode)
 
 test('edits fill and effect blend modes after detaching their styles, with undo', async () => {
+  const { canvas, page } = bench()
+  const [first] = pair
   // An applied style stands in for its paints, as in Figma: detaching it shows them to edit.
   await page.getByTestId('fill-style-detach').click()
-  expect(await nodeState(firstId)).toMatchObject({ fillStyleId: null })
-  await chooseBlend('Fill', 'Multiply')
-  expect(await nodeState(firstId)).toMatchObject({ fillBlend: 'MULTIPLY', fillStyleId: null })
-  await canvas.pressKey('Meta+z')
-  await canvas.waitForRender()
-  expect(await nodeState(firstId)).toMatchObject({ fillBlend: 'NORMAL', fillStyleId: null })
+  expect(await bench().read(first, 'fillStyleId')).toEqual({ fillStyleId: null })
+  await blendFill('Multiply')
+  expect(await fillBlends([first])).toEqual(['MULTIPLY'])
+  await canvas.undo()
+  expect(await fillBlends([first])).toEqual(['NORMAL'])
+  expect(await bench().read(first, 'fillStyleId')).toEqual({ fillStyleId: null })
 
-  const effects = propertySection(page, 'Effects')
   await page.getByTestId('effect-style-detach').click()
-  await effects.getByRole('button', { name: 'Expand effect settings' }).click()
-  await chooseBlend('Effects', 'Screen')
-  expect(await nodeState(firstId)).toMatchObject({ effectBlend: 'SCREEN', effectStyleId: null })
-  await expect(effects).toHaveScreenshot('effect-blend-mode.png')
+  await section('Effects').getByRole('button', { name: 'Expand effect settings' }).click()
+  await blend('Effects', 'Screen')
+  const { effects, effectStyleId } = await bench().read(first, 'effects', 'effectStyleId')
+  expect([effects[0].blendMode, effectStyleId]).toEqual(['SCREEN', null])
+  await expect(section('Effects')).toHaveScreenshot('effect-blend-mode.png')
 })
 
 test('batches fill blend modes across a compatible selection', async () => {
-  await page.evaluate(
-    ([first, second]) => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-      store.updateNode(second, { fillStyleId: null })
-      store.select([first, second])
-    },
-    [firstId, secondId]
-  )
-  await canvas.waitForRender()
-  await chooseBlend('Fill', 'Overlay')
-  expect(await nodeState(firstId)).toMatchObject({ fillBlend: 'OVERLAY' })
-  expect(await nodeState(secondId)).toMatchObject({ fillBlend: 'OVERLAY' })
-
-  await canvas.pressKey('Meta+z')
-  await canvas.waitForRender()
-  expect(await nodeState(firstId)).toMatchObject({ fillBlend: 'NORMAL' })
-  expect(await nodeState(secondId)).toMatchObject({ fillBlend: 'NORMAL' })
+  await bench().set(pair[1], { fillStyleId: null })
+  await bench().select(...pair)
+  await blendFill('Overlay')
+  expect(await fillBlends()).toEqual(['OVERLAY', 'OVERLAY'])
+  await bench().canvas.undo()
+  expect(await fillBlends()).toEqual(['NORMAL', 'NORMAL'])
 })

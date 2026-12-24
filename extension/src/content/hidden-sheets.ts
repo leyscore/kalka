@@ -38,10 +38,11 @@ export function sheetFaces(css: string, base: string): SheetFace[] {
   return faces
 }
 
-/** Stylesheets longer than this are not read again: font rules live in short ones. */
+/** Stylesheets longer than this are not read again. */
 const MAX_SHEET_BYTES = 3_000_000
 
-const read = new Map<string, SheetFace[]>()
+/** What each stylesheet says, by address; null for one nothing could read. */
+const read = new Map<string, string | null>()
 
 function hides(sheet: CSSStyleSheet): boolean {
   try {
@@ -85,12 +86,18 @@ export async function readHiddenSheets(readFiles?: ReadFiles): Promise<void> {
     for (const [href, css] of Object.entries(again)) texts.set(href, css)
   }
   for (const href of hidden) {
-    const css = texts.get(href) ?? ''
-    read.set(href, css.length <= MAX_SHEET_BYTES ? sheetFaces(css, href) : [])
+    const css = texts.get(href)
+    read.set(href, css !== undefined && css.length <= MAX_SHEET_BYTES ? css : null)
   }
+}
+
+/** The text of a stylesheet that hides its rules, once `readHiddenSheets` read it. */
+export function hiddenText(href: string | null): string | null {
+  return href ? (read.get(href) ?? null) : null
 }
 
 /** The font rules of a stylesheet that hides them, once `readHiddenSheets` read it. */
 export function hiddenFaces(href: string | null): SheetFace[] {
-  return href ? (read.get(href) ?? []) : []
+  const css = hiddenText(href)
+  return href && css ? sheetFaces(css, href) : []
 }

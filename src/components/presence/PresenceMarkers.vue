@@ -3,33 +3,39 @@ import { computed } from 'vue'
 
 import { colorToCSS } from '@kalka/scene-graph/color'
 
-import type { PagePresenceEntry } from '@/app/presence/registry'
+import type { Figure } from '@/app/presence/room'
 import Tip from '@/components/ui/overlay/Tip.vue'
-import { pageMarkers } from '@/theme/collaboration/page-markers'
+import { slotClasses } from '@/components/ui/styles'
+import { presenceMarkers } from '@/theme/collaboration/presence'
 
-/** How many people and agents a row shows before summarizing the rest as "+N". */
-const MAX_MARKERS = 3
+/** Who works on a page, small enough for its row; the tooltip names everyone. */
+const { entries } = defineProps<{ entries: Figure[] }>()
 
-const { entries } = defineProps<{ entries: PagePresenceEntry[] }>()
+/** A row has room for this many before "+N". */
+const ROOM_FOR = 3
 
-const ui = pageMarkers()
-const shown = computed(() => entries.slice(0, MAX_MARKERS))
-const hidden = computed(() => entries.length - shown.value.length)
-const names = computed(() => entries.map((entry) => entry.name).join(', '))
+const classes = slotClasses(presenceMarkers())
+const everyone = computed(() => entries.map(({ name }) => name).join(', '))
 </script>
 
 <template>
-  <Tip v-if="entries.length > 0" :label="names">
-    <span data-test-id="presence-markers" :aria-label="names" role="img" :class="ui.root()">
-      <template v-for="entry in shown" :key="entry.id">
-        <icon-hugeicons-sparkle
-          v-if="entry.kind === 'agent'"
-          :class="ui.agent()"
-          :style="{ color: colorToCSS(entry.color) }"
+  <Tip v-if="entries.length > 0" :label="everyone">
+    <span role="img" :aria-label="everyone" data-test-id="presence-markers" :class="classes.root">
+      <template v-for="{ id, kind, color } in entries.slice(0, ROOM_FOR)" :key="id">
+        <span
+          v-if="kind === 'person'"
+          :class="classes.person"
+          :style="{ background: colorToCSS(color) }"
         />
-        <span v-else :class="ui.person()" :style="{ background: colorToCSS(entry.color) }" />
+        <icon-hugeicons-sparkle
+          v-else
+          :class="classes.agent"
+          :style="{ color: colorToCSS(color) }"
+        />
       </template>
-      <span v-if="hidden > 0" :class="ui.overflow()">+{{ hidden }}</span>
+      <span v-if="entries.length > ROOM_FOR" :class="classes.rest">
+        +{{ entries.length - ROOM_FOR }}
+      </span>
     </span>
   </Tip>
 </template>

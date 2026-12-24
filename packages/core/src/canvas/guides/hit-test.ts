@@ -1,45 +1,35 @@
+import { minBy } from 'es-toolkit/array'
+
 import type { SceneGraph } from '@kalka/scene-graph'
 import { guideOwnersOnPage, type CanvasGuide } from '@kalka/scene-graph/guides'
+import type { Vector } from '@kalka/scene-graph/primitives'
 
 import { distanceToGuideSegment, getGuideScreenSegment, type GuideViewport } from './geometry'
+import type { GuideSelection } from './types'
 
-export interface GuideHit {
-  ownerId: string
-  guideId: string
-  axis: CanvasGuide['axis']
-  position: number
+export interface GuideHit extends GuideSelection, Pick<CanvasGuide, 'axis' | 'position'> {
+  /** How far the point was from the guide, in screen pixels. */
   distance: number
 }
 
+const REACH = 5
+
+/** The guide of a page nearest to a point on screen, if one is close enough to grab. */
 export function hitTestGuides(
   graph: SceneGraph,
-  pageId: string,
-  viewport: GuideViewport,
-  x: number,
-  y: number,
-  tolerance = 5
+  view: GuideViewport & { pageId: string },
+  { x, y }: Vector
 ): GuideHit | null {
-  const page = graph.getNode(pageId)
-  if (!page) return null
-  let closest: GuideHit | null = null
-
-  for (const owner of guideOwnersOnPage(graph, page.id)) {
-    for (const guide of owner.guides) {
-      const distance = distanceToGuideSegment(
-        x,
-        y,
-        getGuideScreenSegment(graph, owner, guide, viewport)
-      )
-      if (distance <= tolerance && (!closest || distance < closest.distance)) {
-        closest = {
-          ownerId: owner.id,
-          guideId: guide.id,
-          axis: guide.axis,
-          position: guide.position,
-          distance
-        }
-      }
-    }
-  }
-  return closest
+  const { pageId } = view
+  if (!graph.hasNode(pageId)) return null
+  const near = guideOwnersOnPage(graph, pageId).flatMap((owner) =>
+    owner.guides.flatMap((guide): GuideHit[] => {
+      const line = getGuideScreenSegment(graph, owner, guide, view)
+      const distance = distanceToGuideSegment(x, y, line)
+      if (!(distance <= REACH)) return []
+      const { id: guideId, axis, position } = guide
+      return [{ ownerId: owner.id, guideId, axis, position, distance }]
+    })
+  )
+  return minBy(near, ({ distance }) => distance) ?? null
 }

@@ -1,100 +1,71 @@
 import * as v from 'valibot'
 
-import { transformVectorNetwork } from '@kalka/scene-graph'
-import type { VectorNetwork } from '@kalka/scene-graph'
+import { transformVectorNetwork, type VectorNetwork } from '@kalka/scene-graph'
 import { parseColor } from '@kalka/scene-graph/color'
 import { parseSVGPath } from '@kalka/scene-graph/parse-path'
 
-import { toolNumber, positionInputs } from '#core/tools/input'
-import { defineTool, nodeSummary } from '#core/tools/schema'
+import { number, positionInputs, text } from '#core/tools/input'
+import { nodeSummary, type ToolFailure } from '#core/tools/layers'
+import { solidPaint } from '#core/tools/paint'
+import { defineTool, RUN } from '#core/tools/schema'
 import { parseVectorNetworkJSON } from '#core/tools/vector/network'
-import { computeAccurateBounds } from '#core/vector/curve-math'
+import { computeAccurateBounds } from '#core/vector/segment'
 
-interface ParsedVectorPath {
+interface Outline {
   network: VectorNetwork
-  size: { width: number; height: number } | null
+  /** The size the outline gives its layer; a network given as JSON leaves the layer's own. */
+  size?: { width: number; height: number }
 }
 
-type VectorPathResult = ParsedVectorPath | { error: string }
-
-function parseSVGVectorPath(path: string): VectorPathResult {
-  const network = parseSVGPath(path)
-  if (network.segments.length === 0) {
+/** SVG path data as an outline starting at the layer's corner, wherever the path was drawn. */
+function outlineFromSVG(data: string): Outline | ToolFailure {
+  const drawn = parseSVGPath(data)
+  if (drawn.segments.length === 0)
     return { error: 'SVG path data must contain at least one drawable segment' }
-  }
-
-  const bounds = computeAccurateBounds(network)
-  return {
-    network: transformVectorNetwork([1, 0, -bounds.x, 0, 1, -bounds.y, 0, 0, 1], network),
-    size: { width: bounds.width, height: bounds.height }
-  }
+  const { x, y, ...size } = computeAccurateBounds(drawn)
+  return { network: transformVectorNetwork([1, 0, -x, 0, 1, -y, 0, 0, 1], drawn), size }
 }
 
-function parseVectorPath(path: string): VectorPathResult {
-  const trimmed = path.trim()
-  if (/^[Mm]/.test(trimmed)) return parseSVGVectorPath(trimmed)
-  const parsed = parseVectorNetworkJSON(trimmed)
-  return 'error' in parsed ? parsed : { network: parsed.network, size: null }
+/** Path data always opens with a move; anything else is taken for a VectorNetwork. */
+function readOutline(path: string): Outline | ToolFailure {
+  const data = path.trim()
+  return /^m/i.test(data) ? outlineFromSVG(data) : parseVectorNetworkJSON(data)
 }
 
 export const createVector = defineTool({
   name: 'create_vector',
-
-  description: 'Create a vector node from SVG path data or a VectorNetwork.',
-  execution: { kind: 'sync', mutation: 'document' },
+  description: 'Draw any outline as a vector layer, from SVG path data.',
+  execution: RUN.edit,
   input: v.strictObject({
     ...positionInputs,
-    name: v.optional(v.pipe(v.string(), v.description('Node name'))),
+    name: v.optional(text('Name to show in the layers panel')),
     path: v.optional(
-      v.pipe(
-        v.string(),
-        v.description(
-          'SVG path data (preferred, e.g. "M0 0 L100 0 L50 80 Z") or VectorNetwork JSON, e.g. {"vertices":[{"x":0,"y":0},{"x":10,"y":0}],"segments":[{"start":0,"end":1}],"regions":[]}'
-        )
+      text(
+        'The outline: SVG path data such as "M0 0 L100 0 L50 80 Z", or a VectorNetwork as JSON, such as ' +
+          '{"vertices":[{"x":0,"y":0},{"x":10,"y":0}],"segments":[{"start":0,"end":1}],"regions":[]}'
       )
     ),
-    fill: v.optional(v.pipe(v.string(), v.description('Fill color (hex)'))),
-    stroke: v.optional(v.pipe(v.string(), v.description('Stroke color (hex)'))),
-    stroke_weight: v.optional(toolNumber(v.pipe(v.number(), v.description('Stroke weight')))),
-    parent_id: v.optional(v.pipe(v.string(), v.description('Parent node ID')))
+    parent_id: v.optional(text('ID of the layer to put it in (default: the page)')),
+    fill: v.optional(text('Color inside the outline, as hex')),
+    stroke: v.optional(text('Color of the outline, as hex')),
+    stroke_weight: v.optional(number('Thickness of the outline in px (default: 1)'))
   }),
-  execute: (figma, args) => {
-    let parsedPath: ParsedVectorPath | null = null
-    if (args.path !== undefined) {
-      const parsed = parseVectorPath(args.path)
-      if ('error' in parsed) return parsed
-      parsedPath = parsed
-    }
+  execute(figma, { x, y, name, path, fill, stroke, stroke_weight: weight = 1, parent_id }) {
+    const outline = path === undefined ? undefined : readOutline(path)
+    if (outline && 'error' in outline) return outline
 
-    const node = figma.createVector()
-    node.x = args.x
-    node.y = args.y
-    if (args.name) node.name = args.name
-    if (parsedPath) {
-      figma.graph.updateNode(node.id, { vectorNetwork: parsedPath.network })
-      if (parsedPath.size) node.resize(parsedPath.size.width, parsedPath.size.height)
+    const vector = Object.assign(figma.createVector(), { x, y })
+    if (name) vector.name = name
+    if (outline) {
+      figma.graph.updateNode(vector.id, { vectorNetwork: outline.network })
+      if (outline.size) vector.resize(outline.size.width, outline.size.height)
     }
-    if (args.fill) {
-      node.fills = [{ type: 'SOLID', color: parseColor(args.fill), opacity: 1, visible: true }]
+    if (fill) vector.fills = [solidPaint(parseColor(fill))]
+    if (stroke) {
+      const paint = solidPaint(parseColor(stroke))
+      figma.graph.updateNode(vector.id, { strokes: [{ ...paint, weight, align: 'CENTER' }] })
     }
-    if (args.stroke) {
-      figma.graph.updateNode(node.id, {
-        strokes: [
-          {
-            type: 'SOLID',
-            color: parseColor(args.stroke),
-            weight: args.stroke_weight ?? 1,
-            opacity: 1,
-            visible: true,
-            align: 'CENTER'
-          }
-        ]
-      })
-    }
-    if (args.parent_id) {
-      const parent = figma.getNodeById(args.parent_id)
-      if (parent) parent.appendChild(node)
-    }
-    return nodeSummary(node)
+    if (parent_id) figma.getNodeById(parent_id)?.appendChild(vector)
+    return nodeSummary(vector)
   }
 })

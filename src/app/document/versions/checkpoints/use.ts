@@ -12,13 +12,10 @@ import { createEditorStore } from '@/app/editor/session/create'
 import { closeTab, createTab, getTabForStore, switchTab } from '@/app/tabs'
 
 import { CheckpointInterruptedError, writeVersion } from './between-frames'
-import {
-  listCheckpoints,
-  readCheckpoint,
-  writeCheckpoint,
-  type CheckpointKind,
-  type CheckpointMeta
-} from './store'
+import { holdsEdits } from './edits'
+import { readCheckpointGraph } from './read'
+import { listCheckpoints, writeCheckpoint, type CheckpointKind, type CheckpointMeta } from './store'
+import { pagesInFile, rememberUnread, unreadIn } from './unread-pages'
 
 /**
  * Version history for a document Git does not keep, as Figma keeps one for every file: while it
@@ -56,12 +53,6 @@ function previewEntry(store: EditorStore): VersionPreview | undefined {
 /** Bumped whenever a version is kept, so open version lists read their document's again. */
 const written = ref(0)
 
-const timeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-
-export function checkpointTime(checkpoint: Pick<CheckpointMeta, 'createdAt'>): string {
-  return timeFormat.format(checkpoint.createdAt)
-}
-
 /**
  * Whether a document keeps versions on this device: not a server file, whose versions the server
  * keeps, not a preview of a version, and not one this person may only view.
@@ -71,12 +62,15 @@ export function keepsCheckpoints(store: EditorStore): boolean {
   return (!roomId || !isServerRoom(roomId)) && !previewEntry(store) && !store.state.viewOnly
 }
 
-/** Keeps the document as it is now. */
+/** Adds the current state to the version history, under `label` if one is given. */
 export async function captureCheckpoint(
   store: EditorStore,
   kind: CheckpointKind,
   label: string | null = null
 ): Promise<CheckpointMeta> {
+  const { graph } = store
+  // Taken before the writing, so that a page opened meanwhile counts as opened.
+  const unread = pagesInFile(graph)
   const bytes = await writeVersion(store, kind === 'auto')
   const meta: CheckpointMeta = {
     id: randomHex(16),
@@ -88,16 +82,9 @@ export async function captureCheckpoint(
     byteLength: bytes.byteLength
   }
   await writeCheckpoint(meta, bytes)
+  rememberUnread(graph, meta.id, unread)
   written.value++
   return meta
-}
-
-/** A version kept on this device, read as a document. */
-export async function readCheckpointGraph(checkpoint: CheckpointMeta) {
-  const bytes = await readCheckpoint(checkpoint.id)
-  if (!bytes) throw new Error('This version is no longer on this device.')
-  const { readKalkaArchive } = await import('@kalka/core/io/formats/kalka')
-  return readKalkaArchive(bytes)
 }
 
 /**
@@ -111,7 +98,7 @@ export async function restoreCheckpoint(
 ): Promise<void> {
   const incoming = await readCheckpointGraph(checkpoint)
   await captureCheckpoint(store, 'restore', before)
-  replaceDocumentContent(store.graph, incoming)
+  replaceDocumentContent(store.graph, incoming, unreadIn(store.graph, checkpoint.id))
   store.refreshVariables({ variables: store.graph.variables.keys() })
   const pages = store.graph.getPages()
   const first = pages.at(0)
@@ -246,8 +233,7 @@ export function useAutoCheckpoints(store: EditorStore): void {
   const stopEdits = watch(
     () => store.state.sceneVersion,
     () => {
-      // Opening, switching pages and saving move the scene too; only an edit leaves it unsaved.
-      if (!store.hasUnsavedChanges()) return
+      if (!holdsEdits(store)) return
       edited = true
       idle.start()
     }

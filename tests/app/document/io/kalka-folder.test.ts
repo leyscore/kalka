@@ -10,6 +10,7 @@ import { SceneGraph } from '@kalka/scene-graph'
 import {
   finishInterruptedFolderSave,
   canHoldKalkaFolder,
+  isKalkaFolderPath,
   readKalkaFolderAsFile,
   readKalkaFolderBeforeSave,
   writeKalkaFolderFiles
@@ -120,6 +121,14 @@ describe('Kalka folders on desktop', () => {
     const saved = readKalkaArchive(new Uint8Array(await opened.arrayBuffer()))
     expect([...saved.getAllNodes()].map((node) => node.name)).toContain('Artboard')
     expect([...files.keys()].some((path) => path.includes('.kalka-save'))).toBe(false)
+  })
+
+  test('a folder whose name ends in .kalka is a folder once read', async () => {
+    await memoryFileSystem()
+    await writeKalkaFolderFiles('/work/made.kalka', await writeKalkaFolder(new SceneGraph()))
+    await readKalkaFolderAsFile('/work/made.kalka')
+    expect(isKalkaFolderPath('/work/made.kalka')).toBe(true)
+    expect(isKalkaFolderPath('/work/file.kalka')).toBe(false)
   })
 
   test('saving writes every file before it replaces any', async () => {

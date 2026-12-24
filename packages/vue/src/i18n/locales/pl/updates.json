@@ -11,7 +11,7 @@
   "install": "Zainstaluj aktualizację",
   "installAndRestart": "Zainstaluj i uruchom ponownie",
   "retry": "Spróbuj ponownie",
-  "downloadProgress": "{percent}% · {downloaded} z {total}",
+  "downloadProgress": "{percent}%, {downloaded} z {total}",
   "downloadProgressUnknown": "Pobrano {downloaded}",
   "installing": "Instalowanie…",
   "installed": "Zainstalowano Kalka {version}",

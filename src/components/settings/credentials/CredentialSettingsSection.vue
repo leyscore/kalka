@@ -1,46 +1,53 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+
 import { IS_TAURI } from '@kalka/core/constants'
-import { useI18n } from '@kalka/vue'
+import { useCredentialMessages } from '@kalka/vue'
 
 import { useCredentialSettings } from '@/app/settings/credentials/preferences/use'
 import SettingsGroup from '@/components/settings/layout/SettingsGroup.vue'
 import SettingsSection from '@/components/settings/layout/SettingsSection.vue'
+import SettingsSwitch from '@/components/settings/layout/SettingsSwitch.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
-import AppSwitch from '@/components/ui/toggle/AppSwitch.vue'
 
-const { credentials } = useI18n()
+/**
+ * Where saved keys live. A browser asks whether to keep them; the desktop app uses the system's
+ * keychain, so there the section only shows up when Kalka cannot reach it.
+ */
+const messages = useCredentialMessages()
 const { busy, paused, failed, checkFailed, remembered, retry, retryCheck } = useCredentialSettings()
+
+/** The keychain either did not answer, or refused and waits for the person to allow it again. */
+const obstacle = computed(() => {
+  if (checkFailed.value) {
+    return {
+      heading: messages.value.checkFailed,
+      action: messages.value.retryCheck,
+      act: retryCheck
+    }
+  }
+  if (!paused.value) return null
+  return { heading: messages.value.accessPaused, action: messages.value.retryAccess, act: retry }
+})
 </script>
 
 <template>
-  <SettingsSection v-if="!IS_TAURI || paused || failed || checkFailed">
-    <template #title>{{ credentials.settingsTitle }}</template>
+  <SettingsSection v-if="!IS_TAURI || obstacle || failed" :heading="messages.settingsTitle">
     <SettingsGroup v-if="!IS_TAURI">
-      <label class="flex min-h-12 items-center justify-between gap-4 px-4 py-2.5">
-        <span>
-          <span class="block text-[13px] text-surface">{{ credentials.rememberDevice }}</span>
-          <span v-if="!remembered" class="mt-0.5 block text-xs text-muted">{{
-            credentials.sessionOnly
-          }}</span>
-        </span>
-        <AppSwitch v-model="remembered" :label="credentials.rememberDevice" />
-      </label>
+      <SettingsSwitch
+        v-model="remembered"
+        :label="messages.rememberDevice"
+        :description="remembered ? undefined : messages.sessionOnly"
+      />
     </SettingsGroup>
-    <AppAlert v-if="checkFailed" tone="warning" :heading="credentials.checkFailed">
+    <AppAlert v-if="obstacle" tone="warning" :heading="obstacle.heading">
       <template #actions>
-        <AppButton size="xs" variant="outline" :disabled="busy" @click="retryCheck">{{
-          credentials.retryCheck
-        }}</AppButton>
+        <AppButton size="xs" variant="outline" :disabled="busy" @click="obstacle.act">
+          {{ obstacle.action }}
+        </AppButton>
       </template>
     </AppAlert>
-    <AppAlert v-else-if="paused" tone="warning" :heading="credentials.accessPaused">
-      <template #actions>
-        <AppButton size="xs" variant="outline" :disabled="busy" @click="retry">{{
-          credentials.retryAccess
-        }}</AppButton>
-      </template>
-    </AppAlert>
-    <AppAlert v-if="failed" tone="error" :heading="credentials.retryFailed" />
+    <AppAlert v-if="failed" tone="error" :heading="messages.retryFailed" />
   </SettingsSection>
 </template>

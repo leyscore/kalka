@@ -1,174 +1,66 @@
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { SceneGraph } from '@kalka/scene-graph'
+import type { SceneNode } from '@kalka/scene-graph'
 
-import { expectDefined, getNodeOrThrow } from '../helpers/assert'
+import { expectDefined } from '../helpers/assert'
+import { at, box, component, frame, stage, type Stage } from '../helpers/stage'
 
-describe('SceneGraph.cloneTree', () => {
-  test('clone clears source.id from the clone', () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const rect = graph.createNode('RECTANGLE', page.id, {
-      name: 'Original',
-      width: 100,
-      height: 50
-    })
-    // Simulate an imported node with a Figma source.id
-    graph.updateNode(rect.id, {
-      source: { ...rect.source, id: '1:42', orderKey: '!', format: 'fig' }
-    })
-    const original = getNodeOrThrow(graph, rect.id)
-    expect(original).toBeDefined()
-    expect(original.source.id).toBe('1:42')
+const copyOf = ({ graph, page }: Stage, id: string) =>
+  expectDefined(graph.cloneTree(id, page), 'the copy')
 
-    const clone = expectDefined(graph.cloneTree(rect.id, page.id), 'clone')
-    expect(clone).not.toBeNull()
-    // Clone must NOT carry the original's Figma GUID
-    expect(clone.source.id).toBeNull()
-    expect(clone.source.orderKey).toBeNull()
-    // But format should be preserved
-    expect(clone.source.format).toBe('fig')
+/** Has a layer come from a `.fig` file, where it had this id. */
+function importedAs({ graph }: Stage, { id, source }: SceneNode, guid: string) {
+  graph.updateNode(id, {
+    source: {
+      ...source,
+      format: 'fig',
+      id: guid,
+      orderKey: '!',
+      fig: { ...source.fig, rawSize: { x: 100, y: 50 }, rawNodeFields: { opacity: 1 } }
+    }
   })
+}
 
-  test('clone of clone does not leak source.id', () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const rect = graph.createNode('RECTANGLE', page.id, {
-      name: 'Original',
-      width: 100,
-      height: 50
-    })
-    graph.updateNode(rect.id, {
-      source: { ...rect.source, id: '1:99', format: 'fig' }
-    })
+test('a copy looks the same but is not the layer that the file has, nor are those in it', () => {
+  const s = stage(frame('Frame', at(0, 0, 200, 100), box('Box', at(5, 5, 50))))
+  importedAs(s, s.layer('Frame'), '1:42')
+  importedAs(s, s.layer('Box'), '1:43')
 
-    const clone1 = expectDefined(graph.cloneTree(rect.id, page.id), 'clone')
-    expect(clone1).not.toBeNull()
-    const clone2 = expectDefined(graph.cloneTree(clone1.id, page.id), 'clone')
-    expect(clone2).not.toBeNull()
-    expect(clone2.source.id).toBeNull()
+  const first = copyOf(s, s.id('Frame'))
+  for (const copy of [first, copyOf(s, first.id)]) {
+    const layers = [copy, ...s.graph.getChildren(copy.id)]
+    expect(layers).toMatchObject([
+      { name: 'Frame', width: 200, height: 100, fills: s.layer('Frame').fills },
+      { name: 'Box', x: 5, width: 50 }
+    ])
+    for (const { source } of layers)
+      expect(source).toMatchObject({ format: 'fig', id: null, orderKey: null })
+  }
+  expect(s.layer('Frame').source.id).toBe('1:42')
+})
+
+test('clearing what a copy keeps of the file leaves the original with it', () => {
+  const s = stage(box('Box'))
+  importedAs(s, s.layer('Box'), '1:42')
+  const { id, source } = copyOf(s, s.id('Box'))
+  const { fig } = s.layer('Box').source
+  expect(source.fig).toEqual(fig)
+  expect(source.fig.rawSize).not.toBe(fig.rawSize)
+
+  s.graph.setNodeFieldsRaw(id, {
+    source: { ...source, fig: { ...source.fig, rawNodeFields: {}, rawSize: null } }
   })
+  expect(fig).toMatchObject({ rawSize: { x: 100, y: 50 }, rawNodeFields: { opacity: 1 } })
+})
 
-  test('clone preserves visual properties', () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const rect = graph.createNode('RECTANGLE', page.id, {
-      name: 'Original',
-      width: 100,
-      height: 50
-    })
-    graph.updateNode(rect.id, {
-      source: { ...rect.source, id: '1:42', format: 'fig' },
-      fills: [
-        {
-          type: 'SOLID',
-          color: { r: 1, g: 0, b: 0, a: 1 },
-          visible: true,
-          opacity: 1,
-          blendMode: 'NORMAL' as const
-        }
-      ]
-    })
+test('a copied instance follows the copy of its component if that was copied too', () => {
+  const s = stage(frame('Holder', {}, component('Button', {}, box('Fill'))))
+  const button = s.id('Button')
+  const instance = expectDefined(s.graph.createInstance(button, s.id('Holder')), 'instance')
 
-    const clone = expectDefined(graph.cloneTree(rect.id, page.id), 'clone')
-    expect(clone).not.toBeNull()
-    expect(clone.name).toBe('Original')
-    expect(clone.width).toBe(100)
-    expect(clone.height).toBe(50)
-    expect(clone.fills).toEqual(rect.fills)
-  })
-
-  test('clone recursively clears source.id on children', () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const frame = graph.createNode('FRAME', page.id, {
-      name: 'Frame',
-      width: 200,
-      height: 200
-    })
-    graph.updateNode(frame.id, {
-      source: { ...frame.source, id: '2:10', format: 'fig' }
-    })
-    const child = graph.createNode('RECTANGLE', frame.id, {
-      name: 'Child',
-      width: 50,
-      height: 50
-    })
-    graph.updateNode(child.id, {
-      source: { ...child.source, id: '2:11', format: 'fig' }
-    })
-
-    const clone = expectDefined(graph.cloneTree(frame.id, page.id), 'clone')
-    expect(clone).not.toBeNull()
-    expect(clone.source.id).toBeNull()
-    const clonedChild = graph.getChildren(clone.id)[0]
-    expect(clonedChild.source.id).toBeNull()
-  })
-  test('clone deep-copies source.fig so mutations do not affect original', () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const rect = graph.createNode('RECTANGLE', page.id, {
-      name: 'Original',
-      width: 100,
-      height: 50
-    })
-    graph.updateNode(rect.id, {
-      source: {
-        ...rect.source,
-        id: '1:42',
-        orderKey: '!',
-        format: 'fig',
-        fig: {
-          rawSize: { x: 100, y: 50 },
-          rawTransform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 },
-          rawNodeFields: { visible: true, opacity: 1 },
-          layout: null,
-          symbolOverrides: [],
-          componentPropAssignments: [],
-          derivedSymbolData: [],
-          derivedSymbolDataLayoutVersion: null,
-          uniformScaleFactor: null
-        }
-      }
-    })
-
-    const original = getNodeOrThrow(graph, rect.id)
-    expect(original.source.fig.rawNodeFields).toEqual({ visible: true, opacity: 1 })
-
-    const clone = expectDefined(graph.cloneTree(rect.id, page.id), 'clone')
-    expect(clone).not.toBeNull()
-
-    // Mutate the clone's source.fig (simulating what clearEditedSourceMetadata does)
-    clone.source.fig.rawNodeFields = {}
-    clone.source.fig.rawSize = null
-
-    // Original must be unaffected
-    expect(original.source.fig.rawNodeFields).toEqual({ visible: true, opacity: 1 })
-    expect(original.source.fig.rawSize).toEqual({ x: 100, y: 50 })
-  })
-
-  test('an instance cloned with its component names the cloned component', () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const frame = graph.createNode('FRAME', page.id, { name: 'Holder' })
-    const component = graph.createNode('COMPONENT', frame.id, { name: 'Button' })
-    graph.createNode('RECTANGLE', component.id, { name: 'Fill' })
-    const instance = expectDefined(graph.createInstance(component.id, frame.id), 'instance')
-
-    const copy = expectDefined(graph.cloneTree(frame.id, page.id), 'copy')
-    const [copiedComponent, copiedInstance] = copy.childIds.map((id) => getNodeOrThrow(graph, id))
-    expect(copiedComponent.type).toBe('COMPONENT')
-    expect(copiedInstance.componentId).toBe(copiedComponent.id)
-    expect(getNodeOrThrow(graph, instance.id).componentId).toBe(component.id)
-  })
-
-  test('an instance cloned alone keeps its component', () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const component = graph.createNode('COMPONENT', page.id, { name: 'Button' })
-    const instance = expectDefined(graph.createInstance(component.id, page.id), 'instance')
-
-    const copy = expectDefined(graph.cloneTree(instance.id, page.id), 'copy')
-    expect(copy.componentId).toBe(component.id)
-  })
+  const [copiedButton, copiedInstance] = s.graph.getChildren(copyOf(s, s.id('Holder')).id)
+  expect(copiedButton.type).toBe('COMPONENT')
+  expect(copiedInstance.componentId).toBe(copiedButton.id)
+  expect(instance.componentId).toBe(button)
+  expect(copyOf(s, instance.id).componentId).toBe(button)
 })

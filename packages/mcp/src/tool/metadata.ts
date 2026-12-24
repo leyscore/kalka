@@ -3,55 +3,65 @@ import * as v from 'valibot'
 import type { ToolCapability } from '@kalka/core/tools'
 
 import type { MCPToolScope } from '#mcp/tool/scope'
-export type { ToolCapability } from '@kalka/core/tools'
 
-const TOOL_EFFECTS = ['read', 'write'] as const
-const TOOL_AVAILABILITIES = ['default', 'eval', 'filesystem'] as const
-const TOOL_CAPABILITIES = [
-  'document:read',
-  'document:write',
-  'filesystem:read',
-  'filesystem:write',
-  'network:access',
-  'code:execute',
-  'settings:read',
-  'settings:write'
-] as const satisfies readonly ToolCapability[]
+export type { ToolCapability }
 
-export type ToolEffect = (typeof TOOL_EFFECTS)[number]
-export type ToolAvailability = (typeof TOOL_AVAILABILITIES)[number]
+/** Every capability, once each: leaving one out does not compile. */
+const CAPABILITIES: Record<ToolCapability, true> = {
+  'code:execute': true,
+  'network:access': true,
+  'document:read': true,
+  'document:write': true,
+  'settings:read': true,
+  'settings:write': true,
+  'filesystem:read': true,
+  'filesystem:write': true
+}
+const capability = v.picklist(Object.keys(CAPABILITIES) as ToolCapability[])
 
-const toolDescriptorSchema = v.object({
-  name: v.pipe(v.string(), v.minLength(1)),
+/** A tool as the app lists it in its settings, and as `/health` reports it. */
+const Descriptor = v.object({
+  name: v.pipe(v.string(), v.nonEmpty()),
   description: v.string(),
-  effect: v.picklist(TOOL_EFFECTS),
-  availability: v.picklist(TOOL_AVAILABILITIES),
-  capabilities: v.array(v.picklist(TOOL_CAPABILITIES)),
+  effect: v.picklist(['read', 'write']),
+  /** `eval` tools need scripts allowed, and `filesystem` ones a root for files. */
+  availability: v.picklist(['default', 'eval', 'filesystem']),
+  capabilities: v.array(capability),
+  /** Whether the policy lets clients use it. */
   enabled: v.boolean()
 })
+export type ToolDescriptor = v.InferOutput<typeof Descriptor>
+export type ToolEffect = ToolDescriptor['effect']
+export type ToolAvailability = ToolDescriptor['availability']
 
-export type ToolDescriptor = v.InferOutput<typeof toolDescriptorSchema>
-
+/** What the user lets clients do. */
 export interface ToolPolicy {
-  allowEval: boolean
-  disabledTools: string[]
-  /** What clients can reach; see `MCPToolScope`. */
   scope: MCPToolScope
+  /** Tools turned off one by one, by name. */
+  disabledTools: string[]
+  /** Whether clients may run scripts. */
+  allowEval: boolean
 }
 
+/** The descriptor in what a server sent, or `null` when this version cannot read it. */
 export function parseToolDescriptor(value: unknown): ToolDescriptor | null {
-  const parsed = v.safeParse(toolDescriptorSchema, value)
-  return parsed.success ? parsed.output : null
+  const { success, output } = v.safeParse(Descriptor, value)
+  return success ? output : null
 }
 
-/** Who sends a session's tool calls: any MCP client, or an ACP or Pi harness chat in the app. */
-export const MCP_AGENT_KINDS = ['mcp', 'acp', 'harness'] as const
+/** Chats in the app that call tools through MCP: an ACP agent's, or the Pi harness's. */
+const CHAT_KINDS = ['acp', 'harness'] as const
+
+/** Who sends a session's tool calls: one of those chats, or any other client. */
+export const MCP_AGENT_KINDS = ['mcp', ...CHAT_KINDS] as const
 export type MCPAgentKind = (typeof MCP_AGENT_KINDS)[number]
 
-/** The session tool calls come from, so the app can show the client as an agent at work. */
+/** What the app needs to show who is working in the document. */
 export interface MCPAgentSession {
-  id: string
   kind: MCPAgentKind
   /** The client reaches Kalka through a Kalka server's relay, from outside this computer. */
   remote?: boolean
+  /** The agent looks and changes nothing, as the person asked of the app's own chat. */
+  readOnly?: boolean
+  id: string
 }

@@ -1,24 +1,254 @@
 @reference 'tailwindcss';
 
-/* The renderer's shadcn variables, mapped to app tokens on everything it draws: messages and the
-   tooltips and dialogs it teleports out of them. */
-.stream-markdown {
-  --accent: var(--color-hover);
-  --accent-foreground: var(--color-surface);
-  --background: var(--color-code-bg);
-  --border: var(--color-border);
-  --foreground: var(--color-surface);
-  --muted: var(--color-hover);
-  --muted-foreground: var(--color-muted);
-  --popover: var(--color-panel);
-  --popover-foreground: var(--color-surface);
-  --primary: var(--color-accent);
-  --primary-foreground: white;
+/*
+ * A reply is drawn by vue-stream-markdown, which names every element it renders in
+ * `data-stream-markdown`. This file dresses those elements in the app's own style.
+ */
+
+/* ---- Measures ---------------------------------------------------------------------------------
+   A density is a set of measures; the rules below are written once and read them. */
+
+.markdown-content[data-markdown-density='comfortable'] {
+  --reply-size: var(--text-xs);
+  --reply-line: --spacing(5);
+  --reply-paragraph-gap: --spacing(2);
+  --reply-block-gap: --spacing(3);
+  --reply-item-gap: --spacing(0.5);
+  --reply-cell: --spacing(1.5) --spacing(2.5);
+  --reply-title-space: --spacing(4) 0 --spacing(1.5);
+  --reply-subtitle-space: --spacing(3.5) 0 --spacing(1);
 }
 
-/* The confirmation before opening a link, sized like the app's dialogs. */
+.markdown-content[data-markdown-density='compact'] {
+  --reply-size: var(--text-2xs);
+  --reply-line: --spacing(4);
+  --reply-paragraph-gap: --spacing(1.5);
+  --reply-block-gap: --spacing(2);
+  --reply-item-gap: 0px;
+  --reply-cell: --spacing(1) --spacing(2);
+  --reply-title-space: --spacing(2.5) 0 --spacing(1);
+  --reply-subtitle-space: --spacing(2) 0 --spacing(1);
+}
+
+/* ---- Text -------------------------------------------------------------------------------------- */
+
+.markdown-content[data-markdown-density] {
+  font-size: var(--reply-size);
+  line-height: var(--reply-line);
+
+  [data-stream-markdown='p'] {
+    margin-block: var(--reply-paragraph-gap);
+    line-height: var(--reply-line);
+  }
+
+  :is([data-stream-markdown='ul'], [data-stream-markdown='ol'], [data-stream-markdown='li']) {
+    line-height: var(--reply-line);
+  }
+
+  [data-stream-markdown='li'] {
+    padding-block: var(--reply-item-gap);
+
+    /* A task shows its checkbox in place of the bullet. */
+    &.task-list-item {
+      list-style: none;
+
+      [data-stream-markdown='input'][type='checkbox'] {
+        @apply mr-1.5 size-3 align-[-0.125em] accent-accent;
+      }
+    }
+  }
+
+  :is(
+    [data-stream-markdown='blockquote'],
+    [data-stream-markdown='code-block'],
+    [data-stream-markdown='table-wrapper'],
+    [data-stream-markdown='thematic-break']
+  ) {
+    margin-block: var(--reply-block-gap);
+  }
+
+  /* The first two levels of heading stand out by size; the others are only set apart. */
+  [data-stream-markdown^='heading-'] {
+    margin: var(--reply-subtitle-space);
+    font-size: var(--reply-size);
+  }
+
+  :is([data-stream-markdown='heading-1'], [data-stream-markdown='heading-2']) {
+    margin: var(--reply-title-space);
+  }
+
+  :is([data-stream-markdown='image-caption'], [data-stream-markdown='error-component']) {
+    font-size: var(--text-2xs);
+  }
+
+  [data-stream-markdown='footnote-definition-button'] {
+    color: var(--color-muted);
+  }
+}
+
+.markdown-content[data-markdown-density='compact'] {
+  [data-stream-markdown='heading-2'] {
+    @apply text-xs;
+  }
+
+  [data-stream-markdown='heading-1'] {
+    @apply text-sm;
+  }
+}
+
+.markdown-content[data-markdown-density='comfortable'] {
+  [data-stream-markdown^='heading-'] {
+    @apply text-xs font-semibold first:mt-0;
+  }
+
+  [data-stream-markdown='heading-2'] {
+    @apply text-sm;
+  }
+
+  [data-stream-markdown='heading-1'] {
+    @apply text-base;
+  }
+
+  /* An item's own paragraph is already spaced by the list. */
+  [data-stream-markdown='li'] > [data-stream-markdown='p'] {
+    margin-block: 0;
+  }
+}
+
+/* ---- Tables ------------------------------------------------------------------------------------
+   Part of the reply rather than a grid of their own: regular weight, a light header, no fills. */
+
+.markdown-content[data-markdown-density] {
+  :is([data-stream-markdown='td'], [data-stream-markdown='th']) {
+    padding: var(--reply-cell);
+    font-size: var(--reply-size);
+    line-height: var(--reply-line);
+    vertical-align: top;
+  }
+
+  [data-stream-markdown='th'] {
+    @apply text-left align-bottom font-medium text-muted;
+  }
+
+  [data-stream-markdown='thead'] {
+    @apply bg-hover/60;
+  }
+
+  [data-stream-markdown='tbody'] {
+    @apply border-y-0 bg-transparent font-normal;
+  }
+
+  [data-stream-markdown='table'] {
+    @apply rounded-md;
+  }
+
+  [data-stream-markdown='table-wrapper'] {
+    @apply items-stretch gap-1;
+  }
+
+  [data-stream-markdown='table-controls'] [data-stream-markdown='button'] {
+    @apply size-5 p-0 [&_svg]:size-3;
+  }
+}
+
+/* ---- Code -------------------------------------------------------------------------------------- */
+
+.markdown-content {
+  --shiki-dark-bg: var(--color-input);
+}
+
+.markdown-root :is(.shiki, [data-stream-markdown='code-block']) {
+  background-color: var(--color-input);
+}
+
+/* A narrow panel shrinks the code's header, its buttons and its line numbers too. */
+.markdown-content[data-markdown-density='compact'] {
+  [data-stream-markdown='code-block'] [data-stream-markdown='code'] {
+    @apply p-1.5 text-[11px] leading-4;
+  }
+
+  [data-stream-markdown='code-line'] {
+    @apply min-h-4 text-[11px] leading-4;
+
+    /* Its number, which the renderer counts. */
+    &::before {
+      @apply mr-2 text-[10px];
+    }
+  }
+
+  [data-stream-markdown='code-block-header'] {
+    @apply h-6 px-1.5 py-0 text-[10px] leading-3;
+
+    [data-stream-markdown='button'] {
+      @apply size-4 p-0 [&_svg]:size-2.5;
+    }
+
+    [data-stream-markdown='actions'] {
+      gap: --spacing(0.5);
+    }
+  }
+
+  [data-stream-markdown='language-title'] {
+    @apply gap-1 [&_svg]:size-2.5;
+  }
+
+  [data-stream-markdown='language-name'] {
+    @apply text-[10px] leading-3;
+    /* A shade stronger than the rest of the header, which is too pale for text this small. */
+    color: color-mix(in srgb, var(--color-muted) 90%, var(--color-surface));
+  }
+}
+
+/* ---- Arriving ----------------------------------------------------------------------------------
+   While a reply streams in, each new line fades in. */
+
+.markdown-content[data-markdown-mode='streaming'] {
+  :is(
+    [data-stream-markdown='code-line'],
+    [data-stream-markdown='code-block'],
+    [data-stream-markdown='li']
+  ) {
+    @apply animate-in fade-in duration-150 motion-reduce:animate-none;
+  }
+}
+
+/* ---- Outside the reply -------------------------------------------------------------------------
+   Its tooltips, menus and dialogs are moved to the end of the page, so they are named directly. */
+
+/* The renderer's colors are shadcn's; here they are the app's. */
+.stream-markdown {
+  --primary: var(--color-accent);
+  --primary-foreground: white;
+
+  --foreground: var(--color-surface);
+  --accent-foreground: var(--color-surface);
+  --popover-foreground: var(--color-surface);
+  --muted-foreground: var(--color-muted);
+
+  --background: var(--color-code-bg);
+  --popover: var(--color-panel);
+  --accent: var(--color-hover);
+  --muted: var(--color-hover);
+  --border: var(--color-border);
+}
+
+/* A menu, such as a table's copy formats, at the size of the app's menus. The renderer writes its
+   items' size inline, hence the importance. */
+[data-stream-markdown='dropdown-overlay'] [data-stream-markdown='button'] {
+  @apply rounded px-2 py-1 text-surface text-xs! leading-4! gap-2! min-w-24!;
+}
+
+/* The question before a link opens, drawn like the app's dialogs. */
+[data-stream-markdown='alert-backdrop'] {
+  @apply bg-black/40 backdrop-blur-none;
+}
+
 [data-stream-markdown='alert'] {
   @apply max-w-80 gap-3 rounded-[14px] bg-float p-4 text-surface shadow-(--float-shadow) backdrop-blur-[28px];
+
+  [data-stream-markdown='link-url'] {
+    @apply bg-input p-2 text-[11px] break-all text-surface;
+  }
 }
 
 [data-stream-markdown='alert-title'] {
@@ -27,226 +257,4 @@
 
 [data-stream-markdown='alert-description'] {
   @apply text-xs;
-}
-
-[data-stream-markdown='alert'] [data-stream-markdown='link-url'] {
-  @apply bg-input p-2 text-[11px] break-all text-surface;
-}
-
-/* Menus such as a table's copy formats, sized like the app's menus. The renderer sets the item
-   size inline, so these override it. */
-[data-stream-markdown='dropdown-overlay'] [data-stream-markdown='button'] {
-  @apply !min-w-24 !gap-2 rounded px-2 py-1 !text-xs !leading-4 text-surface;
-}
-
-[data-stream-markdown='alert-backdrop'] {
-  @apply bg-black/40 backdrop-blur-none;
-}
-
-.markdown-root [data-stream-markdown='code-block'],
-.markdown-root .shiki {
-  background-color: var(--color-input);
-}
-
-.markdown-content {
-  --shiki-dark-bg: var(--color-input);
-
-  &[data-markdown-mode='streaming'] {
-    [data-stream-markdown='li'],
-    [data-stream-markdown='code-block'],
-    [data-stream-markdown='code-line'] {
-      @apply animate-in fade-in duration-150 motion-reduce:animate-none;
-    }
-  }
-}
-
-.markdown-content {
-  /* Tables read as part of the reply: regular weight, a light header, no fills on the rows. */
-  [data-stream-markdown='table-wrapper'] {
-    @apply items-stretch gap-1;
-  }
-
-  [data-stream-markdown='table'] {
-    @apply rounded-md;
-  }
-
-  [data-stream-markdown='thead'] {
-    @apply bg-hover/60;
-  }
-
-  [data-stream-markdown='th'] {
-    @apply text-left align-bottom font-medium text-muted;
-  }
-
-  [data-stream-markdown='tbody'] {
-    @apply border-y-0 bg-transparent font-normal;
-  }
-
-  [data-stream-markdown='td'] {
-    @apply align-top;
-  }
-
-  [data-stream-markdown='table-controls'] [data-stream-markdown='button'] {
-    @apply size-5 p-0;
-
-    & svg {
-      @apply size-3;
-    }
-  }
-
-  [data-stream-markdown='error-component'],
-  [data-stream-markdown='image-caption'] {
-    @apply text-[11px];
-  }
-
-  /* A task item shows its checkbox in place of the bullet. */
-  [data-stream-markdown='li'].task-list-item {
-    @apply list-none;
-  }
-
-  [data-stream-markdown='input'][type='checkbox'] {
-    @apply mr-1.5 size-3 align-[-0.125em] accent-accent;
-  }
-
-  [data-stream-markdown='footnote-definition-button'] {
-    @apply text-muted;
-  }
-}
-
-.markdown-content[data-markdown-density='compact'] {
-  [data-stream-markdown='table-wrapper'] {
-    @apply my-2;
-  }
-
-  [data-stream-markdown='th'],
-  [data-stream-markdown='td'] {
-    @apply px-2 py-1 text-[11px] leading-4;
-  }
-
-  @apply text-[11px] leading-4;
-
-  [data-stream-markdown='blockquote'],
-  [data-stream-markdown='code-block'] {
-    @apply my-2;
-  }
-
-  [data-stream-markdown='code-block-header'] {
-    @apply h-6 px-1.5 py-0 text-[10px] leading-3;
-  }
-
-  [data-stream-markdown='code-block-header'] [data-stream-markdown='actions'] {
-    @apply gap-0.5;
-  }
-
-  [data-stream-markdown='code-block-header'] [data-stream-markdown='button'] {
-    @apply size-4 p-0;
-  }
-
-  [data-stream-markdown='code-block-header'] [data-stream-markdown='button'] svg,
-  [data-stream-markdown='language-title'] svg {
-    @apply size-2.5;
-  }
-
-  [data-stream-markdown='code-line'] {
-    @apply min-h-4 text-[11px] leading-4;
-
-    &::before {
-      @apply mr-2 text-[10px];
-    }
-  }
-
-  [data-stream-markdown='code-block'] [data-stream-markdown='code'] {
-    @apply p-1.5 text-[11px] leading-4;
-  }
-
-  [data-stream-markdown='heading-1'] {
-    @apply mt-2.5 mb-1 text-sm;
-  }
-
-  [data-stream-markdown='heading-2'] {
-    @apply mt-2.5 mb-1 text-xs;
-  }
-
-  [data-stream-markdown='heading-3'],
-  [data-stream-markdown='heading-4'],
-  [data-stream-markdown='heading-5'],
-  [data-stream-markdown='heading-6'] {
-    @apply mt-2 mb-1 text-[11px];
-  }
-
-  [data-stream-markdown='language-name'] {
-    @apply text-[10px] leading-3;
-  }
-
-  [data-stream-markdown='language-title'] {
-    @apply gap-1;
-  }
-
-  [data-stream-markdown='li'] {
-    @apply py-0;
-  }
-
-  [data-stream-markdown='ol'],
-  [data-stream-markdown='ul'] {
-    @apply leading-4;
-  }
-
-  [data-stream-markdown='p'] {
-    @apply my-1.5;
-  }
-
-  [data-stream-markdown='thematic-break'] {
-    @apply my-2;
-  }
-}
-
-.markdown-content[data-markdown-density='comfortable'] {
-  @apply text-xs leading-5;
-
-  [data-stream-markdown='table-wrapper'] {
-    @apply my-3;
-  }
-
-  [data-stream-markdown='th'],
-  [data-stream-markdown='td'] {
-    @apply px-2.5 py-1.5 text-xs leading-5;
-  }
-
-  [data-stream-markdown='heading-1'] {
-    @apply mt-4 mb-1.5 text-base font-semibold first:mt-0;
-  }
-
-  [data-stream-markdown='heading-2'] {
-    @apply mt-4 mb-1.5 text-sm font-semibold first:mt-0;
-  }
-
-  [data-stream-markdown='heading-3'],
-  [data-stream-markdown='heading-4'],
-  [data-stream-markdown='heading-5'],
-  [data-stream-markdown='heading-6'] {
-    @apply mt-3.5 mb-1 text-xs font-semibold first:mt-0;
-  }
-
-  [data-stream-markdown='li'],
-  [data-stream-markdown='p'] {
-    @apply leading-5;
-  }
-
-  [data-stream-markdown='li'] {
-    @apply py-0.5;
-  }
-
-  [data-stream-markdown='p'] {
-    @apply my-2;
-  }
-
-  [data-stream-markdown='li'] > [data-stream-markdown='p'] {
-    @apply my-0;
-  }
-
-  [data-stream-markdown='blockquote'],
-  [data-stream-markdown='code-block'],
-  [data-stream-markdown='thematic-break'] {
-    @apply my-3;
-  }
 }

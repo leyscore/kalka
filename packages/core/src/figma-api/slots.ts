@@ -1,3 +1,5 @@
+import { isNil, mapValues, omit, omitBy } from 'es-toolkit'
+
 import {
   createComponentPropertyId,
   DEFAULT_SLOT_SETTINGS,
@@ -15,181 +17,142 @@ import {
   type SlotSettings
 } from '@kalka/scene-graph'
 
-import type { NodeProxyInternals, ProxyThis } from './accessor-utils'
-import { assertProxyEditable, graph, nodeId, raw } from './accessor-utils'
-import type { NodeProxyHost } from './proxy'
+import type { LayerHandle } from './layer'
+import type { MethodTable, PropertyTable } from './property'
+import type { FigmaNodeProxy } from './proxy'
 
-/** Figma's slot limits, where an unset count reads as null. */
-export interface FigmaSlotSettings {
-  stretchChildOnInsert?: boolean
-  displayEmptyByDefault?: boolean
-  minChildren?: number | null
-  maxChildren?: number | null
-  allowPreferredValuesOnly?: boolean
+/** Figma's slot settings; a limit it reads as null is unset. */
+export type FigmaSlotSettings = {
+  [Name in keyof SlotSettings]?: Name extends SlotLimit ? number | null : SlotSettings[Name]
 }
 
-/** A count after a Figma change: null clears it, undefined keeps the current one. */
-function count(change: number | null | undefined, current: number | undefined) {
-  return change === null ? undefined : (change ?? current)
+const LIMITS = ['minChildren', 'maxChildren'] as const
+type SlotLimit = (typeof LIMITS)[number]
+
+/** Settings after a Figma change: null lifts a limit, and what is left out stays as it was. */
+export function mergeSlotSettings(current: SlotSettings | undefined, changes: FigmaSlotSettings) {
+  const kept = omitBy(changes, isNil) as Partial<SlotSettings>
+  const lifted = LIMITS.filter((limit) => changes[limit] === null)
+  return omit({ ...DEFAULT_SLOT_SETTINGS, ...current, ...kept }, lifted) as SlotSettings
 }
 
-/** Apply Figma slot settings to a definition's own. */
-export function mergeSlotSettings(
-  current: SlotSettings | undefined,
-  changes: FigmaSlotSettings
-): SlotSettings {
-  const base = { ...DEFAULT_SLOT_SETTINGS, ...current }
-  const next: SlotSettings = {
-    stretchChildOnInsert: changes.stretchChildOnInsert ?? base.stretchChildOnInsert,
-    displayEmptyByDefault: changes.displayEmptyByDefault ?? base.displayEmptyByDefault,
-    allowPreferredValuesOnly: changes.allowPreferredValuesOnly ?? base.allowPreferredValuesOnly
-  }
-  const minChildren = count(changes.minChildren, base.minChildren)
-  const maxChildren = count(changes.maxChildren, base.maxChildren)
-  if (minChildren !== undefined) next.minChildren = minChildren
-  if (maxChildren !== undefined) next.maxChildren = maxChildren
-  return next
-}
+/** Settings as scripts read them, where a limit that is not set is null. */
+export const figmaSlotSettings = (settings: SlotSettings): FigmaSlotSettings => ({
+  ...settings,
+  ...mapValues({ minChildren: null, maxChildren: null }, (none, limit) => settings[limit] ?? none)
+})
 
-export function figmaSlotSettings(settings: SlotSettings): FigmaSlotSettings {
-  return {
-    ...settings,
-    minChildren: settings.minChildren ?? null,
-    maxChildren: settings.maxChildren ?? null
-  }
-}
-
-export function assertSlotSettings(
-  type: ComponentPropertyType,
-  settings: FigmaSlotSettings | undefined
-): void {
-  if (settings && type !== 'SLOT')
+/** Refuses settings given for a property that is not a slot. */
+export function assertSlotSettings(type: ComponentPropertyType, settings?: FigmaSlotSettings) {
+  if (settings && type !== 'SLOT') {
     throw new Error("slotSettings is only supported for 'SLOT' properties")
+  }
 }
 
 /**
- * Ready writing new layers into `parentId`: a slot of an instance becomes the instance's own
- * content first, or a `.fig` file could not hold them. The rest of an instance refuses layers.
+ * Makes sure the children of a layer may change. Those a component gives its instances may not,
+ * which `refusal` says; those of a slot become the instance's own first, as in Figma.
  */
-export function prepareSlotInsert(g: SceneGraph, parentId: string): void {
-  const scope = slotScope(g, parentId)
-  if (scope.kind === 'locked')
-    throw new Error(
-      `Can't add layers to "${parentId}": it is part of an instance, whose layers come from its component. Add them to a slot of the instance, or to the component`
-    )
-  if (scope.kind === 'slot') claimSlotContent(g, scope)
+function claimChildren(scene: SceneGraph, parentId: string, refusal: string | null): void {
+  const scope = slotScope(scene, parentId)
+  if (scope.kind === 'locked' && refusal) throw new Error(refusal)
+  if (scope.kind === 'slot') claimSlotContent(scene, scope)
 }
 
-/**
- * Ready a move of `childId` into `parentId` the way Figma's appendChild does: the locked part
- * of an instance refuses it, and a slot on either side becomes the instance's own content.
- */
+/** Readies writing new layers into `parentId`, which a `.fig` file could not hold otherwise. */
+export function prepareSlotInsert(scene: SceneGraph, parentId: string): void {
+  const reason = 'it is part of an instance, whose layers come from its component'
+  const advice = 'Add them to a slot of the instance, or to the component'
+  claimChildren(scene, parentId, `Can't add layers to "${parentId}": ${reason}. ${advice}`)
+}
+
+/** Readies moving a layer into another the way Figma's `appendChild` and `insertChild` do. */
 export function prepareSlotMove(
-  g: SceneGraph,
-  parentId: string,
-  childId: string,
-  method: 'appendChild' | 'insertChild'
+  scene: SceneGraph,
+  move: { child: string; into: string; by: 'appendChild' | 'insertChild' }
 ): void {
-  const target = slotScope(g, parentId)
-  if (target.kind === 'locked')
-    throw new Error(
-      `in ${method}: Cannot move node. New parent is an instance or is inside of an instance`
-    )
-  const sourceParentId = g.getNode(childId)?.parentId
-  const source = sourceParentId ? slotScope(g, sourceParentId) : undefined
-  if (source?.kind === 'locked')
-    throw new Error(`in ${method}: Cannot move node. Node is inside of an instance`)
-  if (target.kind === 'slot') claimSlotContent(g, target)
-  if (source?.kind === 'slot') claimSlotContent(g, source)
+  const reason = 'New parent is an instance or is inside of an instance'
+  claimChildren(scene, move.into, `in ${move.by}: Cannot move node. ${reason}`)
+  const left = scene.getNode(move.child)?.parentId
+  if (left)
+    claimChildren(scene, left, `in ${move.by}: Cannot move node. Node is inside of an instance`)
 }
 
 /**
- * Ready putting layers into a new one, as `group` and `createComponentFromNode` do. Neither the
+ * Readies putting layers into a new one, as `group` and `createComponentFromNode` do. Neither the
  * layers nor the place of the new one may be a component's inside an instance: the document could
  * not be written as a `.fig` file after.
  */
 export function prepareSlotWrap(
-  g: SceneGraph,
+  scene: SceneGraph,
   wrap: { layers: readonly string[]; into: string; by: string }
 ): void {
-  const parents = new Set([wrap.into, ...wrap.layers.map((id) => g.getNode(id)?.parentId)])
-  const scopes = [...parents].flatMap((id) => (id ? [slotScope(g, id)] : []))
-  if (scopes.some(({ kind }) => kind === 'locked'))
-    throw new Error(`in ${wrap.by}: Cannot move node. Node is inside of an instance`)
-  for (const scope of scopes) if (scope.kind === 'slot') claimSlotContent(g, scope)
+  const parents = new Set([wrap.into, ...wrap.layers.map((id) => scene.getNode(id)?.parentId)])
+  const refusal = `in ${wrap.by}: Cannot move node. Node is inside of an instance`
+  const locked = [...parents].some((id) => !!id && slotScope(scene, id).kind === 'locked')
+  if (locked) throw new Error(refusal)
+  for (const id of parents) if (id) claimChildren(scene, id, refusal)
 }
 
 /** The layer a copy of `node` goes in: beside it, or on `pageId` when an instance's layers are fixed. */
-export function prepareSlotCopy(g: SceneGraph, node: SceneNode, pageId: string): string {
-  if (!node.parentId) return pageId
-  const scope = slotScope(g, node.parentId)
-  if (scope.kind === 'locked') return pageId
-  if (scope.kind === 'slot') claimSlotContent(g, scope)
-  return node.parentId
+export function prepareSlotCopy(scene: SceneGraph, node: SceneNode, pageId: string): string {
+  const { parentId } = node
+  if (!parentId || slotScope(scene, parentId).kind === 'locked') return pageId
+  claimChildren(scene, parentId, null)
+  return parentId
 }
 
-/**
- * Ready removing a layer the way Figma's remove() does: the locked part of an instance,
- * slot frames included, refuses it, and slot content becomes the instance's own first.
- */
-export function prepareSlotRemoval(g: SceneGraph, nodeId: string): void {
-  const parentId = g.getNode(nodeId)?.parentId
-  if (!parentId) return
-  const scope = slotScope(g, parentId)
-  if (scope.kind === 'locked') throw new Error('in remove: Removing this node is not allowed')
-  if (scope.kind === 'slot') claimSlotContent(g, scope)
+/** Readies removing a layer the way Figma's `remove` does; a slot's own frame stays too. */
+export function prepareSlotRemoval(scene: SceneGraph, layerId: string): void {
+  const parentId = scene.getNode(layerId)?.parentId
+  if (parentId) claimChildren(scene, parentId, 'in remove: Removing this node is not allowed')
 }
 
-function host(target: ProxyThis, internals: NodeProxyInternals): NodeProxyHost {
-  return target[internals.api] as NodeProxyHost
+/** The slot of an instance a layer is the frame of. */
+function instanceSlot({ scene, id }: LayerHandle) {
+  const scope = slotScope(scene, id)
+  return scope.kind === 'slot' && scope.frame.id === id ? scope : undefined
 }
 
-/** The instance slot a proxy is, if it is the frame of one. */
-function instanceSlot(target: ProxyThis, internals: NodeProxyInternals) {
-  const scope = slotScope(graph(target, internals), nodeId(target, internals))
-  return scope.kind === 'slot' && scope.frame.id === nodeId(target, internals) ? scope : undefined
-}
-
-/** `ComponentNode.createSlot` and the `SlotNode` members Figma's plugin API defines. */
-export function installSlotAccessors(prototype: object, internals: NodeProxyInternals): void {
-  Object.defineProperties(prototype, {
-    createSlot: {
-      // Figma appends a 100×100 frame named Slot, Slot 2, … and a SLOT property of that name.
-      value(this: ProxyThis) {
-        const component = raw(this, internals)
-        if (component.type !== 'COMPONENT')
-          throw new Error('createSlot() can only be called on components')
-        assertProxyEditable(this, internals)
-        const g = graph(this, internals)
-        const frame = g.createNode('FRAME', component.id, { name: 'Slot' })
-        const definition = createSlotProperty(g, frame.id, createComponentPropertyId())
-        if (!definition) throw new Error('Failed to create slot')
-        g.updateNode(frame.id, { name: definition.name })
-        return host(this, internals).wrapNode(frame.id)
-      }
-    },
-    resetSlot: {
-      value(this: ProxyThis) {
-        if (!slotPropertyId(raw(this, internals)))
-          throw new Error('resetSlot() can only be called on slots')
-        assertProxyEditable(this, internals)
-        const scope = instanceSlot(this, internals)
-        if (scope) resetSlotContent(graph(this, internals), scope)
-      }
-    },
-    limitViolations: {
-      // Figma measures limits only where an instance shows the slot; a main component's slot
-      // reports none.
-      get(this: ProxyThis): SlotLimitViolation[] {
-        const scope = instanceSlot(this, internals)
-        if (!scope) return []
-        const g = graph(this, internals)
-        const definition = componentPropertyDefinitions(g, scope.instance).find(
-          (item) => item.id === scope.propertyId
-        )
-        if (!definition) return []
-        return slotLimitViolations(g, definition, g.getChildren(scope.frame.id))
-      }
+/** What Figma's `SlotNode` adds. */
+export const slotProperties = {
+  // The limits are for the people who fill the slot, so the component itself breaks none.
+  limitViolations: {
+    get(layer): SlotLimitViolation[] {
+      const slot = instanceSlot(layer)
+      if (!slot) return []
+      const { scene } = layer
+      const definition = componentPropertyDefinitions(scene, slot.instance).find(
+        ({ id }) => id === slot.propertyId
+      )
+      if (!definition) return []
+      return slotLimitViolations(scene, definition, scene.getChildren(slot.frame.id))
     }
-  })
-}
+  }
+} satisfies PropertyTable
+
+export const slotMethods = {
+  /**
+   * Adds an empty slot of 100 by 100 to a component. The frame and its property share a name: Slot,
+   * then Slot 2 and so on.
+   */
+  createSlot(layer): FigmaNodeProxy {
+    const { scene, node: component } = layer
+    if (component.type !== 'COMPONENT') {
+      throw new Error('createSlot() can only be called on components')
+    }
+    layer.requireEditable()
+    const frame = scene.createNode('FRAME', component.id, { name: 'Slot' })
+    const property = createSlotProperty(scene, frame.id, createComponentPropertyId())
+    if (!property) throw new Error('Failed to create slot')
+    scene.updateNode(frame.id, { name: property.name })
+    return layer.host.wrapNode(frame.id)
+  },
+  /** `SlotNode.resetSlot`: shows the component's default content again. */
+  resetSlot(layer): void {
+    if (!slotPropertyId(layer.node)) throw new Error('resetSlot() can only be called on slots')
+    layer.requireEditable()
+    const slot = instanceSlot(layer)
+    if (slot) resetSlotContent(layer.scene, slot)
+  }
+} satisfies MethodTable

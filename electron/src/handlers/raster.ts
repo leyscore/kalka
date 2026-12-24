@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { BrowserWindow, nativeImage, session } from 'electron'
+import { BrowserWindow, session } from 'electron'
 
 /** Past this many pixels on a side, Chromium cannot capture a page in one piece. */
 const MAX_EDGE = 16_384
@@ -35,6 +35,7 @@ export interface RenderPageRequest {
 export type RenderHTMLRequest = Omit<RenderPageRequest, 'file'> & { html: string }
 
 const TRANSPARENT: PageBackground = { r: 0, g: 0, b: 0, a: 0 }
+const WHITE: PageBackground = { r: 1, g: 1, b: 1, a: 1 }
 
 let rasterSession: Electron.Session | null = null
 
@@ -50,18 +51,30 @@ function isolatedSession(): Electron.Session {
   return own
 }
 
-/**
- * The page's own background gives way, the body's included, so the color fills the image. The
- * channels are made numbers whatever arrives, so the rule can only ever set a color.
- */
-function backgroundCSS({ r, g, b, a }: PageBackground): string {
+/** A color as CSS and the DevTools protocol take it: channels from 0 to 255, alpha from 0 to 1. */
+function inBytes({ r, g, b, a }: PageBackground): PageBackground {
   const unit = (value: number) => Math.min(1, Math.max(0, Number(value) || 0))
   const channel = (value: number) => Math.round(unit(value) * 255)
-  const color = `rgb(${channel(r)} ${channel(g)} ${channel(b)} / ${unit(a)})`
-  return `html{background:${color}!important}body{background:transparent!important}`
+  return { r: channel(r), g: channel(g), b: channel(b), a: unit(a) }
 }
 
-const SETTLE = `document.fonts.ready
+/** `OWN_BACKGROUND_ATTR` of `@kalka/scene-graph`: a page whose background is part of the design. */
+const OWN_BACKGROUND = '[data-kalka-own-background]'
+
+/**
+ * The page's own background gives way, the body's included, so the color fills the image. That of
+ * a page drawn from its code stays: the color is behind it, painted by `capture`. The channels are
+ * made numbers whatever arrives, so the rule can only ever set a color.
+ */
+function backgroundCSS(background: PageBackground): string {
+  const { r, g, b, a } = inBytes(background)
+  const color = `rgb(${r} ${g} ${b} / ${a})`
+  const page = `html:not(${OWN_BACKGROUND})`
+  return `${page}{background:${color}!important}${page}>body{background:transparent!important}`
+}
+
+// A page drawn next to others is in a frame, with fonts of its own.
+const SETTLE = `Promise.all([document, ...Array.from(document.querySelectorAll('iframe'), (frame) => frame.contentDocument)].map((page) => page?.fonts.ready))
   .then(() => Promise.all(Array.from(document.images, (image) => image.decode().catch(() => null))))
   .then(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))`
 
@@ -108,25 +121,6 @@ export async function loadSettled(
   await window.webContents.executeJavaScript(SETTLE)
 }
 
-/**
- * The window's page as a PNG, `width` by `height`. `capturePage` copies the last frame the window
- * happened to finish, which on a large page or a busy computer can be from before its scale or its
- * text; the DevTools protocol draws the page as it is now and waits for that frame.
- */
-async function capturePNG(window: BrowserWindow, width: number, height: number): Promise<Buffer> {
-  const { debugger: devtools } = window.webContents
-  devtools.attach()
-  // Clear behind the page: the page's own rules say what it is drawn on.
-  await devtools.sendCommand('Emulation.setDefaultBackgroundColorOverride', {
-    color: { r: 0, g: 0, b: 0, a: 0 }
-  })
-  const { data } = await devtools.sendCommand('Page.captureScreenshot', {
-    format: 'png',
-    clip: { x: 0, y: 0, width, height, scale: 1 }
-  })
-  return Buffer.from(data, 'base64')
-}
-
 /** Runs `use` on a page given as one HTML string, written to a folder of its own meanwhile. */
 export async function withPageFile<Result>(
   html: string,
@@ -140,6 +134,32 @@ export async function withPageFile<Result>(
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
+}
+
+/**
+ * The page as an image. `capturePage` copies whatever frame was drawn last, which on a busy machine
+ * is still the one from before the styles, at the page's own size. The DevTools screenshot draws a
+ * new frame and waits for it. What is behind the page is the color asked for, or nothing; a JPG
+ * has no transparency, so white.
+ */
+async function capture(
+  contents: Electron.WebContents,
+  {
+    format,
+    quality = DEFAULT_JPEG_QUALITY,
+    background = format === 'JPG' ? WHITE : TRANSPARENT
+  }: Pick<RenderPageRequest, 'format' | 'quality' | 'background'>
+): Promise<Uint8Array> {
+  const devtools = contents.debugger
+  devtools.attach()
+  await devtools.sendCommand('Emulation.setDefaultBackgroundColorOverride', {
+    color: inBytes(background)
+  })
+  const { data }: { data: string } = await devtools.sendCommand(
+    'Page.captureScreenshot',
+    format === 'JPG' ? { format: 'jpeg', quality } : { format: 'png' }
+  )
+  return new Uint8Array(Buffer.from(data, 'base64'))
 }
 
 /**
@@ -171,17 +191,7 @@ export async function renderPage(request: RenderPageRequest): Promise<Uint8Array
       })
       return new Uint8Array(pdf)
     }
-    const png = await capturePNG(window, width, height)
-    let image = nativeImage.createFromBuffer(png)
-    const size = image.getSize()
-    const exact = size.width === width && size.height === height
-    if (exact && request.format === 'PNG') return new Uint8Array(png)
-    if (!exact) image = image.resize({ width, height })
-    const bytes =
-      request.format === 'JPG'
-        ? image.toJPEG(request.quality ?? DEFAULT_JPEG_QUALITY)
-        : image.toPNG()
-    return new Uint8Array(bytes)
+    return await capture(window.webContents, request)
   } finally {
     window.destroy()
   }

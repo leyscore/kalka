@@ -1,100 +1,81 @@
-import type { SceneNode } from '@kalka/scene-graph'
+import { omit } from 'es-toolkit'
+
+import { stylesPageId, type SceneNode } from '@kalka/scene-graph'
 
 import type { EditorContext } from '#core/editor/types'
 
-import type { ClipboardSnapshot } from './snapshot'
-import { importClipboardVariables, remapClipboardVariableBindings } from './variables'
+import type { ClipboardNodeTree, ClipboardSnapshot } from './snapshot'
+import { prepareClipboardVariables, renameLayerReferences, type PastedIds } from './variables'
 
-export interface ClipboardDependencyImport {
-  nodes: ClipboardSnapshot['nodes']
-  componentDependencies: ClipboardSnapshot['componentDependencies']
-  styleSnapshots: SceneNode[]
-  applyVariables?: () => void
-  revertVariables?: () => void
+/** A snapshot's layers, ready to be created in the document they are pasted into. */
+type PasteableLayers = Record<'nodes' | 'components', ClipboardNodeTree[]>
+
+/** Copies a style another document defines into this one, under the id `styleId`. */
+function addStyle(ctx: EditorContext, definition: SceneNode, styleId: string): SceneNode {
+  const { graph } = ctx
+  const pageId = stylesPageId(graph)
+  return graph.preserveSourceMetadataDuring(() =>
+    graph.createNode(definition.type, pageId, {
+      ...structuredClone(omit(definition, ['id'])),
+      parentId: pageId,
+      childIds: [],
+      source: { ...definition.source, id: styleId }
+    })
+  )
 }
 
-/** Imports a snapshot's styles and variables as undo steps of the running batch. */
+/** Adds the styles as one undo step, and returns the new id of each by the one it had. */
+function importStyles(ctx: EditorContext, definitions: readonly SceneNode[]): PastedIds['styles'] {
+  const ids = new Map<string, string>()
+  const added: SceneNode[] = []
+  for (const definition of definitions) {
+    if (!definition.source.id) continue
+    const styleId = crypto.randomUUID()
+    ids.set(definition.source.id, styleId)
+    added.push(structuredClone(addStyle(ctx, definition, styleId)))
+  }
+  if (added.length === 0) return ids
+  ctx.undo.push({
+    label: 'Import clipboard styles',
+    forward: () =>
+      ctx.graph.preserveSourceMetadataDuring(() => {
+        for (const style of added) ctx.graph.createNode(style.type, stylesPageId(ctx.graph), style)
+      }),
+    inverse: () => {
+      for (const { id } of added) ctx.graph.deleteNode(id)
+    }
+  })
+  return ids
+}
+
+/**
+ * Brings what a snapshot's layers need into the document, as undo steps of the running batch,
+ * and returns the layers to create. Pasted into the document they were copied from, they find
+ * their styles, variables and components there, and only components deleted since come along.
+ */
 export function importClipboardDependenciesWithUndo(
   ctx: EditorContext,
   snapshot: ClipboardSnapshot
-): ClipboardDependencyImport {
-  const dependencies = importClipboardDependencies(ctx, snapshot)
-  if (dependencies.styleSnapshots.length > 0) {
-    ctx.undo.push({
-      label: 'Import clipboard styles',
-      forward: () => {
-        for (const style of dependencies.styleSnapshots) {
-          ctx.graph.preserveSourceMetadataDuring(() =>
-            ctx.graph.createNode(style.type, ctx.state.currentPageId, style)
-          )
-        }
-      },
-      inverse: () => {
-        for (const style of dependencies.styleSnapshots) ctx.graph.deleteNode(style.id)
-      }
-    })
-  }
-  if (dependencies.applyVariables && dependencies.revertVariables) {
-    ctx.undo.push({
-      label: 'Import clipboard variables',
-      forward: dependencies.applyVariables,
-      inverse: dependencies.revertVariables
-    })
-  }
-  return dependencies
-}
-
-export function importClipboardDependencies(
-  ctx: EditorContext,
-  snapshot: ClipboardSnapshot
-): ClipboardDependencyImport {
+): PasteableLayers {
+  const { needs } = snapshot
   const nodes = structuredClone(snapshot.nodes)
-  const componentDependencies = structuredClone(snapshot.componentDependencies)
-  if (snapshot.sourceRootId === ctx.graph.rootId) {
-    return {
-      nodes,
-      componentDependencies: componentDependencies.filter((node) => !ctx.graph.getNode(node.id)),
-      styleSnapshots: []
-    }
+  const components = structuredClone(needs.components)
+  if (snapshot.sourceRootId === ctx.graph.rootId)
+    return { nodes, components: components.filter(({ id }) => !ctx.graph.getNode(id)) }
+
+  const styles = importStyles(ctx, needs.styles)
+  const variables = prepareClipboardVariables(ctx.graph, needs.variables)
+  ctx.undo.execute({
+    label: 'Import clipboard variables',
+    forward: variables.add,
+    inverse: variables.remove
+  })
+
+  const ids: PastedIds = { ...variables.ids, styles }
+  const rename = (layer: ClipboardNodeTree) => {
+    renameLayerReferences(layer, ids)
+    layer.children?.forEach(rename)
   }
-  const styleIds = new Map<string, string>()
-  const styleSnapshots: SceneNode[] = []
-  for (const definition of snapshot.styleDefinitions) {
-    const sourceStyleId = definition.source.id
-    if (!sourceStyleId) continue
-    const pastedStyleId = crypto.randomUUID()
-    let pasted: SceneNode | undefined
-    ctx.graph.preserveSourceMetadataDuring(() => {
-      pasted = ctx.graph.createNode(definition.type, ctx.state.currentPageId, {
-        ...structuredClone(definition),
-        id: undefined,
-        parentId: ctx.state.currentPageId,
-        childIds: [],
-        source: { ...definition.source, id: pastedStyleId }
-      })
-    })
-    if (!pasted) continue
-    styleIds.set(sourceStyleId, pastedStyleId)
-    styleSnapshots.push(structuredClone(pasted))
-  }
-  const variables = importClipboardVariables(ctx.graph, snapshot.variableDependencies)
-  function remap(node: ClipboardSnapshot['nodes'][number]) {
-    remapClipboardVariableBindings(
-      node,
-      variables.variableIds,
-      variables.collectionIds,
-      variables.modeIds,
-      styleIds
-    )
-    for (const child of node.children ?? []) remap(child)
-  }
-  for (const node of [...nodes, ...componentDependencies]) remap(node)
-  variables.apply()
-  return {
-    nodes,
-    componentDependencies,
-    styleSnapshots,
-    applyVariables: variables.apply,
-    revertVariables: variables.revert
-  }
+  for (const layers of [nodes, components]) layers.forEach(rename)
+  return { nodes, components }
 }

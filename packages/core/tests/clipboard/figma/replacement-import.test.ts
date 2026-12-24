@@ -1,40 +1,56 @@
 import { expect, test } from 'bun:test'
 
+import { expectDefined } from '#core-tests/helpers/assert'
 import { CapturedFigRecords, readFixture } from '#core-tests/helpers/fig/fixtures'
 
 import { SceneGraph } from '@kalka/scene-graph'
 
 import { prepareClipboardImport } from '#core/clipboard/fig-import'
 
-const fixture = readFixture('nested-binding-ownership-records.json', CapturedFigRecords)
+/** Copied from Figma: an instance whose nested instance takes its padding from a variable. */
+const CARD = '293733:8'
+const { nodeChanges, blobs } = readFixture(
+  'nested-binding-ownership-records.json',
+  CapturedFigRecords
+)
 
-test('replacement clipboard preparation imports real nested component bindings', () => {
+test('a prepared paste places, takes back and places again what Figma copied', () => {
   const graph = new SceneGraph()
-  const operation = prepareClipboardImport(
-    fixture.nodeChanges,
-    graph,
-    graph.getPages()[0].id,
-    fixture.blobs.map((value) => Uint8Array.fromBase64(value)),
-    20,
-    30
-  )
-  expect(graph.getChildren(graph.getPages()[0].id)).toHaveLength(0)
-  operation.commit()
-  const roots = operation.plan.rootIds.map((id) => graph.getNode(id))
-  expect(roots.length).toBeGreaterThan(0)
-  const sourceId = operation.sourceIds.get('293733:8')
-  const placed = graph.getNode(operation.plan.nodeIds.get(sourceId ?? '') ?? '')
-  expect(placed).toBeDefined()
-  if (!placed) throw new Error('Missing instance')
-  const nested = graph.getChildren(placed.id)[0]
+  const page = graph.getPages()[0].id
+  const copied = {
+    nodes: nodeChanges,
+    blobs: blobs.map((blob) => Uint8Array.fromBase64(blob))
+  }
+  const offset = { x: 20, y: 30 }
+  const paste = prepareClipboardImport(copied, { graph, parentId: page, offset })
+  const { nodeIds, rootIds } = paste.plan
+  const card = nodeIds.get(paste.sourceIds.get(CARD) ?? '') ?? ''
+
+  /** What the document holds of the paste. */
+  const pasted = () => {
+    const instance = graph.getNode(card)
+    return {
+      roots: graph.getChildren(page).length,
+      variables: graph.variables.size > 0,
+      instance: instance !== undefined,
+      component: graph.getNode(instance?.componentId ?? '') !== undefined
+    }
+  }
+  const nothing = { roots: 0, variables: false, instance: false, component: false }
+  expect(pasted()).toEqual(nothing)
+
+  paste.commit()
+  const everything = pasted()
+  expect(everything).toMatchObject({ variables: true, instance: true, component: true })
+  expect(everything.roots).toBeGreaterThan(0)
+  expect(rootIds.every((id) => graph.getNode(id))).toBe(true)
+  const [nested] = graph.getChildren(card)
   expect(nested.paddingLeft).toBe(6)
-  expect(graph.variables.has(nested.boundVariables.paddingLeft)).toBe(true)
-  expect(graph.getNode(placed.componentId ?? '')).toBeDefined()
-  operation.capture()
-  operation.undo()
-  expect(graph.getChildren(graph.getPages()[0].id)).toHaveLength(0)
-  expect(graph.variables.size).toBe(0)
-  operation.redo()
-  expect(graph.getNode(placed.id)).toBeDefined()
-  expect(graph.getNode(placed.componentId ?? '')).toBeDefined()
+  expectDefined(graph.variables.get(nested.boundVariables.paddingLeft), 'variable of the padding')
+
+  paste.capture()
+  paste.undo()
+  expect(pasted()).toEqual(nothing)
+  paste.redo()
+  expect(pasted()).toEqual(everything)
 })

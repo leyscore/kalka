@@ -1,10 +1,18 @@
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { expect, test } from '@playwright/test'
 
-const editor = useEditorSetupWithClear('/?test&no-rulers')
+import { usePanel } from '#tests/helpers/panel'
+
+const bench = usePanel('/?test&no-rulers')
+
+test.beforeEach(() => bench().canvas.clearCanvas())
+
+/** Waits for the layers of the page to be drawn in place. */
+const settled = () =>
+  bench().page.evaluate(() => window.kalka?.test?.navigation?.waitForSettlement(10_000))
 
 /** The `z-index` each child of the row draws with, first to last. */
 async function childStacking(rowId: string, childIds: string[]) {
-  return editor.page.evaluate(
+  return bench().page.evaluate(
     ({ row, children }) => {
       const doc = document.querySelector<HTMLIFrameElement>(
         `iframe[data-kalka-artboard="${row}"]`
@@ -19,101 +27,79 @@ async function childStacking(rowId: string, childIds: string[]) {
 }
 
 test("Figma's advanced auto layout settings set strokes, stacking and baseline", async () => {
-  const ids = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const row = store.graph.createNode('FRAME', store.state.currentPageId, {
-      name: 'Avatars',
-      x: 40,
-      y: 40,
-      width: 200,
-      height: 60,
-      layoutMode: 'HORIZONTAL',
-      itemSpacing: -16
-    })
-    const children = ['A', 'B', 'C'].map(
-      (name) => store.graph.createNode('ELLIPSE', row.id, { name, width: 40, height: 40 }).id
-    )
-    store.select([row.id])
-    store.requestRender()
-    return { row: row.id, children }
+  const row = await bench().inspect({
+    type: 'FRAME',
+    name: 'Avatars',
+    x: 40,
+    y: 40,
+    width: 200,
+    height: 60,
+    layoutMode: 'HORIZONTAL',
+    itemSpacing: -16,
+    children: ['A', 'B', 'C'].map((name) => ({ type: 'ELLIPSE', name, width: 40, height: 40 }))
   })
-  await editor.page.evaluate(() => window.kalka?.test?.navigation?.waitForSettlement(10_000))
+  const { childIds } = await bench().read(row, 'childIds')
+  const stacking = () => childStacking(row, childIds)
+  await settled()
 
-  await editor.page.getByRole('button', { name: 'Advanced layout settings' }).click()
-  const settings = editor.page.getByRole('dialog', { name: 'Advanced layout settings' })
+  await bench().page.getByRole('button', { name: 'Advanced layout settings' }).click()
+  const settings = bench().page.getByRole('dialog', { name: 'Advanced layout settings' })
   await settings.getByRole('button', { name: 'First on top' }).click()
-  await expect.poll(() => childStacking(ids.row, ids.children)).toEqual(['3', '2', '1'])
+  await expect.poll(stacking).toEqual(['3', '2', '1'])
 
   await settings.getByRole('button', { name: 'Included in layout' }).click()
   await settings.getByRole('checkbox', { name: 'Align text baseline' }).check()
-  const row = await editor.page.evaluate((id) => {
-    const node = window.kalka?.getStore?.()?.graph.getNode(id)
-    return (
-      node && {
-        itemReverseZIndex: node.itemReverseZIndex,
-        strokesIncludedInLayout: node.strokesIncludedInLayout,
-        counterAxisAlign: node.counterAxisAlign
-      }
-    )
-  }, ids.row)
-  expect(row).toEqual({
+  const flags = ['itemReverseZIndex', 'strokesIncludedInLayout', 'counterAxisAlign'] as const
+  expect(await bench().read(row, ...flags)).toEqual({
     itemReverseZIndex: true,
     strokesIncludedInLayout: true,
     counterAxisAlign: 'BASELINE'
   })
 
   // One undo step each.
-  await editor.page.keyboard.press('Escape')
-  await editor.page.keyboard.press('ControlOrMeta+z')
-  await editor.page.keyboard.press('ControlOrMeta+z')
-  await editor.page.keyboard.press('ControlOrMeta+z')
-  await expect.poll(() => childStacking(ids.row, ids.children)).toEqual(['auto', 'auto', 'auto'])
+  await bench().page.keyboard.press('Escape')
+  await bench().page.keyboard.press('ControlOrMeta+z')
+  await bench().page.keyboard.press('ControlOrMeta+z')
+  await bench().page.keyboard.press('ControlOrMeta+z')
+  await expect.poll(stacking).toEqual(['auto', 'auto', 'auto'])
 })
 
 test('a grid child takes its place in its cell', async () => {
-  const ids = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const grid = store.graph.createNode('FRAME', store.state.currentPageId, {
-      name: 'Gallery',
-      x: 40,
-      y: 40,
-      width: 300,
-      height: 200,
-      layoutMode: 'GRID',
-      gridTemplateColumns: [
-        { sizing: 'FR', value: 1 },
-        { sizing: 'FR', value: 1 }
-      ],
-      gridTemplateRows: [{ sizing: 'FR', value: 1 }]
-    })
-    const tile = store.graph.createNode('RECTANGLE', grid.id, {
-      name: 'Tile',
-      width: 40,
-      height: 40
-    })
-    store.select([tile.id])
-    store.requestRender()
-    return { grid: grid.id, tile: tile.id }
+  const share = { sizing: 'FR' as const, value: 1 }
+  const grid = await bench().inspect({
+    type: 'FRAME',
+    name: 'Gallery',
+    x: 40,
+    y: 40,
+    width: 300,
+    height: 200,
+    layoutMode: 'GRID',
+    gridTemplateColumns: [share, share],
+    gridTemplateRows: [share],
+    children: [{ type: 'RECTANGLE', name: 'Tile', width: 40, height: 40 }]
   })
-  await editor.page.evaluate(() => window.kalka?.test?.navigation?.waitForSettlement(10_000))
+  const [tile] = (await bench().read(grid, 'childIds')).childIds
+  await bench().select(tile)
+  await settled()
 
-  await editor.page
-    .getByRole('group', { name: 'Alignment in cell' })
+  await bench()
+    .page.getByRole('group', { name: 'Alignment in cell' })
     .getByRole('button', { name: 'Align bottom, Align right' })
     .click()
   await expect
     .poll(() =>
-      editor.page.evaluate(({ grid, tile }) => {
-        const doc = document.querySelector<HTMLIFrameElement>(
-          `iframe[data-kalka-artboard="${grid}"]`
-        )?.contentDocument
-        const element = doc?.querySelector(`[data-kalka-id="${tile}"]`)
-        const box = element?.getBoundingClientRect()
-        const around = element?.parentElement?.getBoundingClientRect()
-        return box && around && { right: box.right - around.x, bottom: box.bottom - around.y }
-      }, ids)
+      bench().page.evaluate(
+        ({ grid, tile }) => {
+          const doc = document.querySelector<HTMLIFrameElement>(
+            `iframe[data-kalka-artboard="${grid}"]`
+          )?.contentDocument
+          const element = doc?.querySelector(`[data-kalka-id="${tile}"]`)
+          const box = element?.getBoundingClientRect()
+          const around = element?.parentElement?.getBoundingClientRect()
+          return box && around && { right: box.right - around.x, bottom: box.bottom - around.y }
+        },
+        { grid, tile }
+      )
     )
     .toEqual({ right: 150, bottom: 200 })
 })

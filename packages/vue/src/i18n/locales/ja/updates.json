@@ -11,7 +11,7 @@
   "install": "アップデートをインストール",
   "installAndRestart": "インストールして再起動",
   "retry": "再試行",
-  "downloadProgress": "{percent}% · {downloaded} / {total}",
+  "downloadProgress": "{percent}%、{downloaded} / {total}",
   "downloadProgressUnknown": "{downloaded} をダウンロード済み",
   "installing": "インストールしています…",
   "installed": "Kalka {version} をインストールしました",

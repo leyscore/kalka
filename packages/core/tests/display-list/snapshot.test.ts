@@ -2,7 +2,9 @@ import { describe, expect, test } from 'bun:test'
 
 import { captured, type TestBox } from '#core-tests/display-list/capture'
 
-import { displayListFromSnapshot, type DisplayOp } from '#core/display-list'
+import { OWN_BACKGROUND_ATTR } from '@kalka/scene-graph'
+
+import { displayListFromSnapshot, type DisplayOp, type DisplayRect } from '#core/display-list'
 
 const PAGE: TestBox[] = [
   { name: 'HTML', parent: -1, bounds: [0, 0, 200, 100] },
@@ -246,5 +248,74 @@ describe('displayListFromSnapshot', () => {
     expect(list.ops).toEqual([
       { op: 'image', rect: [0, 0, 100, 50], radii: undefined, image: 0, fit: 'cover' }
     ])
+  })
+})
+
+describe('the background of a page drawn from its code', () => {
+  const RED = 'rgb(255, 0, 0)'
+  const BLUE = 'rgb(0, 0, 255)'
+  const PAGE_RECT: DisplayRect = [0, 0, 200, 100]
+
+  function pageOf(
+    html: TestBox['styles'],
+    body: TestBox['styles'],
+    bounds: { html?: TestBox['bounds']; body?: TestBox['bounds'] } = {}
+  ) {
+    const boxes: TestBox[] = [
+      {
+        name: 'HTML',
+        parent: -1,
+        bounds: bounds.html ?? [0, 0, 200, 100],
+        styles: html,
+        attributes: { [OWN_BACKGROUND_ATTR]: '' }
+      },
+      { name: 'BODY', parent: 0, bounds: bounds.body ?? [0, 0, 200, 100], styles: body }
+    ]
+    return displayListFromSnapshot(captured(boxes), { width: 200, height: 100 })
+  }
+
+  test('covers the page with that of the body, past its margins', () => {
+    const list = pageOf({}, { 'background-color': RED }, { body: [20, 20, 160, 40] })
+    expect(list.ops).toEqual([
+      { op: 'fill', rect: PAGE_RECT, radii: undefined, paint: [1, 0, 0, 1] }
+    ])
+  })
+
+  test('covers the page with that of the html, the body keeping its own box', () => {
+    const list = pageOf(
+      { 'background-color': BLUE },
+      { 'background-color': RED },
+      { body: [20, 20, 160, 40] }
+    )
+    expect(list.ops).toEqual([
+      { op: 'fill', rect: PAGE_RECT, radii: undefined, paint: [0, 0, 1, 1] },
+      { op: 'fill', rect: [20, 20, 160, 40], radii: undefined, paint: [1, 0, 0, 1] }
+    ])
+  })
+
+  test('keeps a gradient the size of the page, and gives up on one that would repeat', () => {
+    const gradient = { 'background-image': 'linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255))' }
+    const whole = pageOf({}, gradient)
+    expect(kinds(whole.ops)).toEqual(['fill'])
+    expect(whole.unsupported).toEqual([])
+    expect(pageOf({}, gradient, { html: [0, 0, 200, 60] }).unsupported).toEqual(['background-size'])
+  })
+
+  test('gives up on an image, which a list does not place', () => {
+    expect(pageOf({}, { 'background-image': 'url("data:,")' }).unsupported).toEqual([
+      'background-image'
+    ])
+  })
+
+  test('draws the border of the body around it, and nothing for a body without a background', () => {
+    const border = Object.fromEntries(
+      ['top', 'right', 'bottom', 'left'].flatMap((side) => [
+        [`border-${side}-width`, '2px'],
+        [`border-${side}-style`, 'solid'],
+        [`border-${side}-color`, BLUE]
+      ])
+    )
+    expect(kinds(pageOf({}, border).ops)).toEqual(['ring'])
+    expect(pageOf({}, {}).ops).toEqual([])
   })
 })

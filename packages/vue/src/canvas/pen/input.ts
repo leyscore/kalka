@@ -1,63 +1,45 @@
-import type { Ref } from 'vue'
-
-import { PEN_CLOSE_THRESHOLD } from '@kalka/core/constants'
 import type { Editor } from '@kalka/core/editor'
+import type { Vector } from '@kalka/scene-graph/primitives'
 
-import { createPenDrag, handlePenDragMove } from '#vue/canvas/pen/drag'
-import type { DragState } from '#vue/shared/input/types'
-import { handlePenNodeEditDown } from '#vue/shared/input/vector'
+import { createPenDrag } from '#vue/canvas/pen/drag'
+import type { DragPen } from '#vue/shared/input/types'
 
-type SetDrag = (drag: DragState) => void
+/** A click this close to the first vertex, in screen pixels, closes the path. */
+const CLOSING_REACH = 8
 
-export function startPenInput(
-  e: MouseEvent,
-  cx: number,
-  cy: number,
-  editor: Editor,
-  setDrag: SetDrag,
-  cursorOverride: Ref<string | null>
-): boolean {
-  editor.state.penCursorX = null
-  editor.state.penCursorY = null
+/** The first point of the path being drawn, when it is close enough to close the path on. */
+function closingPoint(editor: Editor, cx: number, cy: number): Vector | null {
+  const { penState } = editor.state
+  if (!penState || penState.vertices.length <= 2) return null
+  const [first] = penState.vertices
+  return Math.hypot(cx - first.x, cy - first.y) < CLOSING_REACH ? first : null
+}
 
-  const nodeEditState = editor.state.nodeEditState
-  if (nodeEditState) {
-    handlePenNodeEditDown(e, cx, cy, editor)
-    return true
+/** A press of the Pen tool: closes the path on its first point, or adds one to it. */
+export function pressPen(cx: number, cy: number, editor: Editor): DragPen {
+  const first = closingPoint(editor, cx, cy)
+  editor.penSetPendingClose(first !== null)
+  if (first) {
+    editor.penSetClosingToFirst(true)
+    return createPenDrag(first.x, first.y)
   }
-
-  const penState = editor.state.penState
-  if (penState && penState.vertices.length > 2) {
-    const first = penState.vertices[0]
-    const dist = Math.hypot(cx - first.x, cy - first.y)
-    if (dist < PEN_CLOSE_THRESHOLD) {
-      editor.penSetPendingClose(true)
-      editor.penSetClosingToFirst(true)
-      setDrag(createPenDrag(first.x, first.y))
-      cursorOverride.value = 'crosshair'
-      return true
-    }
-  }
-
-  editor.penSetPendingClose(false)
   editor.penAddVertex(cx, cy)
-  setDrag(createPenDrag(cx, cy))
-  cursorOverride.value = 'crosshair'
-  return true
+  return createPenDrag(cx, cy)
 }
 
-export function updatePenHover(cx: number, cy: number, editor: Editor): boolean {
-  if (editor.state.activeTool !== 'PEN' || !editor.state.penState) return false
-  editor.state.penCursorX = cx
-  editor.state.penCursorY = cy
-
-  const first = editor.state.penState.vertices[0]
-  if (editor.state.penState.vertices.length > 2) {
-    const dist = Math.hypot(cx - first.x, cy - first.y)
-    editor.penSetClosingToFirst(dist < PEN_CLOSE_THRESHOLD)
-  }
+/** Draws the next segment up to the pointer, and lights the first point where a press closes. */
+export function updatePenHover(cx: number, cy: number, editor: Editor) {
+  const { state } = editor
+  if (state.activeTool !== 'PEN' || !state.penState) return
+  state.penCursorX = cx
+  state.penCursorY = cy
+  if (state.penState.vertices.length > 2)
+    editor.penSetClosingToFirst(closingPoint(editor, cx, cy) !== null)
   editor.requestRepaint()
-  return true
 }
 
-export { handlePenDragMove }
+/** Takes away the segment drawn up to the pointer. */
+export function clearPenHover({ state }: Editor) {
+  state.penCursorX = null
+  state.penCursorY = null
+}

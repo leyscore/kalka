@@ -1,53 +1,42 @@
 import * as v from 'valibot'
 
-import { defineTool } from './schema'
+import { text } from '#core/tools/input'
+import { RUN, defineTool } from '#core/tools/schema'
+
 import { applyPhoto } from './stock-photo/apply'
 import { getActiveProvider } from './stock-photo/providers'
 import { parsePhotoRequests } from './stock-photo/requests'
 
-export { applyPhoto, type PhotoRequest, type PhotoResult } from './stock-photo/apply'
-export { parsePhotoRequests } from './stock-photo/requests'
-export {
-  getStockPhotoProviders,
-  registerStockPhotoProvider,
-  setActiveStockPhotoProvider,
-  setPexelsAPIKey,
-  setUnsplashAccessKey,
-  type StockPhotoProvider,
-  type StockPhotoResult
-} from './stock-photo/providers'
+export * from './stock-photo/providers'
+
+const NO_PROVIDER = {
+  error:
+    'No stock photo provider configured. Ask the user to add an API key in AI chat settings. Available providers: Pexels, Unsplash.'
+}
 
 export const stockPhoto = defineTool({
   name: 'stock_photo',
-
   description:
-    'Search stock photos and apply to leaf image placeholders or closed area geometry. ' +
-    'Pass a JSON array; each item is {id, query, index?, orientation?}. ' +
-    'Containers with content, text, lines, and structural nodes are rejected.',
-  execution: { kind: 'async', mutation: 'document' },
+    'Fill layers with photos from a stock library. It takes empty frames and closed shapes; text, ' +
+    'lines and layers with something inside are refused. Several layers fit in one call, and ' +
+    'index picks another photo of the same search.',
   capabilities: ['document:write', 'network:access'],
+  execution: RUN.editAsync,
   input: v.strictObject({
-    requests: v.pipe(
-      v.string(),
-      v.description(
-        'JSON array: [{"id":"0:5","query":"mountain sunset"},{"id":"0:8","query":"business team","orientation":"square"}]'
-      )
+    requests: text(
+      'JSON array of {id, query, index?, orientation?}, orientation being landscape, portrait or square: ' +
+        '[{"id":"1:4","query":"baker at work"},{"id":"1:9","query":"sourdough","index":2,"orientation":"square"}]'
     )
   }),
-  execute: async (figma, { requests }) => {
+  async execute(figma, { requests: json }) {
     const provider = getActiveProvider()
-    if (!provider) {
-      return {
-        error: `No stock photo provider configured. Ask the user to add an API key in AI chat settings. Available providers: Pexels, Unsplash.`
-      }
-    }
-
-    const reqs = parsePhotoRequests(requests)
-    if ('error' in reqs) return reqs
-
-    const results = await Promise.all(reqs.map((request) => applyPhoto(figma, provider, request)))
-    const ok = results.filter((result) => result.photo).length
-
-    return { applied: ok, failed: results.length - ok, provider: provider.name, results }
+    if (!provider) return NO_PROVIDER
+    const requests = parsePhotoRequests(json)
+    if ('error' in requests) return requests
+    const results = await Promise.all(
+      requests.map((request) => applyPhoto(figma, provider, request))
+    )
+    const failed = results.filter(({ error }) => error !== undefined).length
+    return { applied: results.length - failed, failed, provider: provider.name, results }
   }
 })

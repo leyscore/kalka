@@ -1,80 +1,47 @@
 import { defineCommand } from 'citty'
 
-import { BUILTIN_IO_FORMATS, IORegistry } from '@kalka/core/io'
+import { jsonOption } from '#cli/args'
+import { kv, list, plural } from '#cli/format'
+import { io } from '#cli/headless'
+import { heading, print, printJSON } from '#cli/output'
 
-import { bold, fmtList, kv } from '#cli/format'
+/** What a format can do, in the order it is listed. */
+const ABILITIES = [
+  ['readDocument', 'read'],
+  ['writeDocument', 'write'],
+  ['exportDocument', 'export-document'],
+  ['exportPage', 'export-page'],
+  ['exportSelection', 'export-selection'],
+  ['exportNode', 'export-node']
+] as const
 
-const io = new IORegistry(BUILTIN_IO_FORMATS)
-
-function supportLabels(format: ReturnType<IORegistry['listFormats']>[number]): string[] {
-  const labels: string[] = []
-  if (format.support.readDocument) labels.push('read')
-  if (format.support.writeDocument) labels.push('write')
-  if (format.support.exportDocument) labels.push('export-document')
-  if (format.support.exportPage) labels.push('export-page')
-  if (format.support.exportSelection) labels.push('export-selection')
-  if (format.support.exportNode) labels.push('export-node')
-  return labels
-}
+const formatIds = (formats: ReadonlyArray<{ id: string }>) =>
+  formats.map(({ id }) => id).join(', ') || 'none'
 
 export default defineCommand({
   meta: { description: 'List supported document and export formats' },
-  args: {
-    json: { type: 'boolean', description: 'Output as JSON' }
-  },
-  async run({ args }) {
-    const formats = io.listFormats().map((format) => ({
-      id: format.id,
-      label: format.label,
-      role: format.role,
-      category: format.category,
-      extensions: format.extensions,
-      mimeTypes: format.mimeTypes,
-      support: supportLabels(format)
-    }))
+  args: jsonOption,
+  run({ args }) {
+    const formats = io
+      .listFormats()
+      .map(({ id, label, role, category, extensions, mimeTypes, support }) => {
+        const abilities = ABILITIES.filter(([ability]) => support[ability]).map(([, name]) => name)
+        return { id, label, role, category, extensions, mimeTypes, support: abilities }
+      })
+    if (args.json) return printJSON(formats)
 
-    if (args.json) {
-      console.log(JSON.stringify(formats, null, 2))
-      return
-    }
-
-    console.log('')
-    console.log(bold(`  ${formats.length} format${formats.length !== 1 ? 's' : ''}`))
-    console.log('')
-    console.log(
-      fmtList(
-        formats.map((format) => ({
-          header: `${format.label} (${format.id})`,
-          details: {
-            role: format.role,
-            category: format.category,
-            ext: format.extensions.map((ext) => `.${ext}`).join(', '),
-            support: format.support.join(', '),
-            mime: format.mimeTypes.join(', ')
-          }
-        })),
-        { compact: true }
-      )
-    )
-    console.log('')
-    console.log(
-      kv(
-        'Readable',
-        io
-          .listReadableFormats()
-          .map((f) => f.id)
-          .join(', ') || 'none'
-      )
-    )
-    console.log(
-      kv(
-        'Writable',
-        io
-          .listWritableFormats()
-          .map((f) => f.id)
-          .join(', ') || 'none'
-      )
-    )
-    console.log('')
+    const rows = formats.map(({ id, label, role, category, extensions, support, mimeTypes }) => {
+      const ext = extensions.map((extension) => `.${extension}`).join(', ')
+      const [does, mime] = [support, mimeTypes].map((names) => names.join(', '))
+      return { header: `${label} (${id})`, details: { role, category, ext, support: does, mime } }
+    })
+    return print([
+      heading(plural(formats.length, 'format')),
+      list(rows, { compact: true }),
+      [
+        kv('Readable', formatIds(io.listReadableFormats())),
+        kv('Writable', formatIds(io.listWritableFormats()))
+      ].join('\n')
+    ])
   }
 })

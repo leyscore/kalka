@@ -1,34 +1,43 @@
 import { prepareGraphFonts } from '@kalka/core/text'
 import type { SceneGraph } from '@kalka/scene-graph'
 
-import { fail, printError } from '#cli/format'
+import { fail } from '#cli/format'
+import { stop } from '#cli/output'
 
-export const FONT_POLICIES = new Set(['allow', 'strict', 'warn'])
+/** What to do about a font that the export has to draw with another. */
+export const FONT_POLICIES = new Set(['warn', 'strict', 'allow'])
 
-export async function applyExportFontPolicy(
-  graph: SceneGraph,
-  roots: string[],
-  format: string,
-  policy: string
-): Promise<void> {
-  if (policy === 'allow' || !['PNG', 'JPG', 'WEBP', 'PDF'].includes(format)) return
-  const status = await prepareGraphFonts(graph, roots)
-  if (status.faithful) return
-  const names = status.issues.map((face) => `${face.family} ${face.style}`).join(', ')
-  const message = `Font substitution: ${names}`
-  if (policy === 'strict') {
-    printError(message)
-    process.exit(1)
-  }
-  console.error(fail(message))
+/** The formats whose text is drawn here, with the fonts of this computer. */
+const DRAWN_FORMATS = new Set(['PNG', 'JPG', 'WEBP', 'PDF'])
+
+/** What is exported: a layer, a page, or everything. */
+export type ExportTarget =
+  | { scope: 'node'; nodeId: string }
+  | { scope: 'page'; pageId: string }
+  | { scope: 'document' }
+
+interface DrawnContent {
+  graph: SceneGraph
+  target: ExportTarget
+  format: string
 }
 
-export function exportFontRoots(
-  nodeId: string | undefined,
-  pageId: string,
-  pageIds: string[],
-  wholeDocument: boolean
-): string[] {
-  if (nodeId) return [nodeId]
-  return wholeDocument ? pageIds : [pageId]
+/** The layers that `target` draws, with all those inside them. */
+export function drawnLayers(graph: SceneGraph, target: ExportTarget): string[] {
+  if (target.scope === 'node') return [target.nodeId]
+  return target.scope === 'page' ? [target.pageId] : graph.getPages().map(({ id }) => id)
+}
+
+/** Warns about the fonts that the content uses and this computer lacks, or refuses to export. */
+export async function applyFontPolicy(
+  policy: string,
+  { graph, target, format }: DrawnContent
+): Promise<void> {
+  if (policy === 'allow' || !DRAWN_FORMATS.has(format)) return
+  const { faithful, issues } = await prepareGraphFonts(graph, drawnLayers(graph, target))
+  if (faithful) return
+  const faces = issues.map(({ family, style }) => `${family} ${style}`)
+  const message = `Font substitution: ${faces.join(', ')}`
+  if (policy === 'strict') stop(message)
+  console.error(fail(message))
 }

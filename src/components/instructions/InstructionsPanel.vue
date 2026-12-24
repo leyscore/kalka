@@ -7,6 +7,7 @@ import { openFolderFile } from '@/app/document/folder/view'
 import { INSTRUCTIONS_DIR } from '@/app/document/instructions/layout'
 import { useInstructions } from '@/app/document/instructions/use'
 import { useEditorStore } from '@/app/editor/active-store'
+import { openSettings } from '@/app/settings/open'
 import FolderEntryIcon from '@/components/folder/FolderEntryIcon.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
@@ -19,69 +20,36 @@ import { instructionsPanel } from '@/theme/panel/instructions'
 /**
  * `embedded`: shown inside the Project panel, under the brief, rules, decisions and references,
  * which scroll it with them; the folder's own instruction files are listed only when the
- * document is a folder.
+ * document is a folder. The person's skills and Kalka's are in Settings: here are the project's.
  */
 const { embedded = false } = defineProps<{ embedded?: boolean }>()
-const { panels, common } = useI18n()
+const { panels, common, settings } = useI18n()
 const projectMessages = useProjectMessages()
 const store = useEditorStore()
-const {
-  state,
-  listing,
-  kalka,
-  own,
-  replaced,
-  error,
-  openBuiltIn,
-  openOwn,
-  addOwn,
-  removeOwn,
-  setSkillEnabled,
-  open,
-  start,
-  addDocument
-} = useInstructions(store)
+const { state, listing, error, open, start, addDocument } = useInstructions(store)
 const styles = instructionsPanel()
 
-// The open row's pill slides to the row chosen; a soft one follows the pointer.
+// The open row's pill slides to the row chosen.
 const list = useTemplateRef<HTMLElement>('list')
 useGlide(list, {
-  items: '[data-slot="row"]',
   active: '[data-slot="row"][data-active]',
   pillClass: glidePills.selected
 })
-useGlide(list, { items: '[data-slot="row"]', hover: true, pillClass: glidePills.selectedHover })
 
-/** Which group is being given a new file, and the name typed for it. */
-const adding = ref<'skill' | 'document' | null>(null)
+/** A document is being added, and the name typed for it. */
+const adding = ref(false)
 const newName = ref('')
-/** The own skill whose removal waits for a second press. */
-const confirming = ref<string | null>(null)
 
 async function create(): Promise<void> {
-  const kind = adding.value
-  const name = newName.value
-  if (!kind || !name.trim()) return
-  if (kind === 'skill') {
-    if (!addOwn(name)) return
-  } else await addDocument(name)
-  adding.value = null
+  if (!newName.value.trim()) return
+  await addDocument(newName.value)
+  adding.value = false
   newName.value = ''
 }
 
-function startAdding(kind: 'skill' | 'document'): void {
-  adding.value = adding.value === kind ? null : kind
+function toggleAdding(): void {
+  adding.value = !adding.value
   newName.value = ''
-}
-
-/** The first press asks, the second removes: a skill someone wrote is not lost to one click. */
-function remove(name: string): void {
-  if (confirming.value !== name) {
-    confirming.value = name
-    return
-  }
-  confirming.value = null
-  removeOwn(name)
 }
 
 function isOpen(path: string): boolean {
@@ -105,29 +73,11 @@ function withoutExtension(file: string): string {
     <section :class="styles.group()" data-test-id="instructions-skills">
       <h4 :class="styles.heading()">
         {{ panels.instructionsSkills }}
-        <span :class="styles.count()">{{ kalka.length + own.length + listing.skills.length }}</span>
-        <IconButton
-          :label="panels.instructionsAddSkill"
-          data-test-id="instructions-add-skill"
-          :class="styles.add()"
-          @click="startAdding('skill')"
-        >
-          <icon-hugeicons-plus class="size-3" />
-        </IconButton>
+        <span v-if="listing.skills.length" :class="styles.count()">{{
+          listing.skills.length
+        }}</span>
       </h4>
       <p :class="styles.hint()">{{ panels.instructionsSkillsHint }}</p>
-      <form v-if="adding === 'skill'" :class="styles.form()" @submit.prevent="create">
-        <AppInput
-          v-model="newName"
-          tone="panel"
-          autofocus
-          :aria-label="panels.instructionsAddSkill"
-          placeholder="pricing-page"
-        />
-        <AppButton type="submit" size="xs" variant="outline">{{ common.ok }}</AppButton>
-      </form>
-
-      <!-- The project's own skills, then the person's, then Kalka's. -->
       <div
         v-for="file in listing.skills"
         :key="`project-${file}`"
@@ -139,60 +89,16 @@ function withoutExtension(file: string): string {
           <FolderEntryIcon type="skill" />
           <span :class="[styles.name(), styles.command()]">/{{ withoutExtension(file) }}</span>
         </button>
-        <span :class="styles.tag()">{{ panels.instructionsTagProject }}</span>
       </div>
 
-      <div
-        v-for="name in own"
-        :key="`own-${name}`"
-        data-slot="row"
-        data-kind="own"
-        :data-active="isOpen(`/${name}`) || undefined"
-        :class="styles.row()"
+      <button
+        type="button"
+        :class="styles.manage()"
+        data-test-id="instructions-manage-skills"
+        @click="openSettings('skills')"
       >
-        <button type="button" :class="styles.open()" @click="openOwn(name)">
-          <FolderEntryIcon type="skill" />
-          <span :class="[styles.name(), styles.command()]">/{{ name }}</span>
-        </button>
-        <span :class="styles.tag()">{{ panels.instructionsTagYours }}</span>
-        <IconButton
-          :label="
-            confirming === name ? panels.instructionsRemoveConfirm : panels.instructionsRemoveSkill
-          "
-          :data-confirm="confirming === name || undefined"
-          :class="styles.action()"
-          @click="remove(name)"
-          @blur="confirming = null"
-        >
-          <icon-hugeicons-delete-02 class="size-3" />
-        </IconButton>
-      </div>
-
-      <template v-for="skill in kalka" :key="`kalka-${skill.name}`">
-        <div
-          v-if="!replaced.has(skill.name) && !own.includes(skill.name)"
-          data-slot="row"
-          data-kind="kalka"
-          :data-off="!skill.enabled || undefined"
-          :data-active="isOpen(`/${skill.name}`) || undefined"
-          :class="styles.row()"
-        >
-          <button type="button" :class="styles.open()" @click="openBuiltIn(skill.name)">
-            <FolderEntryIcon type="skill" />
-            <span :class="[styles.name(), styles.command()]">/{{ skill.name }}</span>
-          </button>
-          <span :class="styles.tag()">Kalka</span>
-          <IconButton
-            :label="skill.enabled ? panels.instructionsTurnOff : panels.instructionsTurnOn"
-            :aria-pressed="skill.enabled"
-            :class="styles.action()"
-            @click="setSkillEnabled(skill.name, !skill.enabled)"
-          >
-            <icon-hugeicons-view v-if="skill.enabled" class="size-3" />
-            <icon-hugeicons-view-off v-else class="size-3" />
-          </IconButton>
-        </div>
-      </template>
+        {{ settings.manageSkills }}
+      </button>
     </section>
 
     <section
@@ -240,12 +146,12 @@ function withoutExtension(file: string): string {
           v-if="state === 'ready'"
           :label="panels.instructionsAddDocument"
           :class="styles.add()"
-          @click="startAdding('document')"
+          @click="toggleAdding"
         >
           <icon-hugeicons-plus class="size-3" />
         </IconButton>
       </h4>
-      <form v-if="adding === 'document'" :class="styles.form()" @submit.prevent="create">
+      <form v-if="adding" :class="styles.form()" @submit.prevent="create">
         <AppInput
           v-model="newName"
           tone="panel"

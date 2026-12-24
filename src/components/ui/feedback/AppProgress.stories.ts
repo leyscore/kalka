@@ -1,40 +1,40 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
 
-import AppProgress from './AppProgress.vue'
-import type { ProgressAmount, ProgressTone } from './progress'
+import { stage } from '@/components/ui/story'
+import type progressTheme from '@/theme/feedback/progress'
 
-type ProgressStoryArgs = {
+import AppProgress from './AppProgress.vue'
+import type { ProgressAmount } from './progress'
+
+interface ProgressArgs {
   amount: ProgressAmount
   label?: string
-  tone?: ProgressTone
+  tone?: keyof (typeof progressTheme)['variants']['tone']
 }
 
 const meta = {
   title: 'Design System/Feedback/Progress',
   component: AppProgress,
-  args: { amount: { value: 42, max: 100 }, label: '42% · 9.6 MiB of 22.9 MiB' },
-  render: (args) => ({
-    components: { AppProgress },
-    setup: () => ({ args }),
-    template: '<div class="w-72 bg-panel p-4"><AppProgress v-bind="args" /></div>'
-  })
-} satisfies Meta<ProgressStoryArgs>
+  args: { amount: { value: 3, max: 8 }, label: 'Exporting 3 of 8 frames' },
+  render: stage(
+    { AppProgress },
+    '<div class="w-72 bg-panel p-4"><AppProgress v-bind="args" /></div>'
+  )
+} satisfies Meta<ProgressArgs>
 
 export default meta
 type Story = StoryObj<typeof meta>
 
 export const Determinate: Story = {}
 
-export const Indeterminate: Story = {
-  args: { amount: {}, label: 'Installing…' }
-}
+/** Without a total the bar pulses instead of claiming a share. */
+export const Indeterminate: Story = { args: { amount: {}, label: 'Reading the file' } }
 
+/** On a colored surface the bar takes the text color. */
 export const OnColouredSurface: Story = {
   args: { tone: 'current' },
-  render: (args) => ({
-    components: { AppProgress },
-    setup: () => ({ args }),
-    template:
-      '<div class="w-72 rounded-md bg-accent p-3 text-white"><AppProgress v-bind="args" /></div>'
-  })
+  render: stage(
+    { AppProgress },
+    '<div class="w-72 rounded-md bg-accent p-3 text-white"><AppProgress v-bind="args" /></div>'
+  )
 }

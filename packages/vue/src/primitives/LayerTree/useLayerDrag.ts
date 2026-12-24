@@ -1,7 +1,7 @@
 import {
   attachInstruction,
   extractInstruction,
-  type ItemMode
+  type Instruction
 } from '@atlaskit/pragmatic-drag-and-drop-hitbox/tree-item'
 import { combine } from '@atlaskit/pragmatic-drag-and-drop/combine'
 import {
@@ -9,146 +9,124 @@ import {
   dropTargetForElements,
   monitorForElements
 } from '@atlaskit/pragmatic-drag-and-drop/element/adapter'
-import { onScopeDispose, ref, watchEffect, type Ref } from 'vue'
+import { tryOnScopeDispose } from '@vueuse/core'
+import { ref, watchEffect } from 'vue'
 
 import type { Editor } from '@kalka/core/editor'
 
-import type { LayerDragInstruction } from '#vue/primitives/LayerTree/context'
+import type {
+  LayerDragInstruction,
+  LayerTreeContext,
+  LayerTreeDrag
+} from '#vue/primitives/LayerTree/types'
 
-interface DragItem {
-  id: string
-  level: number
-  hasChildren: boolean
-  parentId: string | null
+type DropPlace = Extract<Instruction, LayerDragInstruction>
+
+/** Where the drop would go; nothing when the row does not take the layer there. */
+function dropPlace(data: Record<string | symbol, unknown>): DropPlace | null {
+  const place = extractInstruction(data)
+  if (!place || place.type === 'instruction-blocked' || place.type === 'reparent') return null
+  return place
 }
 
-type TreeInstruction = LayerDragInstruction
+/** Hears of the layer that took another one in, whose row may be closed. */
+type NestListener = (parentId: string) => void
 
-export function useLayerDrag(
-  editor: Editor,
-  indentPerLevel = 16,
-  onMakeChildDrop?: (targetId: string) => void
-) {
-  const draggingId = ref<string | null>(null)
-  const instruction = ref<TreeInstruction | null>(null)
-  const instructionTargetId = ref<string | null>(null)
+/** Reorders layers by dragging their rows, each level set in by `indentPerLevel` pixels. */
+export function useLayerDrag(editor: Editor, indentPerLevel = 16, onNest?: NestListener) {
+  const draggingId: LayerTreeDrag['draggingId'] = ref(null)
+  const instructionTargetId: LayerTreeDrag['instructionTargetId'] = ref(null)
+  const instruction: LayerTreeDrag['instruction'] = ref(null)
 
-  function setupItem(el: Ref<HTMLElement | null>, item: () => DragItem) {
+  function aimAt(id: string | null, place: LayerDragInstruction | null) {
+    instruction.value = place
+    instructionTargetId.value = place && id
+  }
+
+  /** Whether a layer can go into a parent, or come out of the one it is in. */
+  const takes = (parentId: string, layer: string) =>
+    editor.acceptsChildren(parentId, [layer]) &&
+    editor.acceptingParent(parentId, [layer]) === parentId
+
+  /** The places a row refuses the layer `dragged`; inside an instance only slots take layers. */
+  function blockedPlaces(id: string, dragged: string): Instruction['type'][] {
+    const children = editor.graph.isContainer(id) && takes(id, dragged)
+    const siblings = takes(parentOf(id), dragged)
+    const blocked: Instruction['type'][] = ['reparent']
+    if (!children) blocked.push('make-child')
+    if (!siblings) blocked.push('reorder-above', 'reorder-below')
+    return blocked
+  }
+
+  const parentOf = (id: string) => editor.graph.getNode(id)?.parentId ?? editor.state.currentPageId
+
+  const setupItem: LayerTreeContext['setupDrag'] = (el, item) => {
     watchEffect((onCleanup) => {
       const element = el.value
       if (!element) return
-
-      const data = item()
-
-      const isContainer = editor.graph.isContainer(data.id)
-      const mode: ItemMode = data.hasChildren ? 'expanded' : 'standard'
-      const parentId = editor.graph.getNode(data.id)?.parentId ?? editor.state.currentPageId
-      // Inside an instance only slots take layers; the rest of it comes from its component.
-      const acceptsChildren = isContainer && editor.acceptsChildren(data.id)
-      const acceptsSiblings = editor.acceptsChildren(parentId)
-      const block: Array<'make-child' | 'reorder-above' | 'reorder-below' | 'reparent'> = [
-        'reparent',
-        ...(acceptsChildren ? [] : (['make-child'] as const)),
-        ...(acceptsSiblings ? [] : (['reorder-above', 'reorder-below'] as const))
-      ]
-
-      const cleanup = combine(
-        draggable({
-          element,
-          canDrag: () => acceptsSiblings,
-          getInitialData: () => ({ id: data.id }),
-          onDragStart: () => {
-            draggingId.value = data.id
-          },
-          onDrop: () => {
-            draggingId.value = null
-          }
-        }),
-        dropTargetForElements({
-          element,
-          getData: ({ input, element: el }) =>
-            attachInstruction(
-              { id: data.id },
-              {
-                input,
-                element: el,
-                indentPerLevel,
-                currentLevel: data.level,
-                mode,
-                block
-              }
-            ),
-          canDrop: ({ source }) => source.data.id !== data.id,
-          onDrag: ({ self }) => {
-            const inst = extractInstruction(self.data)
-            if (!inst || inst.type === 'instruction-blocked') {
-              instruction.value = null
-              instructionTargetId.value = null
-              return
-            }
-            instruction.value = inst as TreeInstruction
-            instructionTargetId.value = data.id
-          },
-          onDragLeave: () => {
-            instruction.value = null
-            instructionTargetId.value = null
-          },
-          onDrop: () => {
-            instruction.value = null
-            instructionTargetId.value = null
-          },
-          getIsSticky: () => true
-        })
-      )
-
-      onCleanup(cleanup)
+      const { id, level, hasChildren } = item()
+      const movable = takes(parentOf(id), id)
+      const place = {
+        currentLevel: level,
+        indentPerLevel,
+        mode: hasChildren ? ('expanded' as const) : ('standard' as const)
+      }
+      const row = draggable({
+        element,
+        canDrag: () => movable,
+        getInitialData: () => ({ id }),
+        onDragStart: () => {
+          draggingId.value = id
+        }
+      })
+      const target = dropTargetForElements({
+        element,
+        canDrop: ({ source }) => source.data.id !== id,
+        getData: ({ input, source }) => {
+          const block = blockedPlaces(id, String(source.data.id))
+          return attachInstruction({ id }, { ...place, block, element, input })
+        },
+        getIsSticky: () => true,
+        onDrag: ({ self }) => aimAt(id, dropPlace(self.data)),
+        onDragLeave: () => aimAt(null, null)
+      })
+      onCleanup(combine(row, target))
     })
   }
 
-  const cleanupMonitor = monitorForElements({
-    onDrop: ({ source, location }) => {
-      const target = location.current.dropTargets.at(0)
-      if (!target) return
+  function move(id: string, targetId: string, { type }: LayerDragInstruction) {
+    const { graph } = editor
+    const target = graph.getNode(targetId)
+    if (!target || graph.isDescendant(targetId, id)) return
+    const parentId = parentOf(targetId)
+    const parent = graph.getNode(parentId)
+    if (!parent) return
+    if (type === 'make-child') {
+      if (!graph.isContainer(targetId)) return
+      editor.reorderChildWithUndo(id, targetId, target.childIds.length)
+      onNest?.(targetId)
+      return
+    }
+    // Rows go front to back and children back to front: above a row is after it in its parent.
+    const position = parent.childIds.indexOf(targetId)
+    editor.reorderChildWithUndo(id, parentId, type === 'reorder-above' ? position + 1 : position)
+  }
 
-      const sourceId = source.data.id as string
-      const targetId = target.data.id as string
-      const rawInstruction = extractInstruction(target.data)
-      if (!rawInstruction || rawInstruction.type === 'instruction-blocked') return
-      const inst = rawInstruction as TreeInstruction
-      if (!sourceId || !targetId) return
-
-      if (editor.graph.isDescendant(targetId, sourceId)) return
-
-      const targetNode = editor.graph.getNode(targetId)
-      if (!targetNode) return
-      const targetParentId = targetNode.parentId ?? editor.state.currentPageId
-      const targetParent = editor.graph.getNode(targetParentId)
-      if (!targetParent) return
-      const targetIndex = targetParent.childIds.indexOf(targetId)
-
-      // The list runs front to back: above a row is in front of it, after it among the children.
-      if (inst.type === 'reorder-above') {
-        editor.reorderChildWithUndo(sourceId, targetParentId, targetIndex + 1)
-      } else if (inst.type === 'reorder-below') {
-        editor.reorderChildWithUndo(sourceId, targetParentId, targetIndex)
-      } else {
-        const container = editor.graph.getNode(targetId)
-        if (!container || !editor.graph.isContainer(targetId)) return
-        editor.reorderChildWithUndo(sourceId, targetId, container.childIds.length)
-        onMakeChildDrop?.(targetId)
-      }
-
+  // Hears of every drop, also when the row that was dragged has scrolled out and is gone.
+  const stopMonitor = monitorForElements({
+    onDrop({ source, location }) {
       draggingId.value = null
-      instruction.value = null
-      instructionTargetId.value = null
+      aimAt(null, null)
+      const target = location.current.dropTargets.at(0)
+      const place = target && dropPlace(target.data)
+      const id = source.data.id
+      const targetId = target?.data.id
+      if (place && typeof id === 'string' && typeof targetId === 'string') {
+        move(id, targetId, place)
+      }
     }
   })
-  onScopeDispose(cleanupMonitor)
+  tryOnScopeDispose(stopMonitor)
 
-  return {
-    draggingId,
-    instruction,
-    instructionTargetId,
-    setupItem
-  }
+  return { draggingId, instruction, instructionTargetId, setupItem }
 }

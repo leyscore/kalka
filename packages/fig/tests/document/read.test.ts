@@ -1,136 +1,118 @@
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { guid } from '#fig-tests/helpers/guid'
+import {
+  documentOf,
+  idOf,
+  instanceOf,
+  layer,
+  openLayers,
+  RED,
+  solidPaint
+} from '#fig-tests/helpers/records'
 import { planComponentConstruction } from '#fig/document/components'
-import { materializeDocument } from '#fig/document/materialize'
 import { createDocumentReader } from '#fig/document/read'
 import { indexRecords } from '#fig/instance-overrides/source-index'
 
-import type { NodeChange } from '@kalka/kiwi/fig/codec'
+describe('a page that shows a component of another page', () => {
+  function drawPages() {
+    const label = layer('TEXT', { name: 'Label', textData: { characters: 'Save' } })
+    const button = layer('SYMBOL', { name: 'Button' }, [label])
+    const placed = instanceOf(button)
+    const design = layer('CANVAS', { name: 'Design' }, [placed])
+    const parts = layer('CANVAS', { name: 'Parts' }, [button])
+    const pages = [design, parts]
+    // Records come in any order, and the position of each says where it goes.
+    const records = documentOf(pages).toReversed()
+    return { button, placed, design, parts, pages, records }
+  }
+  const labelOn = (reader: ReturnType<typeof createDocumentReader>, page: string) =>
+    reader.readPage(page).children[0].children[0].properties
 
-test('reads pages independently through one index with cross-page component expansion', () => {
-  const changes: NodeChange[] = [
-    { guid: guid(1), type: 'DOCUMENT' },
-    {
-      guid: guid(2),
-      type: 'CANVAS',
-      name: 'Components',
-      parentIndex: { guid: guid(1), position: 'b' }
-    },
-    {
-      guid: guid(3),
-      type: 'CANVAS',
-      name: 'Design',
-      parentIndex: { guid: guid(1), position: 'a' }
-    },
-    { guid: guid(4), type: 'SYMBOL', parentIndex: { guid: guid(2), position: 'a' } },
-    {
-      guid: guid(5),
-      type: 'TEXT',
-      parentIndex: { guid: guid(4), position: 'a' },
-      textData: { characters: 'Label' }
-    },
-    {
-      guid: guid(6),
-      type: 'INSTANCE',
-      parentIndex: { guid: guid(3), position: 'a' },
-      symbolData: { symbolID: guid(4) }
+  test('is read alone, with what is in that component', () => {
+    const { button, design, parts, records } = drawPages()
+    const reader = createDocumentReader(records)
+    expect(reader.pages.map(({ name }) => name).slice(1)).toEqual(['Design', 'Parts'])
+    expect(reader.readPage(idOf(design)).children[0].mainComponentId).toBe(idOf(button))
+    expect(labelOn(reader, idOf(design)).textData?.characters).toBe('Save')
+    expect(reader.readPage(idOf(parts)).children[0].sourceId).toBe(idOf(button))
+    expect(() => reader.readPage(idOf(button))).toThrow('Unknown page')
+  })
+
+  test('is the same when read again, whatever was done to what was read', () => {
+    const { design, records } = drawPages()
+    const reader = createDocumentReader(records)
+    labelOn(reader, idOf(design)).opacity = 0.2
+    const copy = reader.sourceRecords.find(({ type }) => type === 'TEXT')
+    if (!copy?.textData) throw new Error('The label is not among the records')
+    copy.textData.characters = 'Changed'
+
+    const again = labelOn(reader, idOf(design))
+    expect(again.opacity).toBeUndefined()
+    expect(again.textData?.characters).toBe('Save')
+  })
+
+  test('plans that component once, on its own page', () => {
+    const { button, design, parts, records } = drawPages()
+    const reader = createDocumentReader(records)
+    const shown = reader.readPage(idOf(design))
+    const defined = reader.readPage(idOf(parts))
+    const [planned, ...others] = reader.planComponents([shown, defined])
+    expect(others).toEqual([])
+    expect(planned).toMatchObject({
+      sourceId: idOf(button),
+      parentSourceId: idOf(parts),
+      pageSourceId: idOf(parts)
+    })
+    expect(reader.planComponents([shown]).map(({ sourceId }) => sourceId)).toEqual([idOf(button)])
+
+    // It was read with its page already, so it is not read a second time.
+    const readAgain = () => {
+      throw new Error('The component was read twice')
     }
-  ]
-  const reader = createDocumentReader(changes)
-  expect(reader.pages.map((page) => page.name)).toEqual(['Design', 'Components'])
-  const page = reader.readPage('1:3')
-  expect(page.children[0].mainComponentId).toBe('1:4')
-  expect(page.children[0].children[0].properties.textData?.characters).toBe('Label')
-  page.children[0].children[0].properties.opacity = 0.2
-  expect(reader.readPage('1:3').children[0].children[0].properties.opacity).toBeUndefined()
-  expect(reader.readPage('1:2').children[0].sourceId).toBe('1:4')
-  const roots = [page, reader.readPage('1:2')]
-  const reused = planComponentConstruction(
-    roots,
-    () => {
-      throw new Error('Unexpected component re-expansion')
-    },
-    indexRecords(changes)
-  )
-  expect(reused[0].occurrence).toBe(roots[1].children[0])
-  const plan = reader.planComponents([page, reader.readPage('1:2')])
-  expect(
-    plan.map(({ sourceId, parentSourceId, pageSourceId }) => ({
-      sourceId,
-      parentSourceId,
-      pageSourceId
-    }))
-  ).toEqual([{ sourceId: '1:4', parentSourceId: '1:2', pageSourceId: '1:2' }])
-  expect(reader.planComponents([page]).map((component) => component.sourceId)).toEqual(['1:4'])
-  const { graph, sources } = materializeDocument(changes)
-  expect(graph.getPages().map((node) => node.name)).toEqual(['Design', 'Components'])
-  const componentId = sources.get('1:4')
-  const instanceId = sources.get('1:6')
-  if (!componentId || !instanceId) throw new Error('Missing assembled nodes')
-  expect(graph.getNode(instanceId)?.componentId).toBe(componentId)
-  expect(graph.getNode(componentId)?.parentId).toBe(sources.get('1:2'))
-  expect([...graph.getAllNodes()].filter((node) => node.type === 'COMPONENT')).toHaveLength(1)
-  expect(graph.getChildren(instanceId)[0].text).toBe('Label')
-  const exportedSources = reader.sourceRecords
-  const exportedText = exportedSources.find((node) => node.guid?.localID === 5)
-  if (!exportedText?.textData) throw new Error('Missing copied text')
-  exportedText.textData.characters = 'Mutated snapshot'
-  expect(reader.readPage('1:3').children[0].children[0].properties.textData?.characters).toBe(
-    'Label'
-  )
-  expect(() => reader.readPage('1:4')).toThrow('Unknown page')
+    const [reused] = planComponentConstruction([shown, defined], readAgain, indexRecords(records))
+    expect(reused.occurrence).toBe(defined.children[0])
+  })
+
+  test('opens with one component, and an instance of it', () => {
+    const { button, placed, parts, pages } = drawPages()
+    const { graph, at } = openLayers(pages)
+    expect(
+      graph
+        .getPages()
+        .map(({ name }) => name)
+        .slice(1)
+    ).toEqual(['Design', 'Parts'])
+    expect(at(button).parentId).toBe(at(parts).id)
+    expect(at(placed).componentId).toBe(at(button).id)
+    expect(at(placed, 'Label').text).toBe('Save')
+    const components = [...graph.getAllNodes()].filter(({ type }) => type === 'COMPONENT')
+    expect(components).toEqual([at(button)])
+  })
 })
 
-// One NaN box breaks the bounds of its page; Figma's own NaN and Infinity values mean something.
-test('reads a saved NaN or Infinity as a missing value, except where Figma saves one', () => {
-  const records: NodeChange[] = [
-    { guid: guid(1), type: 'DOCUMENT', phase: 'CREATED' },
-    {
-      guid: guid(2),
-      type: 'CANVAS',
-      phase: 'CREATED',
-      parentIndex: { guid: guid(1), position: 'a' }
-    },
-    {
-      guid: guid(3),
-      type: 'FRAME',
-      phase: 'CREATED',
-      name: 'Card',
-      parentIndex: { guid: guid(2), position: 'a' },
-      size: { x: 40, y: 30 },
-      strokePaints: [
-        { type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }
-      ],
-      strokeWeight: Number.NaN,
-      borderTopWeight: Number.POSITIVE_INFINITY,
-      stackMode: 'HORIZONTAL',
-      stackSpacing: 12,
-      stackCounterSpacing: Number.NaN,
-      maxSize: { value: { x: 200, y: Number.POSITIVE_INFINITY } },
-      opacity: 0.5
-    }
-  ]
-  const { graph } = materializeDocument(records)
-  const card = [...graph.nodes.values()].find((node) => node.name === 'Card')
-  expect({
-    width: card?.width,
-    height: card?.height,
-    strokeWeight: card?.strokeWeight,
-    borderTopWeight: card?.borderTopWeight,
-    counterAxisSpacing: card?.counterAxisSpacing,
-    maxWidth: card?.maxWidth,
-    maxHeight: card?.maxHeight,
-    opacity: card?.opacity
-  }).toEqual({
+// One box that is not a number breaks the bounds of its page. Figma saves a few such values itself,
+// and they mean something there: no spacing of its own, no limit.
+test('a number that is not finite is read as missing, unless Figma saves it so', () => {
+  const card = layer('FRAME', {
+    size: { x: 40, y: 30 },
+    strokePaints: [solidPaint(RED)],
+    strokeWeight: Number.NaN,
+    borderTopWeight: Number.POSITIVE_INFINITY,
+    stackMode: 'HORIZONTAL',
+    stackSpacing: 12,
+    stackCounterSpacing: Number.NaN,
+    maxSize: { value: { x: 200, y: Number.POSITIVE_INFINITY } },
+    opacity: 0.5
+  })
+  expect(openLayers([card]).at(card)).toMatchObject({
     width: 40,
     height: 30,
     strokeWeight: 1,
+    strokes: [{ weight: 1 }],
     borderTopWeight: 0,
     counterAxisSpacing: 12,
     maxWidth: 200,
     maxHeight: null,
     opacity: 0.5
   })
-  expect(card?.strokes.map((stroke) => stroke.weight)).toEqual([1])
 })

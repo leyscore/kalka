@@ -1,177 +1,96 @@
-import { test, expect, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { place } from '#tests/helpers/editor/layout'
+import { useEditor } from '#tests/helpers/editor/session'
+import { TextDesk, textLayer } from '#tests/helpers/editor/text'
 
-let page: Page
-let canvas: CanvasHelper
+const editor = useEditor('/')
+const desk = new TextDesk(editor)
 let textId = ''
 
-test.describe.configure({ mode: 'serial' })
-
-/** The text layer's spacing and paragraphs, as the panel and the editor leave them. */
-function textState(id: string) {
-  return page.evaluate((nodeId) => {
-    const node = window.kalka?.getStore?.().graph.getNode(nodeId)
-    if (!node) throw new Error('No text layer')
-    return {
-      text: node.text,
-      fontSize: node.fontSize,
-      lineHeight: node.lineHeight,
-      lineHeightUnit: node.lineHeightUnit,
-      letterSpacing: node.letterSpacing,
-      letterSpacingUnit: node.letterSpacingUnit,
-      paragraphSpacing: node.paragraphSpacing,
-      lists: node.listLines.map((line) => line.type)
-    }
-  }, id)
-}
-
-test.beforeAll(async ({ browser }) => {
-  page = await browser.newPage()
-  await page.goto('/')
-  canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  await canvas.clearCanvas()
-  textId = await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const pageId = store.state.currentPageId
-    const board = store.graph.createNode('FRAME', pageId, { width: 600, height: 400 })
-    const text = store.graph.createNode('TEXT', board.id, {
-      x: 40,
-      y: 40,
-      width: 400,
-      textAutoResize: 'HEIGHT',
-      fontSize: 20,
-      text: 'Intro\nOne\nTwo'
-    })
-    store.runLayoutForNode(text.id)
-    store.select([text.id])
-    return text.id
+test.beforeEach(async () => {
+  const lines = textLayer('Intro\nOne\nTwo', {
+    name: 'Lines',
+    ...place(40, 40, 400, 30),
+    fontSize: 20,
+    textAutoResize: 'HEIGHT'
   })
-  await canvas.waitForRender()
+  const { Lines } = await editor.arrange([
+    { type: 'FRAME', name: 'Board', ...place(0, 0, 600, 400), holds: [lines] }
+  ])
+  textId = Lines
+  await editor.page.evaluate((id) => window.kalka?.getStore?.()?.runLayoutForNode(id), Lines)
+  await editor.select(Lines)
 })
 
-test.afterAll(async () => {
-  await page.close()
-})
+const layer = () => editor.layer(textId)
+/** What each line is: plain, bulleted or numbered. */
+const lineKinds = async () => (await layer()).listLines.map(({ type }) => type)
+const artboard = () => editor.page.locator('iframe[data-kalka-artboard]').contentFrame()
 
 test('line height and letter spacing take a percentage, and keep it with the font size', async () => {
-  const typography = page.getByRole('region', { name: 'Typography' })
-  const lineHeight = typography.getByRole('spinbutton', { name: 'Line height' })
-  await lineHeight.click()
-  await page.keyboard.press('ControlOrMeta+A')
-  await page.keyboard.type('150%')
-  await page.keyboard.press('Enter')
-  await expect
-    .poll(() => textState(textId))
-    .toMatchObject({
-      lineHeight: 30,
-      lineHeightUnit: 'PERCENT'
-    })
+  await desk.setNumber('Line height', '150%')
+  await expect.poll(layer).toMatchObject({ lineHeight: 30, lineHeightUnit: 'PERCENT' })
 
-  const letterSpacing = typography.getByRole('spinbutton', { name: 'Letter spacing' })
-  await letterSpacing.click()
-  await page.keyboard.press('ControlOrMeta+A')
-  await page.keyboard.type('5%')
-  await page.keyboard.press('Enter')
-
-  const fontSize = typography.getByRole('spinbutton', { name: 'Font size' })
-  await fontSize.click()
-  await page.keyboard.press('ControlOrMeta+A')
-  await page.keyboard.type('40')
-  await page.keyboard.press('Enter')
-  await expect
-    .poll(() => textState(textId))
-    .toMatchObject({
-      fontSize: 40,
-      lineHeight: 60,
-      lineHeightUnit: 'PERCENT',
-      letterSpacing: 2,
-      letterSpacingUnit: 'PERCENT'
-    })
-  canvas.assertNoErrors()
+  await desk.setNumber('Letter spacing', '5%')
+  await desk.setNumber('Font size', '40')
+  await expect.poll(layer).toMatchObject({
+    fontSize: 40,
+    lineHeight: 60,
+    lineHeightUnit: 'PERCENT',
+    letterSpacing: 2,
+    letterSpacingUnit: 'PERCENT'
+  })
 })
 
 test('paragraph spacing and the list buttons set the text apart as HTML paragraphs and lists', async () => {
-  const typography = page.getByRole('region', { name: 'Typography' })
-  const spacing = typography.getByRole('spinbutton', { name: 'Paragraph spacing' })
-  await spacing.click()
-  await page.keyboard.press('ControlOrMeta+A')
-  await page.keyboard.type('12')
-  await page.keyboard.press('Enter')
-
-  await typography
+  const details = await desk.details()
+  await desk.setNumber('Paragraph spacing', '12', details)
+  await details
     .getByRole('group', { name: 'List' })
     .getByRole('button', { name: 'Numbered list' })
     .click()
-  await expect
-    .poll(() => textState(textId))
-    .toMatchObject({
-      paragraphSpacing: 12,
-      lists: ['ORDERED', 'ORDERED', 'ORDERED']
-    })
-  await canvas.waitForRender()
-  const artboard = page.locator('iframe[data-kalka-artboard]').contentFrame()
-  await expect(artboard.locator('ol > li')).toHaveCount(3)
+  await expect.poll(lineKinds).toEqual(['ORDERED', 'ORDERED', 'ORDERED'])
+  expect((await layer()).paragraphSpacing).toBe(12)
+  await expect(artboard().locator('ol > li')).toHaveCount(3)
 
-  await page.keyboard.press('ControlOrMeta+Z')
-  await expect.poll(() => textState(textId)).toMatchObject({ lists: [] })
-  canvas.assertNoErrors()
+  await editor.press('Escape', 'Mod+z')
+  await expect.poll(lineKinds).toEqual([])
 })
 
 test('typing "- " starts a bulleted item, and Enter on an empty item leaves the list', async () => {
-  await page.evaluate((id) => window.kalka?.getStore?.().startTextEditing(id), textId)
-  await canvas.waitForTextEditor()
-  // The edit starts with every character selected: typing replaces them.
-  await page.keyboard.type('Intro')
-  await page.keyboard.press('Enter')
-  await page.keyboard.type('- Item')
-  await page.keyboard.press('Enter')
-  await page.keyboard.type('Next')
-  await page.keyboard.press('Enter')
-  await page.keyboard.press('Enter')
-  await page.keyboard.type('After')
-  await expect
-    .poll(() => textState(textId))
-    .toMatchObject({
-      text: 'Intro\nItem\nNext\nAfter',
-      lists: ['NONE', 'UNORDERED', 'UNORDERED', 'NONE']
-    })
-  await page.keyboard.press('Escape')
-  await canvas.waitForRender()
-  const artboard = page.locator('iframe[data-kalka-artboard]').contentFrame()
-  await expect(artboard.locator('ul > li')).toHaveCount(2)
-  canvas.assertNoErrors()
+  await desk.open(textId)
+  // Every letter is selected at first: typing takes their place.
+  for (const line of ['Intro', '- Item', 'Next', '']) {
+    await editor.page.keyboard.type(line)
+    await editor.press('Enter')
+  }
+  await editor.page.keyboard.type('After')
+
+  await expect.poll(async () => (await layer()).text).toBe('Intro\nItem\nNext\nAfter')
+  expect(await lineKinds()).toEqual(['NONE', 'UNORDERED', 'UNORDERED', 'NONE'])
+  await editor.press('Escape')
+  await expect(artboard().locator('ul > li')).toHaveCount(2)
 })
 
 test('list spacing sets the items of a list apart, and undoes in one step', async () => {
-  const height = () =>
-    page.evaluate((id) => window.kalka?.getStore?.().graph.getNode(id)?.height ?? 0, textId)
-  const before = await height()
-  const typography = page.getByRole('region', { name: 'Typography' })
-  const spacing = typography.getByRole('spinbutton', { name: 'List spacing' })
-  await spacing.click()
-  await page.keyboard.press('ControlOrMeta+A')
-  await page.keyboard.type('8')
-  await page.keyboard.press('Enter')
-  await expect
-    .poll(() =>
-      page.evaluate((id) => window.kalka?.getStore?.().graph.getNode(id)?.listSpacing, textId)
-    )
-    .toBe(8)
-  await canvas.waitForRender()
-  const artboard = page.locator('iframe[data-kalka-artboard]').contentFrame()
-  await expect(artboard.locator('ul > li').first()).toHaveCSS('margin-bottom', '8px')
-  await expect(artboard.locator('ul > li').last()).toHaveCSS('margin-bottom', '0px')
-  // The text hugs its height, so the space between the two items grows it.
-  await expect.poll(height).toBeCloseTo(before + 8, 0)
+  const details = await desk.details()
+  await details
+    .getByRole('group', { name: 'List' })
+    .getByRole('button', { name: 'Bulleted list' })
+    .click()
+  const items = artboard().locator('ul > li')
+  await expect(items).toHaveCount(3)
+  await editor.canvas.waitForRender()
+  const { height } = await layer()
 
-  await page.keyboard.press('ControlOrMeta+Z')
-  await expect
-    .poll(() =>
-      page.evaluate((id) => window.kalka?.getStore?.().graph.getNode(id)?.listSpacing, textId)
-    )
-    .toBe(0)
-  canvas.assertNoErrors()
+  await desk.setNumber('List spacing', '8', details)
+  await expect.poll(async () => (await layer()).listSpacing).toBe(8)
+  await expect(items.first()).toHaveCSS('margin-bottom', '8px')
+  await expect(items.last()).toHaveCSS('margin-bottom', '0px')
+  // The text hugs its height, so the two gaps between its three items grow it.
+  await expect.poll(async () => (await layer()).height).toBeCloseTo(height + 16, 0)
+
+  await editor.press('Escape', 'Mod+z')
+  await expect.poll(async () => (await layer()).listSpacing).toBe(0)
 })

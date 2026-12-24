@@ -1,6 +1,6 @@
 {
   "name": "@kalka/scene-graph",
-  "version": "0.2.5",
+  "version": "0.3.0",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -16,6 +16,10 @@
   "sideEffects": false,
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "imports": {
+    "#scene-graph/*": "./src/*.ts",
+    "#scene-graph-tests/*": "./tests/*.ts"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -163,7 +167,7 @@
     },
     "./geometry": {
       "types": "./dist/geometry.d.ts",
-      "bun": "./src/geometry.ts",
+      "bun": "./src/geometry/index.ts",
       "import": "./dist/geometry.js",
       "default": "./dist/geometry.js"
     },
@@ -235,6 +239,7 @@
     "typecheck": "bunx tsc --noEmit -p tsconfig.test.json"
   },
   "dependencies": {
+    "@kalka/engine": "workspace:*",
     "@noble/hashes": "^2.3.0",
     "culori": "^4.0.2",
     "es-toolkit": "^1.52.0",

@@ -2,151 +2,140 @@ import { describe, expect, test } from 'bun:test'
 
 import { APICallError, StreamProviderError } from 'ai'
 
+import { AgentExitedError } from '@/app/ai/agents/exited'
 import {
   classifyAIChatError,
   classifyAIChatFinish,
   isAuthenticationError,
   isInsufficientCreditError,
-  needsReconnect
+  needsReconnect,
+  type AIChatFailureReason
 } from '@/app/ai/chat/failure'
 
-describe('AI chat failures', () => {
-  test('recognizes provider credit and quota failures', () => {
-    expect(isInsufficientCreditError({ statusCode: 402 })).toBe(true)
-    expect(isInsufficientCreditError(new Error('Insufficient balance. Please top up.'))).toBe(true)
-    expect(isInsufficientCreditError(new Error('Quota exceeded for this account'))).toBe(true)
-    expect(isInsufficientCreditError(new Error('Rate limit reached'))).toBe(false)
+/** A provider that refused the request with an HTTP status. */
+const refused = (statusCode: number, message: string) =>
+  new APICallError({
+    statusCode,
+    message,
+    requestBodyValues: {},
+    url: 'https://provider.example/v1/chat'
   })
 
-  test('classifies output-limit finishes', () => {
-    expect(classifyAIChatFinish('length')).toEqual({ reason: 'output-limit' })
-    expect(classifyAIChatFinish('stop')).toBeNull()
+const reasonFor = (error: unknown) => classifyAIChatError(error).reason
+
+describe('why a request failed', () => {
+  test.each<[number, string, AIChatFailureReason, boolean]>([
+    [401, 'API key expired.', 'authentication', false],
+    [403, 'Forbidden', 'forbidden', false],
+    [404, 'Model not found', 'model-not-found', false],
+    [429, 'Too many requests', 'rate-limit', true],
+    [429, 'You exceeded your current quota.', 'insufficient-credit', true]
+  ])('a %d says it: %s', (statusCode, message, reason, retryable) => {
+    const failure = classifyAIChatError(refused(statusCode, message))
+    expect(failure).toMatchObject({ reason, statusCode, retryable })
   })
 
-  test('classifies actionable provider failures', () => {
-    const apiError = (statusCode: number, message: string) =>
-      new APICallError({
-        message,
-        url: 'https://provider.example/v1/chat',
-        requestBodyValues: {},
-        statusCode
-      })
-
-    expect(classifyAIChatError(apiError(401, 'API key expired.'))).toMatchObject({
-      reason: 'authentication',
-      statusCode: 401,
-      retryable: false
-    })
-    expect(classifyAIChatError(apiError(403, 'Forbidden'))).toMatchObject({
-      reason: 'forbidden',
-      statusCode: 403
-    })
-    expect(classifyAIChatError(apiError(404, 'Model not found'))).toMatchObject({
-      reason: 'model-not-found',
-      statusCode: 404
-    })
-    expect(classifyAIChatError(apiError(429, 'Too many requests'))).toMatchObject({
-      reason: 'rate-limit',
-      statusCode: 429,
-      retryable: true
-    })
+  test('is read the same once the reply had started', () => {
+    const interrupted = { statusCode: 429, message: 'Too many requests', isRetryable: true }
+    const failure = classifyAIChatError(new StreamProviderError(interrupted))
+    expect(failure).toMatchObject({ reason: 'rate-limit', statusCode: 429, retryable: true })
   })
 
-  test('classifies provider errors reported after the stream started', () => {
-    const streamError = new StreamProviderError({
-      message: 'Too many requests',
-      statusCode: 429,
-      isRetryable: true
-    })
-    expect(classifyAIChatError(streamError)).toMatchObject({
-      reason: 'rate-limit',
-      statusCode: 429,
-      retryable: true
-    })
+  test('is found in the error behind the one thrown', () => {
+    const thrown = new Error('Request failed', { cause: { status: 401 } })
+    expect(classifyAIChatError(thrown)).toMatchObject({ reason: 'authentication', statusCode: 401 })
   })
 
-  test('classifies provider messages without exposing them as presentation copy', () => {
-    expect(classifyAIChatError(new Error('API key expired.')).reason).toBe('authentication')
-    expect(classifyAIChatError(new Error('Invalid API key.')).reason).toBe('authentication')
-    expect(classifyAIChatError(new Error('Failed to fetch provider')).reason).toBe('network')
-    expect(classifyAIChatError(new Error('Provider unavailable')).reason).toBe('request-failed')
+  test.each<[string, AIChatFailureReason]>([
+    ['API key expired.', 'authentication'],
+    ['Invalid API key.', 'authentication'],
+    ['Failed to fetch provider', 'network'],
+    ['terminated', 'network'],
+    ['net::ERR_INCOMPLETE_CHUNKED_ENCODING', 'network'],
+    ['The server sent nothing for 300 seconds', 'network'],
+    ['Payment required', 'insufficient-credit'],
+    ['You have no credits remaining.', 'insufficient-credit'],
+    ['Agent process exited unexpectedly.', 'agent-exited'],
+    ['Provider unavailable', 'request-failed']
+  ])('without a status its words tell, and are kept: %s', (message, reason) => {
+    expect(classifyAIChatError(new Error(message))).toMatchObject({ reason, detail: message })
   })
 
-  test('retains request details for diagnostics', () => {
-    expect(classifyAIChatError(new Error('Payment required'))).toMatchObject({
-      reason: 'insufficient-credit',
-      detail: 'Payment required'
-    })
-    expect(classifyAIChatError(new Error('Provider unavailable'))).toMatchObject({
-      reason: 'request-failed',
-      detail: 'Provider unavailable'
-    })
+  test('an agent whose process ended is named as such', () => {
+    expect(reasonFor(new AgentExitedError())).toBe('agent-exited')
   })
 
-  test('recognizes expired sign-ins in what providers and coding agents report', () => {
-    const reported = [
-      'Failed to authenticate: OAuth session expired and could not be refreshed',
-      'Failed to authenticate. API Error: 401 {"type":"error","error":{"type":"authentication_error","message":"OAuth token has expired."}}',
-      'invalid x-api-key',
-      'Invalid API key · Please run /login',
-      '{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}'
-    ]
-    for (const message of reported) {
-      expect(isAuthenticationError(new Error(message))).toBe(true)
-      expect(classifyAIChatError(new Error(message))).toMatchObject({
-        reason: 'authentication',
-        retryable: false
-      })
-    }
-    expect(isAuthenticationError(new Error('Rate limit reached'))).toBe(false)
-    expect(isAuthenticationError(new Error('Model not found'))).toBe(false)
-  })
-
-  test('recognizes an ACP agent that answers it needs signing in', () => {
-    const rpc = { code: -32000, message: 'Authentication required' }
-    expect(classifyAIChatError(rpc)).toMatchObject({
-      reason: 'authentication',
-      code: -32000,
-      detail: 'Authentication required',
-      retryable: false
-    })
-    // A wrapper keeps the agent's error as its cause.
-    const wrapped = new Error('The agent did not start', { cause: rpc })
-    expect(classifyAIChatError(wrapped)).toMatchObject({ reason: 'authentication', code: -32000 })
-    // A JSON-RPC code is not an HTTP status.
-    expect(classifyAIChatError(rpc).statusCode).toBeUndefined()
-  })
-
-  test('keeps the message of an agent error object instead of [object Object]', () => {
-    const failure = classifyAIChatError({
-      code: -32603,
-      message: 'Internal error',
-      data: { details: 'Query closed before response received' }
-    })
+  test('an error that is a plain object is told in its words, never as [object Object]', () => {
+    const data = { details: 'Query closed before response received' }
+    const failure = classifyAIChatError({ code: -32603, message: 'Internal error', data })
     expect(failure.reason).toBe('request-failed')
-    expect(failure.detail).toContain('Query closed before response received')
+    expect(failure.detail).toContain(data.details)
     expect(failure.detail).not.toContain('[object Object]')
   })
+})
 
-  test('reads a status from the cause of a wrapped provider error', () => {
-    const wrapped = new Error('Request failed', { cause: { status: 401 } })
-    expect(classifyAIChatError(wrapped)).toMatchObject({
-      reason: 'authentication',
-      statusCode: 401
-    })
+test('an account out of credit is not one asking too often', () => {
+  const outOfCredit = [
+    { statusCode: 402 },
+    new Error('Insufficient balance. Please top up.'),
+    new Error('Quota exceeded for this account')
+  ]
+  expect(outOfCredit.filter(isInsufficientCreditError)).toEqual(outOfCredit)
+  expect(isInsufficientCreditError(new Error('Rate limit reached'))).toBe(false)
+})
+
+test('only a reply cut at the output limit ended badly', () => {
+  expect(classifyAIChatFinish('length')).toEqual({ reason: 'output-limit' })
+  expect(classifyAIChatFinish('stop')).toBeNull()
+})
+
+describe('a sign-in or key that stopped working', () => {
+  const EXPIRED_TOKEN = {
+    type: 'error',
+    error: { type: 'authentication_error', message: 'OAuth token has expired.' }
+  }
+  const BAD_KEY = {
+    type: 'error',
+    error: { type: 'authentication_error', message: 'invalid x-api-key' }
+  }
+
+  test.each([
+    'Failed to authenticate: OAuth session expired and could not be refreshed',
+    `Failed to authenticate. API Error: 401 ${JSON.stringify(EXPIRED_TOKEN)}`,
+    'invalid x-api-key',
+    'Invalid API key · Please run /login',
+    JSON.stringify(BAD_KEY)
+  ])('is recognized in %s', (message) => {
+    const error = new Error(message)
+    expect(isAuthenticationError(error)).toBe(true)
+    expect(classifyAIChatError(error)).toMatchObject({ reason: 'authentication', retryable: false })
   })
 
-  test('offers Reconnect only for sign-ins and keys that stopped working', () => {
-    const forbidden = new APICallError({
-      message: 'Forbidden',
-      url: 'https://provider.example/v1/chat',
-      requestBodyValues: {},
-      statusCode: 403
+  test.each(['Rate limit reached', 'Model not found'])('is not what %s means', (message) => {
+    expect(isAuthenticationError(new Error(message))).toBe(false)
+  })
+
+  test('is recognized in an ACP agent’s own code, which is no HTTP status', () => {
+    const answer = { code: -32000, message: 'Authentication required' }
+    const failure = classifyAIChatError(answer)
+    expect(failure).toMatchObject({
+      reason: 'authentication',
+      retryable: false,
+      code: answer.code,
+      detail: answer.message
     })
-    expect(needsReconnect(classifyAIChatError(new Error('invalid x-api-key')))).toBe(true)
-    expect(needsReconnect(classifyAIChatError(forbidden))).toBe(true)
-    expect(needsReconnect(classifyAIChatError(new Error('Rate limit reached')))).toBe(false)
-    expect(needsReconnect(classifyAIChatError(new Error('Provider unavailable')))).toBe(false)
+    expect(failure.statusCode).toBeUndefined()
+
+    const thrown = new Error('The agent did not start', { cause: answer })
+    expect(classifyAIChatError(thrown)).toMatchObject({ reason: 'authentication', code: -32000 })
+  })
+
+  test('and a key without access are what Reconnect can fix', () => {
+    const fixable = [new Error('invalid x-api-key'), refused(403, 'Forbidden')]
+    const others = [new Error('Rate limit reached'), new Error('Provider unavailable')]
+    const offersReconnect = (error: Error) => needsReconnect(classifyAIChatError(error))
+    expect(fixable.map(offersReconnect)).toEqual([true, true])
+    expect(others.map(offersReconnect)).toEqual([false, false])
     expect(needsReconnect(null)).toBe(false)
   })
 })

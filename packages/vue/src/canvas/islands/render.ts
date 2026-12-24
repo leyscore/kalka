@@ -1,84 +1,79 @@
+import { omit } from 'es-toolkit'
 import { cloneVNode, h, type VNode } from 'vue'
 
 import {
   BUTTON_RESET,
-  type ControlModel,
-  type ControlRole,
+  type ControlRoles,
   type DesignElement,
   type DesignNode
 } from '@kalka/dom-css/export'
 import { layerPath, type SceneGraph } from '@kalka/scene-graph'
 
-import { wrapRole } from './controls'
-import type { IslandState } from './state'
+import { liveLayer, type ElementChanges } from '#vue/canvas/islands/parts'
+import type { IslandState } from '#vue/canvas/islands/state'
 
-export interface IslandRenderContext {
-  /** The island's layers in their current states. */
+interface IslandView {
+  /** A graph in which the instances already show the state they are in. */
   graph: SceneGraph
+  /** The island's own layer, which paths start from. */
   rootId: string
-  controls: ReadonlyMap<string, ControlModel>
-  roles: ReadonlyMap<string, ControlRole>
+  /** How each control runs now. */
   state: IslandState
+  /** What each layer is to a control, by its path. */
+  roles: ControlRoles
   /** What a layer plays behind its own content, such as a presented video paint's clip. */
   media?: (nodeId: string) => VNode | null
 }
 
-/** How a role's wrapper changes the element it wraps. */
-export interface ElementOverride {
-  tag?: string
-  style?: Record<string, string | undefined>
-  props?: Record<string, unknown>
-  /** Style properties the wrapping component sets itself, removed from the design's. */
-  omit?: readonly string[]
-  children?: () => (VNode | string)[]
+type Style = Record<string, string | undefined>
+
+/** The design's style with a control's; what its component sets itself is absent, not empty. */
+function styleOf({ inlineStyle }: DesignElement, changes: ElementChanges): Style {
+  const reset = changes.tag === 'button' ? BUTTON_RESET : undefined
+  const drawn: Style = { ...reset, ...inlineStyle, ...changes.style }
+  return omit(drawn, changes.omit ?? [])
 }
 
-/** Render an element as the design draws it, with a role's changes applied. */
-export function renderElement(
-  context: IslandRenderContext,
+/** Combines a layer's designed element with the changes of the live control it plays a role in. */
+function drawLayer(
+  view: IslandView,
   element: DesignElement,
   path: string,
-  override: ElementOverride = {}
+  changes: ElementChanges = {}
 ): VNode {
-  // Omitted properties are removed, not cleared: a Reka part that renders through this element
-  // sets them, and an `undefined` here would override it.
-  const omitted = new Set(override.omit)
-  const style = Object.fromEntries(
-    Object.entries({
-      ...(override.tag === 'button' ? BUTTON_RESET : {}),
-      ...element.inlineStyle,
-      ...override.style
-    }).filter(([key]) => !omitted.has(key))
-  )
-  const children =
-    override.children ?? (() => element.children.map((child) => renderNode(context, child, path)))
+  const style = styleOf(element, changes)
+  const layer = element.sourceSceneNodeId
   const { 'data-kalka-node-id': _id, ...attrs } = element.attrs
-  const media = element.sourceSceneNodeId ? context.media?.(element.sourceSceneNodeId) : null
-  // Media plays behind the layer's content, in a stacking context of its own.
-  if (media) Object.assign(style, { isolation: 'isolate', position: style.position ?? 'relative' })
-  // A layer drawn as its picture alone holds the media instead, the picture as its poster.
-  if (media && element.tagName === 'img' && !override.tag)
-    return h('div', { key: path, 'data-layer': path, style }, [
-      cloneVNode(media, { poster: attrs.src })
-    ])
-  return h(
-    override.tag ?? element.tagName,
-    { ...attrs, key: path, 'data-layer': path, style, ...override.props },
-    media ? [media, ...children()] : children()
-  )
+  const media = layer ? view.media?.(layer) : null
+  if (media) {
+    // Media plays behind the layer's content, in a stacking context of its own.
+    style.isolation = 'isolate'
+    style.position ??= 'relative'
+    // A layer drawn as its picture alone holds the media instead, the picture as its poster.
+    if (element.tagName === 'img' && !changes.tag) {
+      const clip = cloneVNode(media, { poster: attrs.src })
+      return h('div', { key: path, 'data-layer': path, style }, [clip])
+    }
+  }
+  const content: Array<VNode | string> = media ? [media] : []
+  if (!changes.empty)
+    for (const child of element.children) content.push(renderNode(view, child, path))
+  const props = { ...attrs, key: path, 'data-layer': path, style, ...changes.props }
+  return h(changes.tag ?? element.tagName, props, content)
 }
 
-/** Render a projected layer: as designed, or as the control it is part of. */
-export function renderNode(
-  context: IslandRenderContext,
-  node: DesignNode,
-  parentPath: string
-): VNode | string {
+/** Renders a layer and what it holds, as designed or as part of a control that works. */
+export function renderNode(view: IslandView, node: DesignNode, parentPath: string): VNode | string {
   if (node.type === 'text') return node.text
-  const path = node.sourceSceneNodeId
-    ? layerPath(context.graph, context.rootId, node.sourceSceneNodeId)
-    : parentPath
-  const role = context.roles.get(path)
-  const base = (override?: ElementOverride) => renderElement(context, node, path, override)
-  return role ? wrapRole(context, role, node, base) : base()
+  const layer = node.sourceSceneNodeId
+  const path = layer ? layerPath(view.graph, view.rootId, layer) : parentPath
+  const role = view.roles.at(path)
+  if (!role) return drawLayer(view, node, path)
+  const { parts = [], ...changes } = liveLayer(role, view)
+  let draw = () => drawLayer(view, node, path, changes)
+  for (const { component, props } of parts.toReversed()) {
+    const inside = draw
+    draw = () => h(component, { asChild: true, ...props }, { default: inside })
+  }
+  return draw()
 }

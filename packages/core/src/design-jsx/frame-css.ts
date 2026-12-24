@@ -1,16 +1,15 @@
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
-import { hugs, isInheritedProperty, sizeInsideBorder } from '@kalka/scene-graph/css-model'
+import { hugs, sizeInsideBorder } from '@kalka/scene-graph/css-model'
 
-import type { RenderPlacement } from './placement'
+import { styleSheets } from '#core/tools/html/page-css'
+
+import { inheritedTextStyle, type RenderPlacement } from './placement'
 
 /**
  * What HTML written into a layer takes from it, so a section written after its page reads as it
- * would nested in the page's own HTML: the page's stylesheet, its text styles and variables, and
- * the room it has there.
+ * would nested in the page's own HTML: the page's stylesheet, its text styles, and the room it has
+ * there.
  */
-
-/** A size relative to its own layer's font, which the layer that inherits it does not have. */
-const RELATIVE_TO_FONT = /[\d.](?:em|%)/
 
 /** The stylesheets layers were written with in this session, by the layer each one wrote. */
 const sheets = new WeakMap<SceneGraph, Map<string, string>>()
@@ -34,11 +33,14 @@ function lineage(graph: SceneGraph, layerId: string): SceneNode[] {
 
 /**
  * The stylesheets of the page a layer is in, in the order its HTML was written: as in a browser,
- * a section's rules reach the sections written after it.
+ * a section's rules reach the sections written after it. A page that has its code says them itself.
  */
 export function frameSheet(graph: SceneGraph, parentId: string): string {
+  const around = lineage(graph, parentId)
+  const written = around.find((layer) => layer.written)?.written
+  if (written) return styleSheets(written.html)
   const known = sheets.get(graph)
-  const root = lineage(graph, parentId).at(0)
+  const root = around.at(0)
   if (!known || !root) return ''
   return [...known]
     .flatMap(([layerId, css]) => (lineage(graph, layerId).at(0)?.id === root.id ? css : []))
@@ -53,19 +55,6 @@ export function pageUsesClass(graph: SceneGraph, layerId: string, name: string):
     (root.htmlClasses.includes(name) ||
       graph.flattenTree(root.id).some(({ node }) => node.htmlClasses.includes(name)))
   )
-}
-
-/** The text styles and variables HTML written into a layer inherits. */
-export function inheritedStyle(graph: SceneGraph, parentId: string): Record<string, string> {
-  const inherited: Record<string, string> = {}
-  for (const layer of lineage(graph, parentId))
-    for (const [property, value] of Object.entries(layer.style)) {
-      if (!isInheritedProperty(property) || RELATIVE_TO_FONT.test(value)) continue
-      // Set again, a property comes last, so a nearer `font` resets what a farther frame gave.
-      Reflect.deleteProperty(inherited, property)
-      inherited[property] = value
-    }
-  return inherited
 }
 
 const COLUMN = { display: 'flex', 'flex-direction': 'column' }
@@ -121,6 +110,6 @@ export function frameContainer(
   return {
     width: sizeInsideBorder(parent, 'width'),
     height: sizeInsideBorder(parent, 'height'),
-    style: { ...inheritedStyle(graph, parentId), ...room(graph, parent, replaceId) }
+    style: { ...inheritedTextStyle(graph, parentId), ...room(graph, parent, replaceId) }
   }
 }

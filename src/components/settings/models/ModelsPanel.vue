@@ -1,110 +1,98 @@
 <script setup lang="ts">
-import { computed, ref, onUnmounted, useTemplateRef, watch } from 'vue'
+import { computed, onMounted, onUnmounted, shallowRef, useTemplateRef, watch } from 'vue'
 
-import { HARNESS_PROVIDER_ID, KALKA_AI_PROVIDER_ID } from '@kalka/core/constants'
-import { useI18n } from '@kalka/vue'
+import { useAIMessages, useCommonMessages } from '@kalka/vue'
 
-import { modelConnection, needsServerAddress } from '@/app/ai/models'
+import { agentDiscovery } from '@/app/ai/agents/discovery'
 import { openAISetup } from '@/app/ai/models/settings/onboarding/dialog'
+import type { OnboardingAccess } from '@/app/ai/models/settings/onboarding/plan'
 import {
   modelSettingsRequest,
   takeModelSettingsRequest,
-  type ModelSettingsReason
+  type ModelSettingsRequest
 } from '@/app/ai/models/settings/request'
-import { useModelSettings } from '@/app/ai/models/settings/use'
-import { kalkaCloudAI } from '@/app/ai/providers/kalka/availability'
+import { isUsable, useModelSettings } from '@/app/ai/models/settings/use'
+import { AI_MODEL_ROLES } from '@/app/ai/models/types'
+import { addKalkaAI, useKalkaAIForDesign } from '@/app/ai/providers/kalka/connect'
 import ConnectAgent from '@/components/chat/connect/ConnectAgent.vue'
-import SettingsDisclosure from '@/components/settings/layout/SettingsDisclosure.vue'
+import SettingsGroup from '@/components/settings/layout/SettingsGroup.vue'
 import SettingsPage from '@/components/settings/layout/SettingsPage.vue'
 import SettingsSection from '@/components/settings/layout/SettingsSection.vue'
-import ProfileEditor from '@/components/settings/models/ProfileEditor.vue'
-import RoleAssignments from '@/components/settings/models/RoleAssignments.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
-import AppActionRow from '@/components/ui/list/AppActionRow.vue'
 import PanelDrillIn from '@/components/ui/panel/PanelDrillIn.vue'
+import { settingsParts } from '@/theme/settings/layout'
+import { modelConnection, modelDrillIn } from '@/theme/settings/models'
 
-/**
- * Settings sits on the frosted shell, so the editor keeps that surface instead of the opaque
- * panel fill, and the list fades out under it rather than showing through.
- */
-const DRILL_IN_UI = {
-  detail: 'bg-transparent',
-  base: 'transition-opacity duration-150 inert:opacity-0 motion-reduce:transition-none'
-} as const
+import ConnectProviders from './ConnectProviders.vue'
+import ModelConnection from './ModelConnection.vue'
+import ProfileEditor from './ProfileEditor.vue'
+import RoleAssignments from './RoleAssignments.vue'
 
-const { ai, collaboration, common, settings } = useI18n()
+/** The AI Kalka works with: the ways to one, which model does what, and those still to connect. */
+const ai = useAIMessages()
+const common = useCommonMessages()
+const { connections, designReady, refreshStatuses } = useModelSettings()
+const ui = modelConnection()
+const usable = computed(() =>
+  connections.value
+    .filter(({ readiness }) => isUsable(readiness))
+    .map(({ provider }) => provider as string)
+)
+const noneReady = computed(() =>
+  connections.value.every(({ readiness }) => readiness.startsWith('needs-'))
+)
+
+/** The provider being connected, in place of the editor. It outlives the closing slide. */
+const connecting = shallowRef<OnboardingAccess | null>(null)
+/** The model in the editor; one without an id is being added. It outlives the closing slide. */
+const edited = shallowRef<Partial<ModelSettingsRequest>>({})
 const editing = defineModel<boolean>('editing', { default: false })
-const editingProfileId = ref<string>()
-const editingReason = ref<ModelSettingsReason>()
 const editor = useTemplateRef('editor')
 
-/** The editor opens on its name field rather than the back control. */
-function focusEditor(event: Event): void {
-  if (!editor.value) return
-  event.preventDefault()
-  editor.value.focus()
+function edit(model: Partial<ModelSettingsRequest>): void {
+  connecting.value = null
+  edited.value = model
+  editing.value = true
 }
+
+function connect(provider: OnboardingAccess): void {
+  connecting.value = provider
+  editing.value = true
+}
+
+/** The workspace's own AI has nothing to paste; it designs only when no other model can. */
+function connectKalkaAI(): void {
+  if (designReady.value) addKalkaAI()
+  else useKalkaAIForDesign()
+}
+
+function close(): void {
+  editing.value = false
+  void refreshStatuses()
+}
+// Which coding agents this computer can start, for the state beside each.
+onMounted(() => {
+  if (agentDiscovery.supported) void agentDiscovery.refresh()
+})
 onUnmounted(() => {
   editing.value = false
 })
 
-function addModel(): void {
-  editingProfileId.value = undefined
-  editingReason.value = undefined
-  editing.value = true
+/** Someone who opens a model came to change it, so they land in its name and not on Back. */
+function focusName(event: Event): void {
+  if (!editor.value) return
+  event.preventDefault()
+  editor.value.focus()
 }
 
-function editModel(profileId: string, reason?: ModelSettingsReason): void {
-  editingProfileId.value = profileId
-  editingReason.value = reason
-  editing.value = true
-}
-
-// The chat's Reconnect opens Settings on the model whose key the provider rejected.
+// The chat can ask for one model, such as the one whose key was refused.
 watch(
   modelSettingsRequest,
-  (request) => {
-    if (!request) return
-    takeModelSettingsRequest()
-    editModel(request.profileId, request.reason)
+  () => {
+    const request = takeModelSettingsRequest()
+    if (request) edit(request)
   },
   { immediate: true }
-)
-
-function statusLabel(connectionId: string, providerID: string): string {
-  const status = statusByConnection.value[connectionId]
-  if (providerID.startsWith('acp:')) return ai.value.modelAgentConnection
-  // Kalka AI is paid with the workspace's credits: connected while the Cloud offers it.
-  if (providerID === KALKA_AI_PROVIDER_ID) {
-    return kalkaCloudAI.value ? collaboration.value.connected : common.value.unavailable
-  }
-  // A compatible server without its address is not set up, whatever its key; the agent's panel
-  // asks to connect a provider for it too.
-  const connection = modelConnection(connectionId)
-  if (connection && needsServerAddress(connection)) return settings.value.notConfigured
-  // Pi uses its own sign-ins unless an AI Gateway key is saved.
-  if (providerID === HARNESS_PROVIDER_ID && status !== 'configured') {
-    return ai.value.modelAgentConnection
-  }
-  if (status === 'configured') return collaboration.value.connected
-  if (status === 'locked' || status === 'unavailable') return common.value.unavailable
-  return ai.value.modelNeedsCredential
-}
-
-function closeEditor(): void {
-  editing.value = false
-  void refreshStatuses()
-}
-
-const { profiles, statusByConnection, refreshStatuses } = useModelSettings()
-
-/** A model still waiting for its key or address offers to set it up instead of a status. */
-function isReady(connectionId: string, providerID: string): boolean {
-  const label = statusLabel(connectionId, providerID)
-  return label !== settings.value.notConfigured && label !== ai.value.modelNeedsCredential
-}
-const noneReady = computed(() =>
-  profiles.value.every((profile) => !isReady(profile.connectionId, profile.providerID))
 )
 </script>
 
@@ -113,131 +101,81 @@ const noneReady = computed(() =>
     :open="editing"
     :back="common.back"
     :parent="ai.modelsTitle"
-    :ui="DRILL_IN_UI"
-    @back="closeEditor"
-    @open-auto-focus="focusEditor"
+    :ui="modelDrillIn"
+    @back="close"
+    @open-auto-focus="focusName"
   >
     <template #detail>
+      <SettingsPage v-if="connecting">
+        <SettingsSection :heading="ai.connectAITitle">
+          <ConnectAgent
+            :key="connecting"
+            placement="settings"
+            data-test-id="settings-connect"
+            :provider="connecting"
+            :keep-roles="designReady"
+            @connected="close"
+          />
+        </SettingsSection>
+      </SettingsPage>
       <ProfileEditor
+        v-else
+        :key="edited.profileId ?? 'new'"
         ref="editor"
-        :key="editingProfileId ?? 'new'"
-        :profile-id="editingProfileId"
-        :reason="editingReason"
-        @done="closeEditor"
-        @deleted="closeEditor"
+        :profile-id="edited.profileId"
+        :reason="edited.reason"
+        @done="close"
+        @deleted="close"
       />
     </template>
 
     <SettingsPage>
-      <div class="flex flex-col gap-8">
-        <SettingsSection>
-          <template #title>{{ ai.connectAITitle }}</template>
-          <template #description>{{ ai.connectAIDescription }}</template>
-          <ConnectAgent placement="settings" data-test-id="settings-connect" />
-          <AppButton
-            color="primary"
-            variant="link"
-            size="xs"
-            class="self-start"
-            data-test-id="settings-run-ai-setup"
-            @click="openAISetup()"
-          >
-            <template #leading><icon-hugeicons-sparkles class="size-3" /></template>
-            {{ ai.aiSetupRun }}
-          </AppButton>
-        </SettingsSection>
-
-        <SettingsSection>
-          <template #title>{{ ai.yourModels }}</template>
-          <template #description>{{ ai.yourModelsDescription }}</template>
+      <div :class="settingsParts()">
+        <SettingsSection :heading="ai.connectionsTitle" :description="ai.connectionsDescription">
           <template #actions>
-            <AppButton variant="outline" data-test-id="settings-add-model" @click="addModel">
+            <AppButton variant="outline" data-test-id="settings-add-model" @click="edit({})">
               <template #leading><icon-hugeicons-plus class="size-3" /></template>
               {{ ai.addModel }}
             </AppButton>
           </template>
-          <p
-            v-if="noneReady"
-            class="rounded-xl border border-dashed border-hairline px-4 py-3 text-xs leading-relaxed text-muted"
-            data-test-id="settings-models-empty"
-          >
+          <p v-if="noneReady" :class="ui.empty()" data-test-id="settings-models-empty">
             {{ ai.modelsEmpty }}
           </p>
-          <div class="flex flex-col gap-1.5" data-test-id="settings-model-list">
-            <AppActionRow
-              v-for="profile in profiles"
-              :key="profile.id"
-              :data-model-id="profile.id"
-              :ui="{
-                root: 'py-3 max-sm:flex-wrap',
-                label: 'text-xs',
-                description: 'text-[11px] leading-relaxed',
-                trailing: 'max-sm:w-full max-sm:justify-end'
-              }"
-              @click="editModel(profile.id)"
-            >
-              <template #leading>
-                <span class="flex size-8 items-center justify-center rounded-md bg-panel-field"
-                  ><icon-hugeicons-sparkle class="size-4"
-                /></span>
-              </template>
-              {{ profile.name }}
-              <template #description>
-                {{ profile.providerName
-                }}<span v-if="profile.modelName"> · {{ profile.modelName }}</span>
-              </template>
-              <template #trailing>
-                <span
-                  v-if="!isReady(profile.connectionId, profile.providerID)"
-                  class="mr-1 rounded-md bg-surface/[0.08] px-2 py-0.5 text-[11px] font-medium text-surface shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--color-surface)_8%,transparent)]"
-                  >{{ ai.modelSetUp }}</span
-                >
-                <span
-                  v-else
-                  class="mr-1 flex items-center gap-1 text-[11px] text-muted"
-                  :data-state="
-                    statusByConnection[profile.connectionId] === 'configured'
-                      ? 'configured'
-                      : 'missing'
-                  "
-                >
-                  <span
-                    class="size-1.5 rounded-full bg-muted data-[state=configured]:bg-[var(--color-success)]"
-                    :data-state="
-                      statusByConnection[profile.connectionId] === 'configured'
-                        ? 'configured'
-                        : 'missing'
-                    "
-                  />
-                  {{ statusLabel(profile.connectionId, profile.providerID) }}
-                </span>
-                <span
-                  v-for="capability in isReady(profile.connectionId, profile.providerID)
-                    ? profile.capabilities
-                    : []"
-                  :key="capability"
-                  class="rounded-md bg-panel-field px-1.5 py-0.5 text-[11px] text-muted"
-                >
-                  {{
-                    capability === 'tools'
-                      ? ai.modelCapabilityToolsShort
-                      : ai.modelCapabilityVisionShort
-                  }}
-                </span>
-                <icon-hugeicons-chevron-right class="size-3.5 shrink-0 text-muted" />
-              </template>
-            </AppActionRow>
-          </div>
+          <SettingsGroup data-test-id="settings-model-list">
+            <ModelConnection
+              v-for="connection in connections"
+              :key="connection.id"
+              :connection="connection"
+              @edit="edit({ profileId: $event })"
+            />
+          </SettingsGroup>
         </SettingsSection>
 
-        <SettingsSection>
-          <template #title>{{ ai.mainModelTitle }}</template>
-          <template #description>{{ ai.mainModelDescription }}</template>
-          <RoleAssignments :roles="['design']" />
-          <SettingsDisclosure data-test-id="settings-model-per-task">
-            <template #label>{{ ai.perTaskModels }}</template>
-            <RoleAssignments :roles="['review', 'fast', 'vision']" />
-          </SettingsDisclosure>
+        <SettingsSection
+          :heading="ai.defaultModelsTitle"
+          :description="ai.defaultModelsDescription"
+        >
+          <RoleAssignments :roles="AI_MODEL_ROLES" />
+        </SettingsSection>
+
+        <SettingsSection :heading="ai.connectAITitle" :description="ai.connectAIDescription">
+          <template #actions>
+            <AppButton
+              color="primary"
+              variant="link"
+              size="xs"
+              data-test-id="settings-run-ai-setup"
+              @click="openAISetup()"
+            >
+              <template #leading><icon-hugeicons-sparkles class="size-3" /></template>
+              {{ ai.aiSetupRun }}
+            </AppButton>
+          </template>
+          <ConnectProviders
+            :connected="usable"
+            @connect="connect"
+            @connect-kalka="connectKalkaAI"
+          />
         </SettingsSection>
         <slot />
       </div>

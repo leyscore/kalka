@@ -3,292 +3,160 @@ import { describe, expect, test } from 'bun:test'
 import { parseAIModelSettings, type AIModelSettings } from '@/app/ai/models'
 import {
   applyOnboardingPlan,
-  isUnconfiguredModelSettings
+  isUnconfiguredModelSettings,
+  type OnboardingServer
 } from '@/app/ai/models/settings/onboarding/apply'
 import { currentOnboardingModels } from '@/app/ai/models/settings/onboarding/current'
-import { planOnboarding, type OnboardingAnswers } from '@/app/ai/models/settings/onboarding/plan'
+import { planOnboarding, type OnboardingAccess } from '@/app/ai/models/settings/onboarding/plan'
 
 import { defaultModel, isFastToolModel } from '#tests/helpers/ai/model-catalog'
+import {
+  connectionTo,
+  freshInstall,
+  modelSettings,
+  savedModel
+} from '#tests/helpers/ai/model-settings'
 
-function freshInstall(): AIModelSettings {
-  return {
-    version: 1,
-    connections: [
-      {
-        id: 'connection-default',
-        providerID: 'openai-compatible',
-        customBaseURL: '',
-        customAPIType: 'completions',
-        credentialProfileId: 'default'
-      }
-    ],
-    models: [
-      {
-        id: 'model-default',
-        name: 'Design model',
-        connectionId: 'connection-default',
-        modelID: '',
-        customModelID: '',
-        maxOutputTokens: 16_384,
-        thinkingLevel: 'default',
-        capabilities: ['tools']
-      }
-    ],
-    assignments: { design: 'model-default', review: 'design', fast: 'design', vision: null }
-  }
-}
+const LOCAL_SERVER = 'http://localhost:11434/v1'
 
-function configured(): AIModelSettings {
-  return {
-    version: 1,
-    connections: [
-      {
-        id: 'connection-anthropic',
-        providerID: 'anthropic',
-        customBaseURL: '',
-        customAPIType: 'completions',
-        credentialProfileId: 'connection-anthropic'
-      }
-    ],
-    models: [
-      {
-        id: 'model-opus',
-        name: 'Claude Opus 5',
-        connectionId: 'connection-anthropic',
-        modelID: 'claude-opus-5',
-        customModelID: '',
-        maxOutputTokens: 32_000,
-        thinkingLevel: 'high',
-        capabilities: ['tools', 'vision']
-      }
-    ],
-    assignments: { design: 'model-opus', review: 'model-opus', fast: null, vision: 'design' }
-  }
-}
-
-function sequentialIds() {
-  let next = 0
-  return () => `id-${++next}`
-}
-
-function apply(
-  settings: AIModelSettings,
-  answers: OnboardingAnswers,
-  details: Parameters<typeof applyOnboardingPlan>[0]['details'] = {}
+/** Runs setup for someone with this access, and gives the settings with each role's model. */
+function setUp(
+  before: AIModelSettings,
+  access: OnboardingAccess[],
+  goals: ('design' | 'vision')[] = ['design'],
+  server?: OnboardingServer
 ) {
-  return applyOnboardingPlan({
-    settings,
-    plan: planOnboarding(answers, {
-      agentsAvailable: true,
-      current: currentOnboardingModels(settings)
-    }),
-    details,
-    createId: sequentialIds()
+  const situation = { agentsAvailable: true, current: currentOnboardingModels(before) }
+  const untouched = structuredClone(before)
+  const { settings, connectionIds } = applyOnboardingPlan(
+    before,
+    planOnboarding({ goals, access }, situation),
+    { 'openai-compatible': server }
+  )
+  expect(before).toEqual(untouched)
+  const { assignments, models } = settings
+  const modelOf = (id: string | null) => models.find((model) => model.id === id)
+  return { settings, connectionIds, assignments, modelOf }
+}
+
+/** Someone who chose Opus themselves, and no model for fast work. */
+function opusUser(capabilities: ('tools' | 'vision')[] = ['tools', 'vision']): AIModelSettings {
+  const opus = savedModel('claude-opus-5', 'anthropic', {
+    capabilities,
+    maxOutputTokens: 32_000,
+    thinkingLevel: 'high'
+  })
+  return modelSettings([connectionTo('anthropic')], [opus], {
+    review: opus.id,
+    vision: capabilities.includes('vision') ? 'design' : null
   })
 }
 
-describe('applyOnboardingPlan', () => {
-  test('replaces the empty fresh-install profile with the planned models', () => {
-    const { settings, connectionIds } = apply(freshInstall(), {
-      goals: ['design', 'vision'],
-      access: ['openrouter'],
-      spending: 'existing'
-    })
-    expect(settings.models).toEqual([
-      expect.objectContaining({
-        id: 'model-id-2',
-        connectionId: 'connection-id-1',
-        modelID: defaultModel('openrouter'),
-        capabilities: ['tools', 'vision']
-      }),
-      expect.objectContaining({ id: 'model-id-3', connectionId: 'connection-id-1' })
+describe('setting up a fresh install', () => {
+  test('puts the planned models in place of the empty one', () => {
+    const { settings, assignments, modelOf, connectionIds } = setUp(
+      freshInstall(),
+      ['openrouter'],
+      ['design', 'vision']
+    )
+    expect(settings.connections).toEqual([
+      expect.objectContaining({ id: connectionIds.openrouter, providerID: 'openrouter' })
     ])
-    expect(isFastToolModel('openrouter', settings.models[1]?.modelID ?? '')).toBe(true)
-    expect(settings.connections.map((connection) => connection.id)).toEqual(['connection-id-1'])
-    expect(settings.assignments).toEqual({
-      design: 'model-id-2',
-      review: 'design',
-      fast: 'model-id-3',
-      vision: 'design'
+    expect(settings.models).toHaveLength(2)
+    expect(modelOf(assignments.design)).toMatchObject({
+      connectionId: connectionIds.openrouter,
+      modelID: defaultModel('openrouter'),
+      capabilities: ['tools', 'vision']
     })
-    expect(connectionIds).toEqual({ openrouter: 'connection-id-1' })
+    expect(assignments).toMatchObject({ review: 'design', vision: 'design' })
+    expect(isFastToolModel('openrouter', modelOf(assignments.fast)?.modelID ?? '')).toBe(true)
   })
 
-  test('produces settings the store accepts unchanged', () => {
-    const { settings } = apply(freshInstall(), {
-      goals: ['design', 'vision'],
-      access: ['acp:claude-code', 'google'],
-      spending: 'existing'
-    })
+  test('gives settings that read back as they were written', () => {
+    const { settings } = setUp(freshInstall(), ['acp:claude-code', 'google'], ['design', 'vision'])
     expect(parseAIModelSettings(settings)).toEqual(settings)
   })
 
-  test('clears roles an agent cannot take when design moves to an agent', () => {
-    const { settings } = apply(freshInstall(), {
-      goals: ['design'],
-      access: ['acp:codex'],
-      spending: 'existing'
-    })
-    expect(settings.assignments).toMatchObject({ review: null, fast: null, vision: null })
-    expect(parseAIModelSettings(settings)?.assignments).toEqual(settings.assignments)
+  test('leaves empty what an agent cannot do', () => {
+    const { settings, assignments } = setUp(freshInstall(), ['acp:codex'])
+    expect(assignments).toMatchObject({ review: null, fast: null, vision: null })
+    expect(parseAIModelSettings(settings)?.assignments).toEqual(assignments)
   })
 
-  test('reuses a matching connection and profile and keeps advanced settings', () => {
-    const before = configured()
-    before.models.push({
-      id: 'model-sonnet',
-      name: 'Claude Sonnet 5',
-      connectionId: 'connection-anthropic',
-      modelID: 'claude-sonnet-5',
-      customModelID: '',
-      maxOutputTokens: 64_000,
-      thinkingLevel: 'low',
-      capabilities: ['tools', 'vision']
-    })
-    before.assignments = { design: 'model-sonnet', review: 'model-opus', fast: null, vision: null }
-    const { settings, connectionIds } = apply(before, {
-      goals: ['design'],
-      access: ['anthropic'],
-      spending: 'existing'
-    })
-    expect(settings.connections).toEqual(before.connections)
-    expect(settings.models).toEqual(before.models)
-    // Review and fast work are never asked about, so an explicit none stays none.
-    expect(settings.assignments).toEqual(before.assignments)
-    expect(connectionIds).toEqual({})
-
-    const again = apply(settings, {
-      goals: ['design'],
-      access: ['anthropic'],
-      spending: 'existing'
-    })
-    expect(again.settings).toEqual(settings)
+  test('keeps the address and the model typed for a server', () => {
+    const typed = { customBaseURL: ` ${LOCAL_SERVER} `, customModelID: 'qwen3-coder:30b' }
+    const { settings } = setUp(freshInstall(), ['openai-compatible'], ['design'], typed)
+    expect(settings.connections.map(({ customBaseURL }) => customBaseURL)).toEqual([LOCAL_SERVER])
+    expect(settings.models.map(({ name, customModelID }) => [name, customModelID])).toEqual([
+      ['qwen3-coder:30b', 'qwen3-coder:30b']
+    ])
   })
+})
 
-  test('reuses a catalog profile it would otherwise create', () => {
-    const before = freshInstall()
-    before.connections.push({
-      id: 'connection-anthropic',
-      providerID: 'anthropic',
-      customBaseURL: '',
-      customAPIType: 'completions',
-      credentialProfileId: 'connection-anthropic'
-    })
-    before.models.push({
-      id: 'model-sonnet',
-      name: 'Sonnet',
-      connectionId: 'connection-anthropic',
-      modelID: defaultModel('anthropic'),
-      customModelID: '',
-      maxOutputTokens: 64_000,
-      thinkingLevel: 'low',
-      capabilities: ['tools', 'vision']
-    })
-    const { settings, connectionIds } = apply(before, {
-      goals: ['design'],
-      access: ['anthropic'],
-      spending: 'existing'
-    })
-    expect(settings.assignments.design).toBe('model-sonnet')
-    expect(settings.models.find((profile) => profile.id === 'model-sonnet')).toMatchObject({
+describe('setting up over models already there', () => {
+  test('changes nothing when they do what was asked, however often it runs', () => {
+    const before = opusUser()
+    const sonnet = savedModel('claude-sonnet-5', 'anthropic', {
       maxOutputTokens: 64_000,
       thinkingLevel: 'low'
     })
+    before.models.push(sonnet)
+    // Setup never asks about review and fast work: none, once chosen, stays none.
+    before.assignments = { ...before.assignments, design: sonnet.id, vision: null }
+
+    for (const settings of [before, opusUser()]) {
+      const once = setUp(settings, ['anthropic'])
+      expect(once.settings).toEqual(settings)
+      expect(once.connectionIds).toEqual({})
+      expect(setUp(once.settings, ['anthropic']).settings).toEqual(settings)
+    }
+  })
+
+  test('takes a model of the catalog the person already added', () => {
+    const before = freshInstall()
+    const sonnet = savedModel(defaultModel('anthropic'), 'anthropic', {
+      name: 'Sonnet',
+      maxOutputTokens: 64_000,
+      thinkingLevel: 'low'
+    })
+    before.connections.push(connectionTo('anthropic'))
+    before.models.push(sonnet)
+    const { assignments, modelOf, connectionIds } = setUp(before, ['anthropic'])
+    expect(modelOf(assignments.design)).toEqual(sonnet)
     expect(connectionIds).toEqual({ anthropic: 'connection-anthropic' })
   })
 
-  test('keeps a working vision route for roles that were not asked about', () => {
-    const before = configured()
-    const { settings } = apply(before, {
-      goals: ['vision'],
-      access: ['openai'],
-      spending: 'existing'
-    })
-    expect(settings.assignments).toEqual(before.assignments)
-    expect(settings.models).toEqual(before.models)
+  test('keeps a model that reads images when only that is asked for', () => {
+    expect(setUp(opusUser(), ['openai'], ['vision']).settings).toEqual(opusUser())
   })
 
-  test('stores the server address and model the person entered', () => {
-    const { settings } = apply(
-      freshInstall(),
-      { goals: ['design'], access: ['openai-compatible'], spending: 'existing' },
-      {
-        'openai-compatible': {
-          customBaseURL: ' http://localhost:11434/v1 ',
-          customModelID: 'qwen3-coder:30b'
-        }
-      }
-    )
-    expect(settings.connections).toEqual([
-      expect.objectContaining({
-        providerID: 'openai-compatible',
-        customBaseURL: 'http://localhost:11434/v1'
-      })
-    ])
-    expect(settings.models).toEqual([
-      expect.objectContaining({ name: 'qwen3-coder:30b', customModelID: 'qwen3-coder:30b' })
-    ])
-  })
-})
-
-describe('isUnconfiguredModelSettings', () => {
-  test('recognizes only the empty fresh-install settings', () => {
-    expect(isUnconfiguredModelSettings(freshInstall())).toBe(true)
-    expect(isUnconfiguredModelSettings(configured())).toBe(false)
-    const server = freshInstall()
-    server.connections[0].customBaseURL = 'http://localhost:11434/v1'
-    expect(isUnconfiguredModelSettings(server)).toBe(false)
-  })
-})
-
-describe('applyOnboardingPlan with configured models', () => {
-  test('keeps a configured profile with its own settings', () => {
-    const before = configured()
-    const { settings } = apply(before, {
-      goals: ['design'],
-      access: ['anthropic'],
-      spending: 'existing'
-    })
-    expect(settings).toEqual(before)
-  })
-
-  test('does not give the vision role to a matching profile without image input', () => {
-    const before = configured()
-    before.models.push({
-      id: 'model-gpt-text',
-      name: 'GPT-5.6 text',
-      connectionId: 'connection-openai',
+  test('does not count on a model that was told it cannot read images', () => {
+    const before = opusUser(['tools'])
+    const blind = savedModel('gpt', 'openai', {
       modelID: '',
       customModelID: 'gpt-5.6',
-      maxOutputTokens: 16_384,
-      thinkingLevel: 'default',
       capabilities: ['tools']
     })
-    before.connections.push({
-      id: 'connection-openai',
-      providerID: 'openai',
-      customBaseURL: '',
-      customAPIType: 'completions',
-      credentialProfileId: 'connection-openai'
-    })
-    // Opus cannot review images here, so vision has to come from OpenAI.
-    before.models[0].capabilities = ['tools']
-    before.assignments.vision = null
-    const { settings } = apply(before, {
-      goals: ['vision'],
-      access: ['openai'],
-      spending: 'existing'
-    })
-    const vision = settings.models.find((profile) => profile.id === settings.assignments.vision)
-    expect(vision?.id).not.toBe('model-gpt-text')
-    expect(vision?.capabilities).toContain('vision')
+    before.connections.push(connectionTo('openai'))
+    before.models.push(blind)
+    const { assignments, modelOf } = setUp(before, ['openai'], ['vision'])
+    expect(assignments.vision).not.toBe(blind.id)
+    expect(modelOf(assignments.vision)?.capabilities).toContain('vision')
   })
 
-  test('clears an explicit vision assignment to a profile without image input', () => {
-    const before = configured()
-    before.models[0].capabilities = ['tools']
-    before.assignments.vision = 'model-opus'
-    const { settings } = apply(before, { goals: ['design'], access: [], spending: 'existing' })
-    expect(settings.assignments.vision).toBeNull()
+  test('takes the vision role from a model that cannot read images', () => {
+    const before = opusUser(['tools'])
+    before.assignments.vision = before.assignments.design
+    expect(setUp(before, []).assignments.vision).toBeNull()
   })
+})
+
+test('only the empty model of a fresh install counts as nothing set up', () => {
+  const withServer = freshInstall()
+  withServer.connections[0].customBaseURL = LOCAL_SERVER
+  expect([freshInstall(), opusUser(), withServer].map(isUnconfiguredModelSettings)).toEqual([
+    true,
+    false,
+    false
+  ])
 })

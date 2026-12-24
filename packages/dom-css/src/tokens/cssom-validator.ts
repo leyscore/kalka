@@ -1,8 +1,8 @@
-// Headless only: `./stylesheet` loads this module lazily where the browser's parser is missing.
-// A namespace import, read at call time: browser builds resolve the package to a script that
-// exports nothing, and a named import would fail those builds even though this never runs there.
+// The validator outside browsers. `loadTokenValidator` imports this file on demand, since bundlers
+// swap the package for an empty script in browser builds; the namespace import, looked into only
+// when a check runs, is what lets those builds pass without a named export to find.
 import * as cssom from '@acemir/cssom'
 
 import { createTokenValidator } from './validate'
 
-export const tokenValidator = createTokenValidator((cssText) => cssom.parse(cssText))
+export const tokenValidator = createTokenValidator((sheet) => cssom.parse(sheet).cssRules)

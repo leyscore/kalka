@@ -1,83 +1,94 @@
 import { fromUint8Array } from 'js-base64'
 import * as v from 'valibot'
 
+import { computeBounds } from '@kalka/scene-graph/geometry'
+
+import type { FigmaAPI } from '#core/figma-api'
 import type { RasterExportFormat } from '#core/io/formats/raster'
-import { toolNumber } from '#core/tools/input'
-import { defineTool } from '#core/tools/schema'
+import { number, oneOf, text, textList } from '#core/tools/input'
+import { notFound, type ToolFailure } from '#core/tools/layers'
+import { defineTool, RUN } from '#core/tools/schema'
+
+const NOTHING_VISIBLE: ToolFailure = { error: 'No visible nodes to export' }
+
+const RASTER_MIME = {
+  PNG: 'image/png',
+  JPG: 'image/jpeg',
+  WEBP: 'image/webp'
+} as const satisfies Record<RasterExportFormat, string>
 
 const exportInputs = {
   ids: v.optional(
-    v.pipe(
-      v.array(v.string()),
-      v.minLength(1),
-      v.description('Node IDs to export. Omit to export all top-level nodes on the current page.')
-    )
+    textList('Node IDs to export. Omit to export all top-level nodes on the current page.')
   ),
   path: v.optional(
-    v.pipe(
-      v.string(),
-      v.description(
-        'Write exported data to this path instead of returning it (requires KALKA_MCP_ROOT)'
-      )
-    )
+    text('Write exported data to this path instead of returning it (requires KALKA_MCP_ROOT)')
   )
 }
 
-/** Scale inputs shared by every tool that returns a raster image to a model. */
+/** How a model asks for an image's size, in all the tools that give one. */
 export const rasterScaleInputs = {
   scale: v.optional(
-    toolNumber(
-      v.pipe(
-        v.number(),
-        v.minValue(0.1),
-        v.maxValue(4),
-        v.description(
-          'Export scale multiplier before the maximum-edge limit is applied (default: 1)'
-        )
-      )
-    ),
+    number('Export scale multiplier before the maximum-edge limit is applied (default: 1)', {
+      min: 0.1,
+      max: 4
+    }),
     1
   ),
   maxEdge: v.optional(
-    toolNumber(
-      v.pipe(
-        v.number(),
-        v.minValue(64),
-        v.maxValue(4096),
-        v.description(
-          'Maximum output width or height in pixels. Preserves aspect ratio and never upscales. Defaults to 1280 for bounded model input.'
-        )
-      )
+    number(
+      'Maximum output width or height in pixels. Preserves aspect ratio and never upscales. Defaults to 1280 for bounded model input.',
+      { min: 64, max: 4096 }
     ),
     1280
   )
 }
 
-/** The requested scale, reduced so the longest edge fits `maxEdge`; 0 for empty content. */
-export function boundedRasterScale(
-  width: number,
-  height: number,
-  scale: number,
-  maxEdge: number
-): number {
-  const longestEdge = Math.max(width, height)
-  return longestEdge > 0 ? Math.min(scale, maxEdge / longestEdge) : 0
+/** The scale a call asked for, and the longest an edge of the image may be. */
+export type RasterLimits = Record<'scale' | 'maxEdge', number>
+
+/** The scale to draw content at whose longest edge is `longest`; 0 when there is nothing to draw. */
+export const boundedRasterScale = (longest: number, { scale, maxEdge }: RasterLimits): number =>
+  longest > 0 ? Math.min(scale, maxEdge / longest) : 0
+
+/** What a call exports: the layers it names, or everything on the page. */
+const exportedIds = ({ currentPage }: FigmaAPI, ids: string[] | undefined): string[] =>
+  ids ?? currentPage.children.map(({ id }) => id)
+
+const fileOf = (mimeType: string, data: Uint8Array) => ({
+  mimeType,
+  base64: fromUint8Array(data),
+  byteLength: data.length
+})
+
+interface RasterSize {
+  width: number
+  height: number
+  /** Pixels per unit of the document. */
+  scale: number
+}
+
+/** An image as a tool returns it to a model. */
+export type RasterFile = ReturnType<typeof fileOf> & RasterSize
+
+export function rasterFile(
+  data: Uint8Array,
+  size: RasterSize,
+  format: RasterExportFormat = 'PNG'
+): RasterFile {
+  return { ...fileOf(RASTER_MIME[format], data), ...size }
 }
 
 export const exportSVG = defineTool({
   name: 'export_svg',
   description: 'Return nodes as SVG markup, in the result. Changes nothing in the document.',
-  execution: { kind: 'async', mutation: 'none' },
+  execution: RUN.readAsync,
   exposure: { webmcp: false },
-  input: v.strictObject({ ...exportInputs }),
-  execute: async (figma, args) => {
+  input: v.strictObject(exportInputs),
+  async execute(figma, { ids }) {
     const { renderNodesToSVG } = await import('#core/io/formats/svg')
-    const pageId = figma.currentPageId
-    const ids =
-      args.ids && args.ids.length > 0 ? args.ids : figma.currentPage.children.map((node) => node.id)
-    const svg = renderNodesToSVG(figma.graph, pageId, ids)
-    if (!svg) return { error: 'No visible nodes to export' }
-    return { svg }
+    const svg = renderNodesToSVG(figma.graph, exportedIds(figma, ids))
+    return svg ? { svg } : NOTHING_VISIBLE
   }
 })
 
@@ -85,19 +96,14 @@ export const exportPDF = defineTool({
   name: 'export_pdf',
   description:
     'Return nodes as a vector PDF document, base64-encoded in the result. Text remains selectable, paths stay sharp at any zoom. Changes nothing in the document.',
-  execution: { kind: 'async', mutation: 'none' },
+  execution: RUN.readAsync,
   output: 'file',
   exposure: { webmcp: false },
-  input: v.strictObject({ ...exportInputs }),
-  execute: async (figma, args) => {
+  input: v.strictObject(exportInputs),
+  async execute(figma, { ids }) {
     const { renderNodesToPDF } = await import('#core/io/formats/pdf')
-    const pageId = figma.currentPageId
-    const ids =
-      args.ids && args.ids.length > 0 ? args.ids : figma.currentPage.children.map((node) => node.id)
-    const data = await renderNodesToPDF(figma.graph, pageId, ids)
-    if (!data || data.length === 0) return { error: 'No visible nodes to export' }
-    const base64 = fromUint8Array(data)
-    return { mimeType: 'application/pdf', base64, byteLength: data.length }
+    const pdf = await renderNodesToPDF(figma.graph, exportedIds(figma, ids))
+    return pdf?.length ? fileOf('application/pdf', pdf) : NOTHING_VISIBLE
   }
 })
 
@@ -105,66 +111,33 @@ export const exportImage = defineTool({
   name: 'export_image',
   description:
     'Return nodes as a raster image (PNG, JPG, or WEBP), base64-encoded in the result, to check a design visually. Changes nothing in the document.',
-  execution: { kind: 'async', mutation: 'none' },
+  execution: RUN.readAsync,
   output: 'file',
   exposure: { webmcp: false },
   input: v.strictObject({
     ...exportInputs,
-    format: v.optional(
-      v.pipe(v.picklist(['PNG', 'JPG', 'WEBP']), v.description('Image format')),
-      'PNG'
-    ),
+    format: v.optional(oneOf(['PNG', 'JPG', 'WEBP'], 'Image format'), 'PNG'),
     ...rasterScaleInputs
   }),
-  execute: async (figma, args) => {
-    if (!figma.exportImage) {
-      return { error: 'Image export is not available in this environment' }
+  async execute(figma, args) {
+    if (!figma.exportImage) return { error: 'Image export is not available in this environment' }
+
+    const ids = exportedIds(figma, args.ids)
+    const layers = []
+    for (const id of ids) {
+      const layer = figma.getNodeById(id)
+      if (!layer) return notFound(id)
+      layers.push(layer)
     }
-    const ids =
-      args.ids && args.ids.length > 0 ? args.ids : figma.currentPage.children.map((node) => node.id)
-    const format = args.format.toUpperCase() as RasterExportFormat
-    const requestedScale = args.scale
-    const maxEdge = args.maxEdge
-    const missing = ids.find((id) => !figma.getNodeById(id))
-    if (missing) return { error: `Node "${missing}" not found` }
-    const nodes = ids.map((id) => figma.getNodeById(id)).filter((node) => node !== null)
-    if (!nodes.some((node) => node.visible)) return { error: 'No visible nodes to export' }
-    const bounds = nodes.reduce(
-      (result, node) => {
-        const box = node.absoluteBoundingBox
-        const minX = Math.min(result.minX, box.x)
-        const minY = Math.min(result.minY, box.y)
-        const maxX = Math.max(result.maxX, box.x + box.width)
-        const maxY = Math.max(result.maxY, box.y + box.height)
-        return { minX, minY, maxX, maxY }
-      },
-      {
-        minX: Number.POSITIVE_INFINITY,
-        minY: Number.POSITIVE_INFINITY,
-        maxX: Number.NEGATIVE_INFINITY,
-        maxY: Number.NEGATIVE_INFINITY
-      }
-    )
-    const width = bounds.maxX - bounds.minX
-    const height = bounds.maxY - bounds.minY
-    const boundedScale = boundedRasterScale(width, height, requestedScale, maxEdge)
-    if (boundedScale <= 0) return { error: 'No visible nodes to export' }
-    const data = await figma.exportImage(ids, {
-      scale: boundedScale,
-      format
-    })
-    if (!data || data.length === 0) {
-      return { error: 'The renderer returned no image for these nodes' }
-    }
-    const base64 = fromUint8Array(data)
-    const mimeMap = { PNG: 'image/png', JPG: 'image/jpeg', WEBP: 'image/webp' } as const
-    return {
-      mimeType: mimeMap[format],
-      base64,
-      byteLength: data.length,
-      width: Math.ceil(width * boundedScale),
-      height: Math.ceil(height * boundedScale),
-      scale: boundedScale
-    }
+    if (!layers.some((layer) => layer.visible)) return NOTHING_VISIBLE
+
+    const { width, height } = computeBounds(layers.map((layer) => layer.absoluteBoundingBox))
+    const scale = boundedRasterScale(Math.max(width, height), args)
+    if (scale <= 0) return NOTHING_VISIBLE
+
+    const image = await figma.exportImage(ids, { scale, format: args.format })
+    if (!image?.length) return { error: 'The renderer returned no image for these nodes' }
+    const [wide, high] = [width, height].map((side) => Math.ceil(side * scale))
+    return rasterFile(image, { width: wide, height: high, scale }, args.format)
   }
 })

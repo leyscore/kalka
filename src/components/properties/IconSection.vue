@@ -14,97 +14,89 @@ import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
 import theme from '@/theme/select/app'
 
+/** The icon a layer holds: another one in its place, its color, and the way out of being one. */
 const panels = usePanelMessages()
 const common = useCommonMessages()
-const {
-  frameId,
-  name,
-  color,
-  preview,
-  setName,
-  modified,
-  swap,
-  reset,
-  detach,
-  setColor,
-  setColorPicking
-} = useIcon()
-const styles = tv(theme)()
+const icon = useIcon()
+const { color, frameId, modified, name, preview, setName } = icon
+const field = tv(theme)()
 
-// The section's slots can render once more in the tick the selection moves off the icon.
-const prefix = computed(() => name.value?.slice(0, name.value.indexOf(':')) ?? '')
+/** An icon is named `set:icon`. */
+const set = computed(() => name.value?.split(':', 1)[0] ?? '')
+/** Empty, not an error, if the button is drawn once more just as the layer stops being an icon. */
+const shownName = computed(() => (name.value ? iconLayerName(name.value) : ''))
 
-/** An icon picked to replace an edited one, waiting for the edits to be given up. */
-const pendingSwap = ref<string | null>(null)
-// The question is about the icon selected when it was asked; another selection drops it, so a
-// confirmation never swaps an icon it did not describe.
-watch(frameId, () => {
-  pendingSwap.value = null
-})
+/** The icon that waits for a yes, since taking it gives up the edits made to this one. */
+const asked = ref<string>()
+/** Asked about one icon, so choosing another layer takes the question away. */
+watch(frameId, () => (asked.value = undefined))
 
-function pick(next: string) {
-  if (modified.value) pendingSwap.value = next
-  else void swap(next)
+function choose(next: string) {
+  if (!modified.value) void icon.swap(next)
+  else asked.value = next
 }
 
-function confirmSwap() {
-  const next = pendingSwap.value
-  pendingSwap.value = null
-  if (next) void swap(next)
+function giveUpEdits() {
+  if (asked.value !== undefined) void icon.swap(asked.value)
+  asked.value = undefined
 }
 </script>
 
 <template>
   <PanelSection v-if="name" :label="panels.icon">
     <template #actions>
-      <span v-if="modified" class="mr-1 text-[11px] text-muted" data-property="icon-modified">
-        {{ panels.iconModified }}
-      </span>
-      <IconButton v-if="modified" :label="panels.resetIcon" @click="reset">
-        <icon-hugeicons-rotate-ccw class="size-3.5" />
-      </IconButton>
-      <IconButton :label="panels.detachIcon" @click="detach">
+      <template v-if="modified">
+        <span data-property="icon-modified" class="mr-1 text-2xs text-muted">
+          {{ panels.iconModified }}
+        </span>
+        <IconButton :label="panels.resetIcon" @click="icon.reset">
+          <icon-hugeicons-rotate-ccw class="size-3.5" />
+        </IconButton>
+      </template>
+      <IconButton :label="panels.detachIcon" @click="icon.detach">
         <icon-hugeicons-unlink-01 class="size-3.5" />
       </IconButton>
     </template>
+
     <PanelFieldGroup :label="panels.swapIcon">
-      <IconPicker :heading="panels.swapIcon" :selected="name" :set="prefix" @select="pick">
+      <IconPicker :heading="panels.swapIcon" :selected="name" :set @select="choose">
         <template #trigger>
           <button
             type="button"
-            aria-haspopup="listbox"
             data-property="icon-name"
+            aria-haspopup="listbox"
             :aria-label="panels.swapIcon"
-            :class="styles.trigger()"
+            :class="field.trigger()"
           >
-            <IconPreview :svg="preview" class="mr-1.5 size-3.5 text-surface" />
-            <span :class="styles.value()">
-              {{ name ? iconLayerName(name) : '' }}
-              <span class="text-muted">{{ setName ?? prefix }}</span>
+            <IconPreview class="mr-1.5 size-3.5 text-surface" :svg="preview" />
+            <span :class="field.value()">
+              {{ shownName }}
+              <span class="text-muted">{{ setName ?? set }}</span>
             </span>
             <icon-hugeicons-chevron-down class="ml-1 size-3 shrink-0 text-muted" />
           </button>
         </template>
       </IconPicker>
     </PanelFieldGroup>
-    <PanelFieldGroup v-if="color" :label="panels.iconColor" class="mt-1.5">
+    <PanelFieldGroup v-if="color" class="mt-1.5" :label="panels.iconColor">
       <ColorInput
-        :color="color"
-        editable
         data-property="icon-color"
-        @update="setColor"
-        @open-change="setColorPicking"
+        editable
+        :color
+        @open-change="icon.setColorPicking"
+        @update="icon.setColor"
       />
     </PanelFieldGroup>
+
     <AppConfirmationDialog
-      :open="pendingSwap !== null"
-      :heading="panels.swapEditedIconHeading"
-      :description="panels.swapEditedIconDescription({ name: iconLayerName(pendingSwap ?? '') })"
-      :cancel-label="common.cancel"
-      :confirm-label="panels.swapIcon"
       tone="warning"
-      @update:open="(open: boolean) => !open && (pendingSwap = null)"
-      @confirm="confirmSwap"
+      :open="asked !== undefined"
+      :heading="panels.swapEditedIconHeading"
+      :description="panels.swapEditedIconDescription({ name: iconLayerName(asked ?? '') })"
+      :confirm-label="panels.swapIcon"
+      :cancel-label="common.cancel"
+      @confirm="giveUpEdits"
+      @update:open="(open) => open || (asked = undefined)"
     />
   </PanelSection>
 </template>

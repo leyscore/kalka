@@ -2,106 +2,84 @@ import * as v from 'valibot'
 
 import type { HarnessSidecarMessage, JSONValue } from '@kalka/harness'
 
-import { resolvePlatformCommand } from '@/app/tauri/command'
+import { spawnRawProcess, type TauriChild } from '@/app/tauri/process'
 
-/** Any value `JSON.parse` produced is a JSONValue; only presence needs checking. */
-const jsonValue = v.custom<JSONValue>((value) => value !== undefined)
+/** `JSON.parse` only makes JSON values, so all there is to check is that one was sent. */
+const json = v.custom<JSONValue>((value) => value !== undefined)
+const text = v.string()
+const toolCall = { toolCallId: text, toolName: text }
 
-const HarnessTurnEventSchema = v.variant('type', [
-  v.object({ type: v.literal('text-delta'), text: v.string() }),
-  v.object({ type: v.literal('reasoning-delta'), text: v.string() }),
-  v.object({
-    type: v.literal('tool-call'),
-    toolCallId: v.string(),
-    toolName: v.string(),
-    input: jsonValue
-  }),
-  v.object({
-    type: v.literal('tool-result'),
-    toolCallId: v.string(),
-    toolName: v.string(),
-    output: jsonValue
-  }),
-  v.object({ type: v.literal('finish'), finishReason: v.string() }),
-  v.object({ type: v.literal('error'), message: v.string() })
+const turnEvent = v.variant('type', [
+  v.object({ type: v.literal('text-delta'), text }),
+  v.object({ type: v.literal('reasoning-delta'), text }),
+  v.object({ type: v.literal('tool-call'), ...toolCall, input: json }),
+  v.object({ type: v.literal('tool-result'), ...toolCall, output: json }),
+  v.object({ type: v.literal('finish'), finishReason: text }),
+  v.object({ type: v.literal('error'), message: text })
 ])
 
-const HarnessSidecarMessageJSON = v.pipe(
-  v.string(),
+/** One line of the companion's output. */
+const sidecarLine = v.pipe(
+  text,
   v.parseJson(),
   v.variant('type', [
     v.object({
       type: v.literal('response'),
-      id: v.string(),
-      result: v.optional(jsonValue),
-      error: v.optional(v.string())
+      id: text,
+      result: v.optional(json),
+      error: v.optional(text)
     }),
-    v.object({ type: v.literal('turn.event'), id: v.string(), event: HarnessTurnEventSchema })
+    v.object({ type: v.literal('turn.event'), id: text, event: turnEvent })
   ])
 ) satisfies v.GenericSchema<string, HarnessSidecarMessage>
 
-export type HarnessChild = {
-  write(data: number[]): Promise<void>
-  kill(): Promise<void>
-}
-
-export type HarnessProcess = {
-  child: HarnessChild
+export interface HarnessProcess {
+  child: TauriChild
+  /** Ends with the process. */
   messages: ReadableStream<HarnessSidecarMessage>
-  send(request: object): Promise<void>
+  send: (request: object) => Promise<void>
 }
 
+/** Starts the companion that runs Pi; both sides write one JSON message per line. */
 export async function spawnHarnessProcess(options: {
   environment: Record<string, string>
-  onUnexpectedClose: () => void
 }): Promise<HarnessProcess> {
-  const { Command } = await import('@tauri-apps/plugin-shell')
-  const resolved = resolvePlatformCommand('kalka-harness')
-  const command = Command.create(resolved.command, resolved.args, {
-    encoding: 'raw',
-    env: options.environment
-  })
-  let buffer = ''
-  let controller: ReadableStreamDefaultController<HarnessSidecarMessage> | undefined
   const decoder = new TextDecoder()
-
+  const encoder = new TextEncoder()
+  let unfinished = ''
+  let output: ReadableStreamDefaultController<HarnessSidecarMessage> | undefined
   const messages = new ReadableStream<HarnessSidecarMessage>({
-    start(streamController) {
-      controller = streamController
+    start(controller) {
+      output = controller
     }
   })
 
-  function flush(chunk: Uint8Array): void {
-    buffer += decoder.decode(chunk, { stream: true })
-    const lines = buffer.split('\n')
-    buffer = lines.pop() ?? ''
-    for (const line of lines) {
-      if (!line.trim()) continue
-      const message = v.safeParse(HarnessSidecarMessageJSON, line)
-      if (message.success) controller?.enqueue(message.output)
-      else console.warn('[Harness] Ignoring malformed sidecar output:', v.summarize(message.issues))
-    }
+  function receive(line: string): void {
+    if (!line.trim()) return
+    const message = v.safeParse(sidecarLine, line)
+    if (message.success) output?.enqueue(message.output)
+    else console.warn('[Harness] Ignoring malformed sidecar output:', v.summarize(message.issues))
   }
 
-  command.stdout.on('data', (raw: Uint8Array | number[]) => {
-    flush(raw instanceof Uint8Array ? raw : new Uint8Array(raw))
-  })
-  command.stderr.on('data', (raw: Uint8Array | number[] | string) => {
-    const text = typeof raw === 'string' ? raw : decoder.decode(new Uint8Array(raw))
-    // Diagnostics only: the companion reports failures as protocol errors.
-    console.warn('[Harness]', text)
-  })
-  command.on('close', () => {
-    controller?.close()
-    options.onUnexpectedClose()
+  const child = await spawnRawProcess({
+    command: 'kalka-harness',
+    env: options.environment,
+    onOutput(chunk) {
+      const lines = (unfinished + decoder.decode(chunk, { stream: true })).split('\n')
+      unfinished = lines.pop() ?? ''
+      lines.forEach(receive)
+    },
+    // The companion reports failures in its messages; this is only for whoever reads the log.
+    onLog: (log) => console.warn('[Harness]', log),
+    onClose() {
+      output?.close()
+      output = undefined
+    }
   })
 
-  const child = await command.spawn()
   return {
     child,
     messages,
-    async send(request) {
-      await child.write(Array.from(new TextEncoder().encode(`${JSON.stringify(request)}\n`)))
-    }
+    send: (request) => child.write(Array.from(encoder.encode(`${JSON.stringify(request)}\n`)))
   }
 }

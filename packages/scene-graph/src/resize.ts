@@ -5,22 +5,13 @@ import {
   copyStrokes,
   scaleGeometryPaths
 } from './copy'
-import type { Rect } from './primitives'
-import type { ConstraintType, DerivedTextGlyph, SceneNode, Stroke, VectorNetwork } from './types'
+import type { Rect, Size, Vector } from './primitives'
+import type { ConstraintType, SceneNode, VectorNetwork } from './types'
 import { cloneVectorNetwork } from './vector-network'
 
-/**
- * Drag-start state a live resize re-scales from. Path text needs more than the
- * layout rect: its OUTSIDE stroke silhouettes and glyph outlines are baked
- * geometry that must scale with the node, and textPathBox is the layout box the
- * glyphs were reflowed against.
- */
-export type ResizeSnapshot = Pick<
+/** What a layer draws at a fixed size, so has to be drawn again at the new one. */
+type SizedGeometry = Pick<
   SceneNode,
-  | 'x'
-  | 'y'
-  | 'width'
-  | 'height'
   | 'vectorNetwork'
   | 'fillGeometry'
   | 'strokeGeometry'
@@ -28,282 +19,238 @@ export type ResizeSnapshot = Pick<
   | 'strokes'
   | 'textPathData'
   | 'textPathBox'
-  | 'style'
 >
 
-interface ResizeGraph {
+/** A layer when the drag starts. Every step scales from it, so that rounding never adds up. */
+export type ResizeSnapshot = SizedGeometry & Pick<SceneNode, keyof Rect | 'style'>
+
+interface LayerReader {
   getNode(id: string): SceneNode | undefined
 }
 
-const CONSTRAINT_CONTAINER_TYPES = new Set([
+/** Groups and booleans have no layout: they scale what they hold. */
+const SCALING_TYPES: ReadonlySet<string> = new Set(['GROUP', 'BOOLEAN_OPERATION'])
+const RESIZING_TYPES: ReadonlySet<string> = new Set([
+  ...SCALING_TYPES,
   'FRAME',
   'COMPONENT',
   'COMPONENT_SET',
-  'INSTANCE',
-  'GROUP',
-  'BOOLEAN_OPERATION'
+  'INSTANCE'
 ])
 
-function constrainedAxis(
-  position: number,
-  size: number,
-  parentBefore: number,
-  parentAfter: number,
+type Span = [start: number, size: number]
+
+/** Where a layer goes along one axis when its parent goes from one size to another. */
+function constrain(
+  [start, size]: Span,
+  before: number,
+  after: number,
   constraint: ConstraintType
-): { position: number; size: number } {
-  const delta = parentAfter - parentBefore
-  if (constraint === 'MAX') return { position: position + delta, size }
-  if (constraint === 'CENTER') return { position: position + delta / 2, size }
-  if (constraint === 'STRETCH') return { position, size: Math.max(1, size + delta) }
-  if (constraint === 'SCALE' && parentBefore > 0) {
-    const scale = parentAfter / parentBefore
-    return { position: position * scale, size: Math.max(1, size * scale) }
+): Span {
+  const growth = after - before
+  switch (constraint) {
+    case 'MAX':
+      return [start + growth, size]
+    case 'CENTER':
+      return [start + growth / 2, size]
+    case 'STRETCH':
+      return [start, Math.max(1, size + growth)]
+    case 'SCALE': {
+      if (before <= 0) return [start, size]
+      const scale = after / before
+      return [start * scale, Math.max(1, size * scale)]
+    }
+    default:
+      return [start, size]
   }
-  return { position, size }
 }
 
+/** The box of a layer in its resized parent, on whole pixels. */
 export function constrainedChildRect(
   child: Rect,
-  parentBefore: Pick<Rect, 'width' | 'height'>,
-  parentAfter: Pick<Rect, 'width' | 'height'>,
+  parentBefore: Size,
+  parentAfter: Size,
   horizontal: ConstraintType,
   vertical: ConstraintType
 ): Rect {
-  const x = constrainedAxis(child.x, child.width, parentBefore.width, parentAfter.width, horizontal)
-  const y = constrainedAxis(
-    child.y,
-    child.height,
+  const [x, width] = constrain(
+    [child.x, child.width],
+    parentBefore.width,
+    parentAfter.width,
+    horizontal
+  )
+  const [y, height] = constrain(
+    [child.y, child.height],
     parentBefore.height,
     parentAfter.height,
     vertical
   )
   return {
-    x: Math.round(x.position),
-    y: Math.round(y.position),
-    width: Math.round(x.size),
-    height: Math.round(y.size)
+    x: Math.round(x),
+    y: Math.round(y),
+    width: Math.round(width),
+    height: Math.round(height)
   }
 }
 
-export function scaledChildRect(
-  child: Rect,
-  parentBefore: Pick<Rect, 'width' | 'height'>,
-  parentAfter: Pick<Rect, 'width' | 'height'>
-): Rect {
+export function scaledChildRect(child: Rect, parentBefore: Size, parentAfter: Size): Rect {
   return constrainedChildRect(child, parentBefore, parentAfter, 'SCALE', 'SCALE')
 }
 
-export function scaleVectorNetworkForResize(
-  vectorNetwork: VectorNetwork | null,
-  originalWidth: number,
-  originalHeight: number,
-  width: number,
-  height: number
-): VectorNetwork | null {
-  if (!vectorNetwork || originalWidth <= 0 || originalHeight <= 0) return null
+/** How much each axis grows, or null when it does not, or grows from nothing. */
+function growthOf(before: Size, after: Size): Vector | null {
+  if (before.width <= 0 || before.height <= 0) return null
+  const growth = { x: after.width / before.width, y: after.height / before.height }
+  return growth.x === 1 && growth.y === 1 ? null : growth
+}
 
-  const scaleX = width / originalWidth
-  const scaleY = height / originalHeight
-  if (scaleX === 1 && scaleY === 1) return null
-
+function scaleNetwork(network: VectorNetwork, growth: Vector): VectorNetwork {
+  const scale = ({ x, y }: Vector): Vector => ({ x: x * growth.x, y: y * growth.y })
   return {
-    vertices: vectorNetwork.vertices.map((vertex) => ({
-      ...vertex,
-      x: vertex.x * scaleX,
-      y: vertex.y * scaleY
-    })),
-    segments: vectorNetwork.segments.map((segment) => ({
+    vertices: network.vertices.map((vertex) => ({ ...vertex, ...scale(vertex) })),
+    segments: network.segments.map((segment) => ({
       ...segment,
-      tangentStart: {
-        x: segment.tangentStart.x * scaleX,
-        y: segment.tangentStart.y * scaleY
-      },
-      tangentEnd: {
-        x: segment.tangentEnd.x * scaleX,
-        y: segment.tangentEnd.y * scaleY
-      }
+      tangentStart: scale(segment.tangentStart),
+      tangentEnd: scale(segment.tangentEnd)
     })),
-    regions: vectorNetwork.regions
+    regions: network.regions
   }
 }
 
-/** Snapshot one node's resize-relevant state (rect + geometry that must scale with it). */
 export function createResizeSnapshot(node: SceneNode): ResizeSnapshot {
+  const { x, y, width, height, vectorNetwork, textPathData, textPathBox } = node
   return {
-    x: node.x,
-    y: node.y,
-    width: node.width,
-    height: node.height,
-    vectorNetwork: node.vectorNetwork ? cloneVectorNetwork(node.vectorNetwork) : null,
+    x,
+    y,
+    width,
+    height,
+    vectorNetwork: vectorNetwork && cloneVectorNetwork(vectorNetwork),
     fillGeometry: copyGeometryPaths(node.fillGeometry),
     strokeGeometry: copyGeometryPaths(node.strokeGeometry),
     derivedTextGlyphs: copyDerivedGlyphs(node.derivedTextGlyphs),
     strokes: copyStrokes(node.strokes),
-    textPathData: node.textPathData ? structuredClone(node.textPathData) : null,
-    textPathBox: node.textPathBox ? { ...node.textPathBox } : null,
+    textPathData: textPathData && structuredClone(textPathData),
+    textPathBox: textPathBox && { ...textPathBox },
     style: { ...node.style }
   }
 }
 
-function scaleDerivedGlyphs(
-  glyphs: DerivedTextGlyph[] | null,
-  sx: number,
-  sy: number
-): DerivedTextGlyph[] | null {
-  if (!glyphs?.length) return glyphs
-  return glyphs.map((g) => ({
-    ...g,
-    x: g.x * sx,
-    y: g.y * sy,
-    scaleX: (g.scaleX ?? 1) * sx,
-    scaleY: (g.scaleY ?? 1) * sy,
-    commandsBlob: new Uint8Array(g.commandsBlob)
-  }))
-}
-
-function scaleStrokes(strokes: Stroke[], sx: number, sy: number): Stroke[] {
-  if (strokes.length === 0) return strokes
-  // Weight is a scalar; average scale is the usual 2D → 1D compromise.
-  const weightScale = (Math.abs(sx) + Math.abs(sy)) / 2
-  return strokes.map((s) => ({ ...copyStroke(s), weight: s.weight * weightScale }))
-}
-
 /**
- * All geometry that must track a width/height change. Historically only
- * vectorNetwork + fillGeometry were updated — path-text strokeGeometry and
- * glyphs stayed at the pre-resize size, so shrinking a sticker made the white
- * OUTSIDE outlines look massively thick (DomeSticker resize bug).
+ * The letters of a text that runs along a path, and its box, which grow with it. Any other text is
+ * laid out again instead, and drops its letters. A text can have kept its letters without the path
+ * they ran along; they are turned then.
  */
+function scaledPathText(
+  { derivedTextGlyphs, textPathData, textPathBox }: SizedGeometry,
+  growth: Vector
+): Pick<Partial<SceneNode>, 'derivedTextGlyphs' | 'textPathBox'> {
+  const glyphs = derivedTextGlyphs ?? []
+  const isOnPath = textPathData || textPathBox || glyphs.some(({ rotation }) => !!rotation)
+  if (glyphs.length === 0 || !isOnPath) return {}
+  const scaled = (copyDerivedGlyphs(glyphs) ?? []).map((glyph) => ({
+    ...glyph,
+    x: glyph.x * growth.x,
+    y: glyph.y * growth.y,
+    scaleX: (glyph.scaleX ?? 1) * growth.x,
+    scaleY: (glyph.scaleY ?? 1) * growth.y
+  }))
+  if (!textPathBox) return { derivedTextGlyphs: scaled }
+  const box = {
+    x: textPathBox.x * growth.x,
+    y: textPathBox.y * growth.y,
+    width: textPathBox.width * growth.x,
+    height: textPathBox.height * growth.y
+  }
+  return { derivedTextGlyphs: scaled, textPathBox: box }
+}
+
+/** The changes that redraw a layer's own geometry at the new size; none when it stays the same. */
 export function scaledGeometryChanges(
-  orig: Pick<
-    ResizeSnapshot,
-    | 'vectorNetwork'
-    | 'fillGeometry'
-    | 'strokeGeometry'
-    | 'derivedTextGlyphs'
-    | 'strokes'
-    | 'textPathData'
-    | 'textPathBox'
-  >,
-  origWidth: number,
-  origHeight: number,
-  width: number,
-  height: number
+  original: SizedGeometry,
+  before: Size,
+  after: Size
 ): Partial<SceneNode> {
-  if (origWidth <= 0 || origHeight <= 0) return {}
-  const sx = width / origWidth
-  const sy = height / origHeight
-  if (sx === 1 && sy === 1) return {}
-
-  const changes: Partial<SceneNode> = {}
-  const resizedVN = scaleVectorNetworkForResize(
-    orig.vectorNetwork,
-    origWidth,
-    origHeight,
-    width,
-    height
-  )
-  if (resizedVN) changes.vectorNetwork = resizedVN
-
-  if (orig.fillGeometry.length > 0) {
-    changes.fillGeometry = scaleGeometryPaths(orig.fillGeometry, sx, sy)
+  const growth = growthOf(before, after)
+  if (!growth) return {}
+  const changes: Partial<SceneNode> = scaledPathText(original, growth)
+  const { vectorNetwork, fillGeometry, strokeGeometry, strokes } = original
+  if (vectorNetwork) changes.vectorNetwork = scaleNetwork(vectorNetwork, growth)
+  if (fillGeometry.length > 0) {
+    changes.fillGeometry = scaleGeometryPaths(fillGeometry, growth.x, growth.y)
   }
-  if (orig.strokeGeometry.length > 0) {
-    changes.strokeGeometry = scaleGeometryPaths(orig.strokeGeometry, sx, sy)
+  if (strokeGeometry.length > 0) {
+    changes.strokeGeometry = scaleGeometryPaths(strokeGeometry, growth.x, growth.y)
   }
-  // Path text scales with its path, including baked path text that kept only rotated glyphs;
-  // other text reflows in the new box, so its glyphs are dropped.
-  const glyphs = orig.derivedTextGlyphs ?? []
-  const pathText =
-    !!orig.textPathData || !!orig.textPathBox || glyphs.some((glyph) => (glyph.rotation ?? 0) !== 0)
-  if (glyphs.length > 0 && pathText) {
-    changes.derivedTextGlyphs = scaleDerivedGlyphs(glyphs, sx, sy)
-    // Keep the layout/selection box in sync with the scaled glyphs. reflow
-    // overrides this when it applies; this covers the fallback where reflow
-    // returns null (no path data) so the box doesn't carry a stale size.
-    if (orig.textPathBox) {
-      changes.textPathBox = {
-        x: orig.textPathBox.x * sx,
-        y: orig.textPathBox.y * sy,
-        width: orig.textPathBox.width * sx,
-        height: orig.textPathBox.height * sy
-      }
-    }
-  }
-  if (orig.strokes.length > 0) {
-    changes.strokes = scaleStrokes(orig.strokes, sx, sy)
+  if (strokes.length > 0) {
+    // A stroke has one weight for both axes, so it takes their average.
+    const thicker = (Math.abs(growth.x) + Math.abs(growth.y)) / 2
+    changes.strokes = strokes.map((stroke) => ({
+      ...copyStroke(stroke),
+      weight: stroke.weight * thicker
+    }))
   }
   return changes
 }
 
+function* layersIn(graph: LayerReader, parentId: string): Generator<SceneNode> {
+  for (const id of graph.getNode(parentId)?.childIds ?? []) {
+    const layer = graph.getNode(id)
+    if (!layer) continue
+    yield layer
+    yield* layersIn(graph, id)
+  }
+}
+
+/** Every layer that a resize of `rootId` can reach, as it is now; null when there are none. */
 export function collectResizeDescendants(
-  graph: ResizeGraph,
+  graph: LayerReader,
   rootId: string
 ): Map<string, ResizeSnapshot> | null {
   const root = graph.getNode(rootId)
-  if (!root || !CONSTRAINT_CONTAINER_TYPES.has(root.type)) return null
+  if (!root || !RESIZING_TYPES.has(root.type)) return null
   const snapshots = new Map<string, ResizeSnapshot>()
-
-  const collect = (parentId: string) => {
-    const parent = graph.getNode(parentId)
-    if (!parent) return
-    for (const childId of parent.childIds) {
-      const child = graph.getNode(childId)
-      if (!child) continue
-      snapshots.set(childId, createResizeSnapshot(child))
-      collect(childId)
-    }
-  }
-
-  collect(rootId)
+  for (const layer of layersIn(graph, rootId)) snapshots.set(layer.id, createResizeSnapshot(layer))
   return snapshots.size > 0 ? snapshots : null
 }
 
+/**
+ * What becomes of the layers in `rootId` when it goes from one size to another: groups scale them,
+ * frames follow their constraints, and layout places those in its flow, whose own layers then
+ * follow the size it gave them.
+ */
 export function computeConstrainedResizeChanges(
-  graph: ResizeGraph,
+  graph: LayerReader,
   rootId: string,
-  rootBefore: Pick<Rect, 'width' | 'height'>,
-  rootAfter: Pick<Rect, 'width' | 'height'>,
+  rootBefore: Size,
+  rootAfter: Size,
   originals: ReadonlyMap<string, ResizeSnapshot>
 ): Map<string, Partial<SceneNode>> {
   const changes = new Map<string, Partial<SceneNode>>()
 
-  const compute = (
-    parentId: string,
-    parentBefore: Pick<Rect, 'width' | 'height'>,
-    parentAfter: Pick<Rect, 'width' | 'height'>
-  ) => {
+  const resizeLayersOf = (parentId: string, before: Size, after: Size) => {
     const parent = graph.getNode(parentId)
-    if (!parent) return
-    const scalesChildren = parent.type === 'GROUP' || parent.type === 'BOOLEAN_OPERATION'
-    for (const childId of parent.childIds) {
-      const original = originals.get(childId)
-      const child = graph.getNode(childId)
-      if (!original || !child) continue
-      const isInFlow = parent.layoutMode !== 'NONE' && child.layoutPositioning !== 'ABSOLUTE'
-      if (isInFlow) {
-        compute(childId, original, child)
+    for (const id of parent?.childIds ?? []) {
+      const original = originals.get(id)
+      const layer = graph.getNode(id)
+      if (!parent || !original || !layer) continue
+      if (parent.layoutMode !== 'NONE' && layer.layoutPositioning !== 'ABSOLUTE') {
+        resizeLayersOf(id, original, layer)
         continue
       }
-      const rect = scalesChildren
-        ? scaledChildRect(original, parentBefore, parentAfter)
-        : constrainedChildRect(
-            original,
-            parentBefore,
-            parentAfter,
-            child.horizontalConstraint,
-            child.verticalConstraint
-          )
-      const childChanges: Partial<SceneNode> = {
-        ...rect,
-        ...scaledGeometryChanges(original, original.width, original.height, rect.width, rect.height)
-      }
-      changes.set(childId, childChanges)
-      // The final pass sees layout containers after layout has resolved HUG/FILL sizing.
-      compute(childId, original, child.layoutMode === 'NONE' ? rect : child)
+      const { horizontalConstraint, verticalConstraint } = layer
+      const scales = SCALING_TYPES.has(parent.type)
+      const keepsPlace = horizontalConstraint === 'MIN' && verticalConstraint === 'MIN'
+      // The browser lays it out again from its page's code, which its old box must not overwrite.
+      if (layer.writtenElement !== null && keepsPlace && !scales) continue
+      const box = scales
+        ? scaledChildRect(original, before, after)
+        : constrainedChildRect(original, before, after, horizontalConstraint, verticalConstraint)
+      changes.set(id, { ...box, ...scaledGeometryChanges(original, original, box) })
+      // A layer with a layout has the size that this gave it, which can hug what it holds.
+      resizeLayersOf(id, original, layer.layoutMode === 'NONE' ? box : layer)
     }
   }
 
-  compute(rootId, rootBefore, rootAfter)
+  resizeLayersOf(rootId, rootBefore, rootAfter)
   return changes
 }

@@ -1,52 +1,38 @@
 <script setup lang="ts">
-import { templateRef } from '@vueuse/core'
-import { nextTick, watch } from 'vue'
+import { useTemplateRef } from 'vue'
 
 import { useI18n, useViewportKind } from '@kalka/vue'
 
-import { activeTab } from '@/app/tabs'
+import { useHomeFocus } from '@/components/home/useHomeFocus'
 import AppInput from '@/components/ui/input/AppInput.vue'
 import { homeSearch } from '@/theme/home/start'
 
-/** Searches recent and storage files; takes focus when the home tab opens on a desktop. */
+/** Filters the files on Home. */
+const { takesFocus = false } = defineProps<{
+  /** Whether it takes the keyboard when Home comes to the front, where no request does. */
+  takesFocus?: boolean
+}>()
 const query = defineModel<string>({ required: true })
 const { files } = useI18n()
 const { isMobile } = useViewportKind()
-const searchInput = templateRef<{ focus: (options?: FocusOptions) => void }>('searchInput')
+const field = useTemplateRef('field')
 
-function focusSearch(onCleanup: (cleanup: () => void) => void): void {
-  if (isMobile.value || activeTab.value?.kind !== 'home') return
-  const tabId = activeTab.value.id
-  const previousFocus = document.activeElement
-  if (previousFocus instanceof HTMLElement && previousFocus.closest('[role="tablist"]')) return
-  let cancelled = false
-  onCleanup(() => {
-    cancelled = true
-  })
-  void nextTick(() => {
-    if (cancelled || isMobile.value || activeTab.value?.id !== tabId) return
-    if (document.activeElement !== previousFocus) return
-    searchInput.value?.focus({ preventScroll: true })
-  })
-}
-
-watch(
-  () => activeTab.value?.id,
-  (_id, _previousId, onCleanup) => focusSearch(onCleanup),
-  { immediate: true, flush: 'post' }
+useHomeFocus(
+  () => field.value?.focus({ preventScroll: true }),
+  () => takesFocus
 )
 </script>
 
 <template>
   <AppInput
-    ref="searchInput"
+    ref="field"
     v-model="query"
-    type="search"
     name="file-search"
+    type="search"
     autocomplete="off"
-    :density="isMobile ? 'comfortable' : 'compact'"
-    :placeholder="files.searchFiles"
     :aria-label="files.searchFiles"
+    :placeholder="files.searchFiles"
+    :density="isMobile ? 'comfortable' : 'compact'"
     :ui="isMobile ? undefined : homeSearch"
   >
     <template #leading><icon-hugeicons-search-01 class="size-3.5" /></template>

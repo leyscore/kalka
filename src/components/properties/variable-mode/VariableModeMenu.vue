@@ -1,61 +1,43 @@
 <script setup lang="ts">
-import {
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuPortal,
-  DropdownMenuRoot,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger
-} from 'reka-ui'
-import IconCheck from '~icons/hugeicons/check'
+import { DropdownMenuTrigger } from 'reka-ui'
+import { computed } from 'vue'
 
-import { useI18n, useRetainedPopup } from '@kalka/vue'
+import { useI18n } from '@kalka/vue'
 
-import { useMenuUI } from '@/components/ui/menu/menu'
+import type { MenuActionGroup } from '@/components/menu-rows/rows'
+import ActionMenu from '@/components/properties/panel/ActionMenu.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 
 import { useLayerVariableModes } from './use'
 
-// Figma's "Apply variable mode" button in the layer's appearance header.
+/** Sets the mode, such as Dark, a layer reads each collection's variables in. */
 const { variables } = useI18n()
 const { collections, rows, setMode } = useLayerVariableModes()
-const chosen = (collectionId: string) =>
-  rows.value.find((row) => row.collection.id === collectionId)?.value
-const { open: popupOpen, portalActive } = useRetainedPopup()
-const menuCls = useMenuUI({ content: 'min-w-44' })
+
+const groups = computed(() => {
+  const chosen = new Map(rows.value.map(({ collection, value }) => [collection.id, value]))
+  return collections.value.map(({ id, modes, name }): MenuActionGroup => ({
+    heading: name,
+    actions: modes.map((mode) => ({
+      id: `variable-mode-${mode.modeId}`,
+      label: mode.name,
+      checked: chosen.get(id) === mode.modeId,
+      run: () => setMode(id, mode.modeId)
+    }))
+  }))
+})
 </script>
 
 <template>
-  <DropdownMenuRoot v-if="collections.length > 0" v-model:open="popupOpen">
+  <ActionMenu v-if="collections.length > 0" width="min-w-44" :groups="groups">
     <Tip :label="variables.applyVariableMode">
-      <DropdownMenuTrigger as-child>
-        <button
-          type="button"
-          data-test-id="apply-variable-mode"
-          :aria-label="variables.applyVariableMode"
-          class="flex size-6 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-surface data-[state=open]:bg-active data-[state=open]:text-surface"
-        >
-          <icon-hugeicons-hexagon class="size-3.5" />
-        </button>
+      <DropdownMenuTrigger
+        data-test-id="apply-variable-mode"
+        :aria-label="variables.applyVariableMode"
+        class="flex size-6 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-surface data-[state=open]:bg-active data-[state=open]:text-surface"
+      >
+        <icon-hugeicons-hexagon class="size-3.5" />
       </DropdownMenuTrigger>
     </Tip>
-    <DropdownMenuPortal v-if="portalActive">
-      <DropdownMenuContent align="end" side="bottom" :side-offset="4" :class="menuCls.content">
-        <template v-for="(collection, index) in collections" :key="collection.id">
-          <DropdownMenuSeparator v-if="index > 0" :class="menuCls.separator" />
-          <DropdownMenuLabel :class="menuCls.label">{{ collection.name }}</DropdownMenuLabel>
-          <DropdownMenuItem
-            v-for="mode in collection.modes"
-            :key="mode.modeId"
-            :class="menuCls.item"
-            @select="setMode(collection.id, mode.modeId)"
-          >
-            <span>{{ mode.name }}</span>
-            <IconCheck v-if="chosen(collection.id) === mode.modeId" class="ml-4 size-3.5" />
-          </DropdownMenuItem>
-        </template>
-      </DropdownMenuContent>
-    </DropdownMenuPortal>
-  </DropdownMenuRoot>
+  </ActionMenu>
 </template>

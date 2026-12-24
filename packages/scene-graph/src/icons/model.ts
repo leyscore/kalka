@@ -1,54 +1,47 @@
+import { compact, uniq } from 'es-toolkit/array'
+
 import { readPluginData, withPluginData } from '../plugin-data/field'
 import { KALKA_PLUGIN_DATA } from '../plugin-data/fields'
 import type { SceneNode } from '../types'
 import type { Icon, IconPaint } from './schema'
 
-/** The icon a frame draws, or null when it is not an icon or its data is unreadable. */
-export function readIcon(node: SceneNode): Icon | null {
-  return readPluginData(node.pluginData, KALKA_PLUGIN_DATA.icon) ?? null
+type HasPluginData = Pick<SceneNode, 'pluginData'>
+
+/** Which icon a frame draws, if it is one. */
+export function readIcon({ pluginData }: HasPluginData): Icon | null {
+  return readPluginData(pluginData, KALKA_PLUGIN_DATA.icon) ?? null
 }
 
-/** The node's plugin data with the icon set, or removed when null. */
-export function withIcon(node: SceneNode, icon: Icon | null): SceneNode['pluginData'] {
-  return withPluginData(node.pluginData, KALKA_PLUGIN_DATA.icon, icon ?? undefined)
+/** The plugin data that makes a frame draw this icon, or no icon for null. */
+export function withIcon({ pluginData }: SceneNode, icon: Icon | null): SceneNode['pluginData'] {
+  return withPluginData(pluginData, KALKA_PLUGIN_DATA.icon, icon ?? undefined)
 }
 
-/** The layer name an icon is placed with: its name in the set, such as `cat` for `mdi:cat`. */
+/** What to call the layer of an icon: `cat` for `mdi:cat`. */
 export function iconLayerName(name: string): string {
-  return name.slice(name.indexOf(':') + 1)
+  return name.replace(/^[^:]*:/, '')
 }
 
-/**
- * Whether `layerName` is the name an icon `name` was placed with, rather than one someone gave
- * it: `cat`, or `Icon / mdi:cat` as icons were named before.
- */
+/** Whether an icon's layer still has the name it was given, now or by earlier versions. */
 export function isPlacedIconName(layerName: string, name: string): boolean {
-  return layerName === iconLayerName(name) || layerName === `Icon / ${name}`
+  return [iconLayerName(name), `Icon / ${name}`].includes(layerName)
 }
 
-/** The names of the icons among `nodes`, each once, in the order they are first met. */
+/** Which icons these layers draw, without repeats. */
 export function iconNames(nodes: Iterable<SceneNode>): string[] {
-  const names = new Set<string>()
-  for (const node of nodes) {
-    const icon = readIcon(node)
-    if (icon) names.add(icon.name)
-  }
-  return [...names]
+  return uniq(compact(Array.from(nodes, (node) => readIcon(node)?.name)))
 }
 
-/** The paints of an icon path that its icon's color sets; none when it keeps its own colors. */
-export function readIconTint(node: SceneNode): readonly IconPaint[] {
-  return readPluginData(node.pluginData, KALKA_PLUGIN_DATA.iconTint) ?? []
+/** Which paints of an icon's path take the icon's color. The others have a color of their own. */
+export function readIconTint({ pluginData }: SceneNode): readonly IconPaint[] {
+  return readPluginData(pluginData, KALKA_PLUGIN_DATA.iconTint) ?? []
 }
 
-/** The path's plugin data with its tinted paints, or removed when there are none. */
+/** The plugin data that makes these paints of a path take the icon's color. */
 export function withIconTint(
-  node: SceneNode,
+  { pluginData }: SceneNode,
   paints: readonly IconPaint[]
 ): SceneNode['pluginData'] {
-  return withPluginData(
-    node.pluginData,
-    KALKA_PLUGIN_DATA.iconTint,
-    paints.length > 0 ? [...paints] : undefined
-  )
+  const tint = paints.length > 0 ? Array.from(paints) : undefined
+  return withPluginData(pluginData, KALKA_PLUGIN_DATA.iconTint, tint)
 }

@@ -1,58 +1,67 @@
-import { expect, test } from '#tests/e2e/fixtures'
+import { expect, test } from '@playwright/test'
 
-// Playwright's WebKit contexts are private, like Safari Private Browsing, where IndexedDB cannot
-// store Blobs; Chromium refuses a single value over 127 MiB unless it is a Blob. Recovery
-// snapshots and local documents must store in both.
+import type * as Shelves from '@/app/storage/documents'
+import type * as Shelf from '@/app/storage/documents/shelf'
 
-test('keeps recovery snapshots and local documents in IndexedDB', async ({ page }) => {
-  await page.goto('/?test')
-  const stored = await page.evaluate(async () => {
-    const recoveryPath = '/src/app/document/recovery/idb.ts'
-    const localPath = '/src/app/storage/local-store/idb.ts'
-    const { createIdbRecoveryStore } = await import(recoveryPath)
-    const { createIdbLocalCanvasStore } = await import(localPath)
-    const bytes = new Uint8Array([1, 2, 3, 4])
+// Browsers do not agree on what their database takes. WebKit refuses Blobs in a private window,
+// which is what Playwright opens; Chromium refuses anything over 127 MiB that is not a Blob. What
+// people have open must be kept in both.
 
-    const recovery = createIdbRecoveryStore()
-    await recovery.write({ id: 'binary-probe', documentName: 'Probe', figBytes: bytes })
-    const snapshot = await recovery.read('binary-probe')
-    await recovery.remove('binary-probe')
+const MIB = 1024 * 1024
+const BYTES = [1, 2, 3, 4]
 
-    const local = createIdbLocalCanvasStore()
-    await local.writeCanvas({
-      id: 'binary-probe',
-      providerId: 'local',
-      name: 'Probe',
-      figBytes: bytes,
-      thumbBytes: bytes
-    })
-    await local.writeThumb('binary-probe', new Uint8Array([5, 6]))
-    const fig = await local.readFig('binary-probe')
-    const thumb = await local.readThumb('binary-probe')
-    await local.remove('binary-probe')
+test.beforeEach(({ page }) => page.goto('/?test').then(() => undefined))
 
-    return {
-      snapshot: snapshot ? [...snapshot.figBytes] : null,
-      fig: fig ? [...fig] : null,
-      thumb: thumb ? [...thumb] : null
-    }
-  })
-  expect(stored).toEqual({ snapshot: [1, 2, 3, 4], fig: [1, 2, 3, 4], thumb: [5, 6] })
+test('a draft to recover is given back as it was', async ({ page }) => {
+  const kept = await page.evaluate(async (bytes) => {
+    const folder = '/src/app/document/recovery'
+    const { createRecoveryStore } = await import(`${folder}/store.ts`)
+    const { createDatabaseShelf } = await import(`${folder}/shelves/database.ts`)
+    const drafts = createRecoveryStore(createDatabaseShelf())
+    await drafts.write({ id: 'draft', documentName: 'Draft', figBytes: new Uint8Array(bytes) })
+    const draft = await drafts.read('draft')
+    await drafts.remove('draft')
+    return draft && Array.from(draft.figBytes as Uint8Array)
+  }, BYTES)
+  expect(kept).toEqual(BYTES)
 })
 
-test('keeps a local document over 127 MiB in IndexedDB', async ({ page }) => {
-  await page.goto('/?test')
-  const stored = await page.evaluate(async () => {
-    const localPath = '/src/app/storage/local-store/idb.ts'
-    const { createIdbLocalCanvasStore } = await import(localPath)
-    const figBytes = new Uint8Array(140 * 1024 * 1024)
-    figBytes[figBytes.length - 1] = 7
+for (const { what, size, picture } of [
+  { what: 'a small document with its picture', size: 4, picture: [5, 6] },
+  { what: 'a document of 140 MiB', size: 140 * MIB, picture: null }
+]) {
+  test(`${what} is given back as it was`, async ({ page }) => {
+    const kept = await page.evaluate(
+      async ([length, drawn]) => {
+        const paths = ['/src/app/storage/documents/index.ts', '/src/app/storage/documents/shelf.ts']
+        const [{ LocalDocuments }, { createDatabaseShelf }]: [typeof Shelves, typeof Shelf] =
+          await Promise.all([import(paths[0]), import(paths[1])])
+        const documents = new LocalDocuments(createDatabaseShelf())
+        const id = 'document'
+        const file = new Uint8Array(length)
+        file.set([7, 8], length - 2)
 
-    const local = createIdbLocalCanvasStore()
-    await local.writeCanvas({ id: 'large-probe', providerId: 'local', name: 'Large', figBytes })
-    const fig: Uint8Array | null = await local.readFig('large-probe')
-    await local.remove('large-probe')
-    return fig ? { length: fig.length, last: fig[fig.length - 1] } : null
+        await documents.keep({
+          id,
+          providerId: 'local',
+          name: 'Document',
+          file,
+          ...(drawn && { picture: file })
+        })
+        if (drawn) await documents.keepPicture(id, new Uint8Array(drawn))
+        const back = await documents.file(id)
+        const seen = drawn && (await documents.picture(id))
+        await documents.remove([id])
+        return {
+          size: back?.length,
+          end: Array.from(back?.slice(-2) ?? []),
+          picture: seen && Array.from(seen),
+          left: await documents.file(id)
+        }
+      },
+      [size, picture] as const
+    )
+    // Once removed, nothing of it is left.
+    expect(kept).toEqual({ size, end: [7, 8], picture, left: null })
   })
-  expect(stored).toEqual({ length: 140 * 1024 * 1024, last: 7 })
-})
+}

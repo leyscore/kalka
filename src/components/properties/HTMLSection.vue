@@ -2,15 +2,17 @@
 import { computed, ref, watch } from 'vue'
 
 import { canTakeHTMLTag, defaultTagForNode } from '@kalka/dom-css/export'
-import { classOverrides, HTML_TAGS, parseHTMLClasses, parseHTMLTag } from '@kalka/scene-graph'
-import { useI18n } from '@kalka/vue'
+import { HTML_TAGS, parseHTMLClasses, parseHTMLTag } from '@kalka/scene-graph'
+import { useI18n, useStateMessages } from '@kalka/vue'
 
-import { useEditorStore } from '@/app/editor/active-store'
+import { useEditorStore, type EditorStore } from '@/app/editor/active-store'
 import {
+  ownClassValues,
   resetLayerToClasses,
   setLayerClasses,
   updateClassFromLayer
 } from '@/app/editor/classes/actions'
+import { toast } from '@/app/shell/ui'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppInput from '@/components/ui/input/AppInput.vue'
 import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
@@ -22,6 +24,7 @@ const DEFAULT_TAG = 'auto'
 
 const store = useEditorStore()
 const { panels } = useI18n()
+const stateTexts = useStateMessages()
 
 const node = computed(() => {
   // The graph is not reactive; the scene version tells when it changed.
@@ -78,15 +81,13 @@ function commitClasses(): void {
 /** How many of the layer's values are its own rather than its classes'. */
 const ownValues = computed(() => {
   const layer = current()
-  return layer ? classOverrides(store.graph, layer).length : 0
+  return layer ? ownClassValues(store, layer) : 0
 })
 
-function updateClass(): void {
-  if (node.value) updateClassFromLayer(store, node.value.id)
-}
-
-function resetToClasses(): void {
-  if (node.value) resetLayerToClasses(store, node.value.id)
+async function changeClass(
+  change: (store: EditorStore, id: string) => Promise<boolean>
+): Promise<void> {
+  if (node.value && !(await change(store, node.value.id))) toast.warning(stateTexts.value.refused)
 }
 </script>
 
@@ -119,7 +120,7 @@ function resetToClasses(): void {
       </PanelFieldGroup>
       <div
         v-if="ownValues > 0"
-        class="flex flex-col gap-1.5 text-[11px] text-muted"
+        class="flex flex-col gap-1.5 text-2xs text-muted"
         data-test-id="html-class-overrides"
       >
         <span>{{ panels.htmlOwnValues(ownValues) }}</span>
@@ -129,7 +130,7 @@ function resetToClasses(): void {
             variant="ghost"
             class="flex-1"
             data-test-id="html-class-reset"
-            @click="resetToClasses"
+            @click="changeClass(resetLayerToClasses)"
           >
             {{ panels.htmlResetToClass }}
           </AppButton>
@@ -138,7 +139,7 @@ function resetToClasses(): void {
             variant="soft"
             class="flex-1"
             data-test-id="html-class-update"
-            @click="updateClass"
+            @click="changeClass(updateClassFromLayer)"
           >
             {{ panels.htmlUpdateClass }}
           </AppButton>

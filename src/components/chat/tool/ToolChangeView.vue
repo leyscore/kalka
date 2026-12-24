@@ -4,91 +4,103 @@ import { SplitterGroup, SplitterPanel, SplitterResizeHandle } from 'reka-ui'
 import { tv } from 'tailwind-variants'
 import { computed, ref } from 'vue'
 
-import { useI18n } from '@kalka/vue'
+import { useAIMessages } from '@kalka/vue'
 
 import type { ToolChange } from '@/app/ai/tools/changes/types'
 import CodeViewer from '@/components/code-editor/LazyCodeViewer.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
-import { chatToolTheme } from '@/theme/chat/tool'
+import { slotClasses } from '@/components/ui/styles'
+import { chatChangeTheme } from '@/theme/chat/change'
 import splitterTheme from '@/theme/splitter'
 
+/** What an edit changed: the layers' picture before and after, then their structure. */
 const { change } = defineProps<{ change: ToolChange }>()
-const { ai } = useI18n()
-const ui = chatToolTheme()
-const splitter = tv(splitterTheme)({ direction: 'horizontal' })
 
-const beforeURL = useObjectUrl(() => change.images?.before ?? undefined)
-const afterURL = useObjectUrl(() => change.images?.after ?? undefined)
-const highlightURL = useObjectUrl(() => change.images?.highlight ?? undefined)
-
-/** Shows the changed pixels over the faded result instead of the before and after split. */
-const highlight = ref(false)
-const changedPercent = computed(() => {
-  const ratio = change.images?.changedRatio ?? 0
-  return ratio > 0 && ratio < 0.001 ? '<0.1' : (ratio * 100).toFixed(ratio < 0.1 ? 1 : 0)
+const t = useAIMessages()
+const classes = slotClasses(chatChangeTheme())
+const split = slotClasses(tv(splitterTheme)({ direction: 'horizontal' }), {
+  divider: classes.seam
 })
-const hasImages = computed(() => Boolean(beforeURL.value || afterURL.value))
-const visible = computed(() => (change.images?.changedRatio ?? 0) > 0)
-const aspectRatio = computed(() =>
-  change.images && change.images.height > 0
-    ? `${change.images.width} / ${change.images.height}`
-    : undefined
-)
+
+const pictures = computed(() => change.images)
+const before = useObjectUrl(() => pictures.value?.before)
+const after = useObjectUrl(() => pictures.value?.after)
+const marked = useObjectUrl(() => pictures.value?.highlight)
+const sides = computed(() => [
+  { side: 'before' as const, url: before.value, label: t.value.changeBefore },
+  { side: 'after' as const, url: after.value, label: t.value.changeAfter }
+])
+const frame = computed(() => {
+  const { width = 0, height = 0 } = pictures.value ?? {}
+  return height > 0 ? { aspectRatio: `${width} / ${height}` } : undefined
+})
+
+/** Switches between two pictures side by side and one with the differences marked. */
+const highlighting = ref(false)
+
+/** How much of the picture changed, with a decimal while it is small. */
+const extent = computed(() => {
+  const ratio = pictures.value?.changedRatio ?? 0
+  if (ratio <= 0) return t.value.noVisibleChange
+  const percent = ratio < 0.001 ? '<0.1' : (ratio * 100).toFixed(ratio < 0.1 ? 1 : 0)
+  return t.value.changedPixels({ percent })
+})
 </script>
 
 <template>
-  <div class="space-y-2" data-slot="chat-tool-change">
-    <template v-if="hasImages">
-      <div class="flex items-center justify-between gap-2">
-        <span class="text-[10px] text-muted">
-          {{ visible ? ai.changedPixels({ percent: changedPercent }) : ai.noVisibleChange }}
-        </span>
+  <div data-slot="chat-tool-change" :class="classes.root">
+    <template v-if="before || after">
+      <div :class="classes.summary">
+        <span>{{ extent }}</span>
         <IconButton
-          v-if="highlightURL"
-          :active="highlight"
-          :aria-pressed="highlight"
-          :label="ai.changeHighlight"
+          v-if="marked"
           data-slot="chat-tool-change-highlight"
-          @click="highlight = !highlight"
+          :label="t.changeHighlight"
+          :active="highlighting"
+          :aria-pressed="highlighting"
+          @click="highlighting = !highlighting"
         >
-          <icon-hugeicons-highlighter class="size-3.5" />
+          <icon-hugeicons-highlighter :class="classes.highlightIcon" />
         </IconButton>
       </div>
       <div
-        :class="ui.compare()"
-        :style="{ aspectRatio }"
-        :data-mode="highlight ? 'highlight' : 'compare'"
         data-slot="chat-tool-change-images"
+        :class="classes.pictures"
+        :style="frame"
+        :data-mode="highlighting ? 'highlight' : 'compare'"
       >
-        <template v-if="highlight">
-          <img v-if="afterURL" :src="afterURL" :alt="ai.changeAfter" :class="ui.compareImage()" />
-          <img :src="highlightURL" alt="" :class="ui.compareImage()" />
+        <template v-if="highlighting">
+          <img v-if="after" :src="after" :alt="t.changeAfter" :class="classes.overlaid" />
+          <img alt="" :src="marked" :class="classes.overlaid" />
         </template>
-        <SplitterGroup v-else direction="horizontal" :class="ui.compareSplit()">
-          <SplitterPanel :default-size="50" :class="ui.comparePanel()">
-            <img
-              v-if="beforeURL"
-              :src="beforeURL"
-              :alt="ai.changeBefore"
-              :class="ui.compareBefore()"
-            />
-            <span :class="ui.compareLabel({ class: 'left-1' })">{{ ai.changeBefore }}</span>
-          </SplitterPanel>
-          <SplitterResizeHandle :class="splitter.handle()" :aria-label="ai.changeSplit">
-            <div :class="splitter.divider({ class: ui.compareDivider() })" />
-          </SplitterResizeHandle>
-          <SplitterPanel :default-size="50" :class="ui.comparePanel()">
-            <img v-if="afterURL" :src="afterURL" :alt="ai.changeAfter" :class="ui.compareAfter()" />
-            <span :class="ui.compareLabel({ class: 'right-1' })">{{ ai.changeAfter }}</span>
-          </SplitterPanel>
+        <SplitterGroup v-else direction="horizontal" :class="classes.halves">
+          <template v-for="{ side, url, label } in sides" :key="side">
+            <SplitterResizeHandle
+              v-if="side === 'after'"
+              :class="split.handle"
+              :aria-label="t.changeSplit"
+            >
+              <div :class="split.divider" />
+            </SplitterResizeHandle>
+            <SplitterPanel :class="classes.half" :default-size="50">
+              <img
+                v-if="url"
+                :src="url"
+                :alt="label"
+                :data-side="side"
+                :class="classes.halfPicture"
+              />
+              <span :class="classes.halfLabel" :data-side="side">{{ label }}</span>
+            </SplitterPanel>
+          </template>
         </SplitterGroup>
       </div>
     </template>
     <CodeViewer
-      :code="change.jsx.after"
-      :original="change.jsx.before"
       language="design-jsx"
-      :label="ai.changeStructure"
+      :label="t.changeStructure"
+      :original="change.jsx.before"
+      :code="change.jsx.after"
     />
   </div>
 </template>

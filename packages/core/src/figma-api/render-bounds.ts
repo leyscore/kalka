@@ -1,15 +1,23 @@
-import { getWorldMatrix, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
+import {
+  getWorldMatrix,
+  type Effect,
+  type NodeType,
+  type SceneGraph,
+  type SceneNode
+} from '@kalka/scene-graph'
 import {
   geometryBlobBounds,
   intersectVisualBounds,
   strokeOverflow,
+  strokeTipBounds,
   unionVisualBounds,
   type VisualBounds
 } from '@kalka/scene-graph/geometry'
-import Matrix from '@kalka/scene-graph/matrix'
-import type { Rect, Vector } from '@kalka/scene-graph/primitives'
+import Matrix, { type Mat3 } from '@kalka/scene-graph/matrix'
+import type { Rect } from '@kalka/scene-graph/primitives'
 
-const INTRINSIC_CONTAINER_TYPES = new Set([
+/** Containers Figma gives rendered bounds even when they paint nothing. */
+const ALWAYS_RENDERED: ReadonlySet<NodeType> = new Set([
   'FRAME',
   'COMPONENT',
   'COMPONENT_SET',
@@ -17,163 +25,106 @@ const INTRINSIC_CONTAINER_TYPES = new Set([
   'SECTION'
 ])
 
-function aabb(points: number[]): VisualBounds {
-  let minX = Infinity
-  let minY = Infinity
-  let maxX = -Infinity
-  let maxY = -Infinity
-  for (let index = 0; index < points.length; index += 2) {
-    minX = Math.min(minX, points[index])
-    minY = Math.min(minY, points[index + 1])
-    maxX = Math.max(maxX, points[index])
-    maxY = Math.max(maxY, points[index + 1])
-  }
-  return { minX, minY, maxX, maxY }
-}
+const CLIPPING: ReadonlySet<NodeType> = new Set(['FRAME', 'COMPONENT', 'INSTANCE'])
 
-function transformedRect(
-  node: SceneNode,
-  graph: SceneGraph,
-  x: number,
-  y: number,
-  width: number,
-  height: number
-): VisualBounds {
-  return aabb(
-    Matrix.mapPoints(getWorldMatrix(node, graph), [
-      x,
-      y,
-      x + width,
-      y,
-      x + width,
-      y + height,
-      x,
-      y + height
-    ])
-  )
-}
-
-function hasRenderableGeometry(node: SceneNode): boolean {
-  if (INTRINSIC_CONTAINER_TYPES.has(node.type)) return true
-  if (node.type === 'GROUP') return false
-  if (node.type === 'TEXT') return node.text.length > 0 && node.fills.some((fill) => fill.visible)
-  // A vector without a path draws nothing, whatever its paints.
-  if (
-    node.type === 'VECTOR' &&
-    !node.vectorNetwork?.vertices.length &&
-    node.fillGeometry.length === 0 &&
-    node.strokeGeometry.length === 0
-  ) {
-    return false
-  }
-  if (node.fills.some((fill) => fill.visible) || node.strokes.some((stroke) => stroke.visible)) {
-    return true
-  }
-  return node.fillGeometry.length > 0 || node.strokeGeometry.length > 0
-}
-
-function translatedBounds(bounds: VisualBounds, offset: Vector, overflow: number): VisualBounds {
+/** The upright box on the canvas around a box in a layer's own axes. */
+function onCanvas(toCanvas: Mat3, { x, y, width, height }: Rect): VisualBounds {
+  const [right, bottom] = [x + width, y + height]
+  const corners = Matrix.mapPoints(toCanvas, [x, y, right, y, right, bottom, x, bottom])
+  const across = corners.filter((_value, at) => at % 2 === 0)
+  const down = corners.filter((_value, at) => at % 2 === 1)
   return {
-    minX: bounds.minX + offset.x - overflow,
-    minY: bounds.minY + offset.y - overflow,
-    maxX: bounds.maxX + offset.x + overflow,
-    maxY: bounds.maxY + offset.y + overflow
+    minX: Math.min(...across),
+    minY: Math.min(...down),
+    maxX: Math.max(...across),
+    maxY: Math.max(...down)
   }
 }
 
-function ownRenderBounds(node: SceneNode, graph: SceneGraph): VisualBounds | null {
-  if (!hasRenderableGeometry(node)) return null
+const grown = ({ minX, minY, maxX, maxY }: VisualBounds, by: number): VisualBounds => ({
+  minX: minX - by,
+  minY: minY - by,
+  maxX: maxX + by,
+  maxY: maxY + by
+})
 
-  const base = transformedRect(node, graph, 0, 0, node.width, node.height)
-  const stroke = strokeOverflow(node.strokes, node.strokeCap, node.vectorNetwork)
-  let bounds = transformedRect(
-    node,
-    graph,
-    -stroke,
-    -stroke,
-    node.width + stroke * 2,
-    node.height + stroke * 2
+/** Bounds together with more, which may have none. */
+const joined = (bounds: VisualBounds, more: VisualBounds | null): VisualBounds =>
+  unionVisualBounds(bounds, more) ?? bounds
+
+function drawsSomething(node: SceneNode): boolean {
+  if (ALWAYS_RENDERED.has(node.type)) return true
+  const isFilled = node.fills.some(({ visible }) => visible)
+  if (node.type === 'TEXT') return isFilled && node.text !== ''
+  const hasOutline = node.fillGeometry.length + node.strokeGeometry.length > 0
+  if (hasOutline) return true
+  // Without points there is no path to paint.
+  if (node.type === 'VECTOR' && !node.vectorNetwork?.vertices.length) return false
+  return isFilled || node.strokes.some(({ visible }) => visible)
+}
+
+/** What a layer paints itself: its box, strokes and outlines, then what its effects add. */
+function paintedBounds(node: SceneNode, scene: SceneGraph): VisualBounds | null {
+  if (!drawsSomething(node)) return null
+  const toCanvas = getWorldMatrix(node, scene)
+  const { width, height } = node
+  const box = onCanvas(toCanvas, { x: 0, y: 0, width, height })
+
+  const past = strokeOverflow(node.strokes, node.strokeCap, node.vectorNetwork)
+  const stroked = { x: -past, y: -past, width: width + past * 2, height: height + past * 2 }
+  const outline = geometryBlobBounds([...node.fillGeometry, ...node.strokeGeometry])
+  const tips = strokeTipBounds(node)
+  const drawn = [outline, tips].reduce(
+    (bounds, more) => joined(bounds, more && onCanvas(toCanvas, more)),
+    onCanvas(toCanvas, stroked)
   )
-  const localGeometry = geometryBlobBounds([...node.fillGeometry, ...node.strokeGeometry])
-  if (localGeometry) {
-    bounds =
-      unionVisualBounds(
-        bounds,
-        transformedRect(
-          node,
-          graph,
-          localGeometry.x,
-          localGeometry.y,
-          localGeometry.width,
-          localGeometry.height
-        )
-      ) ?? bounds
-  }
+  return node.effects.reduce((bounds, effect) => withEffect(bounds, effect, box), drawn)
+}
 
-  for (const effect of node.effects) {
-    if (!effect.visible) continue
-    if (effect.type === 'DROP_SHADOW') {
-      bounds =
-        unionVisualBounds(
-          bounds,
-          translatedBounds(base, effect.offset, effect.radius * 3 + effect.spread)
-        ) ?? bounds
-    } else if (effect.type === 'LAYER_BLUR' || effect.type === 'FOREGROUND_BLUR') {
-      bounds = translatedBounds(bounds, { x: 0, y: 0 }, effect.radius + effect.spread)
+/** A shadow falls from the layer's box; a blur spreads all that is drawn so far. */
+function withEffect(bounds: VisualBounds, effect: Effect, box: VisualBounds): VisualBounds {
+  const { type, visible, radius, spread, offset } = effect
+  if (!visible) return bounds
+  if (type === 'LAYER_BLUR' || type === 'FOREGROUND_BLUR') return grown(bounds, radius + spread)
+  if (type !== 'DROP_SHADOW') return bounds
+  const fallen = {
+    minX: box.minX + offset.x,
+    minY: box.minY + offset.y,
+    maxX: box.maxX + offset.x,
+    maxY: box.maxY + offset.y
+  }
+  return joined(bounds, grown(fallen, radius * 3 + spread))
+}
+
+/** All that the layers of a group paint; a group paints nothing itself. */
+function groupBounds(group: SceneNode, scene: SceneGraph): VisualBounds | null {
+  return scene
+    .getChildren(group.id)
+    .map((child) => renderedBounds(scene, child))
+    .reduce(unionVisualBounds, null)
+}
+
+/** What a layer paints that nothing around it hides or clips away. */
+function renderedBounds(scene: SceneGraph, node: SceneNode): VisualBounds | null {
+  let shown = node.type === 'GROUP' ? groupBounds(node, scene) : paintedBounds(node, scene)
+  // Every layer up to the page is asked, the layer itself first.
+  scene.closest(node.id, (around) => {
+    if (!around.visible || around.opacity <= 0) shown = null
+    if (shown && around.id !== node.id && around.clipsContent && CLIPPING.has(around.type)) {
+      const { width, height } = around
+      const frame = onCanvas(getWorldMatrix(around, scene), { x: 0, y: 0, width, height })
+      shown = intersectVisualBounds(shown, frame)
     }
-  }
-  return bounds
+    return shown === null
+  })
+  if (!shown || shown.maxX <= shown.minX || shown.maxY <= shown.minY) return null
+  return shown
 }
 
-function effectiveClip(node: SceneNode, graph: SceneGraph): VisualBounds | null | undefined {
-  let clip: VisualBounds | null | undefined
-  let current: SceneNode | undefined = node
-  while (current) {
-    if (!current.visible || current.opacity <= 0) return null
-    if (
-      current.id !== node.id &&
-      current.clipsContent &&
-      (current.type === 'FRAME' || current.type === 'COMPONENT' || current.type === 'INSTANCE')
-    ) {
-      const currentClip = transformedRect(current, graph, 0, 0, current.width, current.height)
-      clip = clip ? intersectVisualBounds(clip, currentClip) : currentClip
-      if (!clip) return null
-    }
-    current = current.parentId ? graph.getNode(current.parentId) : undefined
-  }
-  return clip
-}
-
-function groupRenderBounds(node: SceneNode, graph: SceneGraph): VisualBounds | null {
-  let bounds: VisualBounds | null = null
-  for (const childId of node.childIds) {
-    const child = graph.getNode(childId)
-    if (!child) continue
-    const childBounds = computeAbsoluteRenderBounds(graph, child)
-    if (!childBounds) continue
-    bounds = unionVisualBounds(bounds, {
-      minX: childBounds.x,
-      minY: childBounds.y,
-      maxX: childBounds.x + childBounds.width,
-      maxY: childBounds.y + childBounds.height
-    })
-  }
-  return bounds
-}
-
-/** Return Figma-compatible rendered bounds, or null when the node paints no visible pixels. */
-export function computeAbsoluteRenderBounds(graph: SceneGraph, node: SceneNode): Rect | null {
-  const clip = effectiveClip(node, graph)
-  if (clip === null) return null
-
-  const visual =
-    node.type === 'GROUP' ? groupRenderBounds(node, graph) : ownRenderBounds(node, graph)
-  const clipped = visual && clip ? intersectVisualBounds(visual, clip) : visual
-  if (!clipped || clipped.maxX <= clipped.minX || clipped.maxY <= clipped.minY) return null
-  return {
-    x: clipped.minX,
-    y: clipped.minY,
-    width: clipped.maxX - clipped.minX,
-    height: clipped.maxY - clipped.minY
-  }
+/** The box around everything a layer paints, on the page; null for a layer that shows nothing. */
+export function computeAbsoluteRenderBounds(scene: SceneGraph, node: SceneNode): Rect | null {
+  const shown = renderedBounds(scene, node)
+  if (!shown) return null
+  const { minX, minY, maxX, maxY } = shown
+  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY }
 }

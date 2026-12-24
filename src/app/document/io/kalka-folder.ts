@@ -23,9 +23,12 @@ export function folderName(path: string): string {
   )
 }
 
+/** Folders this window read or saved a document in: a folder's own name may end in `.kalka`. */
+const usedFolders = new Set<string>()
+
 /** Whether a Kalka document's path is its folder rather than a `.kalka` file. */
 export function isKalkaFolderPath(path: string | null): boolean {
-  return !!path && !path.toLowerCase().endsWith('.kalka')
+  return !!path && (usedFolders.has(path) || !path.toLowerCase().endsWith('.kalka'))
 }
 
 /**
@@ -108,6 +111,7 @@ async function alreadySaved(folder: string, file: KalkaFile): Promise<boolean> {
  */
 export async function readKalkaFolderAsFile(folder: string): Promise<File> {
   const { readFile } = await import('@tauri-apps/plugin-fs')
+  usedFolders.add(folder)
   const files = await withFolder(folder, async () => {
     const read: KalkaFile[] = []
     const paths = await listFolderFiles(folder)
@@ -145,6 +149,7 @@ const StagedSave = v.object({ files: v.array(v.string()) })
  * the folder, such as a README or `.git`, stay as they are.
  */
 export function writeKalkaFolderFiles(folder: string, files: readonly KalkaFile[]): Promise<void> {
+  usedFolders.add(folder)
   return withFolder(folder, () => saveFolder(folder, files))
 }
 

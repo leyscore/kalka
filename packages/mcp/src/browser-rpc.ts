@@ -5,374 +5,228 @@ import type { WebSocket } from 'ws'
 
 import { APP_NOT_CONNECTED_MESSAGE } from '#mcp/app-status'
 import { isAuthorized } from '#mcp/auth'
-import type { RPCJSONObject } from '#mcp/json'
+import { errorMessage, isJSONObject, type RPCJSONObject } from '#mcp/json'
 import { rpcTimeoutMs } from '#mcp/rpc-timeout'
-import type { PendingRequest } from '#mcp/rpc-types'
 
-const APP_WAIT_TIMEOUT = 10_000
+const APP_WAIT_TIMEOUT_MS = 10_000
+const SHUTTING_DOWN = 'Server shutting down'
 
-type BrowserRPCBridgeOptions = {
-  authToken: string | null
-  onConnectionChange: () => void
-  /** How long an RPC waits for the app to register before failing with APP_NOT_CONNECTED. Defaults to 10 s. */
-  appWaitTimeoutMs?: number
-}
+/** Any JSON object. What it must hold depends on its `type`, checked by the schemas below. */
+const Message = v.pipe(v.string(), v.parseJson(), v.custom<RPCJSONObject>(isJSONObject))
 
-type ConnectionListener = (connected: boolean) => void
+const Handshake = v.looseObject({ token: v.optional(v.nullable(v.string())) })
 
-/** Any JSON object; the per-type schemas below run only once its `type` is known. */
-const BrowserEnvelopeJSON = v.pipe(
-  v.string(),
-  v.parseJson(),
-  v.custom<Record<string, unknown>>(
-    (value) => typeof value === 'object' && value !== null && !Array.isArray(value)
-  )
-)
-
-const HandshakeMessage = v.looseObject({ token: v.optional(v.nullable(v.string())) })
-
-const RequestMessage = v.looseObject({
-  type: v.literal('request'),
-  id: v.pipe(v.string(), v.nonEmpty())
-})
-
-const ResponseMessage = v.looseObject({
+const callId = v.pipe(v.string(), v.nonEmpty())
+const Call = v.looseObject({ type: v.literal('request'), id: callId })
+const Answer = v.looseObject({
   type: v.literal('response'),
-  id: v.pipe(v.string(), v.nonEmpty()),
+  id: callId,
   ok: v.optional(v.boolean()),
   error: v.optional(v.string())
 })
 
-type BrowserMessage = v.InferOutput<typeof RequestMessage> | v.InferOutput<typeof ResponseMessage>
-
-function stripEnvelope(msg: BrowserMessage): Record<string, unknown> {
-  const { type: _type, id: _id, ...body } = msg
-  return body
+interface BrowserRPCBridgeOptions {
+  /** How long a call waits for the app to attach before it fails. */
+  appWaitTimeoutMs?: number
+  /** What a socket must show before it may call; `null` lets every one in. */
+  authToken: string | null
+  /** Called when the app attaches or leaves. */
+  onConnectionChange: () => void
 }
 
-function responsePayload(result: unknown): RPCJSONObject {
-  if (result && typeof result === 'object' && !Array.isArray(result)) {
-    return result as RPCJSONObject
-  }
-  return { result }
+/** One socket, as its owner tells the bridge about it. */
+export interface BridgeClient {
+  /** Takes a message of the socket. */
+  receive: (data: string) => void
+  /** Says that the socket has closed. */
+  leave: () => void
 }
 
-function sendJSON(ws: WebSocket, body: Record<string, unknown>) {
-  if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(body))
-}
+type ConnectionListener = (connected: boolean) => void
 
-function createSettler<T>(resolve: (value: T) => void, reject: (error: Error) => void) {
-  let settled = false
+export type BrowserRPCBridge = ReturnType<typeof createBrowserRPCBridge>
+
+/** Promises that others settle, each on its own clock, all of which can be given up at once. */
+function createWaitingRoom<Key, Result>() {
+  type Visit = { resolve: (result: Result) => void; reject: (reason: unknown) => void }
+  const waiting = new Map<Key, Visit>()
   return {
-    resolve: (value: T) => {
-      if (settled) return
-      settled = true
-      resolve(value)
+    wait(key: Key, timeoutMs: number, late: string): Promise<Result> {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const visit = new Promise<Result>((resolve, reject) => {
+        waiting.set(key, { resolve, reject })
+        timer = setTimeout(() => reject(new Error(late)), timeoutMs)
+      })
+      return visit.finally(() => {
+        clearTimeout(timer)
+        waiting.delete(key)
+      })
     },
-    reject: (error: Error) => {
-      if (settled) return
-      settled = true
-      reject(error)
+    get: (key: Key) => waiting.get(key),
+    admitAll(result: Result) {
+      for (const visit of waiting.values()) visit.resolve(result)
     },
-    isSettled: () => settled
+    refuseAll(reason: string) {
+      for (const visit of waiting.values()) visit.reject(new Error(reason))
+    }
   }
 }
 
+function send(ws: WebSocket, message: RPCJSONObject) {
+  if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(message))
+}
+
+/** A message without what addresses it. */
+function contentOf({ type: _type, id: _id, ...content }: RPCJSONObject): RPCJSONObject {
+  return content
+}
+
+/**
+ * The server's side of its WebSocket connections. One of them is the app, the last to register;
+ * calls go to it and come back by ID. The others are clients whose own calls are passed on to the
+ * app. Whoever accepts sockets passes them to `connect`.
+ */
 export function createBrowserRPCBridge({
   authToken,
   onConnectionChange,
-  appWaitTimeoutMs = APP_WAIT_TIMEOUT
+  appWaitTimeoutMs = APP_WAIT_TIMEOUT_MS
 }: BrowserRPCBridgeOptions) {
-  const pending = new Map<string, PendingRequest>()
   const clients = new Set<WebSocket>()
-  const connectionWaiters = new Set<PendingRequest>()
-  // Track which WebSocket clients have authenticated via a valid
-  // register message. Unauthenticated clients can only send register;
-  // all other message types (request, response) are rejected.
-  const authenticatedClients = new Set<WebSocket>()
-  const connectionListeners = new Set<ConnectionListener>()
-  let browserWs: WebSocket | null = null
-  let browserRegistered = false
-  let bridgeClosed = false
+  /** Clients that have shown the token. The others may only introduce themselves. */
+  const trusted = new WeakSet<WebSocket>()
+  const listeners = new Set<ConnectionListener>()
+  const calls = createWaitingRoom<string, RPCJSONObject>()
+  const arrivals = createWaitingRoom<symbol, true>()
+  let app: WebSocket | null = null
+  let closed = false
 
-  function isConnected(): boolean {
-    return Boolean(browserWs && browserRegistered)
-  }
+  const isConnected = () => app !== null
+  const openApp = () => (app?.readyState === app?.OPEN ? app : null)
 
-  function notifyConnectionChange() {
+  function connectionChanged() {
     onConnectionChange()
-    const connected = isConnected()
-    for (const listener of connectionListeners) listener(connected)
+    for (const listener of listeners) listener(isConnected())
   }
 
+  /** Tells `listener` the state now and at each change, until the function it returns is called. */
   function subscribeConnectionChange(listener: ConnectionListener): () => void {
-    connectionListeners.add(listener)
+    listeners.add(listener)
     listener(isConnected())
-    return () => connectionListeners.delete(listener)
+    return () => listeners.delete(listener)
   }
 
-  function notifyConnectionWaiters() {
-    for (const waiter of connectionWaiters) {
-      clearTimeout(waiter.timer)
-      waiter.resolve(undefined)
-    }
-    connectionWaiters.clear()
-  }
+  async function sendRPC(body: RPCJSONObject): Promise<unknown> {
+    if (closed) throw new Error(SHUTTING_DOWN)
+    if (!openApp()) await arrivals.wait(Symbol('call'), appWaitTimeoutMs, APP_NOT_CONNECTED_MESSAGE)
+    const target = openApp()
+    if (!target) throw new Error(APP_NOT_CONNECTED_MESSAGE)
 
-  function rejectConnectionWaiters(reason: string) {
-    for (const waiter of connectionWaiters) {
-      clearTimeout(waiter.timer)
-      waiter.reject(new Error(reason))
-    }
-    connectionWaiters.clear()
-  }
-
-  function waitForConnection(): Promise<void> {
-    return new Promise<void>((resolve, reject) => {
-      let waiter: PendingRequest | null = null
-
-      const timer = setTimeout(() => {
-        if (waiter) connectionWaiters.delete(waiter)
-        reject(new Error(APP_NOT_CONNECTED_MESSAGE))
-      }, appWaitTimeoutMs)
-
-      waiter = {
-        resolve: () => {
-          clearTimeout(timer)
-          resolve()
-        },
-        reject: (error: Error) => {
-          clearTimeout(timer)
-          reject(error)
-        },
-        timer
-      }
-      // Add the waiter BEFORE checking browser state to avoid a lost-wakeup
-      // race: if the browser registers between sendRPC's initial check and
-      // this point, notifyConnectionWaiters() will have already fired and
-      // cleared the set. Without this re-check, the waiter would stall for
-      // appWaitTimeoutMs even though the browser is connected.
-      connectionWaiters.add(waiter)
-      if (browserWs && browserWs.readyState === browserWs.OPEN && browserRegistered) {
-        waiter.resolve(undefined)
-        connectionWaiters.delete(waiter)
-      }
-    })
-  }
-
-  function rejectAllPending(reason: string) {
-    for (const [, req] of pending) {
-      clearTimeout(req.timer)
-      req.reject(new Error(reason))
-    }
-    pending.clear()
-  }
-
-  function sendRegisterPrompt(ws: WebSocket) {
-    // Send a prompt inviting the client to register as the browser.
-    // IMPORTANT: Do NOT include the auth token here. On TCP, any local
-    // process can connect via WebSocket — sending the secret token would
-    // leak credentials to unauthenticated clients. The legitimate browser
-    // app already knows the token (from the discovery file or Vite env)
-    // and sends it proactively in its ws.onopen handler. The token field
-    // is set to null to signal that auth is required without revealing
-    // the secret. When auth is disabled (authToken === null), null is
-    // still correct — it means "no token needed."
-    sendJSON(ws, { type: 'register', token: null })
-  }
-
-  function broadcastRegisterPrompt() {
-    for (const client of clients) sendRegisterPrompt(client)
-  }
-
-  function sendRPC(body: Record<string, unknown>): Promise<unknown> {
-    if (bridgeClosed) return Promise.reject(new Error('Server shutting down'))
-    return new Promise((resolve, reject) => {
-      const doSend = () => {
-        const ws = browserWs
-        if (!ws || ws.readyState !== ws.OPEN || !browserRegistered) {
-          reject(new Error(APP_NOT_CONNECTED_MESSAGE))
-          return
-        }
-        const id = randomUUID()
-        const settle = createSettler(resolve, reject)
-        const timeout = rpcTimeoutMs(body)
-        const timer = setTimeout(() => {
-          pending.delete(id)
-          settle.reject(new Error(`RPC timeout (${Math.round(timeout / 1000)}s)`))
-        }, timeout)
-        pending.set(id, { resolve: settle.resolve, reject: settle.reject, timer })
-        try {
-          ws.send(JSON.stringify({ ...body, type: 'request', id }))
-        } catch (e) {
-          clearTimeout(timer)
-          pending.delete(id)
-          if (!settle.isSettled()) {
-            settle.reject(e instanceof Error ? e : new Error(String(e)))
-          }
-        }
-      }
-
-      if (browserWs && browserWs.readyState === browserWs.OPEN && browserRegistered) {
-        doSend()
-      } else {
-        void waitForConnection().then(doSend).catch(reject)
-      }
-    })
-  }
-
-  async function handleClientRequest(ws: WebSocket, msg: v.InferOutput<typeof RequestMessage>) {
+    const id = randomUUID()
+    const timeout = rpcTimeoutMs(body)
+    const answer = calls.wait(id, timeout, `RPC timeout (${Math.round(timeout / 1000)}s)`)
     try {
-      const result = await sendRPC(stripEnvelope(msg))
-      sendJSON(ws, { ...responsePayload(result), type: 'response', id: msg.id, ok: true })
-    } catch (e) {
-      sendJSON(ws, {
-        type: 'response',
-        id: msg.id,
-        ok: false,
-        error: e instanceof Error ? e.message : String(e)
-      })
+      target.send(JSON.stringify({ ...body, type: 'request', id }))
+    } catch (error) {
+      calls.get(id)?.reject(error)
+    }
+    return answer
+  }
+
+  async function passOn(client: WebSocket, call: RPCJSONObject) {
+    const reply = { type: 'response', id: call.id }
+    try {
+      const result = await sendRPC(contentOf(call))
+      send(client, { ...(isJSONObject(result) ? result : { result }), ...reply, ok: true })
+    } catch (error) {
+      send(client, { ...reply, ok: false, error: errorMessage(error) })
     }
   }
 
-  function registerBrowser(ws: WebSocket, token: string | null) {
-    if (bridgeClosed) return
-    if (!isAuthorized(token, authToken)) {
+  /**
+   * Asks a client to register if it is the app. The prompt says nothing of the token, because any
+   * program on this computer can open a TCP connection; the app knows it from its own settings.
+   */
+  const invite = (client: WebSocket) => send(client, { type: 'register', token: null })
+
+  function attachApp(ws: WebSocket) {
+    const previous = app
+    app = ws
+    if (previous && previous !== ws) {
+      calls.refuseAll('Browser reconnected')
+      if (previous.readyState === previous.OPEN) previous.close()
+    }
+    arrivals.admitAll(true)
+    connectionChanged()
+    for (const client of clients) invite(client)
+  }
+
+  /** `register` makes the client the app; `auth` only lets it make calls, as a stdio bridge does. */
+  function introduce(ws: WebSocket, message: RPCJSONObject) {
+    const { success, output } = v.safeParse(Handshake, message)
+    if (success && output.token === undefined) return
+    if (!success || !isAuthorized(output.token ?? null, authToken)) {
       ws.close()
       return
     }
-    // Mark this client as authenticated — it can now send requests.
-    authenticatedClients.add(ws)
-    const previousBrowserWs = browserWs
-    browserWs = ws
-    browserRegistered = true
-    if (previousBrowserWs && previousBrowserWs !== ws) {
-      // Reject in-flight requests to the old browser. Without this, pending
-      // requests sit in the pending map until their timeout (20s for most), because
-      // handleClose for the old socket returns early (browserWs is already
-      // set to the new socket, so browserWs !== previousBrowserWs).
-      rejectAllPending('Browser reconnected')
-      if (previousBrowserWs.readyState === ws.OPEN) {
-        previousBrowserWs.close()
-      }
-    }
-    notifyConnectionWaiters()
-    notifyConnectionChange()
-    broadcastRegisterPrompt()
+    trusted.add(ws)
+    if (message.type === 'register') attachApp(ws)
   }
 
-  function handleBrowserResponse(msg: v.InferOutput<typeof ResponseMessage>, ws: WebSocket) {
-    if (!browserRegistered || browserWs !== ws) return
-    const req = pending.get(msg.id)
-    if (!req) return
-    pending.delete(msg.id)
-    clearTimeout(req.timer)
-    if (msg.ok === false) {
-      req.reject(new Error(msg.error ?? 'RPC failed'))
-    } else {
-      req.resolve(stripEnvelope(msg))
-    }
+  function settleCall(answer: v.InferOutput<typeof Answer>) {
+    const call = calls.get(answer.id)
+    if (answer.ok === false) call?.reject(new Error(answer.error ?? 'RPC failed'))
+    else call?.resolve(contentOf(answer))
   }
 
-  function handleMessage(data: string, ws: WebSocket) {
-    if (bridgeClosed) return
-    const envelope = v.safeParse(BrowserEnvelopeJSON, data)
-    if (!envelope.success) {
-      if (envelope.issues.some((issue) => issue.type === 'parse_json')) {
-        console.warn('Malformed automation message:', v.summarize(envelope.issues))
-      } else {
-        ws.close()
-      }
+  function receive(ws: WebSocket, data: string) {
+    if (closed) return
+    const { success, output: message, issues } = v.safeParse(Message, data)
+    if (!success) {
+      if (issues.some(({ type }) => type === 'parse_json')) {
+        console.warn('Malformed automation message:', v.summarize(issues))
+      } else ws.close()
       return
     }
-    const msg = envelope.output
-
-    if (msg.type === 'auth' || msg.type === 'register') {
-      // `auth` authenticates a stdio bridge client without registering it as
-      // the browser app, so it can send request/response messages without
-      // becoming the RPC target. The token is validated the same way as
-      // registerBrowser — when auth is disabled (authToken === null), any
-      // token is accepted. A message without a token is ignored; a token of
-      // any other type closes the socket.
-      const handshake = v.safeParse(HandshakeMessage, msg)
-      if (!handshake.success) {
-        ws.close()
-        return
-      }
-      const { token } = handshake.output
-      if (token === undefined) return
-      if (msg.type === 'register') {
-        registerBrowser(ws, token)
-      } else if (isAuthorized(token, authToken)) {
-        authenticatedClients.add(ws)
-      } else {
-        ws.close()
-      }
+    if (message.type === 'auth' || message.type === 'register') {
+      introduce(ws, message)
       return
     }
-    // All non-register messages require authentication. Without this
-    // check, an unauthenticated WebSocket client (that hasn't sent a
-    // valid register message) could bypass the HTTP auth on /rpc by
-    // sending request messages over the WebSocket directly.
-    if (!authenticatedClients.has(ws)) {
+    // The HTTP routes ask for the token; a socket must not be a way around it.
+    if (!trusted.has(ws)) {
       ws.close()
       return
     }
-    const request = v.safeParse(RequestMessage, msg)
-    if (request.success) {
-      void handleClientRequest(ws, request.output)
-      return
-    }
-    const response = v.safeParse(ResponseMessage, msg)
-    if (response.success) handleBrowserResponse(response.output, ws)
+    if (v.is(Call, message)) void passOn(ws, message)
+    // Only the app's answers count: another client could guess at an ID.
+    else if (ws === app && v.is(Answer, message)) settleCall(message)
   }
 
-  function handleClose(ws: WebSocket) {
+  /** Greets a new socket; the caller passes on what it says and when it closes. */
+  function connect(ws: WebSocket): BridgeClient {
+    if (!closed) {
+      clients.add(ws)
+      invite(ws)
+    }
+    return { receive: (data) => receive(ws, data), leave: () => leave(ws) }
+  }
+
+  function leave(ws: WebSocket) {
     clients.delete(ws)
-    authenticatedClients.delete(ws)
-    if (browserWs !== ws) return
-    browserWs = null
-    browserRegistered = false
-    rejectAllPending('Browser disconnected')
-    // Intentionally NOT rejecting connectionWaiters here. If a request
-    // entered waitForConnection() before the close event (e.g. during a
-    // CLOSING→CLOSED transition), the waiter should keep waiting the full
-    // APP_WAIT_TIMEOUT for a reconnect. registerBrowser will resolve it
-    // via notifyConnectionWaiters if the browser reconnects in time.
-    notifyConnectionChange()
-  }
-
-  function handleConnection(ws: WebSocket) {
-    if (bridgeClosed) return
-    clients.add(ws)
-    // Transport security restricts WHO can connect: Unix socket with
-    // 0o600 permissions (same-user only) or TCP localhost (any local
-    // process). The authenticatedClients set gates WHAT connected clients
-    // can do: only those that sent a valid register message may forward
-    // requests. The register prompt does NOT include the auth token —
-    // the browser app sends the token proactively (from the discovery
-    // file or Vite env).
-    sendRegisterPrompt(ws)
+    if (app !== ws) return
+    app = null
+    calls.refuseAll('Browser disconnected')
+    // Calls still waiting for an app go on waiting: this one may be back in a moment.
+    connectionChanged()
   }
 
   function close() {
-    bridgeClosed = true
-    rejectAllPending('Server shutting down')
-    rejectConnectionWaiters('Server shutting down')
-    browserWs = null
-    browserRegistered = false
+    closed = true
+    app = null
     clients.clear()
-    authenticatedClients.clear()
-    connectionListeners.clear()
+    listeners.clear()
+    calls.refuseAll(SHUTTING_DOWN)
+    arrivals.refuseAll(SHUTTING_DOWN)
   }
 
-  return {
-    close,
-    isConnected,
-    subscribeConnectionChange,
-    sendRPC,
-    handleConnection,
-    handleMessage,
-    handleClose
-  }
+  return { connect, sendRPC, isConnected, subscribeConnectionChange, close }
 }

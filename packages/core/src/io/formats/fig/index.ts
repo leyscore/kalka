@@ -1,6 +1,7 @@
 export { readFigFile, parseFigFile, type ParseFigFileOptions } from './read'
-export { exportFigFile, compressFigData, compressFigDataSync } from './write'
-export { findFigThumbnailPageId } from './thumbnail-page'
+export { exportFigFile } from './write'
+export { findFigThumbnailPageId } from './thumbnail'
+export { DocumentTooLargeError } from '#core/kiwi/fig/session/memory-guard'
 export {
   isReaderPagePending as isFigPagePending,
   populateFigPage,

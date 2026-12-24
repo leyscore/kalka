@@ -1,8 +1,7 @@
-import { createI18n, params } from '@nanostores/i18n'
-import type { ComponentsJSON } from '@nanostores/i18n'
+import { createI18n, params, type ComponentsJSON } from '@nanostores/i18n'
 import { useStore } from '@nanostores/vue'
 
-import { locale, type Locale, type TranslatedLocale } from '@kalka/vue'
+import { locale, LOCALE_DIR_NAMES, type Locale } from '@kalka/vue'
 
 export const notificationMessageDefaults = {
   chatInitializationFailed: params('Could not initialize chat: {error}'),
@@ -35,6 +34,9 @@ export const notificationMessageDefaults = {
   ),
   autosaveFailed: params(
     'Could not autosave “{name}”: {error}. Your latest changes are not in the file yet.'
+  ),
+  documentTooLarge: params(
+    '“{name}” is too large to be written whole. Keep it in the .fig file it was opened from, where saving works.'
   ),
   folderHoldsOtherFiles: params(
     '“{name}” already holds other files. Save the document under a new folder name.'
@@ -116,28 +118,18 @@ export const notificationMessageDefaults = {
   systemPageSample: 'The quick brown fox jumps over the lazy dog'
 } as const
 
-const localeLoaders = {
-  de: () => import('./locales/de.json'),
-  es: () => import('./locales/es.json'),
-  fr: () => import('./locales/fr.json'),
-  it: () => import('./locales/it.json'),
-  ja: () => import('./locales/ja.json'),
-  pl: () => import('./locales/pl.json'),
-  ru: () => import('./locales/ru.json'),
-  'zh-CN': () => import('./locales/zh-cn.json')
-} satisfies Record<TranslatedLocale, () => Promise<{ default: Record<string, string> }>>
+type Translations = { default: Record<string, string> }
 
-const appI18n = createI18n<Locale, 'en'>(locale, {
+/** The app's own notices, in the language of the rest of the interface. */
+const notices = createI18n<Locale, 'en'>(locale, {
   baseLocale: 'en',
   async get(code): Promise<ComponentsJSON> {
     if (code === 'en') return {}
-    const loaded = await localeLoaders[code]()
-    return { notifications: loaded.default }
+    const file: Translations = await import(`./locales/${LOCALE_DIR_NAMES[code]}.json`)
+    return { notifications: file.default }
   }
 })
 
-export const notificationMessages = appI18n('notifications', notificationMessageDefaults)
+export const notificationMessages = notices('notifications', notificationMessageDefaults)
 
-export function useNotificationMessages() {
-  return useStore(notificationMessages)
-}
+export const useNotificationMessages = () => useStore(notificationMessages)

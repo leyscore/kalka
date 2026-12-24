@@ -1,170 +1,113 @@
 import * as v from 'valibot'
 
-import type { CharacterStyleOverride, SceneNode } from '@kalka/scene-graph'
+import type { CharacterStyleOverride } from '@kalka/scene-graph'
 import { parseColor } from '@kalka/scene-graph/color'
 
 import { styleToWeight } from '#core/text/fonts'
-import { applyStyleToRange } from '#core/text/style-runs'
-import { toolNumber, nodeIdInput } from '#core/tools/input'
-import { writeLayer } from '#core/tools/layers'
-import { defineTool, nodeNotFound } from '#core/tools/schema'
+import { styledRange } from '#core/text/style-runs'
+import { number, oneOf, text } from '#core/tools/input'
+import { layerTool, setLayerProperties } from '#core/tools/layer-tool'
+import { withStoredLayer, writeLayer } from '#core/tools/layers'
+import { solidPaint } from '#core/tools/paint'
 
-export const setText = defineTool({
+import { TEXT_RESIZE_MODES, WRITING_DIRECTIONS } from './layout-properties'
+
+export const setText = layerTool({
   name: 'set_text',
-
   description: 'Set text content of a text node.',
-  execution: { kind: 'sync', mutation: 'properties' },
-  input: v.strictObject({
-    id: nodeIdInput,
-    text: v.pipe(v.string(), v.description('Text content'))
-  }),
-  execute: (figma, { id, text }) => {
-    const node = figma.getNodeById(id)
-    if (!node) return { error: `Node "${id}" not found` }
-    node.characters = text
-    return { id, text }
+  changes: 'properties',
+  input: { text: text('Text content') },
+  run(layer, { id, text: characters }) {
+    layer.characters = characters
+    return { id, text: characters }
   }
 })
 
-export const setFont = defineTool({
+const fontInputs = {
+  family: v.optional(text('Font family name')),
+  size: v.optional(number('Font size', { min: 1 }))
+}
+
+export const setFont = layerTool({
   name: 'set_font',
-
   description: 'Set font properties of a text node.',
-  execution: { kind: 'sync', mutation: 'properties' },
-  input: v.strictObject({
-    id: nodeIdInput,
-    family: v.optional(v.pipe(v.string(), v.description('Font family name'))),
-    size: v.optional(toolNumber(v.pipe(v.number(), v.minValue(1), v.description('Font size')))),
-    style: v.optional(
-      v.pipe(v.string(), v.description('Font style (e.g. "Bold", "Regular", "Bold Italic")'))
-    )
-  }),
-  execute: (figma, args) => {
-    const node = figma.getNodeById(args.id)
-    if (!node) return nodeNotFound(args.id)
-    if (args.size !== undefined) node.fontSize = args.size
-    if (args.family || args.style) {
-      const current = node.fontName
-      node.fontName = {
-        family: args.family ?? current.family,
-        style: args.style ?? current.style
-      }
+  changes: 'properties',
+  input: {
+    ...fontInputs,
+    style: v.optional(text('Font style (e.g. "Bold", "Regular", "Bold Italic")'))
+  },
+  run(layer, { id, family, size, style }) {
+    if (size !== undefined) layer.fontSize = size
+    if (family || style) {
+      const current = layer.fontName
+      layer.fontName = { family: family ?? current.family, style: style ?? current.style }
     }
-    return { id: args.id, fontName: node.fontName, fontSize: node.fontSize }
+    return { id, fontName: layer.fontName, fontSize: layer.fontSize }
   }
 })
 
-export const setFontRange = defineTool({
+export const setFontRange = layerTool({
   name: 'set_font_range',
-
   description: 'Set font properties for a text range.',
-  execution: { kind: 'sync', mutation: 'properties' },
-  input: v.strictObject({
-    id: nodeIdInput,
-    start: toolNumber(v.pipe(v.number(), v.minValue(0), v.description('Start character index'))),
-    end: toolNumber(v.pipe(v.number(), v.minValue(0), v.description('End character index'))),
-    family: v.optional(v.pipe(v.string(), v.description('Font family name'))),
-    size: v.optional(toolNumber(v.pipe(v.number(), v.minValue(1), v.description('Font size')))),
-    style: v.optional(v.pipe(v.string(), v.description('Font style'))),
-    color: v.optional(v.pipe(v.string(), v.description('Text color (hex)')))
-  }),
-  execute: (figma, args) => {
-    const node = figma.getNodeById(args.id)
-    if (!node) return nodeNotFound(args.id)
-    const override: CharacterStyleOverride = {}
-    if (args.family) override.fontFamily = args.family
-    if (args.size) override.fontSize = args.size
-    if (args.style) {
-      const s = args.style.toLowerCase()
-      if (s.includes('italic')) override.italic = true
-      override.fontWeight = styleToWeight(args.style)
+  changes: 'properties',
+  input: {
+    start: number('Start character index', { min: 0 }),
+    end: number('End character index', { min: 0 }),
+    ...fontInputs,
+    style: v.optional(text('Font style')),
+    color: v.optional(text('Text color (hex)'))
+  },
+  run(_layer, { id, start, end, family, size, style, color }, figma) {
+    const look: CharacterStyleOverride = {
+      ...(family && { fontFamily: family }),
+      ...(size && { fontSize: size }),
+      ...(style && { fontWeight: styleToWeight(style) }),
+      ...(style && /italic/i.test(style) && { italic: true }),
+      ...(color && { fills: [solidPaint(parseColor(color))] })
     }
-    if (args.color) {
-      override.fills = [{ type: 'SOLID', color: parseColor(args.color), opacity: 1, visible: true }]
-    }
-    const raw = figma.graph.getNode(node.id)
-    if (!raw) return { error: `Node "${args.id}" not found` }
-    const runs = applyStyleToRange(raw.styleRuns, args.start, args.end, override, raw.text.length)
-    writeLayer(figma.graph, node.id, { styleRuns: runs })
-    return { id: args.id, range: { start: args.start, end: args.end } }
+    return withStoredLayer(figma, id, (layer) => {
+      const range = { start, end }
+      writeLayer(figma.graph, id, { styleRuns: styledRange(layer, range, look) })
+      return { id, range }
+    })
   }
 })
 
-export const setTextResize = defineTool({
+export const setTextResize = layerTool({
   name: 'set_text_resize',
-
-  description: 'Set text auto-resize mode.',
-  execution: { kind: 'sync', mutation: 'properties' },
-  input: v.strictObject({
-    id: nodeIdInput,
-    mode: v.pipe(
-      v.picklist(['NONE', 'WIDTH_AND_HEIGHT', 'HEIGHT', 'TRUNCATE']),
-      v.description('Resize mode')
-    )
-  }),
-  execute: (figma, { id, mode }) => {
-    const node = figma.getNodeById(id)
-    if (!node) return { error: `Node "${id}" not found` }
-    node.textAutoResize = mode
+  description: 'Choose how the box of a text layer follows its text.',
+  changes: 'properties',
+  input: { mode: oneOf(TEXT_RESIZE_MODES, 'What the box does when the text changes') },
+  run(layer, { id, mode }) {
+    layer.textAutoResize = mode
     return { id, textAutoResize: mode }
   }
 })
 
-export const setTextProperties = defineTool({
+export const setTextProperties = layerTool({
   name: 'set_text_properties',
-
   description:
-    'Set text layout properties: alignment, auto-resize, text case, decoration, truncation.',
-  execution: { kind: 'sync', mutation: 'properties' },
-  input: v.strictObject({
-    id: v.pipe(v.string(), v.description('Text node ID')),
+    'Change how a text layer lays its text out: alignment, resizing, writing direction, underline or strikethrough.',
+  changes: 'properties',
+  id: 'Text node ID',
+  input: {
     align_horizontal: v.optional(
-      v.pipe(
-        v.picklist(['LEFT', 'CENTER', 'RIGHT', 'JUSTIFIED']),
-        v.description('Horizontal text alignment')
-      )
+      oneOf(['LEFT', 'CENTER', 'RIGHT', 'JUSTIFIED'], 'Horizontal text alignment')
     ),
-    align_vertical: v.optional(
-      v.pipe(v.picklist(['TOP', 'CENTER', 'BOTTOM']), v.description('Vertical text alignment'))
-    ),
-    auto_resize: v.optional(
-      v.pipe(
-        v.picklist(['NONE', 'WIDTH_AND_HEIGHT', 'HEIGHT', 'TRUNCATE']),
-        v.description('Text auto-resize mode')
-      )
-    ),
-    direction: v.optional(
-      v.pipe(v.picklist(['AUTO', 'LTR', 'RTL']), v.description('Text direction'))
-    ),
-    text_decoration: v.optional(
-      v.pipe(v.picklist(['NONE', 'UNDERLINE', 'STRIKETHROUGH']), v.description('Text decoration'))
-    )
-  }),
-  execute: (figma, args) => {
-    const node = figma.getNodeById(args.id)
-    if (!node) return nodeNotFound(args.id)
-    if (node.type !== 'TEXT') return { error: `Node "${args.id}" is not a TEXT node` }
-    const updated: string[] = []
-    if (args.align_horizontal !== undefined) {
-      node.textAlignHorizontal = args.align_horizontal
-      updated.push('textAlignHorizontal')
-    }
-    if (args.align_vertical !== undefined) {
-      node.textAlignVertical = args.align_vertical
-      updated.push('textAlignVertical')
-    }
-    if (args.auto_resize !== undefined) {
-      node.textAutoResize = args.auto_resize
-      updated.push('textAutoResize')
-    }
-    if (args.direction !== undefined) {
-      node.textDirection = args.direction as SceneNode['textDirection']
-      updated.push('textDirection')
-    }
-    if (args.text_decoration !== undefined) {
-      node.textDecoration = args.text_decoration
-      updated.push('textDecoration')
-    }
+    align_vertical: v.optional(oneOf(['TOP', 'CENTER', 'BOTTOM'], 'Vertical text alignment')),
+    auto_resize: v.optional(oneOf(TEXT_RESIZE_MODES, 'Text auto-resize mode')),
+    direction: v.optional(oneOf(WRITING_DIRECTIONS, 'Text direction')),
+    text_decoration: v.optional(oneOf(['NONE', 'UNDERLINE', 'STRIKETHROUGH'], 'Text decoration'))
+  },
+  run(layer, args) {
+    if (layer.type !== 'TEXT') return { error: `Node "${args.id}" is not a TEXT node` }
+    const updated = setLayerProperties(layer, args, {
+      align_horizontal: 'textAlignHorizontal',
+      align_vertical: 'textAlignVertical',
+      auto_resize: 'textAutoResize',
+      direction: 'textDirection',
+      text_decoration: 'textDecoration'
+    })
     return { id: args.id, updated }
   }
 })

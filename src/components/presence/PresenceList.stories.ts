@@ -1,57 +1,51 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
-import { expect, fn, userEvent, within } from 'storybook/test'
+import { expect } from 'storybook/test'
 
 import type { FollowTarget } from '@/app/presence/types'
 
-import { room } from './examples/room'
+import { asked, on, room, whileFollowing } from './examples/room'
 import PresenceList from './PresenceList.vue'
 import type { PresencePersonRow } from './rows'
 
-type Args = { rows: PresencePersonRow[]; following: FollowTarget | null }
+interface Args {
+  rows: PresencePersonRow[]
+}
+type Story = StoryObj<Args>
 
-const meta = {
+const orbit: FollowTarget = { kind: 'agent', agentId: 'orbit' }
+
+const meta: Meta<Args> = {
   title: 'App/Collaboration/Presence List',
-  component: PresenceList,
   tags: ['autodocs'],
-  args: { rows: room, following: null, onFollow: fn(), onRename: fn() },
-  render: (args) => ({
-    components: { PresenceList },
-    setup: () => ({ args }),
-    template: '<div class="w-56 bg-panel p-3"><PresenceList v-bind="args" /></div>'
-  })
-} satisfies Meta<Args & { onFollow: () => void; onRename: () => void }>
-
+  component: PresenceList,
+  decorators: [on('w-56 bg-panel p-3'), whileFollowing(null)],
+  args: { rows: room }
+}
 export default meta
-type Story = StoryObj<typeof meta>
 
 export const Room: Story = {
-  play: async ({ canvasElement, args }) => {
-    const canvas = within(canvasElement)
+  async play({ canvas, userEvent }) {
     await userEvent.click(canvas.getByRole('button', { name: 'Follow Orbit' }))
-    await expect(args.onFollow).toHaveBeenCalledWith({ kind: 'agent', agentId: 'orbit' })
+    await expect(asked.follow).toHaveBeenCalledWith(orbit)
   }
 }
 
 export const FollowingAnAgent: Story = {
-  args: { following: { kind: 'agent', agentId: 'orbit' } },
-  play: async ({ canvasElement, args }) => {
-    const canvas = within(canvasElement)
+  decorators: [whileFollowing(orbit)],
+  async play({ canvas, userEvent }) {
     await userEvent.click(canvas.getByRole('button', { name: 'Stop following Orbit' }))
-    await expect(args.onFollow).toHaveBeenCalledWith(null)
+    await expect(asked.follow).toHaveBeenCalledWith(null)
   }
 }
 
 export const RenamingYourAgent: Story = {
-  play: async ({ canvasElement, args }) => {
-    const canvas = within(canvasElement)
+  async play({ canvas, userEvent }) {
     await userEvent.click(canvas.getByRole('button', { name: 'Rename Fern' }))
-    const input = canvas.getByRole('textbox', { name: 'Agent name' })
-    await userEvent.clear(input)
-    await userEvent.type(input, 'Juniper{Enter}')
-    await expect(args.onRename).toHaveBeenCalledWith('fern', 'Juniper')
+    const field = canvas.getByRole('textbox', { name: 'Agent name' })
+    await userEvent.clear(field)
+    await userEvent.type(field, 'Juniper{Enter}')
+    await expect(asked.rename).toHaveBeenCalledWith('fern', 'Juniper')
   }
 }
 
-export const Alone: Story = {
-  args: { rows: room.slice(0, 1) }
-}
+export const Alone: Story = { args: { rows: room.slice(0, 1) } }

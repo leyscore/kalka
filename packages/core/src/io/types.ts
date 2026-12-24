@@ -14,14 +14,14 @@ export type IOFormatCategory = 'document' | 'raster' | 'vector' | 'code' | 'prin
 
 export type IOTextEncoding = 'utf8'
 
-export type IOBinaryData = Uint8Array
-export type IOTextData = string
-export type IOData = IOBinaryData | IOTextData
+/** A file's content: text, or bytes. */
+export type IOData = string | Uint8Array
 
+/** A file to read, with what is known of its format. */
 export interface ReadDocumentInput {
+  data: Uint8Array
   name?: string
   mimeType?: string
-  data: Uint8Array
 }
 
 export interface ReadDocumentResult {
@@ -29,30 +29,12 @@ export interface ReadDocumentResult {
   sourceFormat: string
 }
 
-export interface ExportTargetDocument {
-  scope: 'document'
-}
-
-export interface ExportTargetPage {
-  scope: 'page'
-  pageId: string
-}
-
-export interface ExportTargetSelection {
-  scope: 'selection'
-  nodeIds: string[]
-}
-
-export interface ExportTargetNode {
-  scope: 'node'
-  nodeId: string
-}
-
+/** The part of a document to export. */
 export type ExportTarget =
-  | ExportTargetDocument
-  | ExportTargetPage
-  | ExportTargetSelection
-  | ExportTargetNode
+  | { scope: 'document' }
+  | { scope: 'page'; pageId: string }
+  | { scope: 'selection'; nodeIds: string[] }
+  | { scope: 'node'; nodeId: string }
 
 export interface ExportRequest {
   graph: SceneGraph
@@ -105,11 +87,13 @@ export interface RasterExportOptions {
 }
 
 export interface SVGExportOptions {
+  /** Whether the file starts with an XML declaration, as it does unless this is false. */
   xmlDeclaration?: boolean
+  /** The color space colors are written in; sRGB unless set. */
   colorSpace?: RenderColorSpace
 }
 
-/** A file written next to an export's main file, at a path relative to it. */
+/** One more file of an export, to save in the same folder under `path`. */
 export interface ExportAsset {
   path: string
   content: IOData
@@ -121,7 +105,7 @@ export interface ExportResult {
   extension: string
   data: IOData
   encoding?: IOTextEncoding
-  /** Extra files the main file refers to, such as external images and fonts. */
+  /** What has to be saved with the main file for it to look right. */
   assets?: ExportAsset[]
   /** What the written file cannot carry, or its reader will not show, for the user to know. */
   warnings?: string[]
@@ -155,38 +139,32 @@ export interface HTMLExportOptions {
   hairlineScale?: number
 }
 
-export interface IOFormatSupport {
-  readDocument?: boolean
-  writeDocument?: boolean
-  exportDocument?: boolean
-  exportPage?: boolean
-  exportSelection?: boolean
-  exportNode?: boolean
-}
+/** What a format can do; what it leaves out, it cannot. */
+export type IOFormatSupport = Partial<
+  Record<
+    `${'read' | 'write'}Document` | `export${'Document' | 'Page' | 'Selection' | 'Node'}`,
+    boolean
+  >
+>
 
-export interface IOFormatExportOptions {
-  scale?: boolean
-  quality?: boolean
-  colorSpace?: boolean
-}
+/** The export settings that change what a format writes. */
+export type IOFormatExportOptions = Partial<Record<'scale' | 'quality' | 'colorSpace', boolean>>
 
+/** A file format: what it is, what it can do, and a function for each of those things. */
 export interface IOFormatAdapter<Id extends string = string> {
   id: Id
   label: string
   role: IOFormatRole
   category: IOFormatCategory
+  /** Without the dot; files are written with the first. */
   extensions: string[]
   mimeTypes: string[]
   support: IOFormatSupport
   exportOptions?: IOFormatExportOptions
 
+  /** Whether it reads a file with this name, or this MIME type. */
   matchesFile?(fileName: string, mimeType?: string): boolean
-
-  readDocument?(input: ReadDocumentInput, context?: IOContext): Promise<ReadDocumentResult>
+  readDocument?(file: ReadDocumentInput, context?: IOContext): Promise<ReadDocumentResult>
   writeDocument?(graph: SceneGraph, options?: unknown, context?: IOContext): Promise<ExportResult>
-  exportContent?(
-    request: ExportRequest,
-    options?: unknown,
-    context?: IOContext
-  ): Promise<ExportResult>
+  exportContent?(what: ExportRequest, options?: unknown, context?: IOContext): Promise<ExportResult>
 }

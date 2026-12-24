@@ -1,25 +1,15 @@
 <script setup lang="ts">
-import { refDebounced, useFileDialog } from '@vueuse/core'
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
 
-import {
-  dataTarget,
-  matchDataColumns,
-  MAX_DATA_ROWS,
-  parseDataTable,
-  type DataField
-} from '@kalka/core/editor'
+import { dataTarget, matchDataColumns, MAX_DATA_ROWS, type DataField } from '@kalka/core/editor'
 import { useCommonMessages, usePrototypeMessages } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
-import {
-  dataFillDialog,
-  fillWithData,
-  loadDataFromURL,
-  readDataFile
-} from '@/app/editor/sample-data/data'
+import { dataFillDialog, fillWithData } from '@/app/editor/sample-data/data'
+import { useDataSource } from '@/app/editor/sample-data/use-source'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import {
+  AppDialogActions,
   AppDialogBody,
   AppDialogFooter,
   AppDialogHeader,
@@ -30,117 +20,71 @@ import AppInput from '@/components/ui/input/AppInput.vue'
 import AppTextarea from '@/components/ui/input/AppTextarea.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 
-/** A field the data leaves alone; Reka's select takes no empty value. */
-const KEEP = ' keep'
-
+/** Fills the texts of a list with rows of the person's own data, a column for each text. */
 const store = useEditorStore()
 const m = usePrototypeMessages()
 const common = useCommonMessages()
-const { open, ids } = dataFillDialog
+const { open: isOpen, ids } = dataFillDialog
+const { text, address, authorization, isLoading, error, table, isUnreadable, load, pickFile } =
+  useDataSource()
 
-const source = ref('')
-const address = ref('')
-const authorization = ref('')
-const loading = ref(false)
-const loadError = ref('')
-/** The column each field shows, by the field's text layer; changed by hand after a match. */
-const chosen = shallowRef(new Map<string, string | null>())
+/** The option of a field the data leaves alone; Reka's select takes no empty value. */
+const KEEP = ' keep'
+/** Names a text layer gets by default, which say nothing about what it holds. */
+const DEFAULT_NAME = /^(text|texte|text layer)( \d+)?$/i
 
-const settled = refDebounced(source, 150)
-const table = computed(() => parseDataTable(settled.value))
-const target = computed(() => (open.value ? dataTarget(store.graph, ids.value) : null))
-
-watch([table, target], ([next, where]) => {
-  chosen.value = next && where ? matchDataColumns(where, next) : new Map()
+const target = computed(() => (isOpen.value ? dataTarget(store.graph, ids.value) : null))
+/** The column each text layer shows: the matching one, until the person picks another. */
+const columnOf = shallowRef<ReadonlyMap<string, string | null>>(new Map())
+watch([table, target], ([rows, list]) => {
+  columnOf.value = rows && list ? matchDataColumns(list, rows) : new Map()
+})
+watch(isOpen, (opened) => {
+  if (opened) error.value = ''
 })
 
-watch(open, (opened) => {
-  if (!opened) return
-  loadError.value = ''
-})
-
-const columnOptions = computed(() => [
+const options = computed(() => [
   { value: KEEP, label: m.value.dataKeep },
   ...(table.value?.columns ?? []).map((column) => ({ value: column, label: column }))
 ])
 
-const summary = computed(() =>
-  table.value
-    ? m.value.dataSummary({
-        rows: String(table.value.rows.length),
-        columns: String(table.value.columns.length)
-      })
-    : ''
+/** Each field as the list shows it: by its text, and by its name when someone gave it one. */
+const fields = computed(() =>
+  (target.value?.fields ?? []).map(({ nodeId, text: shown, name }: DataField) => {
+    const given = name.trim()
+    const isNamed = given && given !== shown && !DEFAULT_NAME.test(given)
+    return {
+      id: nodeId,
+      label: shown || name,
+      name: isNamed ? given : '',
+      column: columnOf.value.get(nodeId) ?? KEEP
+    }
+  })
 )
 
+const rowCount = computed(() => table.value?.rows.length ?? 0)
+const summary = computed(() =>
+  m.value.dataSummary({
+    rows: String(rowCount.value),
+    columns: String(table.value?.columns.length ?? 0)
+  })
+)
 /** What filling does to the list beyond its texts: items added or hidden. */
 const itemNote = computed(() => {
-  const rows = Math.min(table.value?.rows.length ?? 0, MAX_DATA_ROWS)
-  const items = target.value?.items.length ?? 0
-  if (!table.value || !target.value) return ''
-  const parent = target.value.parentId
-  if (parent && rows === items + 1) return m.value.dataAddsOne
-  if (parent && rows > items) return m.value.dataAdds({ count: String(rows - items) })
-  if (rows === items - 1) return m.value.dataHidesOne
-  if (rows < items) return m.value.dataHides({ count: String(items - rows) })
-  return ''
-})
-const capped = computed(() => (table.value?.rows.length ?? 0) > MAX_DATA_ROWS)
-const unreadable = computed(() => settled.value.trim() !== '' && !table.value)
-const anyColumn = computed(() => [...chosen.value.values()].some(Boolean))
-
-function columnOf(field: DataField): string {
-  return chosen.value.get(field.nodeId) ?? KEEP
-}
-
-function choose(field: DataField, column: string) {
-  const next = new Map(chosen.value)
-  next.set(field.nodeId, column === KEEP ? null : column)
-  chosen.value = next
-}
-
-/** Names a text layer gets by default, which say nothing about what it holds. */
-const DEFAULT_NAME = /^(text|texte|text layer)( \d+)?$/i
-
-/** What a field shows now, which is how someone recognises it in the list. */
-function fieldLabel(field: DataField): string {
-  return field.text || field.name
-}
-
-/** The layer's own name under it, when someone named it. */
-function fieldName(field: DataField): string {
-  const name = field.name.trim()
-  return name && name !== field.text && !DEFAULT_NAME.test(name) ? name : ''
-}
-
-const { open: pickFile, onChange } = useFileDialog({
-  accept: '.csv,.tsv,.json,.txt,text/csv,application/json',
-  multiple: false,
-  reset: true
-})
-
-onChange(async (files) => {
-  const file = files?.[0]
-  if (!file) return
-  loadError.value = ''
-  try {
-    source.value = await readDataFile(file)
-  } catch (error) {
-    loadError.value = error instanceof Error ? error.message : String(error)
+  if (!target.value) return ''
+  const missing = Math.min(rowCount.value, MAX_DATA_ROWS) - target.value.items.length
+  if (missing < 0) {
+    return missing === -1 ? m.value.dataHidesOne : m.value.dataHides({ count: String(-missing) })
   }
+  // Only a list, whose items share a parent, can take more of them.
+  if (missing === 0 || !target.value.parentId) return ''
+  return missing === 1 ? m.value.dataAddsOne : m.value.dataAdds({ count: String(missing) })
 })
+const isCapped = computed(() => rowCount.value > MAX_DATA_ROWS)
+const canFill = computed(() => table.value !== null && [...columnOf.value.values()].some(Boolean))
 
-async function load() {
-  if (!address.value.trim() || loading.value) return
-  loading.value = true
-  loadError.value = ''
-  try {
-    source.value = await loadDataFromURL(address.value, authorization.value)
-  } catch (error) {
-    loadError.value = error instanceof Error ? error.message : String(error)
-  } finally {
-    loading.value = false
-  }
+function choose(id: string, column: string) {
+  columnOf.value = new Map(columnOf.value).set(id, column === KEEP ? null : column)
 }
 
 function loadOnEnter(event: KeyboardEvent) {
@@ -149,21 +93,21 @@ function loadOnEnter(event: KeyboardEvent) {
   void load()
 }
 
-function submit() {
-  if (!table.value || !anyColumn.value) return
-  open.value = false
-  fillWithData(store, ids.value, table.value, chosen.value)
+function fill() {
+  if (!table.value || !canFill.value) return
+  isOpen.value = false
+  fillWithData(store, ids.value, table.value, columnOf.value)
   authorization.value = ''
 }
 </script>
 
 <template>
-  <AppDialogRoot v-model:open="open" size="md">
+  <AppDialogRoot v-model:open="isOpen" size="md">
     <AppDialogHeader :heading="m.dataHeading" :close-label="common.close" />
     <AppDialogBody class="flex flex-col gap-3">
       <p class="text-xs text-muted">{{ m.dataHint }}</p>
       <AppTextarea
-        v-model="source"
+        v-model="text"
         :rows="6"
         class="font-mono text-xs"
         placeholder="name,price&#10;Desk lamp,49"
@@ -187,7 +131,7 @@ function submit() {
         <AppButton
           size="md"
           variant="soft"
-          :disabled="!address.trim() || loading"
+          :disabled="!address.trim() || isLoading"
           data-test-id="data-fill-load"
           @click="load"
         >
@@ -202,8 +146,8 @@ function submit() {
         :aria-label="m.dataToken"
         data-test-id="data-fill-token"
       />
-      <AppAlert v-if="loadError" tone="error" :heading="m.dataLoadFailed({ reason: loadError })" />
-      <AppAlert v-else-if="unreadable" tone="warning" :heading="m.dataUnreadable" />
+      <AppAlert v-if="error" tone="error" :heading="m.dataLoadFailed({ reason: error })" />
+      <AppAlert v-else-if="isUnreadable" tone="warning" :heading="m.dataUnreadable" />
 
       <template v-if="table && target">
         <div class="flex items-baseline justify-between gap-2">
@@ -212,42 +156,38 @@ function submit() {
         </div>
         <ul class="flex max-h-56 flex-col gap-1 overflow-y-auto" data-test-id="data-fill-fields">
           <li
-            v-for="field in target.fields"
-            :key="field.nodeId"
+            v-for="field in fields"
+            :key="field.id"
             class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-3"
           >
             <span class="flex min-w-0 flex-col">
-              <span class="truncate text-xs text-surface">{{ fieldLabel(field) }}</span>
-              <span v-if="fieldName(field)" class="truncate text-xs text-muted">
-                {{ fieldName(field) }}
+              <span class="truncate text-xs text-surface">{{ field.label }}</span>
+              <span v-if="field.name" class="truncate text-xs text-muted">
+                {{ field.name }}
               </span>
             </span>
             <AppSelect
-              :model-value="columnOf(field)"
-              :options="columnOptions"
-              :data-field="fieldLabel(field)"
-              @update:model-value="choose(field, $event)"
+              :model-value="field.column"
+              :options="options"
+              :data-field="field.label"
+              @update:model-value="choose(field.id, $event)"
             />
           </li>
         </ul>
-        <p v-if="itemNote || capped" class="text-xs text-muted">
+        <p v-if="itemNote || isCapped" class="text-xs text-muted">
           {{ itemNote }}
-          <template v-if="capped">{{ m.dataCapped({ max: String(MAX_DATA_ROWS) }) }}</template>
+          <template v-if="isCapped">{{ m.dataCapped({ max: String(MAX_DATA_ROWS) }) }}</template>
         </p>
       </template>
     </AppDialogBody>
     <AppDialogFooter>
-      <AppButton size="md" variant="soft" @click="open = false">{{ common.cancel }}</AppButton>
-      <AppButton
-        size="md"
-        color="primary"
-        variant="solid"
-        :disabled="!table || !anyColumn"
+      <AppDialogActions
+        cancel-variant="soft"
         data-test-id="data-fill-apply"
-        @click="submit"
-      >
-        {{ m.dataFill }}
-      </AppButton>
+        :action="m.dataFill"
+        :disabled="!canFill"
+        @confirm="fill"
+      />
     </AppDialogFooter>
   </AppDialogRoot>
 </template>

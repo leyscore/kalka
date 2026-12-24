@@ -7,7 +7,6 @@
   "leavePreview": "Vorschau verlassen ({shortcut})",
   "startPreview": "Vorschau ({shortcut})",
   "openPreviewWindow": "In neuem Fenster öffnen",
-  "startPreviewWindow": "Vorschau in neuem Fenster",
   "previewWindowBlocked": "Der Browser hat das Vorschaufenster blockiert. Erlaube Pop-ups für diese Website und versuche es erneut.",
   "previewWindowTitle": "{name} (Vorschau)",
   "workspaceLayout": "Anordnung",
@@ -22,13 +21,14 @@
   "panelFloating": "Schwebend",
   "panelHidden": "Ausgeblendet",
   "moveToolbar": "Ziehen, um die Werkzeugleiste zu verschieben",
+  "moreTools": "Weitere Werkzeuge",
   "movePanel": "Zum Verschieben ziehen",
   "dockPanel": "Andocken",
-  "floatPanel": "Lösen",
   "hidePanel": "Ausblenden",
   "resizePanel": "Zum Ändern der Größe ziehen",
   "resetLayout": "Anordnung zurücksetzen",
   "islandsHint": "{shortcut} holt die volle Oberfläche zurück",
+  "leaveFullCanvas": "Vollbild-Canvas verlassen ({shortcut})",
   "properties": "Eigenschaften",
   "keepPropertiesOpen": "Eigenschaften geöffnet lassen"
 }

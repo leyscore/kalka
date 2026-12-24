@@ -1,103 +1,95 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@kalka/scene-graph'
 
 import { agentStarted, endAgentSession, type AgentSession } from '@/app/automation/agents'
 import { connectAutomation } from '@/app/automation/bridge/server'
-import { createEditorStore, type EditorStore } from '@/app/editor/session'
+import type { EditorStore } from '@/app/editor/session'
 import { presenceOf } from '@/app/presence/registry'
 
 import { expectDefined } from '#tests/helpers/assert'
 import { asDouble } from '#tests/helpers/doubles'
+import { documentsPerTest } from '#tests/helpers/editor/stores'
 
-const claude: AgentSession = { session: 'bridge-session', kind: 'mcp', client: 'claude-code' }
+const CLAUDE: AgentSession = { session: 'bridge-session', kind: 'mcp', client: 'claude-code' }
 
-/** A browser socket: closing it reports the close later, as the WebSocket close handshake does. */
+/** The app's end of a connection to the MCP server. As in a browser, it closes later than asked. */
 class FakeSocket {
   static readonly OPEN = 1
-  static opened: FakeSocket[] = []
-  readyState = FakeSocket.OPEN
-  onopen: (() => void) | null = null
-  onmessage: ((event: { data: string }) => Promise<void>) | null = null
-  onclose: ((event: { code: number; reason: string }) => void) | null = null
-  onerror: ((event: unknown) => void) | null = null
-  readonly sent: string[] = []
+  static last?: FakeSocket
+  readyState = 1
+  onmessage?: (event: { data: string }) => Promise<void>
+  onclose?: (event: { code: number; reason: string }) => void
 
   constructor() {
-    FakeSocket.opened.push(this)
+    FakeSocket.last = this
   }
 
-  send(data: string) {
-    this.sent.push(data)
+  send() {
+    // The tests read what the app shows, not what it answers.
   }
 
   close() {
     this.readyState = 2
   }
 
-  /** Reports the close the bridge asked for. */
-  closed() {
+  hasClosed() {
     this.readyState = 3
     this.onclose?.({ code: 1000, reason: '' })
   }
-
-  /** Delivers a tool call from the agent's MCP session. */
-  async request(id: string) {
-    await this.onmessage?.({
-      data: JSON.stringify({ type: 'request', id, command: 'unknown', args: { agent: claude } })
-    })
-  }
 }
 
-const RealWebSocket = globalThis.WebSocket
+const { WebSocket } = globalThis
+const openDocument = documentsPerTest()
 let store: EditorStore
 
 beforeEach(() => {
-  FakeSocket.opened = []
   globalThis.WebSocket = asDouble<typeof WebSocket>(FakeSocket)
-  store = createEditorStore(new SceneGraph())
+  store = openDocument(new SceneGraph())
+  agentStarted(store, CLAUDE, store.graph.getPages()[0].id)
 })
 
 afterEach(() => {
-  endAgentSession(claude.session)
-  store.preparationController.dispose()
-  globalThis.WebSocket = RealWebSocket
+  endAgentSession(CLAUDE.session)
+  globalThis.WebSocket = WebSocket
 })
 
-function agents() {
-  return presenceOf(store).agents.value
+const agentCount = () => presenceOf(store).agents.value.length
+
+function connect() {
+  const { disconnect } = connectAutomation(() => store, 'token', 'ws://automation.test')
+  const socket = expectDefined(FakeSocket.last, 'socket')
+  return {
+    disconnect,
+    hasClosed: () => socket.hasClosed(),
+    /** A call of the agent's session comes through. */
+    call: async () => {
+      const request = { type: 'request', id: '1', command: 'unknown', args: { agent: CLAUDE } }
+      await socket.onmessage?.({ data: JSON.stringify(request) })
+    }
+  }
 }
 
-function openBridge() {
-  const bridge = connectAutomation(() => store, 'token', 'ws://automation.test')
-  return { bridge, socket: expectDefined(FakeSocket.opened.at(-1), 'socket') }
-}
+test('an agent stays when its session comes back over the next connection', async () => {
+  const old = connect()
+  await old.call()
+  old.disconnect()
+  const next = connect()
+  await next.call()
+  old.hasClosed()
+  expect(agentCount()).toBe(1)
 
-describe('automation bridge sessions', () => {
-  test('restarting MCP keeps the agent of a session the new connection carries', async () => {
-    agentStarted(store, claude, expectDefined(store.graph.getPages()[0], 'page').id)
-    const old = openBridge()
-    await old.socket.request('1')
+  next.disconnect()
+  next.hasClosed()
+  expect(agentCount()).toBe(0)
+})
 
-    old.bridge.disconnect()
-    const restarted = openBridge()
-    await restarted.socket.request('2')
-    old.socket.closed()
-    expect(agents()).toHaveLength(1)
-
-    restarted.bridge.disconnect()
-    restarted.socket.closed()
-    expect(agents()).toHaveLength(0)
-  })
-
-  test('a session that only an old connection carried ends with it', async () => {
-    agentStarted(store, claude, expectDefined(store.graph.getPages()[0], 'page').id)
-    const old = openBridge()
-    await old.socket.request('1')
-
-    old.bridge.disconnect()
-    openBridge()
-    old.socket.closed()
-    expect(agents()).toHaveLength(0)
-  })
+test('an agent leaves with the only connection that carried its session', async () => {
+  const old = connect()
+  await old.call()
+  old.disconnect()
+  connect()
+  expect(agentCount()).toBe(1)
+  old.hasClosed()
+  expect(agentCount()).toBe(0)
 })

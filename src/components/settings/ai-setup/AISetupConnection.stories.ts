@@ -1,242 +1,169 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
-import { expect, within } from 'storybook/test'
+import { expect, fn, within } from 'storybook/test'
 
-import { ACP_AGENTS, type ACPAgentID } from '@kalka/core/constants'
-
-import type { DetectedAgent } from '@/app/ai/agents/discovery'
 import type { AgentSetupState, PiSetupState } from '@/app/ai/agents/setup'
+import type { OnboardingAccess } from '@/app/ai/models/settings/onboarding/plan'
+import type { OnboardingSignInStatus } from '@/app/ai/models/settings/onboarding/sign-in'
+import type { OnboardingWay } from '@/app/ai/models/settings/onboarding/way'
 
 import AISetupConnection from './AISetupConnection.vue'
+import { foundAgent, foundPi, INSTALLED } from './found'
 
 interface Args {
-  providerID:
-    | 'openrouter'
-    | 'anthropic'
-    | 'openai-compatible'
-    | 'acp:claude-code'
-    | 'acp:codex'
-    | 'harness:pi'
-  signInStatus: 'idle' | 'waiting' | 'verifying' | 'blocked' | 'cancelled' | 'expired' | 'failed'
-  account: { label: string; freeTier: boolean } | null
-  agentSetup?: AgentSetupState
-  piSetup?: PiSetupState
-  hasSavedKey: boolean
-  recommended: boolean
+  id: OnboardingAccess
+  keySaved?: boolean
+  signIn?: OnboardingSignInStatus
+  signedIn?: { label: string; freeTier: boolean }
+  found?: OnboardingWay['found']
 }
 
-function detected(id: ACPAgentID, status: DetectedAgent['status']): DetectedAgent {
-  const definition = ACP_AGENTS.find((agent) => agent.id === id) ?? ACP_AGENTS[0]
-  return { definition, cliPath: null, adapterPath: null, status }
-}
-
-function agentSetup(overrides: Partial<AgentSetupState>): AgentSetupState {
-  return {
-    supported: true,
-    checked: true,
-    scanning: false,
-    detected: null,
-    bridge: false,
-    bridgeOutdated: false,
-    bridgeBundled: false,
-    bridgeCommand: 'npm i -g @kalka/mcp@0.15.1',
-    npm: true,
-    installingAgent: false,
-    installingBridge: false,
-    error: null,
-    ...overrides
+/** A way that goes nowhere: it shows how far it is, and tells the story what was pressed. */
+function pretend({ id, keySaved = false, signIn = 'idle', signedIn, found = {} }: Args) {
+  const way: OnboardingWay = {
+    id,
+    keySaved,
+    found,
+    state: {
+      account: signedIn ?? null,
+      apiKey: signedIn ? 'sk-or-story' : '',
+      customBaseURL: '',
+      customModelID: '',
+      test: 'idle',
+      reason: null
+    },
+    signIn: { status: signIn, start: fn(), reopen: fn(), cancel: fn(), leave: fn() },
+    type: fn(),
+    test: fn(),
+    look: fn(),
+    install: fn()
   }
+  return way
 }
 
-function piSetup(overrides: Partial<PiSetupState>): PiSetupState {
-  return {
-    supported: true,
-    checked: true,
-    scanning: false,
-    companion: false,
-    companionOutdated: false,
-    companionCommand: 'npm i -g @kalka/harness@0.15.1',
-    bridge: false,
-    bridgeOutdated: false,
-    bridgeCommand: 'npm i -g @kalka/mcp@0.15.1',
-    npm: true,
-    installingCompanion: false,
-    installingBridge: false,
-    defaultModel: null,
-    error: null,
-    ...overrides
-  }
-}
-
+/** One thing to connect: OpenRouter to sign in to, a provider's key, a server, or an agent. */
 const meta = {
   title: 'App/Settings/AI Setup/Connection',
-  args: {
-    providerID: 'openrouter',
-    signInStatus: 'idle',
-    hasSavedKey: false,
-    recommended: true,
-    account: null
-  },
+  args: { id: 'openrouter' },
   render: (args) => ({
     components: { AISetupConnection },
-    setup: () => ({
-      args,
-      state: {
-        apiKey: args.account ? 'sk-or-story' : '',
-        customBaseURL: '',
-        customModelID: '',
-        test: 'idle',
-        reason: null,
-        account: args.account
-      }
-    }),
-    template:
-      '<div class="w-[30rem] max-w-full"><AISetupConnection v-bind="args" :state="state" /></div>'
+    setup: () => ({ way: pretend(args), recommended: args.id === 'openrouter' }),
+    template: `
+      <div class="w-[30rem] max-w-full">
+        <AISetupConnection :way="way" :recommended="recommended" />
+      </div>`
   })
 } satisfies Meta<Args>
 
 export default meta
 type Story = StoryObj<typeof meta>
 
-export const OpenRouterSignIn: Story = {
-  play: async ({ canvasElement }) => {
+/** Says which buttons and texts a story has to show, and which it must not. */
+function shows(present: (string | RegExp)[], absent: (string | RegExp)[] = []): Story['play'] {
+  return async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByRole('button', { name: 'Sign in with OpenRouter' })).toBeVisible()
-    await expect(canvas.getByLabelText('API Key')).toBeVisible()
+    for (const text of present) await expect(canvas.getAllByText(text)[0]).toBeVisible()
+    for (const text of absent) await expect(canvas.queryByText(text)).toBeNull()
   }
 }
+
+export const OpenRouterSignIn: Story = { play: shows(['Sign in to OpenRouter', 'API Key']) }
 export const OpenRouterWaiting: Story = {
-  args: { signInStatus: 'waiting' },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await expect(canvas.getByRole('status')).toBeVisible()
-    await expect(canvas.queryByRole('button', { name: 'Sign in with OpenRouter' })).toBeNull()
-  }
+  args: { signIn: 'waiting' },
+  play: shows(['Cancel', 'API Key'], ['Sign in to OpenRouter'])
 }
-export const OpenRouterVerifying: Story = { args: { signInStatus: 'verifying' } }
+export const OpenRouterVerifying: Story = {
+  args: { signIn: 'verifying' },
+  play: shows(['Cancel'], ['Sign in to OpenRouter'])
+}
+export const OpenRouterPopupBlocked: Story = { args: { signIn: 'blocked' } }
+export const OpenRouterFailed: Story = { args: { signIn: 'failed' } }
+export const OpenRouterExpired: Story = { args: { signIn: 'expired' } }
+/** The key came with the account: there is nothing to paste or to test. */
 export const OpenRouterSignedIn: Story = {
-  args: { account: { label: 'Kalka', freeTier: false } },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await expect(canvas.getByRole('status')).toHaveTextContent('Signed in to OpenRouter')
-    await expect(canvas.queryByLabelText('API Key')).toBeNull()
-    await expect(canvas.queryByRole('button', { name: 'Test connection' })).toBeNull()
-  }
+  args: { signedIn: { label: 'Kalka', freeTier: false } },
+  play: shows([/^You are signed in to OpenRouter/], ['API Key', 'Test connection'])
 }
 export const OpenRouterSignedInWithoutCredits: Story = {
-  args: { account: { label: 'Kalka', freeTier: true } }
+  args: { signedIn: { label: 'Kalka', freeTier: true } }
 }
-export const OpenRouterPopupBlocked: Story = { args: { signInStatus: 'blocked' } }
-export const OpenRouterFailed: Story = { args: { signInStatus: 'failed' } }
-export const OpenRouterExpired: Story = { args: { signInStatus: 'expired' } }
+
 export const SavedAPIKey: Story = {
-  args: { providerID: 'anthropic', hasSavedKey: true, recommended: false }
+  args: { id: 'anthropic', keySaved: true }
 }
-export const LocalServer: Story = { args: { providerID: 'openai-compatible', recommended: false } }
+export const LocalServer: Story = {
+  args: { id: 'openai-compatible' },
+  play: shows(['Ollama', 'LM Studio', 'Base URL', 'Test connection'])
+}
+
+const agent = (id: 'claude-code' | 'codex', state: AgentSetupState): Args => ({
+  id: `acp:${id}`,
+  found: { agent: state }
+})
+
+/** A browser cannot look at the computer, so it only says what to run there. */
 export const CodingAgentInBrowser: Story = {
-  args: {
-    providerID: 'acp:claude-code',
-    recommended: false,
-    agentSetup: agentSetup({ supported: false })
-  }
+  args: agent(
+    'claude-code',
+    foundAgent('claude-code', 'not-installed', { supported: false, detected: null })
+  )
 }
 export const CodingAgentChecking: Story = {
-  args: {
-    providerID: 'acp:codex',
-    recommended: false,
-    agentSetup: agentSetup({ scanning: true, checked: false })
-  }
+  args: agent(
+    'codex',
+    foundAgent('codex', 'not-installed', { checked: false, scanning: true, detected: null })
+  )
 }
 export const CodingAgentInstalled: Story = {
-  args: {
-    providerID: 'acp:claude-code',
-    recommended: false,
-    agentSetup: agentSetup({ detected: detected('claude-code', 'available'), bridge: true })
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await expect(canvas.queryByRole('button', { name: 'Install adapter' })).toBeNull()
-    await expect(canvas.queryByText(/npm i -g/)).toBeNull()
-    await expect(canvas.getByRole('button', { name: 'Check again' })).toBeVisible()
-  }
+  args: agent('claude-code', foundAgent('claude-code', 'available', { mcp: INSTALLED })),
+  play: shows(['Check again'], ['Install adapter', /npm i -g/])
 }
 export const CodingAgentNeedsAdapter: Story = {
-  args: {
-    providerID: 'acp:codex',
-    recommended: false,
-    agentSetup: agentSetup({ detected: detected('codex', 'needs-adapter') })
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await expect(canvas.getByRole('button', { name: 'Install adapter' })).toBeVisible()
-    await expect(canvas.getByRole('button', { name: 'Install MCP server' })).toBeVisible()
-    await expect(canvas.getByRole('link', { name: /Setup guide/ })).toHaveAttribute(
+  args: agent('codex', foundAgent('codex', 'needs-adapter')),
+  play: async (context) => {
+    await shows(['Install adapter', 'Install MCP server'])?.(context)
+    const guide = within(context.canvasElement).getByRole('link', { name: /Setup guide/ })
+    await expect(guide).toHaveAttribute(
       'href',
-      'https://github.com/leyscore/kalka/blob/main/packages/docs/programmable/coding-agents.md#codex'
+      expect.stringMatching(/\/programmable\/coding-agents\.md#codex$/)
     )
   }
 }
 export const CodingAgentNeedsNpm: Story = {
-  args: {
-    providerID: 'acp:claude-code',
-    recommended: false,
-    agentSetup: agentSetup({ detected: detected('claude-code', 'needs-adapter'), npm: false })
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await expect(canvas.getByText('npm i -g @agentclientprotocol/claude-agent-acp')).toBeVisible()
-    await expect(canvas.queryByRole('button', { name: 'Install adapter' })).toBeNull()
-    await expect(canvas.getByText(/npm i -g @kalka\/mcp@/)).toBeVisible()
-  }
+  args: agent('claude-code', foundAgent('claude-code', 'needs-adapter', { npm: false })),
+  play: shows(
+    ['npm i -g @agentclientprotocol/claude-agent-acp', /npm i -g @kalka\/mcp@/],
+    ['Install adapter']
+  )
 }
+
+const pi = (state: PiSetupState): Args => ({ id: 'harness:pi', found: { pi: state } })
+const MODEL = 'openai-codex/gpt-5.6'
+
 export const PiNeedsCompanion: Story = {
-  args: {
-    providerID: 'harness:pi',
-    recommended: false,
-    piSetup: piSetup({ defaultModel: 'openai-codex/gpt-5.6' })
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await expect(canvas.getByRole('button', { name: 'Install companion' })).toBeVisible()
-    await expect(canvas.getByText(/openai-codex\/gpt-5\.6/)).toBeVisible()
-    await expect(canvas.queryByLabelText('API Key')).toBeNull()
-  }
+  args: pi(foundPi({ defaultModel: MODEL })),
+  play: shows(['Install companion', new RegExp(MODEL)], ['API Key'])
 }
 export const PiReady: Story = {
-  args: {
-    providerID: 'harness:pi',
-    recommended: false,
-    piSetup: piSetup({ companion: true, bridge: true, defaultModel: 'openai-codex/gpt-5.6' })
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await expect(canvas.queryByRole('button', { name: 'Install companion' })).toBeNull()
-    await expect(canvas.queryByText(/npm i -g/)).toBeNull()
-  }
+  args: pi(foundPi({ defaultModel: MODEL, harness: INSTALLED, mcp: INSTALLED })),
+  play: shows([new RegExp(MODEL)], ['Install companion', /npm i -g/])
 }
 export const PiNeedsNpm: Story = {
-  args: { providerID: 'harness:pi', recommended: false, piSetup: piSetup({ npm: false }) },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await expect(canvas.getByText(/npm i -g @kalka\/harness@/)).toBeVisible()
-  }
+  args: pi(foundPi({ npm: false })),
+  play: shows([/npm i -g @kalka\/harness@/])
 }
+/** The update failed, so its command is there to run by hand, for the tool it was installed with. */
 export const PiOutdatedMCPFromBun: Story = {
-  args: {
-    providerID: 'harness:pi',
-    recommended: false,
-    piSetup: piSetup({
-      companion: true,
-      bridge: true,
-      bridgeOutdated: true,
-      bridgeCommand: 'bun add -g @kalka/mcp@0.15.1',
-      defaultModel: 'openai-codex/gpt-5.6',
-      error: 'canvas-install'
+  args: pi(
+    foundPi({
+      defaultModel: MODEL,
+      harness: INSTALLED,
+      mcp: { ...INSTALLED, outdated: true, command: 'bun add -g @kalka/mcp@0.15.1' },
+      failure: { step: 'install', target: 'mcp' }
     })
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await expect(canvas.getByText(/Kalka MCP server · update needed/)).toBeVisible()
-    await expect(canvas.getByRole('button', { name: 'Update MCP server' })).toBeVisible()
-    await expect(canvas.getByText('bun add -g @kalka/mcp@0.15.1')).toBeVisible()
-  }
+  ),
+  play: shows([
+    /Kalka MCP server: update needed/,
+    'Update MCP server',
+    'bun add -g @kalka/mcp@0.15.1'
+  ])
 }

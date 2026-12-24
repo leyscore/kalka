@@ -1,184 +1,154 @@
 import type { SceneGraph } from './index'
+import { parentOf } from './tree'
 import type { LayoutSizing, SceneNode, TextAutoResize } from './types'
 
 /**
- * How a node sizes along one screen axis, as Figma's `layoutSizingHorizontal` and
- * `layoutSizingVertical` report it. Fill is stored on the child, the way Figma stores it:
- * along the parent's primary axis as `layoutGrow`, across it as `layoutAlignSelf: 'STRETCH'`.
- * A grid lays its children out like a horizontal stack. Hug is stored on the node itself:
- * `primaryAxisSizing` and `counterAxisSizing` for an auto-layout frame, `textAutoResize`
- * for text.
+ * Fixed, hug or fill, for one side of a layer. No field holds that answer: Figma spreads it over
+ * the layer and its parent. A layer fills with its `layoutGrow` along the parent's direction and
+ * with its `layoutAlignSelf` across it. A frame hugs through `primaryAxisSizing` and
+ * `counterAxisSizing`, a text through `textAutoResize`.
  */
 export type LayoutSizingAxis = 'HORIZONTAL' | 'VERTICAL'
 
-type AutoLayoutMode = Exclude<SceneNode['layoutMode'], 'NONE'>
+const HUG_FIELDS = { along: 'primaryAxisSizing', across: 'counterAxisSizing' } as const
 
-function primaryAxis(mode: AutoLayoutMode): LayoutSizingAxis {
-  return mode === 'VERTICAL' ? 'VERTICAL' : 'HORIZONTAL'
+/** How an axis runs relative to a frame's direction; null for a frame without auto layout. */
+function runs(axis: LayoutSizingAxis, { layoutMode }: SceneNode): keyof typeof HUG_FIELDS | null {
+  if (layoutMode === 'NONE') return null
+  // A grid is filled row by row, so it counts as horizontal.
+  const isVertical = layoutMode === 'VERTICAL'
+  return isVertical === (axis === 'VERTICAL') ? 'along' : 'across'
 }
 
-/** The auto-layout parent that sizes a node's fill, or `undefined` when nothing does. */
-function fillingParent(parent: SceneNode | undefined, node: SceneNode): SceneNode | undefined {
-  if (!parent || parent.layoutMode === 'NONE' || node.layoutPositioning === 'ABSOLUTE')
+const TEXT_HUGS: Record<TextAutoResize, readonly LayoutSizingAxis[]> = {
+  NONE: [],
+  TRUNCATE: [],
+  HEIGHT: ['VERTICAL'],
+  WIDTH_AND_HEIGHT: ['HORIZONTAL', 'VERTICAL']
+}
+
+function hugsContent(node: SceneNode, axis: LayoutSizingAxis): boolean {
+  if (node.type === 'TEXT') return TEXT_HUGS[node.textAutoResize].includes(axis)
+  const run = runs(axis, node)
+  return run !== null && node[HUG_FIELDS[run]] === 'HUG'
+}
+
+/** Whether a frame stretches the children that leave their own alignment on auto. */
+function stretchesChildren(frame: SceneNode): boolean {
+  return frame.counterAxisAlign === 'STRETCH' && frame.layoutMode !== 'GRID'
+}
+
+function fillsFrame(node: SceneNode, frame: SceneNode, axis: LayoutSizingAxis): boolean {
+  if (runs(axis, frame) === 'along') return node.layoutGrow > 0
+  if (node.layoutAlignSelf === 'AUTO') return stretchesChildren(frame)
+  return node.layoutAlignSelf === 'STRETCH'
+}
+
+/** Whether a frame places its layers, rather than leave them where they are put. */
+const isAutoLayout = (frame: SceneNode | undefined) => (frame?.layoutMode ?? 'NONE') !== 'NONE'
+
+const SIZINGS: readonly LayoutSizing[] = ['FIXED', 'HUG', 'FILL']
+
+/** How a layer sizes, given the parent it is in, and what sizes it otherwise. */
+export class LayerSizing {
+  /** The parent when its auto layout places the layer, which it must for the layer to fill it. */
+  private readonly frame: SceneNode | null
+
+  constructor(
+    private readonly node: SceneNode,
+    private readonly parent: SceneNode | undefined
+  ) {
+    const isPlaced = parent && isAutoLayout(parent) && node.layoutPositioning !== 'ABSOLUTE'
+    this.frame = isPlaced ? parent : null
+  }
+
+  static of(graph: SceneGraph, node: SceneNode): LayerSizing {
+    return new LayerSizing(node, parentOf(graph, node))
+  }
+
+  on(axis: LayoutSizingAxis): LayoutSizing {
+    const { frame, node } = this
+    if (frame && fillsFrame(node, frame, axis)) return 'FILL'
+    // A text that no auto layout places counts as fixed in Figma, even as it grows with its content.
+    const canHug = frame !== null || isAutoLayout(node)
+    return canHug && hugsContent(node, axis) ? 'HUG' : 'FIXED'
+  }
+
+  /** The sizings a menu can offer, whichever the axis. */
+  options(): LayoutSizing[] {
+    return SIZINGS.filter((sizing) => !this.refusal(sizing))
+  }
+
+  /** Why the layer can't take a sizing, worded as Figma's plugin API does; undefined if it can. */
+  refusal(sizing: LayoutSizing): string | undefined {
+    const { node } = this
+    const isFrame = isAutoLayout(node)
+    const isChild = isAutoLayout(this.parent)
+    if (!isFrame && !isChild)
+      return 'node must be an auto-layout frame or a child of an auto-layout frame'
+    if (sizing === 'FILL') {
+      if (!isChild) return 'FILL can only be set on children of auto-layout frames'
+      if (!this.frame) return 'FILL cannot be set on absolute positioned auto-layout children'
+    }
+    if (sizing === 'HUG' && !isFrame && node.type !== 'TEXT')
+      return 'HUG can only be set on auto-layout frames or text children of auto-layout frames'
     return undefined
-  return parent
-}
-
-function graphParent(graph: SceneGraph, node: SceneNode): SceneNode | undefined {
-  return node.parentId ? graph.getNode(node.parentId) : undefined
-}
-
-function fills(parent: SceneNode, node: SceneNode, axis: LayoutSizingAxis): boolean {
-  if (parent.layoutMode === 'NONE') return false
-  if (axis === primaryAxis(parent.layoutMode)) return node.layoutGrow > 0
-  if (node.layoutAlignSelf === 'STRETCH') return true
-  return (
-    node.layoutAlignSelf === 'AUTO' &&
-    parent.layoutMode !== 'GRID' &&
-    parent.counterAxisAlign === 'STRETCH'
-  )
-}
-
-function ownSizingField(
-  node: SceneNode,
-  axis: LayoutSizingAxis
-): 'primaryAxisSizing' | 'counterAxisSizing' | undefined {
-  if (node.layoutMode === 'NONE') return undefined
-  return axis === primaryAxis(node.layoutMode) ? 'primaryAxisSizing' : 'counterAxisSizing'
-}
-
-function textHugs(autoResize: TextAutoResize, axis: LayoutSizingAxis): boolean {
-  if (autoResize === 'WIDTH_AND_HEIGHT') return true
-  return axis === 'VERTICAL' && autoResize === 'HEIGHT'
-}
-
-function hugs(node: SceneNode, axis: LayoutSizingAxis): boolean {
-  if (node.type === 'TEXT') return textHugs(node.textAutoResize, axis)
-  const field = ownSizingField(node, axis)
-  return field !== undefined && node[field] === 'HUG'
-}
-
-/** The node's sizing along `axis`: fill from its parent, else its own hug, else fixed. */
-export function layoutSizing(
-  graph: SceneGraph,
-  node: SceneNode,
-  axis: LayoutSizingAxis
-): LayoutSizing {
-  return layoutSizingInParent(graphParent(graph, node), node, axis)
-}
-
-/** `layoutSizing` for code that holds the parent rather than the graph. */
-export function layoutSizingInParent(
-  parentNode: SceneNode | undefined,
-  node: SceneNode,
-  axis: LayoutSizingAxis
-): LayoutSizing {
-  const parent = fillingParent(parentNode, node)
-  if (parent && fills(parent, node, axis)) return 'FILL'
-  // Figma reports text outside auto-layout as fixed, though it still resizes to its content.
-  if (hugs(node, axis) && (parent || node.layoutMode !== 'NONE')) return 'HUG'
-  return 'FIXED'
-}
-
-/** The sizings this node accepts on either axis, in Figma's order. */
-export function layoutSizingOptions(graph: SceneGraph, node: SceneNode): LayoutSizing[] {
-  return (['FIXED', 'HUG', 'FILL'] as const).filter(
-    (value) => layoutSizingError(graph, node, value) === undefined
-  )
-}
-
-/** Figma's reason for refusing `value` on this node, or `undefined` when it applies. */
-export function layoutSizingError(
-  graph: SceneGraph,
-  node: SceneNode,
-  value: LayoutSizing
-): string | undefined {
-  const parent = graphParent(graph, node)
-  const inAutoLayout = parent !== undefined && parent.layoutMode !== 'NONE'
-  if (!inAutoLayout && node.layoutMode === 'NONE') {
-    return 'node must be an auto-layout frame or a child of an auto-layout frame'
   }
-  if (value === 'FILL') {
-    if (!inAutoLayout) return 'FILL can only be set on children of auto-layout frames'
-    if (node.layoutPositioning === 'ABSOLUTE') {
-      return 'FILL cannot be set on absolute positioned auto-layout children'
+
+  /**
+   * What to write for the layer to size this way on an axis, without what it holds already. Empty
+   * for a sizing that it refuses.
+   */
+  changes(axis: LayoutSizingAxis, sizing: LayoutSizing): Partial<SceneNode> {
+    if (this.refusal(sizing)) return {}
+    const { frame, node } = this
+    const shouldHug = sizing === 'HUG'
+    const changes = frame ? fillChanges(node, frame, axis, sizing === 'FILL') : {}
+    const run = runs(axis, node)
+    if (run && (node[HUG_FIELDS[run]] === 'HUG') !== shouldHug) {
+      changes[HUG_FIELDS[run]] = shouldHug ? 'HUG' : 'FIXED'
     }
+    return node.type === 'TEXT' ? { ...changes, ...this.textResize(axis, shouldHug) } : changes
   }
-  if (value === 'HUG' && node.layoutMode === 'NONE' && node.type !== 'TEXT') {
-    return 'HUG can only be set on auto-layout frames or text children of auto-layout frames'
+
+  /** The resizing that hugs a text on one axis or stops to, and leaves its other axis as it is. */
+  private textResize(axis: LayoutSizingAxis, shouldHug: boolean): Partial<SceneNode> {
+    const hugs = (side: LayoutSizingAxis) => (side === axis ? shouldHug : this.on(side) === 'HUG')
+    let resize: TextAutoResize = 'NONE'
+    if (hugs('VERTICAL')) resize = hugs('HORIZONTAL') ? 'WIDTH_AND_HEIGHT' : 'HEIGHT'
+    const current = this.node.textAutoResize
+    // A truncated text is already fixed, and has to stay truncated.
+    const isSame = resize === current || (resize === 'NONE' && current === 'TRUNCATE')
+    return isSame ? {} : { textAutoResize: resize }
   }
-  return undefined
+
+  /**
+   * How the parent has to change when a child is set to fill it: a parent that hugs on that axis
+   * keeps its present size instead, as Figma does. Otherwise each would wait for the other's size,
+   * and the child would collapse.
+   */
+  static filledParent(graph: SceneGraph, node: SceneNode, axis: LayoutSizingAxis) {
+    const { frame } = LayerSizing.of(graph, node)
+    if (!frame) return undefined
+    const sizing = LayerSizing.of(graph, frame)
+    if (sizing.on(axis) !== 'HUG') return undefined
+    return { id: frame.id, updates: sizing.changes(axis, 'FIXED') }
+  }
 }
 
-function textAutoResizeFor(hugsWidth: boolean, hugsHeight: boolean): TextAutoResize {
-  if (hugsWidth && hugsHeight) return 'WIDTH_AND_HEIGHT'
-  return hugsHeight ? 'HEIGHT' : 'NONE'
-}
-
-function textSizingUpdates(
-  graph: SceneGraph,
+/** What makes a node fill its frame on an axis, or stop, if it doesn't already. */
+function fillChanges(
   node: SceneNode,
+  frame: SceneNode,
   axis: LayoutSizingAxis,
-  value: LayoutSizing
+  shouldFill: boolean
 ): Partial<SceneNode> {
-  const other: LayoutSizingAxis = axis === 'HORIZONTAL' ? 'VERTICAL' : 'HORIZONTAL'
-  const hugsAxis = value === 'HUG'
-  const hugsOther = layoutSizing(graph, node, other) === 'HUG'
-  const autoResize =
-    axis === 'HORIZONTAL'
-      ? textAutoResizeFor(hugsAxis, hugsOther)
-      : textAutoResizeFor(hugsOther, hugsAxis)
-  // Truncated text keeps truncating when it stops hugging.
-  if (autoResize === 'NONE' && node.textAutoResize === 'TRUNCATE') return {}
-  return autoResize === node.textAutoResize ? {} : { textAutoResize: autoResize }
-}
-
-/**
- * The fields that set the node's sizing along `axis` to `value`, as Figma's setter writes
- * them. A value Figma refuses yields no updates; `layoutSizingError` says why.
- */
-export function layoutSizingUpdates(
-  graph: SceneGraph,
-  node: SceneNode,
-  axis: LayoutSizingAxis,
-  value: LayoutSizing
-): Partial<SceneNode> {
-  if (layoutSizingError(graph, node, value) !== undefined) return {}
-  const updates: Partial<SceneNode> = {}
-  const parent = fillingParent(graphParent(graph, node), node)
-  if (parent && parent.layoutMode !== 'NONE') {
-    const fill = value === 'FILL'
-    if (axis === primaryAxis(parent.layoutMode)) {
-      if (fill !== node.layoutGrow > 0) updates.layoutGrow = fill ? 1 : 0
-    } else if (fill && node.layoutAlignSelf !== 'STRETCH') {
-      updates.layoutAlignSelf = 'STRETCH'
-    } else if (!fill && fills(parent, node, axis)) {
-      // A flex parent set to stretch its children stretches this one too unless it opts out.
-      const inheritsStretch = parent.layoutMode !== 'GRID' && parent.counterAxisAlign === 'STRETCH'
-      updates.layoutAlignSelf = inheritsStretch ? 'MIN' : 'AUTO'
-    }
+  const fills = fillsFrame(node, frame, axis)
+  if (runs(axis, frame) === 'along') {
+    return fills === shouldFill ? {} : { layoutGrow: Number(shouldFill) }
   }
-  const field = ownSizingField(node, axis)
-  if (field) {
-    const own = value === 'HUG' ? 'HUG' : 'FIXED'
-    if (node[field] !== own) updates[field] = own
-  }
-  if (node.type === 'TEXT') Object.assign(updates, textSizingUpdates(graph, node, axis, value))
-  return updates
-}
-
-/**
- * What a parent becomes when its child is set to fill along `axis`: a parent that hugs there turns
- * fixed at its size, as in Figma, since a layer cannot both fill its parent and size it. Without
- * this the child would fill a parent that shrinks to its other layers, and collapse.
- */
-export function fillingParentUpdates(
-  graph: SceneGraph,
-  node: SceneNode,
-  axis: LayoutSizingAxis
-): { id: string; updates: Partial<SceneNode> } | undefined {
-  const parent = fillingParent(graphParent(graph, node), node)
-  if (!parent || layoutSizing(graph, parent, axis) !== 'HUG') return undefined
-  const updates = layoutSizingUpdates(graph, parent, axis, 'FIXED')
-  return Object.keys(updates).length > 0 ? { id: parent.id, updates } : undefined
+  // Filling is written on the node even when the frame stretches it, so it outlasts the frame's.
+  if (shouldFill) return node.layoutAlignSelf === 'STRETCH' ? {} : { layoutAlignSelf: 'STRETCH' }
+  if (!fills) return {}
+  return { layoutAlignSelf: stretchesChildren(frame) ? 'MIN' : 'AUTO' }
 }

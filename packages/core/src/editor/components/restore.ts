@@ -1,4 +1,13 @@
-import { createInstanceOverrideState, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
+import { omit } from 'es-toolkit'
+
+import {
+  createInstanceOverrideState,
+  defineMissingSlot,
+  recordNestedSwap,
+  slotPropertyId,
+  type SceneGraph,
+  type SceneNode
+} from '@kalka/scene-graph'
 import { getAxisAlignedWorldBounds } from '@kalka/scene-graph/coordinate'
 
 /** Space Figma leaves between a restored main component and the layers beside it. */
@@ -12,7 +21,7 @@ export function hasMissingMainComponent(graph: SceneGraph, node: SceneNode | und
 /** The component a nested instance shows, following the instances it copies. */
 function realMainComponent(graph: SceneGraph, node: SceneNode): SceneNode | undefined {
   let current: SceneNode | undefined = node
-  for (let steps = 0; current?.type === 'INSTANCE' && steps < graph.nodes.size; steps++) {
+  for (let steps = 0; current?.type === 'INSTANCE' && steps < graph.nodeCount; steps++) {
     current = current.componentId ? graph.getNode(current.componentId) : undefined
   }
   return current?.type === 'COMPONENT' ? current : undefined
@@ -20,10 +29,12 @@ function realMainComponent(graph: SceneGraph, node: SceneNode): SceneNode | unde
 
 /**
  * Links each layer of the instance to its copy in the restored component, and the copies of
- * nested instances to the components they show. Returns old component layer id → new one.
+ * nested instances to the components they show. Returns old component layer id → new one, and the
+ * copies whose own component is gone too, which can only be frames.
  */
 function relinkLayers(graph: SceneGraph, instance: SceneNode, component: SceneNode) {
   const mapped = new Map<string, string>()
+  const orphans = new Set<string>()
   const visit = (instanceLayer: SceneNode, componentLayer: SceneNode) => {
     instanceLayer.childIds.forEach((childId, index) => {
       const child = graph.getNode(childId)
@@ -39,11 +50,26 @@ function relinkLayers(graph: SceneGraph, instance: SceneNode, component: SceneNo
       }
       const main = realMainComponent(graph, child)
       if (main) graph.swapInstanceComponent(copy.id, main.id, { keepName: true })
-      else graph.detachInstance(copy.id)
+      else {
+        orphans.add(copy.id)
+        visit(child, copy)
+      }
     })
   }
   visit(instance, component)
-  return mapped
+  return { mapped, orphans }
+}
+
+/** The slot properties of the frames a component has itself. */
+function defineSlots(graph: SceneGraph, component: SceneNode): string[] {
+  const visit = (parent: SceneNode): string[] =>
+    graph.getChildren(parent.id).flatMap((layer) => {
+      const id = slotPropertyId(layer)
+      if (id) defineMissingSlot(graph, component.id, layer)
+      const isOwn = layer.type !== 'INSTANCE' && layer.type !== 'COMPONENT'
+      return [...(id ? [id] : []), ...(isOwn ? visit(layer) : [])]
+    })
+  return visit(component)
 }
 
 /**
@@ -72,7 +98,8 @@ export function restoreMainComponent(graph: SceneGraph, instanceId: string): str
   if (!component) return null
 
   const others = graph.getInstances(deletedId).filter((node) => node.id !== instance.id)
-  const mapped = relinkLayers(graph, instance, component)
+  const { mapped, orphans } = relinkLayers(graph, instance, component)
+  recordNestedSwap(graph, instance, component.id)
   graph.updateNode(instance.id, {
     componentId: component.id,
     instanceOverrides: createInstanceOverrideState()
@@ -82,12 +109,20 @@ export function restoreMainComponent(graph: SceneGraph, instanceId: string): str
       for (const child of graph.getChildren(node.id)) {
         const target = child.componentId ? mapped.get(child.componentId) : undefined
         if (target) graph.updateNode(child.id, { componentId: target })
-        if (child.type !== 'INSTANCE') visit(child)
+        if (child.type !== 'INSTANCE' || (target && orphans.has(target))) visit(child)
       }
     }
     visit(other)
+    recordNestedSwap(graph, other, component.id)
     graph.updateNode(other.id, { componentId: component.id })
-    graph.syncInstance(other.id)
   }
+  // Every instance follows the component by now, so the layers that show an orphan change with it.
+  for (const id of orphans) graph.detachInstance(id)
+  // What the instance had in its slots is the component's now, and the instance follows it.
+  const slots = defineSlots(graph, component)
+  graph.updateNode(instance.id, {
+    componentPropertyAssignments: omit(instance.componentPropertyAssignments, slots)
+  })
+  for (const other of others) graph.syncInstance(other.id)
   return component.id
 }

@@ -1,62 +1,73 @@
+/** An element of an SVG drawing. A string among its children is text, escaped when written. */
 export interface SVGNode {
   tag: string
   attrs: Record<string, string | number>
-  children: (SVGNode | string)[]
+  children: Array<SVGNode | string>
 }
 
+/** Attributes as the exporter builds them up; an undefined one is not written. */
+export type SVGAttrs = Record<string, string | number | null | undefined>
+
+/** An element without its unset attributes and absent children. */
 export function svg(
   tag: string,
-  attrs: Record<string, string | number | undefined | null>,
-  ...children: (SVGNode | string | null | undefined | false)[]
+  attrs: SVGAttrs,
+  ...children: ReadonlyArray<SVGNode | string | null | undefined | false>
 ): SVGNode {
-  const cleaned: Record<string, string | number> = {}
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v != null) cleaned[k] = v
+  const element: SVGNode = { tag, attrs: {}, children: [] }
+  for (const [name, value] of Object.entries(attrs)) {
+    if (value !== null && value !== undefined) element.attrs[name] = value
   }
-  return {
-    tag,
-    attrs: cleaned,
-    children: children.filter((c): c is SVGNode | string => c != null && c !== false)
+  for (const child of children) {
+    if (typeof child === 'string' || child) element.children.push(child)
   }
+  return element
 }
 
-function escapeAttr(value: string): string {
-  return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
+const ENTITIES: Record<string, string> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;'
 }
 
-function escapeText(value: string): string {
-  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+function escaped(value: string, special: RegExp): string {
+  return value.replace(special, (character) => ENTITIES[character] ?? character)
 }
 
-function renderAttrs(attrs: Record<string, string | number>): string {
-  const parts: string[] = []
-  for (const [k, v] of Object.entries(attrs)) {
-    parts.push(`${k}="${escapeAttr(String(v))}"`)
-  }
-  return parts.length > 0 ? ' ' + parts.join(' ') : ''
+const inAttribute = (value: string | number) => escaped(String(value), /[&<"]/g)
+const inText = (value: string) => escaped(value, /[&<>]/g)
+
+function openingTag({ tag, attrs }: SVGNode): string {
+  const written = Object.entries(attrs).map(([name, value]) => ` ${name}="${inAttribute(value)}"`)
+  return `<${tag}${written.join('')}`
 }
 
-export function renderSVGNode(node: SVGNode, indent = 0): string {
-  const pad = '  '.repeat(indent)
-  const attrsStr = renderAttrs(node.attrs)
+/** Text and what is inside it, on one line: a line break there would be drawn as a space. */
+function inline(node: SVGNode | string): string {
+  if (typeof node === 'string') return inText(node)
+  return `${openingTag(node)}>${node.children.map(inline).join('')}</${node.tag}>`
+}
 
+/** Adds an element's lines to `lines`, two spaces deeper than what holds it. */
+function writeLines(node: SVGNode, indent: string, lines: string[]): void {
   if (node.children.length === 0) {
-    return `${pad}<${node.tag}${attrsStr}/>`
+    lines.push(`${indent}${openingTag(node)}/>`)
+    return
   }
+  const elements = node.children.filter((child) => typeof child !== 'string')
+  if (node.tag === 'text' || elements.length < node.children.length) {
+    lines.push(indent + inline(node))
+    return
+  }
+  lines.push(`${indent}${openingTag(node)}>`)
+  for (const child of elements) writeLines(child, `${indent}  `, lines)
+  lines.push(`${indent}</${node.tag}>`)
+}
 
-  const hasOnlyText = node.children.length === 1 && typeof node.children[0] === 'string'
-  if (hasOnlyText) {
-    return `${pad}<${node.tag}${attrsStr}>${escapeText(node.children[0] as string)}</${node.tag}>`
-  }
-
-  const lines = [`${pad}<${node.tag}${attrsStr}>`]
-  for (const child of node.children) {
-    if (typeof child === 'string') {
-      lines.push(`${'  '.repeat(indent + 1)}${escapeText(child)}`)
-    } else {
-      lines.push(renderSVGNode(child, indent + 1))
-    }
-  }
-  lines.push(`${pad}</${node.tag}>`)
+/** An element as markup, one element to a line, starting `indent` levels in. */
+export function renderSVGNode(node: SVGNode, indent = 0): string {
+  const lines: string[] = []
+  writeLines(node, '  '.repeat(indent), lines)
   return lines.join('\n')
 }

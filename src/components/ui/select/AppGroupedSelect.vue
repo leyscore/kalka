@@ -1,84 +1,61 @@
 <script setup lang="ts" generic="T extends string | number">
 import {
-  SelectContent,
   SelectGroup,
   SelectItem,
   SelectItemText,
   SelectLabel,
-  SelectPortal,
   SelectRoot,
   SelectSeparator,
-  SelectTrigger,
-  SelectViewport
+  SelectTrigger
 } from 'reka-ui'
 import { tv } from 'tailwind-variants'
 
 import { useRetainedPopup } from '@kalka/vue'
 
-import type { ComponentUI } from '@/components/ui/types'
-import theme from '@/theme/select/grouped'
-import type { AppGroupedSelectTheme } from '@/theme/select/grouped'
+import { useSlotClasses, type ThemeUI } from '@/components/ui/styles'
+import theme, { type AppGroupedSelectTheme } from '@/theme/select/grouped'
 
-interface SelectOption<TValue extends string | number> {
-  value: TValue
+import SelectList from './SelectList.vue'
+
+interface Choice<Value> {
+  value: Value
   label: string
 }
 
-interface SelectGroupDef<TValue extends string | number> {
-  label?: string
-  items: SelectOption<TValue>[]
-}
-
-interface AppGroupedSelectProps<TValue extends string | number> {
-  groups: SelectGroupDef<TValue>[]
-  displayValue: string
-  ui?: ComponentUI<AppGroupedSelectTheme>
-}
-
+/** A select whose options come in labelled groups with a rule between them. */
 defineOptions({ inheritAttrs: false })
-
-const { groups, displayValue, ui } = defineProps<AppGroupedSelectProps<T>>()
-
-const modelValue = defineModel<T>({ required: true })
-
-const styles = tv(theme)()
-const { open: popupOpen, portalActive } = useRetainedPopup()
+const { displayValue, groups, ui } = defineProps<{
+  groups: { label?: string; items: Choice<T>[] }[]
+  /** The trigger's text; the owner words it, for instance a value with its unit. */
+  displayValue: string
+  ui?: ThemeUI<AppGroupedSelectTheme>
+}>()
+const value = defineModel<T>({ required: true })
+const classes = useSlotClasses(tv(theme), () => ui)
+const { open, portalActive } = useRetainedPopup()
 </script>
 
 <template>
-  <SelectRoot v-model="modelValue" v-model:open="popupOpen">
-    <SelectTrigger v-bind="$attrs" :class="styles.trigger({ class: ui?.trigger })">
+  <SelectRoot v-model="value" v-model:open="open">
+    <SelectTrigger v-bind="$attrs" :class="classes.trigger">
       <slot name="value">{{ displayValue }}</slot>
       <icon-hugeicons-chevron-down class="size-2.5 shrink-0 text-muted" />
     </SelectTrigger>
-    <SelectPortal v-if="portalActive">
-      <SelectContent
-        position="popper"
-        :side-offset="4"
-        :class="styles.content({ class: ui?.content })"
-      >
-        <SelectViewport :class="styles.viewport({ class: ui?.viewport })">
-          <template v-for="(group, index) in groups" :key="index">
-            <SelectGroup>
-              <SelectLabel v-if="group.label" :class="styles.label({ class: ui?.label })">
-                {{ group.label }}
-              </SelectLabel>
-              <SelectItem
-                v-for="item in group.items"
-                :key="String(item.value)"
-                :value="item.value"
-                :class="styles.item({ class: ui?.item })"
-              >
-                <SelectItemText>{{ item.label }}</SelectItemText>
-              </SelectItem>
-            </SelectGroup>
-            <SelectSeparator
-              v-if="index < groups.length - 1"
-              :class="styles.separator({ class: ui?.separator })"
-            />
-          </template>
-        </SelectViewport>
-      </SelectContent>
-    </SelectPortal>
+    <SelectList :active="portalActive" :classes="classes" :gap="4">
+      <template v-for="(group, index) in groups" :key="index">
+        <SelectSeparator v-if="index > 0" :class="classes.separator" />
+        <SelectGroup>
+          <SelectLabel v-if="group.label" :class="classes.label">{{ group.label }}</SelectLabel>
+          <SelectItem
+            v-for="choice in group.items"
+            :key="String(choice.value)"
+            :value="choice.value"
+            :class="classes.item"
+          >
+            <SelectItemText>{{ choice.label }}</SelectItemText>
+          </SelectItem>
+        </SelectGroup>
+      </template>
+    </SelectList>
   </SelectRoot>
 </template>

@@ -1,19 +1,17 @@
 import type { Page } from '@playwright/test'
 
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { SCREEN_FILLS } from '#tests/helpers/prototype'
 
 const editor = useEditorSetupWithClear('/?test&no-rulers')
 
 /** Home with a Button and a Label bound to `message`, Details, and the variables they use. */
 async function createCounter(page: Page) {
-  return page.evaluate(() => {
+  return page.evaluate(({ white, blue, sand }) => {
     const store = window.kalka?.getStore?.()
     if (!store) throw new Error('Kalka store not initialized')
     const graph = store.graph
     const pageId = store.state.currentPageId
-    const solid = (r: number, g: number, b: number) => [
-      { type: 'SOLID' as const, color: { r, g, b, a: 1 }, opacity: 1, visible: true }
-    ]
     const collection = graph.createCollection('State')
     const count = graph.createVariable('count', 'FLOAT', collection.id, 0)
     const message = graph.createVariable('message', 'STRING', collection.id, 'Start')
@@ -21,7 +19,7 @@ async function createCounter(page: Page) {
       name: 'Home',
       width: 300,
       height: 400,
-      fills: solid(1, 1, 1)
+      fills: white
     })
     const button = graph.createNode('RECTANGLE', home.id, {
       name: 'Button',
@@ -29,7 +27,7 @@ async function createCounter(page: Page) {
       y: 40,
       width: 120,
       height: 40,
-      fills: solid(0.1, 0.4, 1)
+      fills: blue
     })
     const label = graph.createNode('TEXT', home.id, {
       name: 'Label',
@@ -46,7 +44,7 @@ async function createCounter(page: Page) {
       x: 500,
       width: 300,
       height: 400,
-      fills: solid(0.95, 0.9, 0.8)
+      fills: sand
     })
     store.select([button.id])
     store.zoomToFit()
@@ -57,7 +55,7 @@ async function createCounter(page: Page) {
       countId: count.id,
       messageId: message.id
     }
-  })
+  }, SCREEN_FILLS)
 }
 
 function frame(page: Page, id: string) {
@@ -174,7 +172,7 @@ test('set variable and conditional actions change what the presented prototype s
   await home.locator('[data-layer="Button"]').click()
   await expect(frame(page, ids.detailsId)).toBeVisible()
 
-  // The document keeps its own values.
+  // Presenting counted on a copy.
   const saved = await page.evaluate(
     (id) => window.kalka?.getStore?.().graph.variables.get(id)?.valuesByMode,
     ids.countId

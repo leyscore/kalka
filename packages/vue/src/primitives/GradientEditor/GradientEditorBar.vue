@@ -1,65 +1,59 @@
 <script setup lang="ts">
 import { templateRef } from '@vueuse/core'
-import { ref } from 'vue'
+import { clamp } from 'es-toolkit/math'
+import { shallowRef } from 'vue'
 
 import type { GradientStop } from '@kalka/scene-graph'
 
-const { stops, ui } = defineProps<{
+interface GradientBar {
+  /** The gradient as a CSS background. */
+  barBackground: string
   stops: GradientStop[]
   activeStopIndex: number
-  barBackground: string
-  ui?: {
-    bar?: string
-  }
-}>()
-
+  /** A class for the bar. */
+  ui?: { bar?: string }
+}
+const { barBackground, stops, activeStopIndex, ui } = defineProps<GradientBar>()
 const emit = defineEmits<{
-  selectStop: [index: number]
+  /** The stop follows the pointer, to a fraction of the bar. */
   dragStop: [index: number, position: number]
+  selectStop: [index: number]
 }>()
 
 const barRef = templateRef<HTMLElement>('barRef')
-const draggingIndex = ref<number | null>(null)
+const draggingIndex = shallowRef<number | null>(null)
 
-function stopPointerDown(index: number, e: PointerEvent) {
+/** Selects a stop and follows the pointer with it. The bar captures, so the drag can leave it. */
+function stopPointerDown(index: number, event: PointerEvent) {
   emit('selectStop', index)
   draggingIndex.value = index
-  barRef.value?.setPointerCapture(e.pointerId)
+  barRef.value?.setPointerCapture(event.pointerId)
 }
 
-function onPointerMove(e: PointerEvent) {
-  const el = barRef.value
-  if (!el || draggingIndex.value === null || !el.hasPointerCapture(e.pointerId)) return
-  const rect = el.getBoundingClientRect()
-  const pos = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width))
-  emit('dragStop', draggingIndex.value, pos)
+function dragTo(event: PointerEvent) {
+  const bar = barRef.value
+  const index = draggingIndex.value
+  if (index === null || !bar?.hasPointerCapture(event.pointerId)) return
+  const { left, width } = bar.getBoundingClientRect()
+  emit('dragStop', index, clamp((event.clientX - left) / width, 0, 1))
 }
 
-function onPointerUp() {
+function drop() {
   draggingIndex.value = null
 }
 
-const actions = {
-  stopPointerDown
-}
-
+const actions = { stopPointerDown }
 defineExpose({ barRef })
 </script>
 
 <template>
   <div
     ref="barRef"
-    :class="ui?.bar"
     :style="{ background: barBackground }"
-    @pointermove="onPointerMove"
-    @pointerup="onPointerUp"
+    :class="ui?.bar"
+    @pointerup="drop"
+    @pointermove="dragTo"
   >
-    <slot
-      :stops="stops"
-      :active-stop-index="activeStopIndex"
-      :bar-background="barBackground"
-      :actions="actions"
-      :dragging-index="draggingIndex"
-    />
+    <slot v-bind="{ stops, activeStopIndex, barBackground, draggingIndex, actions }" />
   </div>
 </template>

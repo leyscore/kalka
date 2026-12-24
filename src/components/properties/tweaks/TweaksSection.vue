@@ -1,14 +1,10 @@
 <script setup lang="ts">
 import {
   DropdownMenuCheckboxItem,
-  DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuItemIndicator,
   DropdownMenuLabel,
-  DropdownMenuPortal,
-  DropdownMenuRoot,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger
+  DropdownMenuSeparator
 } from 'reka-ui'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
@@ -25,7 +21,8 @@ import { useSceneComputed } from '@kalka/vue'
 import { useEditorStore } from '@/app/editor/active-store'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
-import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
+import ButtonMenu from '@/components/ui/menu/ButtonMenu.vue'
+import { menuItem } from '@/components/ui/menu/menu'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
 
@@ -44,7 +41,6 @@ const { artboardId } = defineProps<{ artboardId: string }>()
 
 const store = useEditorStore()
 const { messages, kinds, names } = useTweakLabels()
-const menuCls = useMenuUI({ content: 'min-w-56' })
 const itemCls = menuItem({ justify: 'start', class: 'relative pl-7' })
 
 const tweaks = useSceneComputed(() => store.getTweaks(artboardId))
@@ -126,48 +122,44 @@ const changed = computed(() =>
 <template>
   <PanelSection :label="messages.tweaks" data-test-id="tweaks-section">
     <template v-if="tweaks" #actions>
-      <DropdownMenuRoot :modal="false">
-        <DropdownMenuTrigger as-child>
+      <ButtonMenu :modal="false" :ui="{ content: 'min-w-56' }">
+        <template #trigger>
           <IconButton size="xs" :label="messages.tweaksMore" data-test-id="tweaks-menu">
             <icon-hugeicons-more-horizontal class="size-3.5" />
           </IconButton>
-        </DropdownMenuTrigger>
-        <DropdownMenuPortal>
-          <DropdownMenuContent side="bottom" align="end" :side-offset="4" :class="menuCls.content">
-            <DropdownMenuItem
-              :class="itemCls"
-              :disabled="!changed"
-              @select="store.resetTweaks(artboardId)"
-            >
-              {{ messages.tweaksResetAll }}
-            </DropdownMenuItem>
-            <DropdownMenuItem :class="itemCls" @select="create">
-              {{ messages.tweaksRefresh }}
-            </DropdownMenuItem>
-            <DropdownMenuSeparator :class="menuCls.separator" />
-            <DropdownMenuLabel :class="menuCls.label">{{
-              messages.tweaksChoose
-            }}</DropdownMenuLabel>
-            <DropdownMenuCheckboxItem
-              v-for="control in controls"
-              :key="control.kind"
-              :model-value="!control.hidden"
-              :class="itemCls"
-              @select.prevent
-              @update:model-value="store.setTweakHidden(artboardId, control.kind, $event !== true)"
-            >
-              <DropdownMenuItemIndicator class="absolute left-2">
-                <icon-hugeicons-check class="size-3.5" />
-              </DropdownMenuItemIndicator>
-              {{ kinds[control.kind] }}
-            </DropdownMenuCheckboxItem>
-            <DropdownMenuSeparator :class="menuCls.separator" />
-            <DropdownMenuItem :class="itemCls" @select="store.removeTweaks(artboardId)">
-              {{ messages.tweaksRemove }}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenuPortal>
-      </DropdownMenuRoot>
+        </template>
+        <template #default="{ classes }">
+          <DropdownMenuItem
+            :class="itemCls"
+            :disabled="!changed"
+            @select="store.resetTweaks(artboardId)"
+          >
+            {{ messages.tweaksResetAll }}
+          </DropdownMenuItem>
+          <DropdownMenuItem :class="itemCls" @select="create">
+            {{ messages.tweaksRefresh }}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator :class="classes.separator" />
+          <DropdownMenuLabel :class="classes.label">{{ messages.tweaksChoose }}</DropdownMenuLabel>
+          <DropdownMenuCheckboxItem
+            v-for="control in controls"
+            :key="control.kind"
+            :model-value="!control.hidden"
+            :class="itemCls"
+            @select.prevent
+            @update:model-value="store.setTweakHidden(artboardId, control.kind, $event !== true)"
+          >
+            <DropdownMenuItemIndicator class="absolute left-2">
+              <icon-hugeicons-check class="size-3.5" />
+            </DropdownMenuItemIndicator>
+            {{ kinds[control.kind] }}
+          </DropdownMenuCheckboxItem>
+          <DropdownMenuSeparator :class="classes.separator" />
+          <DropdownMenuItem :class="itemCls" @select="store.removeTweaks(artboardId)">
+            {{ messages.tweaksRemove }}
+          </DropdownMenuItem>
+        </template>
+      </ButtonMenu>
     </template>
 
     <div v-if="tweaks" class="flex flex-col gap-1 pt-1">
@@ -218,7 +210,7 @@ const changed = computed(() =>
       />
     </div>
     <!-- One quiet button until the screen has tweaks; its tip says what they do. -->
-    <p v-else-if="nothing" class="pt-1 text-[11px] leading-4 text-muted">
+    <p v-else-if="nothing" class="pt-1 text-2xs leading-4 text-muted">
       {{ messages.tweaksNothing }}
     </p>
     <Tip v-else :label="messages.tweaksIntro">

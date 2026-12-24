@@ -1,85 +1,54 @@
 import { watchDebounced } from '@vueuse/core'
 
-type AutosaveOptions = {
-  state: { autosaveEnabled: boolean }
-  /** The document's content revision; rendering and layout do not advance it. */
-  version: () => number
-  getSavedVersion: () => number
-  hasWritableSource: () => boolean
-  saveCurrentDocument: (version: number) => Promise<void>
-  /** Told when autosave starts failing, once until a save succeeds again. */
+import { createGestureRest } from '@/app/runtime/gesture-rest'
+import { createLatestRunner } from '@/app/runtime/latest'
+
+/** A document saves itself this long after its last edit. */
+const QUIET_MS = 3000
+/** A save that comes due during a gesture waits for its end, this long at most. */
+const GESTURE_WAIT_MS = 5000
+
+export interface AutosaveOptions {
+  /** A counter that grows with each edit, but not when layout or fonts move things. */
+  revision: () => number
+  /** Whether autosave is on and the document has edits its own place lacks. */
+  isDue: () => boolean
+  save: () => Promise<void>
+  /** Told when autosave starts failing, once until a save works again. */
   onFailure?: (error: unknown) => void
 }
 
-export function createAutosave({
-  state,
-  version: currentVersion,
-  getSavedVersion,
-  hasWritableSource,
-  saveCurrentDocument,
-  onFailure
-}: AutosaveOptions) {
-  let requestedVersion: number | null = null
+/** Saves the document after each pause in the editing, one save at a time. */
+export function createAutosave({ revision, isDue, save, onFailure }: AutosaveOptions) {
   let failing = false
-  let saving: Promise<void> | null = null
-  let disposed = false
+  const warn = (error: unknown) => console.warn('Autosave failed:', error)
 
-  function canSave(version: number) {
-    return version > getSavedVersion() && state.autosaveEnabled && hasWritableSource()
-  }
-
-  async function runSaves() {
-    while (requestedVersion !== null) {
-      if (disposed) return
-      const version = requestedVersion
-      requestedVersion = null
-      if (!canSave(version)) continue
-      try {
-        await saveCurrentDocument(version)
-        failing = false
-      } catch (error) {
-        const reported = failing
+  const saves = createLatestRunner(async () => {
+    if (!isDue()) return
+    try {
+      await save()
+      failing = false
+    } catch (error) {
+      if (!failing) {
         failing = true
-        if (!reported) onFailure?.(error)
-        throw error
+        onFailure?.(error)
       }
+      throw error
     }
-  }
+  }, warn)
 
-  function reportFailure(error: unknown) {
-    console.warn('Autosave failed:', error)
-  }
-
-  function requestSave(version: number): Promise<void> {
-    if (disposed || !canSave(version)) return Promise.resolve()
-    requestedVersion = Math.max(requestedVersion ?? version, version)
-    if (!saving) {
-      saving = runSaves().finally(() => {
-        saving = null
-        if (!disposed && requestedVersion !== null) {
-          void requestSave(requestedVersion).catch(reportFailure)
-        }
-      })
-    }
-    return saving
-  }
-
-  const stop = watchDebounced(
-    currentVersion,
-    (version) => {
-      void requestSave(version).catch(reportFailure)
-    },
-    { debounce: 3000 }
-  )
+  const atRest = createGestureRest(() => void saves.run().catch(warn), GESTURE_WAIT_MS)
+  const stopWatching = watchDebounced(revision, () => atRest.run(), { debounce: QUIET_MS })
 
   return {
-    requestSave,
-    /** Whether the last autosave failed, so the file no longer holds the latest changes. */
+    /** Saves now if there is something to save. */
+    saveNow: saves.run,
+    /** Whether the last save failed, so the file no longer holds the latest changes. */
     isFailing: () => failing,
-    disposeAutosave() {
-      disposed = true
-      requestedVersion = null
-      stop()
+    dispose(): void {
+      stopWatching()
+      atRest.cancel()
+      saves.stop()
     }
   }
 }

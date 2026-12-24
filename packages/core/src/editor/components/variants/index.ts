@@ -1,36 +1,20 @@
-import type { ComponentPropertyDefinition, ComponentPropertyType } from '@kalka/scene-graph'
-import { buildVariantName, parseVariantName } from '@kalka/scene-graph/variant-name'
+import type { ComponentPropertyType } from '@kalka/scene-graph'
 
-import { assertNodeEditable } from '#core/editor/capabilities'
-import { reapplyInstanceComponentProperties } from '#core/editor/components/properties'
-import { restoreSubtree, snapshotSubtree } from '#core/editor/history/subtree'
 import type { EditorContext } from '#core/editor/types'
 
-import { addVariant, appendVariant } from './add'
-import {
-  addPropertyDefinition,
-  removePropertyDefinition,
-  renamePropertyDefinition,
-  renameVariantValue,
-  reorderPropertyDefinitions,
-  reorderVariantValues,
-  setVariantPropertyValue
-} from './definitions'
+import { addVariant, duplicateVariant, removeVariant } from './add'
 import {
   collectVariantOptions,
-  findExactVariant,
   findVariantByValues,
   getComponentSet,
   getComponentSetVariantConflicts,
-  getComponentSetVariants,
   getDefaultVariantForComponentSet,
   getVariantOptions,
   validateComponentSet,
-  variantValues,
-  type VariantOptionAvailability,
-  type VariantTransitionResult
+  type VariantMutationResult
 } from './model'
-import { addVariantValue, removeVariantValue } from './options'
+import { EditedVariantSet, setHolding } from './set'
+import { getVariantOptionAvailability, switchInstanceVariant } from './switch'
 
 export type {
   VariantConflict,
@@ -41,164 +25,74 @@ export type {
 } from './model'
 
 /**
- * Variant authoring on component sets: property definitions and values (in `definitions`), the
- * set's variants, and switching an instance between them. Each edit is one undo step.
+ * Variant authoring on component sets: their properties and the values of each (in `set`), their
+ * variants (in `add`), and which one an instance shows (in `switch`). Each
+ * edit is one undo step.
  */
 export function createVariantActions(ctx: EditorContext) {
-  function getComponentSetPropertyDefs(componentSetId: string): ComponentPropertyDefinition[] {
-    return getComponentSet(ctx.graph, componentSetId)?.componentPropertyDefinitions ?? []
-  }
+  /** A command run on this editor. */
+  const edit =
+    <Args extends unknown[], Result>(command: (ctx: EditorContext, ...args: Args) => Result) =>
+    (...args: Args): Result =>
+      command(ctx, ...args)
+  /** A question about the document this editor has open at the time. */
+  const ask =
+    <Args extends unknown[], Result>(
+      question: (graph: EditorContext['graph'], ...args: Args) => Result
+    ) =>
+    (...args: Args): Result =>
+      question(ctx.graph, ...args)
 
-  function getVariantOptionAvailability(
-    instanceId: string,
-    propertyName: string
-  ): VariantOptionAvailability[] {
-    const instance = ctx.graph.getNode(instanceId)
-    const component = instance?.componentId ? ctx.graph.getNode(instance.componentId) : undefined
-    const componentSetId = component?.parentId
-    if (instance?.type !== 'INSTANCE' || component?.type !== 'COMPONENT' || !componentSetId) {
-      return []
-    }
-    const options =
-      collectVariantOptions(ctx.graph, componentSetId).get(propertyName) ?? new Set<string>()
-    return [...options].map((value) => ({
-      value,
-      available: Boolean(
-        findExactVariant(ctx.graph, componentSetId, {
-          ...variantValues(ctx.graph, componentSetId, component),
-          [propertyName]: value
-        })
-      )
-    }))
-  }
-
-  function switchInstanceVariant(
-    instanceId: string,
-    propertyName: string,
-    newValue: string
-  ): VariantTransitionResult {
-    assertNodeEditable(ctx.graph, instanceId)
-    const instance = ctx.graph.getNode(instanceId)
-    if (instance?.type !== 'INSTANCE' || !instance.componentId) return { kind: 'invalid' }
-    const component = ctx.graph.getNode(instance.componentId)
-    const componentSetId = component?.parentId
-    if (
-      component?.type !== 'COMPONENT' ||
-      !componentSetId ||
-      !getComponentSet(ctx.graph, componentSetId)
-    ) {
-      return { kind: 'invalid' }
-    }
-
-    const requested = {
-      ...variantValues(ctx.graph, componentSetId, component),
-      [propertyName]: newValue
-    }
-    const target = findExactVariant(ctx.graph, componentSetId, requested)
-    if (!target) return { kind: 'unavailable', requested }
-    if (target.id === instance.componentId) return { kind: 'unchanged', componentId: target.id }
-
-    const previousComponentId = instance.componentId
-    const applyComponent = (componentId: string) => {
-      ctx.graph.swapInstanceComponent(instanceId, componentId)
-      reapplyInstanceComponentProperties(ctx, instanceId)
-      ctx.requestRender()
-    }
-    applyComponent(target.id)
-    ctx.undo.push({
-      label: 'Switch variant',
-      forward: () => applyComponent(target.id),
-      inverse: () => applyComponent(previousComponentId)
-    })
-    return { kind: 'changed', componentId: target.id }
-  }
-
-  /** A copy of a variant with its values, below the set's last variant, for the caller to set. */
-  function duplicateVariant(variantId: string): string | undefined {
-    const variant = ctx.graph.getNode(variantId)
-    const setId = variant?.parentId
-    if (variant?.type !== 'COMPONENT' || !setId || !getComponentSet(ctx.graph, setId))
-      return undefined
-    return appendVariant(ctx, setId, variant, false)
-  }
-
-  function removeVariant(variantId: string): boolean {
-    assertNodeEditable(ctx.graph, variantId)
-    const variant = ctx.graph.getNode(variantId)
-    const componentSetId = variant?.parentId
-    if (variant?.type !== 'COMPONENT' || !componentSetId) return false
-    if (getComponentSetVariants(ctx.graph, componentSetId).length <= 1) return false
-    const snapshots = snapshotSubtree(ctx.graph, variantId)
-    ctx.graph.deleteNode(variantId)
-    ctx.setSelectedIds(new Set([componentSetId]))
-    ctx.undo.push({
-      label: 'Remove variant',
-      forward: () => {
-        ctx.graph.deleteNode(variantId)
-        ctx.setSelectedIds(new Set([componentSetId]))
-        ctx.requestRender()
-      },
-      inverse: () => {
-        const root = snapshots.get(variantId)
-        if (root) restoreSubtree(ctx.graph, root, componentSetId, snapshots)
-        ctx.setSelectedIds(new Set([variantId]))
-        ctx.requestRender()
-      }
-    })
-    ctx.requestRender()
-    return true
-  }
+  const set = (id: string) => EditedVariantSet.open(ctx, id)
 
   return {
-    getComponentSetPropertyDefs,
+    getComponentSetPropertyDefs: (setId: string) =>
+      getComponentSet(ctx.graph, setId)?.componentPropertyDefinitions ?? [],
+    collectVariantOptions: ask(collectVariantOptions),
+    getVariantOptions: ask(getVariantOptions),
+    findVariantByValues: ask(findVariantByValues),
+    getDefaultVariantForComponentSet: ask(getDefaultVariantForComponentSet),
+    getComponentSetVariantConflicts: ask(getComponentSetVariantConflicts),
+    validateComponentSet: ask(validateComponentSet),
+
     addPropertyDefinition: (
-      componentSetId: string,
+      setId: string,
       name: string,
-      type?: ComponentPropertyType,
-      defaultValue?: string
-    ) => addPropertyDefinition(ctx, componentSetId, name, type, defaultValue),
-    removePropertyDefinition: (componentSetId: string, propertyId: string) =>
-      removePropertyDefinition(ctx, componentSetId, propertyId),
-    renamePropertyDefinition: (componentSetId: string, propertyId: string, newName: string) =>
-      renamePropertyDefinition(ctx, componentSetId, propertyId, newName),
-    reorderPropertyDefinitions: (componentSetId: string, propertyIds: string[]) =>
-      reorderPropertyDefinitions(ctx, componentSetId, propertyIds),
-    renameVariantValue: (
-      componentSetId: string,
-      propertyId: string,
-      previousValue: string,
-      newValue: string
-    ) => renameVariantValue(ctx, componentSetId, propertyId, previousValue, newValue),
-    reorderVariantValues: (componentSetId: string, propertyId: string, values: string[]) =>
-      reorderVariantValues(ctx, componentSetId, propertyId, values),
-    setVariantPropertyValue: (variantId: string, propertyId: string, value: string) =>
-      setVariantPropertyValue(ctx, variantId, propertyId, value),
-    parseVariantName,
-    buildVariantName,
-    collectVariantOptions: (componentSetId: string) =>
-      collectVariantOptions(ctx.graph, componentSetId),
-    findVariantByValues: (componentSetId: string, values: Record<string, string>) =>
-      findVariantByValues(ctx.graph, componentSetId, values),
-    getDefaultVariantForComponentSet: (componentSetId: string) =>
-      getDefaultVariantForComponentSet(ctx.graph, componentSetId),
-    getComponentSetVariantConflicts: (componentSetId: string) =>
-      getComponentSetVariantConflicts(ctx.graph, componentSetId),
-    validateComponentSet: (componentSetId: string) =>
-      validateComponentSet(ctx.graph, componentSetId),
-    getVariantOptionAvailability,
-    switchInstanceVariant,
-    addVariant: (nodeId: string) => addVariant(ctx, nodeId),
-    getVariantOptions: (componentSetId: string, propertyId: string) =>
-      getVariantOptions(ctx.graph, componentSetId, propertyId),
-    addVariantValue: (componentSetId: string, propertyId: string, value: string) =>
-      addVariantValue(ctx, componentSetId, propertyId, value),
+      type: ComponentPropertyType = 'VARIANT',
+      defaultValue = ''
+    ) => set(setId)?.addProperty(name, type, defaultValue),
+    removePropertyDefinition: (setId: string, id: string) =>
+      set(setId)?.removeProperty(id) ?? false,
+    renamePropertyDefinition: (setId: string, id: string, name: string) =>
+      set(setId)?.renameProperty(id, name) ?? false,
+    reorderPropertyDefinitions: (setId: string, ids: string[]) =>
+      set(setId)?.orderProperties(ids) ?? false,
+
+    addVariantValue: (setId: string, propertyId: string, value: string) =>
+      set(setId)?.addValue(propertyId, value) ?? false,
+    /** The variants that have the value take `heir`, which they need one of the others for. */
     removeVariantValue: (
-      componentSetId: string,
+      setId: string,
       propertyId: string,
       value: string,
-      replacement?: string
-    ) => removeVariantValue(ctx, componentSetId, propertyId, value, replacement),
-    duplicateVariant,
-    removeVariant
+      heir?: string
+    ): VariantMutationResult =>
+      set(setId)?.removeValue(propertyId, value, heir) ?? { kind: 'invalid' },
+    renameVariantValue: (setId: string, propertyId: string, from: string, to: string) =>
+      set(setId)?.renameValue(propertyId, from, to) ?? false,
+    reorderVariantValues: (setId: string, propertyId: string, values: string[]) =>
+      set(setId)?.orderValues(propertyId, values) ?? false,
+    setVariantPropertyValue(variantId: string, propertyId: string, value: string) {
+      const held = setHolding(ctx, variantId)
+      const outcome = held?.set.setValue(held.variant, propertyId, value)
+      return outcome ?? ({ kind: 'invalid' } satisfies VariantMutationResult)
+    },
+
+    addVariant: edit(addVariant),
+    duplicateVariant: edit(duplicateVariant),
+    removeVariant: edit(removeVariant),
+
+    getVariantOptionAvailability: edit(getVariantOptionAvailability),
+    switchInstanceVariant: edit(switchInstanceVariant)
   }
 }

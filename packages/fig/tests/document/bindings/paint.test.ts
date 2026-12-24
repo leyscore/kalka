@@ -2,62 +2,36 @@ import { expect, test } from 'bun:test'
 
 import { applyDocumentPaintBindings } from '#fig/document/bindings/paint'
 
-import { SceneGraph } from '@kalka/scene-graph'
+import { SceneGraph, type Fill, type SceneNode } from '@kalka/scene-graph'
 
-function setup(alpha: number, opacity: number) {
+// A paint is drawn at its opacity and not at the alpha of its colour, so the alpha of a variable
+// goes there, in place of whatever the paint had from before it was bound.
+test.each([
+  ['fills', { was: 1, alpha: 0.2 }],
+  ['fills', { was: 0.5, alpha: 1 }],
+  ['strokes', { was: 1, alpha: 0.4 }]
+] as const)('%s painted with a variable are as opaque as it is: %o', (field, { was, alpha }) => {
   const graph = new SceneGraph()
-  const collection = graph.createCollection('Colors')
-  const variable = graph.createVariable('Accent', 'COLOR', collection.id, {
-    r: 1,
-    g: 1,
-    b: 1,
-    a: alpha
-  })
+  const colors = graph.createCollection('Colors')
+  const accent = { r: 1, g: 0, b: 1 }
+  const variable = graph.createVariable('Accent', 'COLOR', colors.id, { ...accent, a: alpha })
+  const paint: Fill = {
+    type: 'SOLID',
+    color: { r: 0, g: 0, b: 0, a: 1 },
+    opacity: was,
+    visible: true
+  }
+  const paints: Partial<SceneNode> =
+    field === 'fills'
+      ? { fills: [paint] }
+      : { strokes: [{ ...paint, type: 'SOLID', weight: 1, align: 'INSIDE' }] }
   const node = graph.createNode('RECTANGLE', graph.getPages()[0].id, {
-    fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, opacity, visible: true }],
-    boundVariables: { 'fills/0/color': variable.id }
+    ...paints,
+    boundVariables: { [`${field}/0/color`]: variable.id }
   })
-  return { graph, node }
-}
 
-/** Drawing takes a solid fill's alpha from its opacity, so the variable has to own it. */
-test('a bound fill takes its alpha from the variable, not the paint', () => {
-  const { graph, node } = setup(0.2, 1)
   applyDocumentPaintBindings(graph, [node])
-  expect(node.fills[0].color).toEqual({ r: 1, g: 1, b: 1, a: 1 })
-  expect(node.fills[0].opacity).toBeCloseTo(0.2)
-})
-
-/** An opacity left over from an override the binding supersedes must not survive. */
-test('a bound fill replaces a stale opacity rather than combining with it', () => {
-  const { graph, node } = setup(1, 0.5)
-  applyDocumentPaintBindings(graph, [node])
-  expect(node.fills[0].opacity).toBe(1)
-})
-
-test('a bound stroke follows the same rule', () => {
-  const graph = new SceneGraph()
-  const collection = graph.createCollection('Colors')
-  const variable = graph.createVariable('Line', 'COLOR', collection.id, {
-    r: 0,
-    g: 0,
-    b: 0,
-    a: 0.4
-  })
-  const node = graph.createNode('RECTANGLE', graph.getPages()[0].id, {
-    strokes: [
-      {
-        type: 'SOLID',
-        color: { r: 1, g: 1, b: 1, a: 1 },
-        opacity: 1,
-        visible: true,
-        weight: 1,
-        align: 'INSIDE'
-      }
-    ],
-    boundVariables: { 'strokes/0/color': variable.id }
-  })
-  applyDocumentPaintBindings(graph, [node])
-  expect(node.strokes[0].color).toEqual({ r: 0, g: 0, b: 0, a: 1 })
-  expect(node.strokes[0].opacity).toBeCloseTo(0.4)
+  const [painted] = node[field]
+  expect(painted.color).toEqual({ ...accent, a: 1 })
+  expect(painted.opacity).toBeCloseTo(alpha)
 })

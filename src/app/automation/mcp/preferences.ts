@@ -5,25 +5,26 @@ import type { MCPToolScope, ToolDescriptor } from '@kalka/mcp/tools'
 
 import { runtimeSupportsTool } from '@/app/automation/tool-access/runtime'
 
-const DISABLED_TOOLS_STORAGE_KEY = 'kalka:mcp:disabled-tools'
-const ROOT_DIRECTORY_STORAGE_KEY = 'kalka:mcp:root-directory'
-const AUTHENTICATION_ENABLED_STORAGE_KEY = 'kalka:mcp:authentication-enabled'
-const SELECTION_ONLY_STORAGE_KEY = 'kalka:mcp:selection-only'
+/** A setting of the MCP server, kept on this computer. */
+const setting = <T extends string | boolean | string[]>(name: string, initial: T) =>
+  useLocalStorage<T>(`kalka:mcp:${name}`, initial)
 
+/** Whether a client must show the server's token. */
+export const mcpAuthenticationEnabled = setting<boolean>('authentication-enabled', true)
+/** The one folder file tools may reach; the home folder when empty. */
+export const mcpRootDirectory = setting<string>('root-directory', '')
+export const disabledMCPTools = setting<string[]>('disabled-tools', [])
+/** Off by default: clients see the whole document. */
+export const mcpSelectionOnly = setting<boolean>('selection-only', false)
+
+export const mcpScope = (): MCPToolScope => (mcpSelectionOnly.value ? 'selection' : 'document')
+
+/** The running server's tools that people can turn off, once it told them. */
 export const configurableMCPTools = ref<ToolDescriptor[]>([])
 
-export const disabledMCPTools = useLocalStorage<string[]>(DISABLED_TOOLS_STORAGE_KEY, [])
-export const mcpRootDirectory = useLocalStorage(ROOT_DIRECTORY_STORAGE_KEY, '')
-export const mcpAuthenticationEnabled = useLocalStorage(AUTHENTICATION_ENABLED_STORAGE_KEY, true)
-/** Whether MCP clients may read only the selected layers; see `MCPToolScope`. */
-export const mcpSelectionOnly = useLocalStorage(SELECTION_ONLY_STORAGE_KEY, false)
+/** Scripts have a switch of their own, and some tools do not work in this app. */
+const isConfigurable = ({ name, availability }: ToolDescriptor) =>
+  runtimeSupportsTool(name) && availability !== 'eval'
 
-export function mcpScope(): MCPToolScope {
-  return mcpSelectionOnly.value ? 'selection' : 'document'
-}
-
-export function setMCPToolDescriptors(tools: ToolDescriptor[]): void {
-  configurableMCPTools.value = tools.filter(
-    (tool) => tool.availability !== 'eval' && runtimeSupportsTool(tool.name)
-  )
-}
+export const setMCPToolDescriptors = (tools: ToolDescriptor[]): void =>
+  void (configurableMCPTools.value = tools.filter(isConfigurable))

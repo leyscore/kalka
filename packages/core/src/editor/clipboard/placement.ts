@@ -1,4 +1,4 @@
-import { isNotNil } from 'es-toolkit/predicate'
+import { compact } from 'es-toolkit/array'
 
 import type { SceneNode } from '@kalka/scene-graph'
 import {
@@ -11,228 +11,192 @@ import { computeBounds } from '@kalka/scene-graph/geometry'
 import Matrix, { type Mat3 } from '@kalka/scene-graph/matrix'
 import type { Rect, Vector } from '@kalka/scene-graph/primitives'
 
-import { DUPLICATE_FRAME_GAP } from '#core/constants'
 import type { EditorContext } from '#core/editor/types'
 
-function overlaps(a: Rect, b: Rect) {
-  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
-}
+/** The gap between a top-level frame and its duplicate. */
+const DUPLICATE_FRAME_GAP = 40
 
+const rightOf = ({ x, width }: Rect) => x + width
+const bottomOf = ({ y, height }: Rect) => y + height
+const centerOf = ({ x, y, width, height }: Rect): Vector => ({
+  x: x + width / 2,
+  y: y + height / 2
+})
+const movedBy = (box: Rect, by: Vector): Rect => ({ ...box, x: box.x + by.x, y: box.y + by.y })
+
+const overlap = (one: Rect, other: Rect): boolean =>
+  one.x < rightOf(other) &&
+  other.x < rightOf(one) &&
+  one.y < bottomOf(other) &&
+  other.y < bottomOf(one)
+
+/** How far to move a span so that it is centered in `room`, or nothing when it fits there. */
+const shiftToFit = (start: number, size: number, room: number): number =>
+  start >= 0 && start + size <= room ? 0 : (room - size) / 2 - start
+
+/** Where pasted, dropped and duplicated layers go. Layers placed together keep their spacing. */
 export function createClipboardPlacementActions(ctx: EditorContext) {
-  function centerNodesAt(nodeIds: string[], cx: number, cy: number) {
-    const items = nodeIds.map((id) => ctx.graph.getNode(id)).filter(isNotNil)
-    const bounds = computeBounds(items)
-    if (bounds.width === 0 && bounds.height === 0 && items.length === 0) return
-    translate(nodeIds, cx - (bounds.x + bounds.width / 2), cy - (bounds.y + bounds.height / 2))
+  const layersOf = (ids: readonly string[]) => compact(ids.map((id) => ctx.graph.getNode(id)))
+
+  const boxOf = (ids: readonly string[]) => computeBounds(layersOf(ids))
+
+  function moveBy(ids: readonly string[], by: Vector) {
+    for (const { id, x, y } of layersOf(ids)) ctx.graph.updateNode(id, { x: x + by.x, y: y + by.y })
   }
 
-  /**
-   * Where Figma puts a lone duplicate: on top of the original, except that a top-level frame, on
-   * the page or in a section, goes to the first free place on its right.
-   */
-  function duplicatePosition(node: SceneNode, placed: readonly Rect[]): Vector {
-    const parentId = node.parentId ?? ctx.state.currentPageId
-    const parent = ctx.graph.getNode(parentId)
-    const topLevel = !parent || parent.type === 'CANVAS' || parent.type === 'SECTION'
-    if (node.type !== 'FRAME' || !topLevel) return { x: node.x, y: node.y }
-
-    const box = getAxisAlignedBoundsInParent([node], parentId, ctx.graph)
-    const others = [
-      ...ctx.graph
-        .getChildren(parentId)
-        .map((sibling) => getAxisAlignedBoundsInParent([sibling], parentId, ctx.graph)),
-      ...placed
-    ]
-    const candidate = { ...box, x: box.x + box.width + DUPLICATE_FRAME_GAP }
-    for (;;) {
-      const blocker = others.find((other) => overlaps(candidate, other))
-      if (!blocker) break
-      candidate.x = blocker.x + blocker.width + DUPLICATE_FRAME_GAP
-    }
-    return { x: node.x + candidate.x - box.x, y: node.y }
+  /** Centers layers on a point of the layer they are in. */
+  function centerOn(ids: readonly string[], point: Vector) {
+    const center = centerOf(boxOf(ids))
+    moveBy(ids, { x: point.x - center.x, y: point.y - center.y })
   }
 
-  /**
-   * How far right several top-level frames' copies go: past the whole selection, then past any
-   * layer in the way, so each copy keeps its place among the others. Null when the selection is
-   * not frames side by side on one page or section, whose copies land on the originals.
-   */
-  function duplicateGroupOffset(nodes: readonly SceneNode[]): number | null {
-    const parentId = nodes[0]?.parentId ?? ctx.state.currentPageId
-    const parent = ctx.graph.getNode(parentId)
-    const topLevel = !parent || parent.type === 'CANVAS' || parent.type === 'SECTION'
-    if (
-      !topLevel ||
-      nodes.length < 2 ||
-      nodes.some((node) => node.type !== 'FRAME' || (node.parentId ?? parentId) !== parentId)
-    )
-      return null
-    const boxes = nodes.map((node) => getAxisAlignedBoundsInParent([node], parentId, ctx.graph))
-    const union = getAxisAlignedBoundsInParent([...nodes], parentId, ctx.graph)
-    const selected = new Set(nodes.map((node) => node.id))
-    const others = ctx.graph
-      .getChildren(parentId)
-      .filter((sibling) => !selected.has(sibling.id))
-      .map((sibling) => getAxisAlignedBoundsInParent([sibling], parentId, ctx.graph))
-    const blockerAt = (offset: number) => {
-      const shifted = boxes.map((box) => ({ ...box, x: box.x + offset }))
-      return others.find((other) => shifted.some((box) => overlaps(box, other)))
-    }
-    let offset = union.width + DUPLICATE_FRAME_GAP
-    for (let blocker = blockerAt(offset); blocker; blocker = blockerAt(offset))
-      offset = blocker.x + blocker.width + DUPLICATE_FRAME_GAP - union.x
-    return offset
+  /** A canvas point as a layer's children see it, through that layer's rotation and flips. */
+  function toChildrenOf(parentId: string, point: Vector): Vector {
+    const toCanvas = getParentWorldMatrix(ctx.graph.getNode(parentId), ctx.graph)
+    const toChildren = Matrix.invert(toCanvas)
+    return toChildren ? Matrix.mapPoint(toChildren, point) : point
   }
 
-  function translate(nodeIds: string[], dx: number, dy: number) {
-    for (const id of nodeIds) {
-      const node = ctx.graph.getNode(id)
-      if (node) ctx.graph.updateNode(id, { x: node.x + dx, y: node.y + dy })
-    }
+  function centerNodesAtCanvasPoint(ids: readonly string[], parentId: string, point: Vector) {
+    centerOn(ids, toChildrenOf(parentId, point))
   }
 
-  /** The visible part of the canvas, or null when the editor has no viewport. */
-  function viewportRect(): Rect | null {
+  /** The part of the canvas on screen, or null when the editor has no viewport. */
+  function visibleArea(): Rect | null {
     const { width, height } = ctx.getViewportSize()
     if (width <= 0 || height <= 0) return null
     const { panX, panY, zoom } = ctx.state
     return { x: -panX / zoom, y: -panY / zoom, width: width / zoom, height: height / zoom }
   }
 
-  /** Centers each axis of the layers that does not fit inside their frame. */
-  function fitInside(nodeIds: string[], parentId: string) {
+  const isPage = (layer: SceneNode | undefined) => !layer || layer.type === 'CANVAS'
+
+  /** Where the children of a layer count from, on the canvas. */
+  const originOf = (id: string | undefined): Vector =>
+    !id || isPage(ctx.graph.getNode(id)) ? { x: 0, y: 0 } : ctx.graph.getAbsolutePosition(id)
+
+  /** Centers layers in the frame they are in, along each axis where they do not fit in it. */
+  function fitInside(ids: readonly string[], parentId: string) {
+    const frame = ctx.graph.getNode(parentId)
+    if (!frame || isPage(frame) || layersOf(ids).length === 0) return
+    const box = boxOf(ids)
+    moveBy(ids, {
+      x: shiftToFit(box.x, box.width, frame.width),
+      y: shiftToFit(box.y, box.height, frame.height)
+    })
+  }
+
+  /**
+   * How far right of the originals Figma puts their duplicates. Frames on one page or section go
+   * past the last of them, then past every layer in the way, keeping their places among
+   * themselves; anything else lands on its original.
+   */
+  function duplicateOffset(originals: readonly SceneNode[]): number {
+    const first = originals.at(0)
+    const parentId = first?.parentId ?? ctx.state.currentPageId
     const parent = ctx.graph.getNode(parentId)
-    const items = nodeIds.map((id) => ctx.graph.getNode(id)).filter(isNotNil)
-    if (!parent || parent.type === 'CANVAS' || items.length === 0) return
-    const box = computeBounds(items)
-    const fitsX = box.x >= 0 && box.x + box.width <= parent.width
-    const fitsY = box.y >= 0 && box.y + box.height <= parent.height
-    translate(
-      nodeIds,
-      fitsX ? 0 : (parent.width - box.width) / 2 - box.x,
-      fitsY ? 0 : (parent.height - box.height) / 2 - box.y
+    const besideEachOther = originals.every(
+      (layer) => layer.type === 'FRAME' && (layer.parentId ?? parentId) === parentId
     )
+    if (!first || !besideEachOther || !(isPage(parent) || parent?.type === 'SECTION')) return 0
+
+    const box = (...layers: SceneNode[]) =>
+      getAxisAlignedBoundsInParent(layers, parentId, ctx.graph)
+    const copied = new Set(originals.map(({ id }) => id))
+    const obstacles = ctx.graph
+      .getChildren(parentId)
+      .flatMap((layer) => (copied.has(layer.id) ? [] : box(layer)))
+    const copies = originals.map((layer) => box(layer))
+    const whole = box(...originals)
+    const obstacleAt = (offset: number) => {
+      const moved = copies.map((copy) => movedBy(copy, { x: offset, y: 0 }))
+      return obstacles.find((obstacle) => moved.some((copy) => overlap(copy, obstacle)))
+    }
+
+    let offset = whole.width + DUPLICATE_FRAME_GAP
+    let obstacle = obstacleAt(offset)
+    while (obstacle) {
+      offset = rightOf(obstacle) + DUPLICATE_FRAME_GAP - whole.x
+      obstacle = obstacleAt(offset)
+    }
+    return offset
   }
 
   /** Turns and flips pasted layers back to how they were drawn when copied, as Figma keeps them. */
-  function keepCanvasTransforms(nodeIds: readonly string[], transforms: readonly Mat3[]) {
-    for (const [index, world] of transforms.entries()) {
-      const id = nodeIds.at(index)
-      const node = id ? ctx.graph.getNode(id) : undefined
-      if (!id || !node) continue
-      const parent = node.parentId ? ctx.graph.getNode(node.parentId) : undefined
-      const local = localTransformFromWorld(node, world, getParentWorldMatrix(parent, ctx.graph))
+  function keepCanvasTransforms(ids: readonly string[], drawn: readonly Mat3[]) {
+    ids.forEach((id, index) => {
+      const layer = ctx.graph.getNode(id)
+      const world = drawn.at(index)
+      if (!layer || !world) return
+      const parent = layer.parentId ? ctx.graph.getNode(layer.parentId) : undefined
+      const local = localTransformFromWorld(layer, world, getParentWorldMatrix(parent, ctx.graph))
       if (local) ctx.graph.updateNode(id, local)
-    }
+    })
   }
 
   /**
-   * Places layers pasted from another app, whose copied position means nothing here: at the
-   * cursor for Paste here, otherwise in the middle of the view and inside the frame they go into.
+   * Positions layers that come from another app and have no place here yet: under the cursor for
+   * Paste here, else in the middle of the screen, kept within their frame.
    */
-  function placeForeignPaste(nodeIds: string[], parentId: string, cursor?: Vector) {
-    if (cursor) {
-      centerNodesAtCanvasPoint(nodeIds, parentId, cursor)
-      return
-    }
-    const view = viewportRect()
-    if (view)
-      centerNodesAtCanvasPoint(nodeIds, parentId, {
-        x: view.x + view.width / 2,
-        y: view.y + view.height / 2
-      })
-    fitInside(nodeIds, parentId)
-  }
-
-  /** Centers layers of `parentId` over another layer, wherever that layer sits. */
-  function centerOver(nodeIds: string[], parentId: string, overId: string) {
-    const over = ctx.graph.getNode(overId)
-    if (!over) return
-    centerNodesAtCanvasPoint(
-      nodeIds,
-      parentId,
-      Matrix.mapPoint(getWorldMatrix(over, ctx.graph), { x: over.width / 2, y: over.height / 2 })
-    )
+  function placeForeignPaste(ids: readonly string[], parentId: string, cursor?: Vector) {
+    const view = visibleArea()
+    const point = cursor ?? (view && centerOf(view))
+    if (point) centerNodesAtCanvasPoint(ids, parentId, point)
+    if (!cursor) fitInside(ids, parentId)
   }
 
   /**
-   * Places pasted layers as Figma does. Layers copied out of a frame keep their offset inside the
-   * frame they are pasted into; top-level layers keep their place on the canvas. An axis that
-   * does not fit inside the destination frame is centered in it, and layers that would land out
-   * of view are centered in the view. A paste that could not go into the selected layer
-   * (`requestedId`), such as an instance into its own main component, lands over that layer.
+   * Positions pasted layers by where they were copied. From inside a frame, they take the same
+   * offset in the new one; from the page, the same point of the canvas. Two corrections follow: an
+   * axis too long for the frame is centered there, and layers left off screen are brought to the
+   * middle of it. When the layer selected for the paste (`requestedId`) refused them, they go on
+   * top of it.
    */
   function placePasted(
-    nodeIds: string[],
+    ids: readonly string[],
     sourceParentId: string | undefined,
     targetId: string,
     requestedId = targetId
   ) {
     if (requestedId !== targetId) {
-      centerOver(nodeIds, targetId, requestedId)
+      const over = ctx.graph.getNode(requestedId)
+      if (!over) return
+      const middle = { x: over.width / 2, y: over.height / 2 }
+      const point = Matrix.mapPoint(getWorldMatrix(over, ctx.graph), middle)
+      centerNodesAtCanvasPoint(ids, targetId, point)
       return
     }
-    const items = nodeIds.map((id) => ctx.graph.getNode(id)).filter(isNotNil)
-    if (items.length === 0) return
-    const target = ctx.graph.getNode(targetId)
+
     const source = sourceParentId ? ctx.graph.getNode(sourceParentId) : undefined
-    const toCanvas = (node: SceneNode | undefined) =>
-      node && node.type !== 'CANVAS' ? ctx.graph.getAbsolutePosition(node.id) : { x: 0, y: 0 }
-
-    // Copied coordinates are relative to the source frame, or absolute for top-level layers.
-    const relative = source !== undefined && source.type !== 'CANVAS'
-    if (!relative || target?.type === 'CANVAS') {
-      const from = relative ? toCanvas(source) : { x: 0, y: 0 }
-      const to = toCanvas(target)
-      translate(nodeIds, from.x - to.x, from.y - to.y)
+    const origin = originOf(targetId)
+    // Copied positions count from the source frame, or from the canvas for top-level layers.
+    if (isPage(source) || ctx.graph.getNode(targetId)?.type === 'CANVAS') {
+      const from = originOf(sourceParentId)
+      moveBy(ids, { x: from.x - origin.x, y: from.y - origin.y })
     }
+    fitInside(ids, targetId)
 
-    fitInside(nodeIds, targetId)
-
-    const view = viewportRect()
-    if (!view) return
-    const origin = toCanvas(target)
-    const box = computeBounds(items)
-    if (!overlaps({ ...box, x: box.x + origin.x, y: box.y + origin.y }, view)) {
-      centerNodesAt(
-        nodeIds,
-        view.x + view.width / 2 - origin.x,
-        view.y + view.height / 2 - origin.y
-      )
-    }
+    const view = visibleArea()
+    if (!view || overlap(movedBy(boxOf(ids), origin), view)) return
+    const middle = centerOf(view)
+    centerOn(ids, { x: middle.x - origin.x, y: middle.y - origin.y })
   }
 
   /**
    * Places layers pasted back into the frame they were copied out of, where they were in it, as
    * Figma does. Out of view, they go onto the page in the middle of the view instead.
    */
-  function placeReturned(nodeIds: string[], parentId: string) {
-    const view = viewportRect()
-    const items = nodeIds.map((id) => ctx.graph.getNode(id)).filter(isNotNil)
-    if (!view || items.length === 0) return
-    const origin = ctx.graph.getAbsolutePosition(parentId)
-    const box = computeBounds(items)
-    if (overlaps({ ...box, x: box.x + origin.x, y: box.y + origin.y }, view)) return
+  function placeReturned(ids: readonly string[], parentId: string) {
+    const view = visibleArea()
+    if (!view || overlap(movedBy(boxOf(ids), originOf(parentId)), view)) return
     const pageId = ctx.state.currentPageId
-    for (const id of nodeIds) ctx.graph.reparentNode(id, pageId)
-    centerNodesAtCanvasPoint(nodeIds, pageId, {
-      x: view.x + view.width / 2,
-      y: view.y + view.height / 2
-    })
-  }
-
-  /** Centers layers of `parentId` on a canvas point, through the parent's rotation and flips. */
-  function centerNodesAtCanvasPoint(nodeIds: string[], parentId: string, point: Vector) {
-    const toParent = Matrix.invert(getParentWorldMatrix(ctx.graph.getNode(parentId), ctx.graph))
-    const local = toParent ? Matrix.mapPoint(toParent, point) : point
-    centerNodesAt(nodeIds, local.x, local.y)
+    for (const id of ids) ctx.graph.reparentNode(id, pageId)
+    centerNodesAtCanvasPoint(ids, pageId, centerOf(view))
   }
 
   return {
-    centerNodesAt,
     centerNodesAtCanvasPoint,
-    duplicatePosition,
-    duplicateGroupOffset,
+    duplicateOffset,
     keepCanvasTransforms,
     placeForeignPaste,
     placePasted,

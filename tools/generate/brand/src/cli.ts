@@ -2,18 +2,32 @@ import { parseArgs } from 'node:util'
 
 import * as v from 'valibot'
 
-import { checkBrandAssets } from './check.ts'
-import { repositoryRoot, targets } from './config.ts'
-import { ensureBrandAssets } from './generate.ts'
+import { TARGET_NAMES } from './config.ts'
+import { checkBrandAssets, ensureBrandAssets } from './generate.ts'
 
-const { values, positionals } = parseArgs({
-  args: process.argv.slice(2),
+const { positionals, values } = parseArgs({
   allowPositionals: true,
-  options: { target: { type: 'string', multiple: true }, force: { type: 'boolean' } }
+  options: { force: { type: 'boolean' }, target: { type: 'string', multiple: true } }
 })
-const command = v.parse(v.picklist(['generate', 'check']), positionals[0] ?? 'generate')
-if (positionals.length > 1)
-  throw new Error('Usage: brand [generate|check] [--target web|docs|desktop] [--force]')
-const selected = v.parse(v.array(v.picklist(targets)), values.target ?? [...targets])
-if (command === 'check') await checkBrandAssets(repositoryRoot, selected)
-else await ensureBrandAssets(selected, { force: values.force })
+const CommandLine = v.object({
+  command: v.optional(
+    v.strictTuple([
+      v.picklist(
+        ['check', 'generate'],
+        'Usage: brand [generate|check] [--target web|docs] [--force]'
+      )
+    ]),
+    ['generate']
+  ),
+  targets: v.optional(v.array(v.picklist(TARGET_NAMES)), [...TARGET_NAMES])
+})
+const {
+  command: [command],
+  targets
+} = v.parse(CommandLine, {
+  command: positionals.length > 0 ? positionals : undefined,
+  targets: values.target
+})
+await (command === 'check'
+  ? checkBrandAssets(targets)
+  : ensureBrandAssets(targets, { force: values.force }))

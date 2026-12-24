@@ -1,51 +1,61 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, userEvent, within } from 'storybook/test'
 
-import PropertyPrimitivesStates from './examples/States.vue'
+import States from './examples/States.vue'
 
-const meta = {
+const meta: Meta = {
   title: 'Vue SDK/Primitives/Property Primitives',
-  component: PropertyPrimitivesStates,
+  component: States,
   tags: ['autodocs'],
   parameters: {
     docs: {
       description: {
         component:
-          'Headless PropertySection, SegmentedControl, and typed PropertyList composition states.'
+          'What a property panel is made of, without styles: sections, segmented controls, and typed lists of fills, strokes or effects.'
       }
     }
   }
-} satisfies Meta<typeof PropertyPrimitivesStates>
-
+}
 export default meta
-type Story = StoryObj<typeof meta>
 
-export const StateMatrix: Story = {
-  play: async ({ canvasElement }) => {
+export const StateMatrix: StoryObj = {
+  async play({ canvasElement, step }) {
     const canvas = within(canvasElement)
+    const button = (name: string) => canvas.getByRole('button', { name })
 
-    // Section titles are static, as in Figma: clicking one keeps the section open.
-    await userEvent.click(canvas.getByText('Layer', { exact: true }))
-    await expect(canvas.getByText('Section content')).toBeVisible()
+    await step('a section stays open when its title is clicked, as in Figma', async () => {
+      await userEvent.click(canvas.getByText('Shape', { exact: true }))
+      await expect(button('Wide')).toBeVisible()
+    })
 
-    await userEvent.click(canvas.getByRole('button', { name: 'Add first effect' }))
-    await expect(canvas.getByText('Drop shadow')).toBeVisible()
+    await step('one segment is on, by pointer or keyboard', async () => {
+      await userEvent.click(button('Wide'))
+      await expect(button('Wide')).toHaveAttribute('data-state', 'on')
+      await userEvent.keyboard('{ArrowRight}{Enter}')
+      await expect(button('Tall')).toHaveAttribute('data-state', 'on')
+      await expect(button('Wide')).toHaveAttribute('data-state', 'off')
+    })
 
-    const center = canvas.getByRole('button', { name: 'center' })
-    await userEvent.click(center)
-    await expect(center).toHaveAttribute('data-state', 'on')
-    await userEvent.keyboard('{ArrowRight}{Enter}')
-    await expect(canvas.getByRole('button', { name: 'right' })).toHaveAttribute('data-state', 'on')
+    await step('segments can also be plain actions', async () => {
+      await userEvent.click(button('Turn right'))
+      await expect(canvas.getByText('Turned 90°')).toBeVisible()
+    })
 
-    await userEvent.click(canvas.getByRole('button', { name: 'rotate-90' }))
-    await expect(canvas.getByText('Action: rotate-90')).toBeVisible()
+    await step('a list hides, shows, adds and removes items', async () => {
+      const paint = canvas.getByText('Paint 2').closest('[data-slot="item"]')
+      await userEvent.click(canvas.getAllByRole('button', { name: 'Hide' })[0])
+      await expect(paint).toHaveAttribute('data-hidden')
+      await userEvent.click(button('Show'))
+      await expect(paint).not.toHaveAttribute('data-hidden')
+      await userEvent.click(button('Paint over'))
+      await expect(canvas.getByText('Paint 3')).toBeVisible()
+      await userEvent.click(canvas.getAllByRole('button', { name: 'Delete' })[0])
+      await expect(canvas.queryByText('Paint 3')).toBeNull()
+    })
 
-    const hiddenItem = canvas.getByText('Fill 2').closest('[data-slot="item"]')
-    await expect(hiddenItem).toHaveAttribute('data-hidden')
-    await userEvent.click(canvas.getByRole('button', { name: 'Show' }))
-    await expect(hiddenItem).not.toHaveAttribute('data-hidden')
-
-    await userEvent.click(canvas.getByRole('button', { name: 'Add fill' }))
-    await expect(canvas.getByText('Fill 3')).toBeVisible()
+    await step('an empty section offers its first item', async () => {
+      await userEvent.click(button('Cast a shadow'))
+      await expect(canvas.getByText('Soft')).toBeVisible()
+    })
   }
 }

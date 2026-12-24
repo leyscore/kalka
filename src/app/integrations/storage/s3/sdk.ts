@@ -1,52 +1,40 @@
 import { S3Client } from '@aws-sdk/client-s3'
 import { FetchHttpHandler } from '@smithy/fetch-http-handler'
 
-import { inferS3Region } from '@/app/integrations/storage/s3/region'
-import type { S3CompatibleConfig } from '@/app/integrations/storage/s3/types'
+import type { S3Address } from './bucket'
+import type { storageFetch } from './fetch'
+import { endpointURL, regionOfEndpoint } from './region'
 
 export {
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
+  paginateListObjectsV2,
   PutObjectCommand,
-  S3ServiceException,
-  paginateListObjectsV2
+  S3ServiceException
 } from '@aws-sdk/client-s3'
 
-function resolveS3Region(config: S3CompatibleConfig): string {
-  const explicit = config.region?.trim()
-  if (explicit) return explicit
-  return inferS3Region(config.endpoint)
-}
-
-function normalizeEndpoint(endpoint: string): string {
-  const trimmed = endpoint.trim().replace(/\/+$/, '')
-  if (!trimmed) throw new Error('S3 endpoint is required')
-  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) return trimmed
-  return `https://${trimmed}`
-}
-
-export function createS3Client(config: S3CompatibleConfig, customFetch: typeof fetch): S3Client {
+/** A client for any service that speaks S3, not only Amazon's. */
+export function createS3Client(address: S3Address, send: typeof storageFetch): S3Client {
+  const { endpoint, region, keys } = address
   return new S3Client({
-    endpoint: normalizeEndpoint(config.endpoint),
-    region: resolveS3Region(config),
-    credentials: {
-      accessKeyId: config.accessKeyId,
-      secretAccessKey: config.secretAccessKey
-    },
-    // Path-style {endpoint}/{bucket}/{key} works with B2, MinIO, R2, rclone, and AWS.
+    credentials: keys,
+    endpoint: endpointURL(endpoint),
+    region: region?.trim() || regionOfEndpoint(endpoint),
+    // Every service answers at endpoint/bucket/key; few answer at bucket.endpoint/key.
     forcePathStyle: true,
-    // Default CRC32 checksums are rejected by several S3-compatible providers.
+    // Several services refuse the checksums the SDK otherwise adds to each request.
     requestChecksumCalculation: 'WHEN_REQUIRED',
     responseChecksumValidation: 'WHEN_REQUIRED',
-    // storageFetch already bounds every attempt; retries would multiply its timeout.
+    // A request is given up on its own; trying again would only make people wait for as long.
     maxAttempts: 1,
     requestHandler: new FetchHttpHandler({
-      customFetch,
-      // Never send cookies; avoids credentialed CORS mode.
+      // Bun's `fetch` type has properties a plain function lacks.
+      customFetch: Object.assign(send.bind(null), fetch),
+      // A bucket that allows any site cannot be sent cookies.
       credentials: 'omit',
-      // Objects change under the same URL, and a ranged read answered with 200 would
-      // otherwise be cached as the whole object and returned for the next full read.
+      // A document is saved under one address for good, and the browser would keep a range
+      // answered with 200 as the whole of it.
       cache: 'no-store'
     })
   })

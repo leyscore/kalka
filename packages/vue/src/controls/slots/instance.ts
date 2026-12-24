@@ -7,144 +7,119 @@ import {
 } from '@kalka/scene-graph'
 import type { ComponentPropertyDefinition, SceneGraph, SceneNode } from '@kalka/scene-graph'
 
+import { byPreference } from '#vue/controls/component-props/model'
 import { useEditor } from '#vue/editor/context'
 import { useSceneComputed } from '#vue/internal/scene-computed/use'
+import { singleSelection } from '#vue/internal/single-selection'
 
-/** One configured limit of a slot and whether the instance's content meets it. */
-export type SlotLimit =
-  | { kind: 'minimum'; count: number; met: boolean }
-  | { kind: 'maximum'; count: number; met: boolean }
-  | { kind: 'preferred'; met: boolean; offending: number }
+/** A limit the slot sets on its content, and whether the content keeps to it. */
+export type SlotLimit = { met: boolean } & (
+  | { kind: 'minimum' | 'maximum'; count: number }
+  /** Only preferred components; `offending` counts the layers that are something else. */
+  | { kind: 'preferred'; offending: number }
+)
 
-/** A component the Add instances list can insert into a slot. */
+/** A component that a slot can hold. */
 export interface SlotInstanceOption {
   id: string
   name: string
-  preferred: boolean
-  /** The page or library the component comes from. */
+  /** The name of the page it is on, which for a library is the library's page. */
   source: string
+  preferred: boolean
 }
 
+/** A slot of the selected instance. */
 export interface SlotPropertyControl {
   id: string
   name: string
-  /** The instance's frame that holds this slot's content. */
+  /** The frame, inside the instance, that holds the slot's content. */
   frameId: string
-  /** Whether the instance owns the content instead of following its component. */
-  modified: boolean
   itemCount: number
-  limits: SlotLimit[]
+  /** Whether the content is the instance's own rather than its component's. */
+  modified: boolean
   preferredOnly: boolean
-  /** Content layers that break the preferred-only limit. */
+  limits: SlotLimit[]
+  /**
+   * Children that are not instances of a preferred component, when the slot accepts nothing else.
+   */
   offendingIds: string[]
 }
 
-/** A slot's limits, measured against the content the instance shows. */
+/** Measures a slot's content against each of the limits its component sets. */
 export function slotLimits(
   graph: SceneGraph,
   definition: ComponentPropertyDefinition,
   content: readonly SceneNode[]
 ): { limits: SlotLimit[]; offendingIds: string[] } {
-  const settings = definition.slotSettings
+  const { minChildren, maxChildren, allowPreferredValuesOnly } = definition.slotSettings ?? {}
+  // Empty unless the slot takes preferred components only.
+  const offendingIds = nonPreferredLayers(graph, definition, content).map(({ id }) => id)
+  const offending = offendingIds.length
   const limits: SlotLimit[] = []
-  let offendingIds: string[] = []
-  if (!settings) return { limits, offendingIds }
-  if (settings.minChildren !== undefined)
-    limits.push({
-      kind: 'minimum',
-      count: settings.minChildren,
-      met: content.length >= settings.minChildren
-    })
-  if (settings.maxChildren !== undefined)
-    limits.push({
-      kind: 'maximum',
-      count: settings.maxChildren,
-      met: content.length <= settings.maxChildren
-    })
-  if (settings.allowPreferredValuesOnly) {
-    offendingIds = nonPreferredLayers(graph, definition, content).map((node) => node.id)
-    limits.push({
-      kind: 'preferred',
-      met: offendingIds.length === 0,
-      offending: offendingIds.length
-    })
-  }
+  if (minChildren !== undefined)
+    limits.push({ kind: 'minimum', count: minChildren, met: content.length >= minChildren })
+  if (maxChildren !== undefined)
+    limits.push({ kind: 'maximum', count: maxChildren, met: content.length <= maxChildren })
+  if (allowPreferredValuesOnly) limits.push({ kind: 'preferred', offending, met: offending === 0 })
   return { limits, offendingIds }
 }
 
-function pageName(graph: SceneGraph, node: SceneNode): string {
-  let current: SceneNode | undefined = node
-  while (current && current.type !== 'CANVAS')
-    current = current.parentId ? graph.getNode(current.parentId) : undefined
-  return current?.name ?? ''
-}
-
-/** Components a slot can take, its preferred ones first. */
+/** Every component of the document as a choice for a slot, those it prefers first. */
 export function slotInstanceOptions(
   graph: SceneGraph,
-  definition: ComponentPropertyDefinition
+  { preferredValues }: ComponentPropertyDefinition
 ): SlotInstanceOption[] {
-  return [...graph.getAllNodes()]
-    .filter((node) => node.type === 'COMPONENT')
-    .map((node) => ({
-      id: node.id,
-      name: node.name,
-      preferred: isPreferredComponent(node, definition.preferredValues),
-      source: pageName(graph, node)
-    }))
-    .sort(
-      (left, right) =>
-        Number(right.preferred) - Number(left.preferred) || left.name.localeCompare(right.name)
-    )
+  const options = graph.nodesOfType('COMPONENT').map((component) => ({
+    id: component.id,
+    name: component.name,
+    source: graph.closest(component.id, ({ type }) => type === 'CANVAS')?.name ?? '',
+    preferred: isPreferredComponent(component, preferredValues)
+  }))
+  return options.sort(byPreference(({ name }) => name))
 }
 
-/** Slot properties of the single selected instance, and the actions on their content. */
+/** The slots of the selected instance, what they hold, and the edits of their content. */
 export function useSlotProperties() {
   const editor = useEditor()
   const instance = useSceneComputed(() => {
-    const nodes = editor.getSelectedNodes()
-    return nodes.length === 1 && nodes[0].type === 'INSTANCE' ? nodes[0] : undefined
+    const layer = singleSelection(editor)
+    return layer?.type === 'INSTANCE' ? layer : null
   })
-  const definitions = useSceneComputed(() =>
-    instance.value
-      ? editor
-          .getInstanceComponentPropertyDefinitions(instance.value.id)
-          .filter((definition) => definition.type === 'SLOT')
-      : []
-  )
-  const slots = useSceneComputed<SlotPropertyControl[]>(() => {
-    const owner = instance.value
-    if (!owner) return []
-    const frames = instanceSlotFrames(editor.graph, owner)
+  const definitions = useSceneComputed(() => {
+    if (!instance.value) return []
+    const properties = editor.getInstanceComponentPropertyDefinitions(instance.value.id)
+    return properties.filter(({ type }) => type === 'SLOT')
+  })
+
+  const slots = useSceneComputed((): SlotPropertyControl[] => {
+    const { graph } = editor
+    const frames = instance.value ? instanceSlotFrames(graph, instance.value) : []
     return definitions.value.flatMap((definition) => {
-      const frame = frames.find((candidate) => slotPropertyId(candidate) === definition.id)
+      const { id, name, slotSettings } = definition
+      const frame = frames.find((candidate) => slotPropertyId(candidate) === id)
       if (!frame) return []
-      const content = editor.graph.getChildren(frame.id)
-      const { limits, offendingIds } = slotLimits(editor.graph, definition, content)
-      return [
-        {
-          id: definition.id,
-          name: definition.name,
-          frameId: frame.id,
-          modified: ownsSlotContent(editor.graph, frame, definition.id),
-          itemCount: content.length,
-          limits,
-          preferredOnly: definition.slotSettings?.allowPreferredValuesOnly ?? false,
-          offendingIds
-        }
-      ]
+      const content = graph.getChildren(frame.id)
+      return {
+        id,
+        name,
+        frameId: frame.id,
+        itemCount: content.length,
+        modified: ownsSlotContent(graph, frame, id),
+        preferredOnly: slotSettings?.allowPreferredValuesOnly ?? false,
+        ...slotLimits(graph, definition, content)
+      }
     })
   })
 
-  function options(propertyId: string): SlotInstanceOption[] {
-    const definition = definitions.value.find((item) => item.id === propertyId)
-    return definition ? slotInstanceOptions(editor.graph, definition) : []
-  }
-
   return {
     slots,
-    options,
+    /** The components that can go into a slot. */
+    options: (propertyId: string): SlotInstanceOption[] => {
+      const definition = definitions.value.find(({ id }) => id === propertyId)
+      return definition ? slotInstanceOptions(editor.graph, definition) : []
+    },
     add: (frameId: string, componentId: string) => editor.addInstanceToSlot(frameId, componentId),
+    /** Gives the slot its component's content back. */
     reset: (frameId: string) => editor.resetSlot(frameId),
     clear: (frameId: string) => editor.clearSlot(frameId),
     selectLayers: (ids: string[]) => editor.select(ids)

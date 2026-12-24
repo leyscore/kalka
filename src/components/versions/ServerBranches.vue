@@ -116,7 +116,7 @@ function merge(force: boolean) {
 
 <template>
   <section class="flex flex-col gap-2 px-4 py-3" data-test-id="server-branches">
-    <h3 class="text-[11px] font-semibold text-muted">{{ panels.versionsBranches }}</h3>
+    <h3 class="text-xs font-semibold text-surface">{{ panels.versionsBranches }}</h3>
     <template v-if="document?.branchOf">
       <p class="flex items-center gap-1.5 text-xs text-surface">
         <icon-hugeicons-git-branch class="size-3.5 shrink-0 text-muted" aria-hidden="true" />
@@ -145,7 +145,7 @@ function merge(force: boolean) {
       </AppButton>
     </template>
     <template v-else-if="document">
-      <p class="text-[11px] leading-relaxed text-muted">{{ panels.versionsServerBranchesHint }}</p>
+      <p class="text-2xs leading-relaxed text-muted">{{ panels.versionsServerBranchesHint }}</p>
       <ul v-if="branches.length" class="flex flex-col">
         <li
           v-for="branch in branches"

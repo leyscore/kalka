@@ -42,7 +42,7 @@ export function readClassRules(text: string | undefined): ClassRule[] {
 }
 
 function usedKind(graph: SceneGraph, name: string): CSSClassKind {
-  const user = [...graph.getAllNodes()].find((node) => node.htmlClasses.includes(name))
+  const user = graph.nodesSetting('htmlClasses').find((node) => node.htmlClasses.includes(name))
   return user ? cssClassKind(user) : 'box'
 }
 
@@ -62,5 +62,5 @@ export function reconcileClasses(graph: SceneGraph, rules: readonly ClassRule[])
     if (known && isEqual(cssClassDeclarations(known), rule.declarations)) classes.push(known)
     else classes.push(cssClassFromRule(rule, known?.kind ?? usedKind(graph, rule.name)))
   }
-  root.cssClasses = classes
+  graph.setNodeFieldsRaw(root.id, { cssClasses: classes })
 }

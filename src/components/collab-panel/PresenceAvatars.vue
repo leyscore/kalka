@@ -1,183 +1,66 @@
 <script setup lang="ts">
-import {
-  HoverCardContent,
-  HoverCardPortal,
-  HoverCardRoot,
-  HoverCardTrigger,
-  PopoverContent,
-  PopoverPortal,
-  PopoverRoot,
-  PopoverTrigger
-} from 'reka-ui'
-
 import { useI18n } from '@kalka/vue'
 
-import type { FollowTarget } from '@/app/presence/types'
 import AvatarStack from '@/components/presence/AvatarStack.vue'
-import PersonAvatar from '@/components/presence/PersonAvatar.vue'
-import PresenceList from '@/components/presence/PresenceList.vue'
-import { isFollowing, type PresencePersonRow } from '@/components/presence/rows'
-import AppButton from '@/components/ui/button/AppButton.vue'
-import { presenceAvatars } from '@/theme/collaboration/presence-avatars'
+import type { PresencePersonRow } from '@/components/presence/rows'
+import { slotClasses } from '@/components/ui/styles'
+import { peopleControls, peopleStack } from '@/theme/collaboration/people'
 
-/** How many collaborators the stack shows besides you before "+N". */
-const MAX_PEERS = 3
+import PeerAvatar from './PeerAvatar.vue'
+import PeopleMenu from './PeopleMenu.vue'
+import SelfMenu from './SelfMenu.vue'
 
+/** You, up to three collaborators, and a menu of everyone, as the controls of the top bar. */
 const {
   rows,
-  following,
   connected = false,
   inRoom = false
 } = defineProps<{
-  /** Ourselves first, then everyone else in the room. */
+  /** The first row is the person themself. */
   rows: PresencePersonRow[]
-  following: FollowTarget | null
-  /** Whether someone else in the room answered, so the room is live. */
+  /** Someone else is in the room, which marks you as live. */
   connected?: boolean
-  /** Whether we are in a room at all, so we can leave it. */
+  /** There is a room to leave. */
   inRoom?: boolean
 }>()
+const emit = defineEmits<{ leave: [] }>()
 
-const emit = defineEmits<{
-  follow: [target: FollowTarget | null]
-  rename: [agentId: string, name: string]
-  leave: []
-}>()
+/** You and three others. */
+const SHOWN = 4
 
-const { common, collaboration: messages } = useI18n()
-const ui = presenceAvatars()
-
-function personTarget(clientId: number): FollowTarget {
-  return { kind: 'person', clientId }
-}
-
-function toggleFollow(clientId: number) {
-  const target = personTarget(clientId)
-  emit('follow', isFollowing(following, target) ? null : target)
-}
+const { collaboration: messages } = useI18n()
+const controls = slotClasses(peopleControls())
+const stack = slotClasses(peopleStack({ interactive: true }))
 </script>
 
 <template>
-  <AvatarStack data-test-id="collab-avatars" :people="rows" :max="MAX_PEERS + 1">
+  <AvatarStack :people="rows" :max="SHOWN" data-test-id="collab-avatars">
     <template #person="{ person }">
-      <PopoverRoot v-if="person.clientId === undefined">
-        <PopoverTrigger as-child>
-          <button
-            type="button"
-            data-test-id="collab-local-avatar"
-            :aria-label="`${person.name || common.you} (${common.youSuffix})`"
-            :class="ui.trigger()"
-          >
-            <PersonAvatar
-              :name="person.name || common.you"
-              :picture="person.picture"
-              :color="person.color"
-              :agent-count="person.agents.length"
-              interactive
-            />
-            <span
-              v-if="connected"
-              data-test-id="collab-live"
-              role="img"
-              :aria-label="messages.connected"
-              :class="ui.live()"
-            />
-          </button>
-        </PopoverTrigger>
-        <PopoverPortal>
-          <PopoverContent
-            data-test-id="collab-self-menu"
-            :class="ui.card()"
-            :side-offset="8"
-            align="end"
-          >
-            <PresenceList
-              :rows="[person]"
-              :following="following"
-              @follow="emit('follow', $event)"
-              @rename="(id, name) => emit('rename', id, name)"
-            />
-            <AppButton
-              v-if="inRoom"
-              variant="outline"
-              :class="ui.leave()"
-              data-test-id="collab-leave-room"
-              @click="emit('leave')"
-            >
-              {{ messages.leaveRoom }}
-            </AppButton>
-          </PopoverContent>
-        </PopoverPortal>
-      </PopoverRoot>
-
-      <HoverCardRoot v-else :open-delay="250" :close-delay="150">
-        <HoverCardTrigger as-child>
-          <button
-            type="button"
-            data-test-id="collab-peer-avatar"
-            :data-following="isFollowing(following, personTarget(person.clientId)) || undefined"
-            :aria-label="
-              isFollowing(following, personTarget(person.clientId))
-                ? messages.stopFollowing({ name: person.name })
-                : messages.follow({ name: person.name })
-            "
-            :class="ui.trigger()"
-            @click="toggleFollow(person.clientId)"
-          >
-            <PersonAvatar
-              :name="person.name"
-              :picture="person.picture"
-              :color="person.color"
-              :agent-count="person.agents.length"
-              :following="isFollowing(following, personTarget(person.clientId))"
-              interactive
-            />
-          </button>
-        </HoverCardTrigger>
-        <HoverCardPortal>
-          <HoverCardContent
-            data-test-id="collab-peer-card"
-            :class="ui.card()"
-            :side-offset="8"
-            align="end"
-          >
-            <PresenceList
-              :rows="[person]"
-              :following="following"
-              @follow="emit('follow', $event)"
-            />
-          </HoverCardContent>
-        </HoverCardPortal>
-      </HoverCardRoot>
+      <PeerAvatar
+        v-if="person.clientId !== undefined"
+        :person="person"
+        :client-id="person.clientId"
+      />
+      <SelfMenu v-else :you="person" :live="connected" :in-room="inRoom" @leave="emit('leave')" />
     </template>
 
-    <!-- Everyone, by click or keyboard: hover cards are mouse-only. -->
+    <!-- Cards that open by pointing leave out the keyboard and touch; this menu does not. -->
     <template #overflow="{ hidden }">
-      <PopoverRoot v-if="rows.length > 1">
-        <PopoverTrigger as-child>
+      <PeopleMenu v-if="rows.length > 1" :people="rows">
+        <template #trigger>
           <button
             type="button"
             data-test-id="collab-everyone"
             :aria-label="
               hidden > 0 ? messages.morePeople({ count: String(hidden) }) : messages.inThisRoom
             "
-            :class="ui.overflow()"
+            :class="stack.rest"
           >
             <template v-if="hidden > 0">+{{ hidden }}</template>
-            <icon-hugeicons-chevron-down v-else :class="ui.chevron()" />
+            <icon-hugeicons-chevron-down v-else :class="controls.chevron" />
           </button>
-        </PopoverTrigger>
-        <PopoverPortal>
-          <PopoverContent :class="ui.card()" :side-offset="8" align="end">
-            <PresenceList
-              :rows="rows"
-              :following="following"
-              @follow="emit('follow', $event)"
-              @rename="(id, name) => emit('rename', id, name)"
-            />
-          </PopoverContent>
-        </PopoverPortal>
-      </PopoverRoot>
+        </template>
+      </PeopleMenu>
     </template>
   </AvatarStack>
 </template>

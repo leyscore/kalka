@@ -1,62 +1,66 @@
 <script setup lang="ts">
 import { useTextareaAutosize } from '@vueuse/core'
-import { onMounted, ref, useTemplateRef } from 'vue'
+import { computed, onMounted, ref, useTemplateRef } from 'vue'
 
-import { useI18n } from '@kalka/vue'
+import { useAIMessages } from '@kalka/vue'
 
 import AppButton from '@/components/ui/button/AppButton.vue'
+import { slotClasses } from '@/components/ui/styles'
+import { chatRequestTheme } from '@/theme/chat/turn'
 
+/** Rewords the last request where it stands: Enter sends it again, Escape keeps the old words. */
 const { text } = defineProps<{ text: string }>()
 const emit = defineEmits<{ save: [text: string]; cancel: [] }>()
-const { ai } = useI18n()
 
-const draft = ref(text)
-const textarea = useTemplateRef<HTMLTextAreaElement>('textarea')
-useTextareaAutosize({ element: textarea, input: draft, maxHeight: 200 })
+const t = useAIMessages()
+const classes = slotClasses(chatRequestTheme())
+const words = ref(text)
+const blank = computed(() => words.value.trim() === '')
+const field = useTemplateRef<HTMLTextAreaElement>('field')
+useTextareaAutosize({ element: field, input: words, maxHeight: 200 })
 
 onMounted(() => {
-  textarea.value?.focus()
-  textarea.value?.setSelectionRange(draft.value.length, draft.value.length)
+  const end = words.value.length
+  field.value?.focus()
+  field.value?.setSelectionRange(end, end)
 })
 
-function save(): void {
-  if (draft.value.trim()) emit('save', draft.value)
+function send() {
+  if (!blank.value) emit('save', words.value)
 }
 
-function onKeydown(event: KeyboardEvent): void {
-  if (event.code === 'Escape') {
-    event.preventDefault()
-    emit('cancel')
-  } else if (event.code === 'Enter' && !event.shiftKey && !event.isComposing) {
-    event.preventDefault()
-    save()
-  }
+function onKeydown(event: KeyboardEvent) {
+  const sends = event.code === 'Enter' && !event.shiftKey && !event.isComposing
+  if (!sends && event.code !== 'Escape') return
+  event.preventDefault()
+  if (sends) send()
+  else emit('cancel')
 }
 </script>
 
 <template>
-  <div class="w-72 max-w-full space-y-1.5" data-slot="chat-message-editor">
+  <div data-slot="chat-message-editor" :class="classes.editor">
     <textarea
-      ref="textarea"
-      v-model="draft"
+      ref="field"
+      v-model="words"
+      :class="classes.editorField"
+      :aria-label="t.editMessage"
       rows="2"
-      :aria-label="ai.editMessage"
-      class="block w-full resize-none rounded-xl border border-accent bg-input px-3 py-2 text-xs leading-relaxed text-surface outline-none"
       @keydown="onKeydown"
       @copy.stop
       @cut.stop
       @paste.stop
     />
-    <div class="flex justify-end gap-1">
-      <AppButton size="xs" variant="ghost" @click="emit('cancel')">{{ ai.cancelEdit }}</AppButton>
+    <div :class="classes.editorActions">
+      <AppButton variant="ghost" size="xs" @click="emit('cancel')">{{ t.cancelEdit }}</AppButton>
       <AppButton
-        size="xs"
-        color="primary"
-        :disabled="!draft.trim()"
         data-test-id="chat-resend"
-        @click="save"
+        color="primary"
+        size="xs"
+        :disabled="blank"
+        @click="send"
       >
-        {{ ai.resendMessage }}
+        {{ t.resendMessage }}
       </AppButton>
     </div>
   </div>

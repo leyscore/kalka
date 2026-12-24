@@ -1,246 +1,136 @@
-import { ByteBuffer } from '../schema-runtime/bb'
-import type { Definition, Field, Schema } from '../schema-runtime/schema'
+import { compactKiwiMessage } from '@kalka/engine'
 
+import {
+  ByteBuffer,
+  compileSchema,
+  createSchemaSkipper,
+  encodeBinarySchema,
+  findDefinition,
+  type HeaderFields,
+  type Schema
+} from '../schema-runtime'
+import { guidToString } from './guid'
+import type { FigmaMessage, NodeChange } from './records'
+
+/** A page as a list of pages shows it, known before the file's records are decoded. */
 export interface FigPageManifestEntry {
+  /** The GUID the page has in the file, written `session:local`. */
   sourceId: string
   name: string
+  /** Its place among the pages, as a sortable key. */
   position: string | null
+  /** Holds what Figma hides, such as the styles of deleted layers. */
   internalOnly: boolean
 }
 
-interface PageCandidate extends FigPageManifestEntry {
-  parentId: string | null
-  phase: string | null
-  type: string | null
-}
+const ROOT = 'Message'
+const RECORDS = 'nodeChanges'
+const RECORD = 'NodeChange'
 
-type DefinitionMap = Map<string, Definition>
-interface ScanContext {
-  definitions: DefinitionMap
-  fields: Map<string, Map<number, Field>>
-}
+const PAGE_TYPES = ['DOCUMENT', 'CANVAS']
+const PAGE_FIELDS = ['guid', 'parentIndex', 'phase', 'type', 'name', 'internalOnly']
+const PAGE_HEADERS: HeaderFields = { [RECORD]: PAGE_FIELDS }
 
-function fieldMap(definition: Definition): Map<number, Field> {
-  return new Map(definition.fields.map((field) => [field.value, field]))
-}
-
-function cachedFieldMap(context: ScanContext, definition: Definition): Map<number, Field> {
-  let fields = context.fields.get(definition.name)
-  if (!fields) {
-    fields = fieldMap(definition)
-    context.fields.set(definition.name, fields)
-  }
-  return fields
-}
-
-function skipSingleValue(bb: ByteBuffer, field: Field, context: ScanContext): void {
-  switch (field.type) {
-    case 'bool':
-    case 'byte':
-      bb.readByte()
-      return
-    case 'int':
-      bb.readVarInt()
-      return
-    case 'uint':
-      bb.readVarUint()
-      return
-    case 'float':
-      bb.readVarFloat()
-      return
-    case 'string':
-      bb.skipString()
-      return
-    case 'int64':
-      bb.readVarInt64()
-      return
-    case 'uint64':
-      bb.readVarUint64()
-      return
-  }
-
-  const definition = field.type ? context.definitions.get(field.type) : undefined
-  if (!definition) throw new Error(`Invalid Kiwi field type: ${String(field.type)}`)
-  if (definition.kind === 'ENUM') {
-    bb.readVarUint()
-    return
-  }
-  skipDefinition(bb, definition, context)
-}
-
-function skipFieldValue(bb: ByteBuffer, field: Field, context: ScanContext): void {
-  if (!field.isArray) {
-    skipSingleValue(bb, field, context)
-    return
-  }
-  if (field.type === 'byte') {
-    bb.skipByteArray()
-    return
-  }
-  let length = bb.readVarUint()
-  while (length-- > 0) skipSingleValue(bb, field, context)
-}
-
-function skipDefinition(bb: ByteBuffer, definition: Definition, context: ScanContext): void {
-  if (definition.kind === 'STRUCT') {
-    for (const field of definition.fields) skipFieldValue(bb, field, context)
-    return
-  }
-
-  const fields = cachedFieldMap(context, definition)
-  for (;;) {
-    const fieldId = bb.readVarUint()
-    if (fieldId === 0) return
-    const field = fields.get(fieldId)
-    if (!field) throw new Error(`Invalid field ${fieldId} in Kiwi ${definition.name}`)
-    skipFieldValue(bb, field, context)
+/** The document and page records, picked out by the engine; undefined where it cannot run. */
+function pageRecordsFromEngine(
+  schema: Schema,
+  schemaBytes: Uint8Array,
+  message: Uint8Array
+): NodeChange[] | undefined {
+  try {
+    const picked = compactKiwiMessage({
+      schema: schemaBytes,
+      message,
+      root: ROOT,
+      records: RECORDS,
+      keep: PAGE_FIELDS,
+      only: { field: 'type', values: PAGE_TYPES }
+    })
+    if (!picked) return undefined
+    const decoded = compileSchema(schema).decodeMessage?.(picked.message)
+    return (decoded as Partial<FigmaMessage> | undefined)?.nodeChanges ?? []
+  } catch {
+    // The scan below says what is wrong with a message the engine cannot read.
+    return undefined
   }
 }
 
-function enumName(bb: ByteBuffer, field: Field, context: ScanContext): string | null {
-  const value = bb.readVarUint()
-  const definition = field.type ? context.definitions.get(field.type) : undefined
-  return definition?.kind === 'ENUM'
-    ? (definition.fields.find((candidate) => candidate.value === value)?.name ?? null)
-    : null
-}
-
-function scanNodeChange(
-  bb: ByteBuffer,
-  definition: Definition,
-  context: ScanContext
-): PageCandidate | null {
-  const fields = cachedFieldMap(context, definition)
-  let sourceSessionId: number | null = null
-  let sourceLocalId: number | null = null
-  let parentSessionId: number | null = null
-  let parentLocalId: number | null = null
-  let positionOffset: number | null = null
-  let phase: string | null = null
-  let type: string | null = null
-  let name: string | null = null
-  let internalOnly = false
-
-  for (;;) {
-    const fieldId = bb.readVarUint()
-    if (fieldId === 0) break
-    const field = fields.get(fieldId)
-    if (!field) throw new Error(`Invalid field ${fieldId} in Kiwi NodeChange`)
-    switch (field.name) {
-      case 'guid':
-        sourceSessionId = bb.readVarUint()
-        sourceLocalId = bb.readVarUint()
-        break
-      case 'parentIndex':
-        parentSessionId = bb.readVarUint()
-        parentLocalId = bb.readVarUint()
-        positionOffset = bb.offset
-        bb.skipString()
-        break
-      case 'phase':
-        phase = enumName(bb, field, context)
-        break
-      case 'type':
-        type = enumName(bb, field, context)
-        break
-      case 'name':
-        if (type === 'DOCUMENT' || type === 'CANVAS') name = bb.readString()
-        else bb.skipString()
-        break
-      case 'internalOnly':
-        internalOnly = !!bb.readByte()
-        break
-      default:
-        skipFieldValue(bb, field, context)
-    }
+/** The document and page records, found by passing over every other one without building it. */
+function scanPageRecords(schema: Schema, message: Uint8Array): NodeChange[] {
+  const skipper = createSchemaSkipper(schema)
+  const codec = compileSchema(schema, PAGE_HEADERS)
+  const source = new ByteBuffer(message)
+  const nextField = (type: string) => {
+    const id = source.readVarUint()
+    if (id === 0) return undefined
+    const field = skipper.fieldsById(type).get(id)
+    if (!field) throw new Error(`Invalid field ${id} in Kiwi ${type}`)
+    return field
   }
 
-  if (
-    (type !== 'DOCUMENT' && type !== 'CANVAS') ||
-    sourceSessionId === null ||
-    sourceLocalId === null
-  ) {
-    return null
-  }
-  let position: string | null = null
-  if (positionOffset !== null) {
-    const endOffset = bb.offset
-    bb.offset = positionOffset
-    position = bb.readString()
-    bb.offset = endOffset
-  }
-  const parentId =
-    parentSessionId === null || parentLocalId === null
-      ? null
-      : `${parentSessionId}:${parentLocalId}`
-  return {
-    sourceId: `${sourceSessionId}:${sourceLocalId}`,
-    parentId,
-    position,
-    phase,
-    type,
-    name: name ?? 'Page',
-    internalOnly
-  }
-}
-
-/**
- * Scans decoded Kiwi bytes without materializing NodeChange objects. Kiwi messages are not
- * length-prefixed, so every value is visited, but only document/page fields are allocated.
- */
-export function extractFigPageManifest(schema: Schema, data: Uint8Array): FigPageManifestEntry[] {
-  const definitions: DefinitionMap = new Map(
-    schema.definitions.map((definition) => [definition.name, definition])
+  const pageTypes = new Set(
+    findDefinition(schema, 'NodeType')
+      ?.fields.filter(({ name }) => PAGE_TYPES.includes(name))
+      .map(({ value }) => value)
   )
-  const context: ScanContext = { definitions, fields: new Map() }
-  const message = definitions.get('Message')
-  const nodeChange = definitions.get('NodeChange')
-  if (message?.kind !== 'MESSAGE' || nodeChange?.kind !== 'MESSAGE') {
-    return []
-  }
-
-  const bb = new ByteBuffer(data)
-  const messageFields = cachedFieldMap(context, message)
-  const candidates: PageCandidate[] = []
-  for (;;) {
-    const fieldId = bb.readVarUint()
-    if (fieldId === 0) break
-    const field = messageFields.get(fieldId)
-    if (!field) throw new Error(`Invalid field ${fieldId} in Kiwi Message`)
-    if (field.name !== 'nodeChanges' || !field.isArray) {
-      skipFieldValue(bb, field, context)
+  const pages: NodeChange[] = []
+  for (let field = nextField(ROOT); field; field = nextField(ROOT)) {
+    if (field.name !== RECORDS) {
+      skipper.skipField(field, source)
       continue
     }
-
-    let length = bb.readVarUint()
-    while (length-- > 0) {
-      const candidate = scanNodeChange(bb, nodeChange, context)
-      if (candidate) candidates.push(candidate)
+    for (let left = source.readVarUint(); left > 0; left--) {
+      const start = source.offset
+      let isPage = false
+      for (let part = nextField(RECORD); part; part = nextField(RECORD)) {
+        if (part.name === 'type') isPage = pageTypes.has(source.readVarUint())
+        else skipper.skipField(part, source)
+      }
+      if (!isPage) continue
+      source.offset = start
+      pages.push((codec[`decode${RECORD}`] as (from: ByteBuffer) => NodeChange)(source))
     }
     break
   }
+  return pages
+}
 
-  const documentId = candidates.find(
-    (candidate) => candidate.type === 'DOCUMENT' && candidate.phase !== 'REMOVED'
-  )?.sourceId
-  return candidates
-    .filter(
-      (candidate) =>
-        candidate.type === 'CANVAS' &&
-        candidate.phase !== 'REMOVED' &&
-        (!documentId || candidate.parentId === documentId)
-    )
-    .sort((a, b) => {
-      const aPosition = a.position ?? ''
-      const bPosition = b.position ?? ''
-      if (aPosition < bPosition) return -1
-      if (aPosition > bPosition) return 1
-      return 0
+/**
+ * A file's pages in order, read without decoding its other records. Records have no lengths, so
+ * each one is still passed over, which the engine does several times faster.
+ */
+export function extractFigPageManifest(
+  schema: Schema,
+  message: Uint8Array,
+  schemaBytes: Uint8Array = encodeBinarySchema(schema)
+): FigPageManifestEntry[] {
+  if ([ROOT, RECORD].some((type) => findDefinition(schema, type)?.kind !== 'MESSAGE')) return []
+  const records = (
+    pageRecordsFromEngine(schema, schemaBytes, message) ?? scanPageRecords(schema, message)
+  ).filter(({ guid, phase }) => guid && phase !== 'REMOVED')
+
+  const root = records.find(({ type }) => type === 'DOCUMENT')?.guid
+  const rootId = root && guidToString(root)
+  return records
+    .flatMap(({ type, guid, parentIndex, name = 'Page', internalOnly = false }) => {
+      const isPage =
+        type === 'CANVAS' &&
+        (!rootId || (parentIndex !== undefined && guidToString(parentIndex.guid) === rootId))
+      if (!isPage || !guid) return []
+      return [
+        {
+          sourceId: guidToString(guid),
+          name,
+          position: parentIndex?.position ?? null,
+          internalOnly
+        }
+      ]
     })
-    .map(({ sourceId, name, position, internalOnly }) => ({
-      sourceId,
-      name,
-      position,
-      internalOnly
-    }))
+    .sort((a, b) => compareKeys(a.position ?? '', b.position ?? ''))
+}
+
+/** Position keys sort by their characters' codes, whatever the reader's language. */
+function compareKeys(a: string, b: string): number {
+  if (a === b) return 0
+  return a < b ? -1 : 1
 }

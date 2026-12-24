@@ -1,28 +1,41 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { ToolbarRoot } from 'reka-ui'
-import { ref } from 'vue'
-import IconMousePointer from '~icons/hugeicons/cursor-02'
-import IconSquare from '~icons/hugeicons/square'
-import IconType from '~icons/hugeicons/type'
+import { h, ref } from 'vue'
+
+import { toolIcons } from '@/app/editor/icons/tools'
 
 import ToolButton from './ToolButton.vue'
 
+const TOOLS = [
+  { value: 'SELECT', label: 'Move' },
+  { value: 'RECTANGLE', label: 'Rectangle' },
+  { value: 'TEXT', label: 'Text' }
+] as const
+
+/** The tool buttons, one of them pressed; clicking another moves the press. */
 const meta = {
   title: 'App/Editor/Toolbar',
   render: () => ({
-    components: { ToolbarRoot, ToolButton },
-    setup: () => ({
-      selected: ref('move'),
-      tools: [
-        { value: 'move', label: 'Move', icon: IconMousePointer },
-        { value: 'rectangle', label: 'Rectangle', icon: IconSquare },
-        { value: 'text', label: 'Text', icon: IconType }
-      ]
-    }),
-    template: `<ToolbarRoot aria-label="Design tools" class="flex w-fit gap-0.5 rounded-xl bg-panel p-1">
-      <ToolButton v-for="tool in tools" :key="tool.value" :label="tool.label" :icon="tool.icon" :active="selected === tool.value" @click="selected = tool.value" />
-    </ToolbarRoot>`
+    setup() {
+      const pressed = ref<string>('SELECT')
+      return () =>
+        h(
+          ToolbarRoot,
+          { 'aria-label': 'Design tools', class: 'flex w-fit gap-0.5 rounded-xl bg-panel p-1' },
+          () =>
+            TOOLS.map(({ value, label }) =>
+              h(ToolButton, {
+                key: value,
+                label,
+                icon: toolIcons[value],
+                active: value === pressed.value,
+                onClick: () => (pressed.value = value)
+              })
+            )
+        )
+    }
   })
 } satisfies Meta
+
 export default meta
 export const Default: StoryObj<typeof meta> = {}

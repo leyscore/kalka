@@ -11,6 +11,42 @@ function onnxRuntimeDist(rootDir: string): string {
   return resolve(transformers, '../../onnxruntime-web/dist')
 }
 
+/** Packages whose own files import one another as `#name/…`. */
+const OWN_IMPORTS = ['vue', 'core', 'dom-css', 'engine', 'emit', 'design-jsx']
+/** Packages that any file of may be imported, as `@kalka/name/path`. */
+const OPEN_PACKAGES = ['scene-graph', 'pen', 'kiwi', 'fig', 'vue', 'core']
+/** What each import of a package without the rest open stands for, in its `src`. */
+const ENTRIES: Record<string, string> = {
+  'dom-css': 'index.ts',
+  'dom-css/browser': 'browser.ts',
+  'dom-css/export': 'export/index.ts',
+  'dom-css/import': 'import/layers.ts',
+  'dom-css/jsx-runtime': 'import/jsx/runtime.ts',
+  'dom-css/jsx-dev-runtime': 'import/jsx/dev-runtime.ts',
+  engine: 'index.ts',
+  emit: 'index.ts',
+  'design-jsx': 'index.ts',
+  'mcp/discovery': 'transport/discovery.ts',
+  'mcp/transport': 'transport/paths.ts'
+}
+
+/** Kalka's packages from their sources, so that a change shows without building them. */
+function packageAliases(rootDir: string) {
+  const sources = (name: string) => resolve(rootDir, 'packages', name, 'src')
+  const exactly = (specifier: string) => new RegExp(`^@kalka/${specifier}$`)
+  return [
+    ...OWN_IMPORTS.map((name) => ({ find: `#${name}`, replacement: sources(name) })),
+    ...Object.entries(ENTRIES).map(([specifier, file]) => ({
+      find: exactly(specifier),
+      replacement: resolve(sources(specifier.split('/')[0]), file)
+    })),
+    ...OPEN_PACKAGES.flatMap((name) => [
+      { find: exactly(name), replacement: resolve(sources(name), 'index.ts') },
+      { find: `@kalka/${name}`, replacement: sources(name) }
+    ])
+  ]
+}
+
 export function createKalkaAliases(rootDir: string) {
   const emptyNodeModule = resolve(rootDir, 'vite/empty-node-module.ts')
 
@@ -37,66 +73,7 @@ export function createKalkaAliases(rootDir: string) {
     // Learn the basics, the demo document, which the welcome draws on its canvas.
     { find: '#demo-document', replacement: resolve(rootDir, 'assets/demo/learn-the-basics') },
     { find: '@', replacement: resolve(rootDir, 'src') },
-    { find: '#vue', replacement: resolve(rootDir, 'packages/vue/src') },
-    { find: '#core', replacement: resolve(rootDir, 'packages/core/src') },
-    { find: '#dom-css', replacement: resolve(rootDir, 'packages/dom-css/src') },
-    {
-      find: /^@kalka\/dom-css\/browser$/,
-      replacement: resolve(rootDir, 'packages/dom-css/src/browser.ts')
-    },
-    {
-      find: /^@kalka\/dom-css\/export$/,
-      replacement: resolve(rootDir, 'packages/dom-css/src/export/index.ts')
-    },
-    {
-      find: /^@kalka\/dom-css\/import$/,
-      replacement: resolve(rootDir, 'packages/dom-css/src/import/layers.ts')
-    },
-    {
-      find: /^@kalka\/dom-css\/jsx-runtime$/,
-      replacement: resolve(rootDir, 'packages/dom-css/src/import/jsx/runtime.ts')
-    },
-    {
-      find: /^@kalka\/dom-css\/jsx-dev-runtime$/,
-      replacement: resolve(rootDir, 'packages/dom-css/src/import/jsx/dev-runtime.ts')
-    },
-    {
-      find: /^@kalka\/dom-css$/,
-      replacement: resolve(rootDir, 'packages/dom-css/src/index.ts')
-    },
-    {
-      find: /^@kalka\/scene-graph$/,
-      replacement: resolve(rootDir, 'packages/scene-graph/src/index.ts')
-    },
-    { find: '@kalka/scene-graph', replacement: resolve(rootDir, 'packages/scene-graph/src') },
-    { find: '#emit', replacement: resolve(rootDir, 'packages/emit/src') },
-    {
-      find: /^@kalka\/emit$/,
-      replacement: resolve(rootDir, 'packages/emit/src/index.ts')
-    },
-    { find: '#design-jsx', replacement: resolve(rootDir, 'packages/design-jsx/src') },
-    {
-      find: /^@kalka\/design-jsx$/,
-      replacement: resolve(rootDir, 'packages/design-jsx/src/index.ts')
-    },
-    { find: /^@kalka\/pen$/, replacement: resolve(rootDir, 'packages/pen/src/index.ts') },
-    { find: '@kalka/pen', replacement: resolve(rootDir, 'packages/pen/src') },
-    { find: /^@kalka\/kiwi$/, replacement: resolve(rootDir, 'packages/kiwi/src/index.ts') },
-    { find: '@kalka/kiwi', replacement: resolve(rootDir, 'packages/kiwi/src') },
-    { find: /^@kalka\/fig$/, replacement: resolve(rootDir, 'packages/fig/src/index.ts') },
-    { find: '@kalka/fig', replacement: resolve(rootDir, 'packages/fig/src') },
-    {
-      find: /^@kalka\/mcp\/discovery$/,
-      replacement: resolve(rootDir, 'packages/mcp/src/transport/discovery.ts')
-    },
-    {
-      find: /^@kalka\/mcp\/transport$/,
-      replacement: resolve(rootDir, 'packages/mcp/src/transport/paths.ts')
-    },
-    { find: /^@kalka\/vue$/, replacement: resolve(rootDir, 'packages/vue/src/index.ts') },
-    { find: '@kalka/vue', replacement: resolve(rootDir, 'packages/vue/src') },
-    { find: /^@kalka\/core$/, replacement: resolve(rootDir, 'packages/core/src/index.ts') },
-    { find: '@kalka/core', replacement: resolve(rootDir, 'packages/core/src') },
+    ...packageAliases(rootDir),
     {
       find: 'opentype.js',
       replacement: resolve(rootDir, 'node_modules/opentype.js/dist/opentype.mjs')

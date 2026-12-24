@@ -3,7 +3,8 @@ import { reactive } from 'vue'
 
 import {
   testProviderConnection,
-  type ProviderConnectionTestFailureReason
+  type ProviderConnectionTestFailureReason,
+  type ProviderConnectionTestResult
 } from '@/app/ai/chat/connection-test'
 import {
   aiModelSettings,
@@ -11,9 +12,10 @@ import {
   resolveModelConnectionAPIKey,
   type AIModelConnection
 } from '@/app/ai/models'
-import type { OpenRouterKeyInfo } from '@/app/ai/providers/openrouter/key'
+import type { OpenRouterAccount } from '@/app/ai/providers/openrouter/api'
 import type { CredentialStatus } from '@/app/settings/credentials/types'
 
+import type { OnboardingServer } from './apply'
 import {
   isOnboardingAgent,
   ONBOARDING_SERVER_PROVIDER,
@@ -21,180 +23,159 @@ import {
   type PlannedModel
 } from './plan'
 
+/** What the person types to connect. */
+interface ConnectionEntry extends OnboardingServer {
+  /** Held only until it is stored or setup goes away. */
+  apiKey: string
+}
+export type OnboardingConnectionPatch = Partial<ConnectionEntry>
+
 export type ConnectionTestStatus = 'idle' | 'testing' | 'success' | 'error'
 
-export interface OnboardingConnectionState {
-  /** A newly entered key; kept only until it is saved or setup closes. */
-  apiKey: string
-  customBaseURL: string
-  customModelID: string
+export interface OnboardingConnectionState extends ConnectionEntry {
   test: ConnectionTestStatus
   reason: ProviderConnectionTestFailureReason | null
-  /** Set once a key from signing in has been checked with the provider. */
-  account: OpenRouterKeyInfo | null
+  /** Whose key it is, when it came from signing in rather than from pasting. */
+  account: OpenRouterAccount | null
 }
 
-/** Local servers with a well-known OpenAI-compatible address. */
-export const ONBOARDING_SERVER_PRESETS = [
-  { id: 'ollama', name: 'Ollama', baseURL: 'http://localhost:11434/v1' },
-  { id: 'lmstudio', name: 'LM Studio', baseURL: 'http://localhost:1234/v1' }
-] as const
+const localServer = (value: string, label: string, port: number) => ({
+  value,
+  label,
+  address: `http://localhost:${port}/v1`
+})
 
-export type OnboardingServerPreset = (typeof ONBOARDING_SERVER_PRESETS)[number]['id'] | 'custom'
+/** The servers people run on their own computer, at the address each one uses. */
+export const LOCAL_SERVERS = [
+  localServer('ollama', 'Ollama', 11434),
+  localServer('lmstudio', 'LM Studio', 1234)
+]
 
-/** The preset whose address the person entered, or `custom` for any other server. */
-export function serverPresetFor(baseURL: string): OnboardingServerPreset {
-  return (
-    ONBOARDING_SERVER_PRESETS.find((preset) => preset.baseURL === baseURL.trim())?.id ?? 'custom'
-  )
+/** Which of those servers an address belongs to, however it was filled in. */
+export function localServerAt(typed: string) {
+  return LOCAL_SERVERS.find(({ address }) => address === typed.trim())
 }
-
-/** Details the person edits while connecting. */
-export type OnboardingConnectionPatch = Partial<
-  Pick<OnboardingConnectionState, 'apiKey' | 'customBaseURL' | 'customModelID'>
->
 
 /**
- * The configured connection onboarding would reuse: the provider's connection without an
- * address, or for a server the one at the given address (any server when none is given).
+ * The connection in the settings that setup would use again. A server is told apart by its
+ * address, any one doing while none is given; a vendor reached through a proxy is not the vendor.
  */
 export function existingOnboardingConnection(
   providerID: OnboardingAccess,
-  customBaseURL?: string
+  address?: string
 ): AIModelConnection | null {
-  const server = providerID === ONBOARDING_SERVER_PROVIDER
-  return (
-    aiModelSettings.value.connections.find(
-      (connection) =>
-        connection.providerID === providerID &&
-        (server
-          ? Boolean(connection.customBaseURL) &&
-            (customBaseURL === undefined || connection.customBaseURL === customBaseURL.trim())
-          : !connection.customBaseURL)
-    ) ?? null
-  )
+  const isServer = providerID === ONBOARDING_SERVER_PROVIDER
+  const wanted = address?.trim()
+  const found = aiModelSettings.value.connections
+    .filter((entry) => entry.providerID === providerID)
+    .find(({ customBaseURL }) => {
+      if (!isServer) return !customBaseURL
+      return customBaseURL !== '' && (wanted === undefined || customBaseURL === wanted)
+    })
+  return found ?? null
 }
 
 interface OnboardingConnectionsOptions {
   plannedModel: (providerID: OnboardingAccess) => PlannedModel | null
 }
 
-/** Connection details, saved-key status, and connection tests for the providers being set up. */
+/** What is typed, saved and tested for each provider being connected. */
 export function useOnboardingConnections({ plannedModel }: OnboardingConnectionsOptions) {
-  const states = reactive<Partial<Record<OnboardingAccess, OnboardingConnectionState>>>({})
-  const keyStatuses = reactive<Record<string, CredentialStatus>>({})
-  const testVersions = new Map<OnboardingAccess, number>()
-  let disposed = false
+  const states = reactive(new Map<OnboardingAccess, OnboardingConnectionState>())
+  const savedKeys = reactive(new Map<string, CredentialStatus>())
+  /** The test under way for each provider. A test taken out of here no longer reports. */
+  const tests = new Map<OnboardingAccess, symbol>()
 
   tryOnScopeDispose(() => {
-    disposed = true
-    clearKeys()
+    tests.clear()
+    for (const state of states.values()) state.apiKey = ''
   })
 
-  function clearKeys(): void {
-    for (const state of Object.values(states)) state.apiKey = ''
-  }
-
-  async function loadKeyStatus(connectionId: string): Promise<void> {
-    try {
-      const status = await modelConnectionCredentialStatus(connectionId)
-      if (!disposed) keyStatuses[connectionId] = status
-    } catch {
-      if (!disposed) keyStatuses[connectionId] = 'unavailable'
-    }
-  }
-
-  function connection(providerID: OnboardingAccess): OnboardingConnectionState {
-    const current = states[providerID]
-    if (current) return current
-    const existing = existingOnboardingConnection(providerID)
-    const serverProfile =
-      providerID === ONBOARDING_SERVER_PROVIDER && existing
-        ? aiModelSettings.value.models.find((profile) => profile.connectionId === existing.id)
+  /** Starts from the connection in the settings, if there is one. */
+  function initialState(providerID: OnboardingAccess): OnboardingConnectionState {
+    const saved = existingOnboardingConnection(providerID)
+    const model =
+      providerID === ONBOARDING_SERVER_PROVIDER && saved
+        ? aiModelSettings.value.models.find(({ connectionId }) => connectionId === saved.id)
         : undefined
-    states[providerID] = {
+    return {
       apiKey: '',
-      customBaseURL: existing?.customBaseURL ?? '',
-      customModelID: serverProfile?.customModelID ?? '',
+      customBaseURL: saved?.customBaseURL ?? '',
+      customModelID: model?.customModelID ?? '',
       test: 'idle',
       reason: null,
       account: null
     }
-    return states[providerID]
   }
 
-  /** The configured connection matching what is entered now, whose saved key may be used. */
+  function connection(providerID: OnboardingAccess): OnboardingConnectionState {
+    const known = states.get(providerID)
+    if (known) return known
+    const state = reactive(initialState(providerID))
+    states.set(providerID, state)
+    return state
+  }
+
+  /** The connection in the settings that what is typed now amounts to. */
   function savedConnection(providerID: OnboardingAccess): AIModelConnection | null {
     if (isOnboardingAgent(providerID)) return null
-    const saved = existingOnboardingConnection(providerID, connection(providerID).customBaseURL)
-    if (saved && !(saved.id in keyStatuses)) {
-      keyStatuses[saved.id] = 'missing'
-      void loadKeyStatus(saved.id)
-    }
-    return saved
+    return existingOnboardingConnection(providerID, connection(providerID).customBaseURL)
   }
 
+  /** Whether a key is stored. The first time it is asked, the answer is no until it is known. */
   function hasSavedKey(providerID: OnboardingAccess): boolean {
-    const saved = savedConnection(providerID)
-    return Boolean(saved && keyStatuses[saved.id] === 'configured')
+    const id = savedConnection(providerID)?.id
+    if (!id) return false
+    if (!savedKeys.has(id)) {
+      savedKeys.set(id, 'missing')
+      void modelConnectionCredentialStatus(id)
+        .catch(() => 'unavailable' as const)
+        .then((status) => savedKeys.set(id, status))
+    }
+    return savedKeys.get(id) === 'configured'
   }
 
   function ready(providerID: OnboardingAccess): boolean {
     if (isOnboardingAgent(providerID)) return true
-    const state = connection(providerID)
-    if (state.test === 'success' || state.account) return true
-    return (
-      providerID !== ONBOARDING_SERVER_PROVIDER && hasSavedKey(providerID) && !state.apiKey.trim()
-    )
+    const { test, account, apiKey } = connection(providerID)
+    if (account || test === 'success') return true
+    // A stored key is trusted as it is; a server has an address and a model to try as well.
+    if (providerID === ONBOARDING_SERVER_PROVIDER || apiKey.trim()) return false
+    return hasSavedKey(providerID)
   }
 
-  /** Invalidates a finished or running test after the details it checked change. */
   function resetTest(providerID: OnboardingAccess): void {
-    testVersions.set(providerID, (testVersions.get(providerID) ?? 0) + 1)
-    const state = connection(providerID)
-    state.test = 'idle'
-    state.reason = null
-  }
-
-  /** Applies what the person typed; a changed connection needs a new test. */
-  function updateConnection(providerID: OnboardingAccess, patch: OnboardingConnectionPatch): void {
-    Object.assign(connection(providerID), patch)
-    resetTest(providerID)
+    tests.delete(providerID)
+    Object.assign(connection(providerID), { test: 'idle', reason: null })
   }
 
   async function testConnection(providerID: OnboardingAccess): Promise<void> {
-    const request = (testVersions.get(providerID) ?? 0) + 1
-    testVersions.set(providerID, request)
     const state = connection(providerID)
-    const current = () => !disposed && testVersions.get(providerID) === request
-    state.test = 'testing'
-    state.reason = null
-    try {
-      const saved = savedConnection(providerID)
-      const savedKey =
-        !state.apiKey.trim() && saved ? await resolveModelConnectionAPIKey(saved.id) : null
-      if (!current()) return
-      const result = await testProviderConnection({
-        providerID,
-        apiKey: state.apiKey.trim() || savedKey || '',
-        modelID: plannedModel(providerID)?.modelID ?? '',
-        customModelID: state.customModelID.trim(),
-        customBaseURL: state.customBaseURL.trim(),
-        customAPIType: saved?.customAPIType ?? 'completions'
-      })
-      if (!current()) return
-      state.test = result.ok ? 'success' : 'error'
-      state.reason = result.ok ? null : result.reason
-    } catch {
-      if (!current()) return
-      state.test = 'error'
-      state.reason = 'unknown'
-    }
-  }
+    const run = Symbol(providerID)
+    const outdated = () => tests.get(providerID) !== run
+    tests.set(providerID, run)
+    Object.assign(state, { test: 'testing', reason: null })
 
-  /** Records a key that setup stored, so the connection shows as saved without a reload. */
-  function markKeySaved(connectionId: string): void {
-    keyStatuses[connectionId] = 'configured'
+    async function attempt(): Promise<ProviderConnectionTestResult | null> {
+      const saved = savedConnection(providerID)
+      const typedKey = state.apiKey.trim()
+      const apiKey = typedKey || (saved && (await resolveModelConnectionAPIKey(saved.id))) || ''
+      if (outdated()) return null
+      const { customBaseURL, customModelID } = state
+      return testProviderConnection({
+        providerID,
+        apiKey,
+        customAPIType: saved?.customAPIType ?? 'completions',
+        customBaseURL: customBaseURL.trim(),
+        customModelID: customModelID.trim(),
+        modelID: plannedModel(providerID)?.modelID ?? ''
+      })
+    }
+
+    const result = await attempt().catch(() => ({ ok: false, reason: 'unknown' }) as const)
+    if (!result || outdated()) return
+    state.test = result.ok ? 'success' : 'error'
+    state.reason = result.ok ? null : result.reason
   }
 
   return {
@@ -202,9 +183,13 @@ export function useOnboardingConnections({ plannedModel }: OnboardingConnections
     hasSavedKey,
     ready,
     resetTest,
-    updateConnection,
+    /** Takes what was typed, which no test has tried yet. */
+    updateConnection(providerID: OnboardingAccess, typed: OnboardingConnectionPatch): void {
+      Object.assign(connection(providerID), typed)
+      resetTest(providerID)
+    },
     testConnection,
-    clearKeys,
-    markKeySaved
+    /** Setup just stored a key there, which no one needs to look up. */
+    markKeySaved: (connectionId: string) => savedKeys.set(connectionId, 'configured')
   }
 }

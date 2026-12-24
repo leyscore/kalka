@@ -1,12 +1,11 @@
 {
-  "recordBrief": "Brief",
+  "recordBrief": "Enregistrer un brief",
   "recordBriefHint": "Enregistrer un brief : parlez en cliquant sur les calques dont vous parlez",
   "starting": "Démarrage du micro…",
   "preparing": "Préparation du modèle de voix…",
   "recording": "Enregistrement",
   "recordingHint": "Cliquez sur un calque pour le montrer, puis parlez-en",
   "showing": "Montre {names}",
-  "showingPage": "Montre toute la page",
   "moments": {
     "one": "{count} moment",
     "many": "{count} moments"
@@ -25,7 +24,7 @@
   "failedDenied": "Kalka ne peut pas utiliser le micro. Autorisez-le dans les réglages du système, puis réessayez.",
   "failedNoSpeech": "Rien n’a été entendu. Réessayez un peu plus près du micro.",
   "failedModel": "Le modèle de voix n’a pas pu être chargé. Réessayez.",
-  "failedUnavailable": "Rien ici ne peut encore transformer la voix en texte. Utilisez l’app de bureau, ou connectez OpenAI dans Réglages › IA et agents.",
+  "failedUnavailable": "Rien ici ne peut encore transformer la voix en texte. Utilisez l’app de bureau, ou connectez OpenAI dans Réglages › Modèles.",
   "failed": "L’enregistrement s’est arrêté. Réessayez.",
   "automations": "Automatisations",
   "automationsHint": "Quand un cadre passe à « prêt », l’agent fait ceci pour vous. Ce qu’il crée arrive en brouillons à côté du cadre, jamais sur le cadre lui-même.",

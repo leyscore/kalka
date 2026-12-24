@@ -1,123 +1,115 @@
 <script setup lang="ts">
-import {
-  SelectRoot,
-  SelectTrigger,
-  SelectPortal,
-  SelectContent,
-  SelectViewport,
-  SelectItem,
-  SelectItemText
-} from 'reka-ui'
+import { SelectItem, SelectItemText, SelectRoot, SelectTrigger } from 'reka-ui'
 import { computed } from 'vue'
 
-import { pixelsFromPercent, spacingPercent, type SceneNode } from '@kalka/scene-graph'
-import { useEditor, useI18n, useRetainedPopup } from '@kalka/vue'
+import type { SceneNode } from '@kalka/scene-graph'
+import { useI18n, useRetainedPopup } from '@kalka/vue'
 
-import { parseTypedSpacing } from '@/components/properties/typography/spacing'
 import VariableNumberField from '@/components/properties/VariableNumberField.vue'
 import { useSelectUI } from '@/components/ui/select/select'
+import SelectList from '@/components/ui/select/SelectList.vue'
 
-type LineHeightMode = 'AUTO' | 'PIXELS' | 'PERCENT'
+import {
+  parseTypedSpacing,
+  typedPixels,
+  useShownSpacing,
+  useSpacingEdit,
+  type ApplySpacing
+} from './spacing'
 
-const { node, apply } = defineProps<{
+/** The height of a text's lines: automatic, in pixels or as a share of the font size. */
+const { apply, node } = defineProps<{
   node: SceneNode
   /** Writes a unit or mode change, one undo step; the layer itself by default. */
-  apply?: (changes: Partial<SceneNode>, label: string) => void
+  apply?: ApplySpacing
 }>()
+/** Both in pixels: `update` while a drag goes on, `commit` when it ends. */
 const emit = defineEmits<{ update: [value: number]; commit: [value: number, previous: number] }>()
-const editor = useEditor()
-const { open: popupOpen, portalActive } = useRetainedPopup()
+
 const { panels } = useI18n()
-const automatic = computed(() => node.lineHeight == null && !node.boundVariables.lineHeight)
-const percent = computed(() => !automatic.value && node.lineHeightUnit === 'PERCENT')
-const pixels = computed(() => node.lineHeight ?? Math.round((node.fontSize || 14) * 1.2))
-/** The value as the field shows it: pixels, or a percentage of the font size, as Figma does. */
-const value = computed(() =>
-  percent.value ? spacingPercent(pixels.value, node.fontSize) : pixels.value
+const { editor, write } = useSpacingEdit(
+  () => node,
+  () => apply
 )
-const mode = computed<LineHeightMode>(() => {
-  if (automatic.value) return 'AUTO'
-  return percent.value ? 'PERCENT' : 'PIXELS'
+const { open, portalActive } = useRetainedPopup()
+const classes = useSelectUI()
+
+const mode = computed(() => {
+  if (node.lineHeight === null && !node.boundVariables.lineHeight) return 'AUTO'
+  return node.lineHeightUnit
 })
-const menu = useSelectUI()
+const modes = computed(() => [
+  { value: 'AUTO', label: panels.value.auto },
+  { value: 'PIXELS', label: panels.value.lineHeightPixels },
+  { value: 'PERCENT', label: panels.value.lineHeightPercent }
+])
+/** An automatic height shows about what it comes to, so a drag starts from there. */
+const pixels = computed(() => node.lineHeight ?? Math.round((node.fontSize || 14) * 1.2))
+const { shown, suffix, toPixels } = useShownSpacing({
+  node: () => node,
+  percent: () => mode.value === 'PERCENT',
+  pixels: () => pixels.value
+})
 
-function toPixels(shown: number): number {
-  return percent.value ? pixelsFromPercent(shown, node.fontSize) : shown
+function setAutomatic() {
+  const label = 'Use automatic line height'
+  const reset = () => write({ lineHeight: null, lineHeightUnit: 'PIXELS' }, label)
+  if (apply) return reset()
+  editor.undo.runBatch(label, () => {
+    if (node.boundVariables.lineHeight) editor.unbindVariable(node.id, 'lineHeight')
+    reset()
+  })
 }
 
-function setLineHeight(lineHeight: number, unit: SceneNode['lineHeightUnit']) {
-  if (apply) apply({ lineHeight, lineHeightUnit: unit }, 'Set line height')
-  else editor.updateNodeWithUndo(node.id, { lineHeight, lineHeightUnit: unit }, 'Set line height')
-}
+const setHeight = (lineHeight: number, lineHeightUnit: SceneNode['lineHeightUnit']) =>
+  write({ lineHeight, lineHeightUnit }, 'Set line height')
 
 function setMode(next: string) {
-  if (next === 'AUTO' && apply) {
-    apply({ lineHeight: null, lineHeightUnit: 'PIXELS' }, 'Use automatic line height')
-  } else if (next === 'AUTO') {
-    editor.undo.runBatch('Use automatic line height', () => {
-      if (node.boundVariables.lineHeight) editor.unbindVariable(node.id, 'lineHeight')
-      editor.updateNodeWithUndo(
-        node.id,
-        { lineHeight: null, lineHeightUnit: 'PIXELS' },
-        'Use automatic line height'
-      )
-    })
-  } else if (next === 'PIXELS' || next === 'PERCENT') {
-    if (next !== mode.value) setLineHeight(pixels.value, next)
-  }
+  if (next === 'AUTO') setAutomatic()
+  else if ((next === 'PIXELS' || next === 'PERCENT') && next !== mode.value)
+    setHeight(pixels.value, next)
 }
 
 /** Figma's field also takes `Auto`, `150%` and `24px`, which a number field does not read. */
-function onTyped(expression: string) {
+function readTyped(expression: string) {
   const typed = parseTypedSpacing(expression)
-  if (!typed) return
-  if (typed.auto) setMode('AUTO')
-  else if (typed.unit === 'PERCENT')
-    setLineHeight(pixelsFromPercent(typed.value, node.fontSize), 'PERCENT')
-  else setLineHeight(typed.value, 'PIXELS')
+  if (typed?.auto) setAutomatic()
+  else if (typed) setHeight(typedPixels(typed, node), typed.unit)
 }
 </script>
 
 <template>
   <VariableNumberField
-    :model-value="value"
-    :aria-label="panels.lineHeight"
-    :suffix="percent ? '%' : 'px'"
-    :min="0"
-    :node-id="node.id"
     binding-path="lineHeight"
     data-property="line-height"
+    :node-id="node.id"
+    :aria-label="panels.lineHeight"
+    :model-value="shown"
+    :suffix="suffix"
+    :min="0"
     @update:model-value="emit('update', toPixels($event))"
-    @commit="(current, previous) => emit('commit', toPixels(current), toPixels(previous))"
-    @invalid="onTyped"
+    @commit="(value, before) => emit('commit', toPixels(value), toPixels(before))"
+    @invalid="readTyped"
   >
     <template #icon><icon-hugeicons-baseline class="size-3" /></template>
-    <template v-if="automatic" #display
-      ><span class="min-w-0 flex-1 truncate text-surface">{{ panels.auto }}</span></template
-    >
+    <template v-if="mode === 'AUTO'" #display>
+      <span class="min-w-0 flex-1 truncate text-surface">{{ panels.auto }}</span>
+    </template>
     <template #after-variable>
-      <SelectRoot v-model:open="popupOpen" :model-value="mode" @update:model-value="setMode">
+      <SelectRoot v-model:open="open" :model-value="mode" @update:model-value="setMode">
+        <!-- Pressing the button must not start dragging the field's number. -->
         <SelectTrigger
-          :aria-label="panels.lineHeightMode"
           class="flex shrink-0 items-center self-stretch px-1 text-muted"
+          :aria-label="panels.lineHeightMode"
           @pointerdown.stop
-          ><icon-hugeicons-chevron-down class="size-3"
-        /></SelectTrigger>
-        <SelectPortal v-if="portalActive">
-          <SelectContent position="popper" :side-offset="4" :class="menu.content">
-            <SelectViewport>
-              <SelectItem value="AUTO" :class="menu.item"
-                ><SelectItemText>{{ panels.auto }}</SelectItemText></SelectItem
-              >
-              <SelectItem value="PIXELS" :class="menu.item"
-                ><SelectItemText>{{ panels.lineHeightPixels }}</SelectItemText></SelectItem
-              >
-              <SelectItem value="PERCENT" :class="menu.item"
-                ><SelectItemText>{{ panels.lineHeightPercent }}</SelectItemText></SelectItem
-              >
-            </SelectViewport>
-          </SelectContent>
-        </SelectPortal>
+        >
+          <icon-hugeicons-chevron-down class="size-3" />
+        </SelectTrigger>
+        <SelectList :active="portalActive" :classes="classes" :gap="4">
+          <SelectItem v-for="{ label, value } in modes" :key="value" :class="classes.item" :value>
+            <SelectItemText>{{ label }}</SelectItemText>
+          </SelectItem>
+        </SelectList>
       </SelectRoot>
     </template>
   </VariableNumberField>

@@ -13,31 +13,33 @@ const {
   selected,
   account,
   label,
-  collapsed = false
+  collapsed = false,
+  joined = false
 } = defineProps<ShellSidebarProps>()
 const emit = defineEmits<{ select: [id: string]; account: [] }>()
-defineSlots<{ mark?: () => unknown; footer?: () => unknown }>()
+defineSlots<{ mark?: () => unknown; fold?: () => unknown; footer?: () => unknown }>()
 
-const ui = computed(() => shellSidebar({ collapsed }))
+const ui = computed(() => shellSidebar({ collapsed, joined }))
 const nav = useTemplateRef<HTMLElement>('nav')
 useGlide(nav, {
-  items: '[data-shell-place]',
   active: '[aria-current="page"]',
   pillClass: glidePills.shellActive
 })
-useGlide(nav, { items: '[data-shell-place]', hover: true, pillClass: glidePills.shellHover })
 </script>
 
 <template>
   <div :class="ui.root()" data-test-id="shell-sidebar">
-    <div :class="ui.workspace()">
-      <span :class="ui.workspaceMark()" aria-hidden="true">
-        <slot name="mark">{{ workspace.mark ?? workspace.name.slice(0, 1).toUpperCase() }}</slot>
-      </span>
-      <span :class="ui.workspaceText()">
-        <span :class="ui.workspaceName()">{{ workspace.name }}</span>
-        <span v-if="workspace.detail" :class="ui.workspaceDetail()">{{ workspace.detail }}</span>
-      </span>
+    <div :class="ui.header()">
+      <div :class="ui.workspace()">
+        <span :class="ui.workspaceMark()" aria-hidden="true">
+          <slot name="mark">{{ workspace.mark ?? workspace.name.slice(0, 1).toUpperCase() }}</slot>
+        </span>
+        <span :class="ui.workspaceText()">
+          <span :class="ui.workspaceName()">{{ workspace.name }}</span>
+          <span v-if="workspace.detail" :class="ui.workspaceDetail()">{{ workspace.detail }}</span>
+        </span>
+      </div>
+      <slot name="fold" />
     </div>
 
     <nav ref="nav" :aria-label="label" :class="ui.nav()">

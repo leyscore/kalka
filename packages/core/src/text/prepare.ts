@@ -2,26 +2,27 @@ import { delay } from 'es-toolkit'
 
 import type { SceneGraph } from '@kalka/scene-graph'
 
-import { fontManager, type FontManager } from '#core/text/fonts'
-import { fontFamilyKey } from '#core/text/inter'
-import { collectGraphFontRequirements, collectNodeFontFaces } from '#core/text/requirements'
-import { missingGraphFontScripts } from '#core/text/resolved-requirements'
-
 import { documentFontStatus, type DocumentFontStatus } from './font/status'
+import { fontManager, type FontManager } from './fonts'
+import { fontFamilyKey } from './inter'
+import { collectGraphFontRequirements, collectNodeFontFaces } from './requirements'
+import { missingGraphFontScripts } from './resolved-requirements'
 
+/** Loads every font the text under some layers needs, and says how faithfully it will draw. */
 export async function prepareGraphFonts(
   graph: SceneGraph,
   nodeIds: readonly string[]
 ): Promise<DocumentFontStatus> {
-  const requirements = collectGraphFontRequirements(graph, nodeIds)
-  const faces = requirements.nodes.flatMap((node) => collectNodeFontFaces(node, graph.interVersion))
+  const needed = collectGraphFontRequirements(graph, nodeIds)
   await Promise.all(
-    faces.map(({ family, style }) => fontManager.loadFont(family, style, requirements.characters))
+    needed.faces.map(([family, style]) =>
+      fontManager.loadFont(family, style, { characters: needed.characters })
+    )
   )
-  await fontManager.ensureFallbackPack(
-    missingGraphFontScripts(requirements),
-    requirements.characters
-  )
+  // Only fonts that are loaded can say which characters they lack.
+  await fontManager.ensureFallbackPack(missingGraphFontScripts(needed), {
+    characters: needed.characters
+  })
   return documentFontStatus(graph, nodeIds)
 }
 
@@ -62,10 +63,10 @@ export async function loadNewFaces(
  * Figma's Inter, Inter 3.19.
  */
 export function loadDocumentFont(
-  graph: SceneGraph,
+  { interVersion }: SceneGraph,
   family: string,
   style = 'Regular',
-  load: FontManager['loadFont'] = (...args) => fontManager.loadFont(...args)
+  load: FontManager['loadFont'] = fontManager.loadFont.bind(fontManager)
 ): Promise<ArrayBuffer | null> {
-  return load(fontFamilyKey(family, graph.interVersion), style)
+  return load(fontFamilyKey(family, interVersion), style)
 }

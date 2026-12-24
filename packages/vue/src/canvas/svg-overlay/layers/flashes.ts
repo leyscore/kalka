@@ -1,18 +1,18 @@
 import {
   FLASH_ATTACK_MS,
-  FLASH_COLOR,
   FLASH_HOLD_MS,
-  FLASH_OVERSHOOT,
-  FLASH_PADDING,
-  FLASH_RADIUS,
   FLASH_RELEASE_MS,
-  FLASH_STROKE_WIDTH
+  SELECTION_COLOR
 } from '@kalka/core/constants'
-import type { SceneGraph } from '@kalka/scene-graph'
+import { drawnLayers, type SceneGraph } from '@kalka/scene-graph'
+import { getAbsolutePosition } from '@kalka/scene-graph/coordinate'
 import Matrix from '@kalka/scene-graph/matrix'
 
 import type { OverlayContext } from '#vue/canvas/svg-overlay/layers/selection'
 import { css, type OverlayShape } from '#vue/canvas/svg-overlay/shapes'
+
+/** The ring around a highlighted layer. A flash closes in on it from the distance of its approach. */
+const RING = { gap: 5, radius: 4, width: 2, approach: 30 }
 
 /** A layer to flash, and when the flash started, on the `performance.now()` clock. */
 export interface Flash {
@@ -35,7 +35,7 @@ function envelope(elapsed: number): { opacity: number; extraPad: number } {
   if (elapsed < FLASH_ATTACK_MS) {
     const t = elapsed / FLASH_ATTACK_MS
     const ease = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2
-    return { opacity: ease, extraPad: (1 - ease) * FLASH_OVERSHOOT }
+    return { opacity: ease, extraPad: (1 - ease) * RING.approach }
   }
   if (elapsed < FLASH_ATTACK_MS + FLASH_HOLD_MS) return { opacity: 1, extraPad: 0 }
   const t = (elapsed - FLASH_ATTACK_MS - FLASH_HOLD_MS) / FLASH_RELEASE_MS
@@ -56,21 +56,21 @@ export function highlightRing(
   const { panX, panY, zoom } = context.view
   const node = graph.getNode(nodeId)
   if (!node) return []
-  const abs = graph.getAbsolutePosition(nodeId)
+  const abs = getAbsolutePosition(node, drawnLayers(graph))
   const cx = (abs.x + node.width / 2) * zoom + panX
   const cy = (abs.y + node.height / 2) * zoom + panY
   const hw = (node.width / 2) * zoom
   const hh = (node.height / 2) * zoom
-  const pad = FLASH_PADDING + extraPad
+  const pad = RING.gap + extraPad
   const ring: OverlayShape = {
     type: 'rect',
     x: cx - hw - pad,
     y: cy - hh - pad,
     width: (hw + pad) * 2,
     height: (hh + pad) * 2,
-    rx: FLASH_RADIUS,
+    rx: RING.radius,
     stroke,
-    strokeWidth: FLASH_STROKE_WIDTH
+    strokeWidth: RING.width
   }
   if (node.rotation === 0) return [ring]
   return [
@@ -103,7 +103,7 @@ export function flashesLayer(
     if (!node) continue
     const { opacity, extraPad } = envelope(elapsed)
 
-    shapes.push(...highlightRing(context, flash.nodeId, css(FLASH_COLOR, opacity), extraPad))
+    shapes.push(...highlightRing(context, flash.nodeId, css(SELECTION_COLOR, opacity), extraPad))
   }
   return shapes
 }

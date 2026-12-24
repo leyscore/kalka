@@ -1,125 +1,100 @@
 <script setup lang="ts">
 import { useClipboard } from '@vueuse/core'
-import { tv } from 'tailwind-variants'
+import { compact } from 'es-toolkit/array'
 import { computed } from 'vue'
 
 import type { ACPAgentDef } from '@kalka/core/constants'
-import { useI18n } from '@kalka/vue'
+import { useAIMessages, useCommonMessages } from '@kalka/vue'
 
 import { codingAgentGuideURL, codingAgentSetupPrompt } from '@/app/ai/acp/setup-prompt'
 import { agentSetupView, type AgentSetupState } from '@/app/ai/agents/setup'
 import SettingsLink from '@/components/settings/layout/SettingsLink.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
-import AppAlert from '@/components/ui/feedback/AppAlert.vue'
-import AppCopyField from '@/components/ui/input/AppCopyField.vue'
-import { NODE_DOWNLOAD_URL } from '@/constants'
-import theme from '@/theme/settings/agents'
+import { agentSetup } from '@/theme/settings/agents'
 
-import AgentSetupItem from './AgentSetupItem.vue'
-import { useSetupProblemMessage } from './problem'
+import CompanionCheck from './CompanionCheck.vue'
+import SetupCheck from './SetupCheck.vue'
+import SetupChecks from './SetupChecks.vue'
+import SetupCommands from './SetupCommands.vue'
 
+/** A coding agent of this computer: its own program, and Kalka's server that lets it draw. */
 const { agent, setup } = defineProps<{ agent: ACPAgentDef; setup: AgentSetupState }>()
-const emit = defineEmits<{ check: []; installAgent: []; installBridge: [] }>()
-const { ai, common } = useI18n()
-const styles = tv(theme)()
-const setupProblemMessage = useSetupProblemMessage()
+const emit = defineEmits<{ check: []; install: [part: 'agent' | 'mcp'] }>()
+const ai = useAIMessages()
+const common = useCommonMessages()
+const ui = agentSetup()
 const { copy, copied } = useClipboard({ copiedDuring: 1500 })
-
-const detected = computed(() => setup.detected)
-const prompt = computed(() => codingAgentSetupPrompt(agent.id, { bundledMCP: setup.bridgeBundled }))
 const view = computed(() => agentSetupView(agent, setup))
-const agentAction = computed(() => {
-  if (!view.value.canInstallAdapter) return undefined
-  return setup.installingAgent
-    ? ai.value.aiSetupAgentInstalling
-    : ai.value.aiSetupAgentInstallAdapter
-})
-const bridgeState = computed(() => {
-  if (setup.bridgeOutdated) return ai.value.aiSetupAgentOutdated
-  return setup.bridge ? ai.value.aiSetupAgentInstalled : ai.value.aiSetupAgentNotFound
-})
-const bridgeAction = computed(() => {
-  const { action, installing } = view.value.bridge
-  if (!action) return undefined
-  if (installing) return ai.value.aiSetupAgentInstalling
-  return action === 'update' ? ai.value.aiSetupAgentUpdateMCP : ai.value.aiSetupAgentInstallMCP
-})
-const problemMessage = computed(() => setupProblemMessage(view.value.problem))
 
-function agentState(): string {
-  if (detected.value?.status === 'available') return ai.value.aiSetupAgentInstalled
-  if (detected.value?.status === 'needs-adapter') return ai.value.aiSetupAgentNeedsAdapter
-  return ai.value.aiSetupAgentNotFound
+const program = computed(() => {
+  const say = ai.value
+  switch (setup.detected?.status) {
+    case undefined:
+      return null
+    case 'available':
+      return { ready: true, state: say.aiSetupAgentInstalled }
+    case 'needs-adapter':
+      return { ready: false, state: say.aiSetupAgentNeedsAdapter }
+    default:
+      return { ready: false, state: say.aiSetupAgentNotFound, download: agent.setupURL }
+  }
+})
+const fixProgram = computed(() => {
+  if (!view.value.canInstallAdapter) return undefined
+  const { aiSetupAgentInstalling, aiSetupAgentInstallAdapter } = ai.value
+  return view.value.installingAdapter ? aiSetupAgentInstalling : aiSetupAgentInstallAdapter
+})
+
+/** The agent can set itself up, from a prompt pasted into it. */
+function copyPrompt(): void {
+  void copy(codingAgentSetupPrompt(agent.id, { bundledMCP: setup.mcp.bundled }))
 }
 </script>
 
 <template>
-  <p :class="styles.help()">{{ ai.aiSetupAgentDescription({ agent: agent.name }) }}</p>
-
-  <template v-if="setup.supported">
-    <p v-if="setup.scanning && !setup.checked" role="status" :class="styles.status()">
-      <icon-hugeicons-loading-03 :class="styles.spinner()" aria-hidden="true" />
-      {{ ai.aiSetupAgentChecking }}
-    </p>
-    <ul v-else-if="detected" :class="styles.list()">
-      <AgentSetupItem
-        :ready="detected.status === 'available'"
-        :action="agentAction"
-        :loading="setup.installingAgent"
+  <p :class="ui.words()">{{ ai.aiSetupAgentDescription({ agent: agent.name }) }}</p>
+  <SetupChecks
+    v-if="setup.supported"
+    :looking="setup.scanning && !setup.checked"
+    :problem="view.problem"
+  >
+    <template v-if="program" #default>
+      <SetupCheck
+        :ready="program.ready"
+        :fix="fixProgram"
+        :fixing="view.installingAdapter"
         :disabled="view.busy"
-        @action="emit('installAgent')"
+        @fix="emit('install', 'agent')"
       >
-        {{ agent.name }} · {{ agentState() }}
-        <template v-if="detected.status === 'not-installed' && agent.setupURL" #action>
-          <SettingsLink :href="agent.setupURL">
+        {{ agent.name }}: {{ program.state }}
+        <template v-if="program.download" #link>
+          <SettingsLink :href="program.download">
             {{ ai.aiSetupAgentGetCLI({ agent: agent.name }) }}
           </SettingsLink>
         </template>
-      </AgentSetupItem>
-      <AgentSetupItem
-        :ready="view.bridge.ready"
-        :action="bridgeAction"
-        :loading="setup.installingBridge"
+      </SetupCheck>
+      <CompanionCheck
+        :check="view.mcp"
+        :name="ai.aiSetupAgentMCP"
+        :install="ai.aiSetupAgentInstallMCP"
+        :update="ai.aiSetupAgentUpdateMCP"
         :disabled="view.busy"
-        @action="emit('installBridge')"
-      >
-        {{ ai.aiSetupAgentMCP }} · {{ bridgeState }}
-      </AgentSetupItem>
-    </ul>
-    <AppAlert v-if="problemMessage" tone="warning" :heading="problemMessage">
-      <template v-if="view.problem === 'needs-npm'" #actions>
-        <SettingsLink :href="NODE_DOWNLOAD_URL">Node.js</SettingsLink>
-      </template>
-    </AppAlert>
-  </template>
-
-  <template v-if="view.manualAgentCommand">
-    <p :class="styles.help()">{{ ai.aiSetupAgentInstall }}</p>
-    <AppCopyField
-      :value="view.manualAgentCommand"
-      :copy-label="common.copy"
-      :copied-label="common.copied"
-    />
-  </template>
-  <template v-if="view.manualBridgeCommand">
-    <p :class="styles.help()">{{ ai.aiSetupAgentMCPInstall }}</p>
-    <AppCopyField
-      :value="view.manualBridgeCommand"
-      :copy-label="common.copy"
-      :copied-label="common.copied"
-    />
-  </template>
-
-  <p :class="styles.help()">{{ ai.aiSetupAgentPromptHint({ agent: agent.name }) }}</p>
-  <div :class="styles.actions()">
-    <AppButton size="xs" variant="outline" @click="copy(prompt)">
+        @fix="emit('install', 'mcp')"
+      />
+    </template>
+  </SetupChecks>
+  <SetupCommands :label="ai.aiSetupAgentInstall" :commands="compact([view.commands.agent])" />
+  <SetupCommands :label="ai.aiSetupAgentMCPInstall" :commands="compact([view.commands.mcp])" />
+  <p :class="ui.words()">{{ ai.aiSetupAgentPromptHint({ agent: agent.name }) }}</p>
+  <div :class="ui.buttons()">
+    <AppButton variant="outline" size="xs" @click="copyPrompt">
       <template #leading><icon-hugeicons-clipboard-copy class="size-3" /></template>
       {{ copied ? common.copied : ai.aiSetupAgentCopyPrompt }}
     </AppButton>
     <AppButton
       v-if="setup.supported"
       size="xs"
-      :disabled="view.busy || setup.scanning"
+      :disabled="setup.scanning || view.busy"
       @click="emit('check')"
     >
       {{ ai.aiSetupAgentCheckAgain }}

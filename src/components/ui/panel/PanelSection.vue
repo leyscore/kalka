@@ -1,29 +1,6 @@
-<script lang="ts">
-import type { ClassValue } from 'tailwind-variants'
-import type { VNode } from 'vue'
-
-import type { ComponentUI } from '@/components/ui/types'
-import type { PanelSectionTheme } from '@/theme/panel/section'
-
-export interface PanelSectionProps {
-  label: string
-  open?: boolean
-  defaultOpen?: boolean
-  empty?: boolean
-  class?: ClassValue
-  ui?: ComponentUI<PanelSectionTheme>
-}
-
-export interface PanelSectionSlots {
-  default(): VNode[]
-  actions?(): VNode[]
-  emptyAction?(): VNode[]
-}
-</script>
-
 <script setup lang="ts">
 import { tv } from 'tailwind-variants'
-import { getCurrentInstance } from 'vue'
+import { getCurrentInstance, type VNode } from 'vue'
 
 import {
   PropertySectionActions,
@@ -34,43 +11,60 @@ import {
   PropertySectionTitle
 } from '@kalka/vue'
 
+import { useSlotClasses, type Restyled } from '@/components/ui/styles'
 import theme from '@/theme/panel/section'
 
+/** A titled group of properties in the side panel. */
 const {
-  label,
-  open,
   defaultOpen = true,
-  empty = false,
   class: className,
+  open,
   ui
-} = defineProps<PanelSectionProps>()
+} = defineProps<
+  Restyled<typeof theme> & {
+    label: string
+    /** Nothing to show yet: the section is its label and its `emptyAction` only. */
+    empty?: boolean
+    /** Bound with `v-model:open` to control folding; left unbound, the section folds itself. */
+    open?: boolean
+    defaultOpen?: boolean
+  }
+>()
+const emit = defineEmits<{ 'update:open': [open: boolean] }>()
+const slots = defineSlots<{ default(): VNode[]; emptyAction?(): VNode[]; actions?(): VNode[] }>()
+const classes = useSlotClasses(
+  tv(theme),
+  () => ui,
+  () => ({ slot: 'root', class: className })
+)
+
+/**
+ * Whether the owner passed `open` at all. A boolean prop reads `false` when left out, so the
+ * props alone cannot tell an uncontrolled section from one held closed.
+ */
 const vnodeProps = getCurrentInstance()?.vnode.props
 const controlled = vnodeProps ? Object.hasOwn(vnodeProps, 'open') : false
-const emit = defineEmits<{ 'update:open': [open: boolean] }>()
-const slots = defineSlots<PanelSectionSlots>()
-
-const styles = tv(theme)()
 </script>
 
 <template>
   <PropertySectionRoot
-    as="section"
     v-bind="controlled ? { open } : {}"
+    as="section"
+    :aria-label="label"
+    :class="classes.root"
     :default-open="defaultOpen"
     :empty="empty"
-    :aria-label="label"
-    :class="styles.root({ class: [ui?.root, className] })"
     @update:open="emit('update:open', $event)"
   >
-    <PropertySectionHeader :class="styles.header({ class: ui?.header })">
-      <PropertySectionTitle :class="styles.title({ class: ui?.title })">
-        <span role="heading" aria-level="3">{{ label }}</span>
+    <PropertySectionHeader :class="classes.header">
+      <PropertySectionTitle :class="classes.title">
+        <span aria-level="3" role="heading">{{ label }}</span>
       </PropertySectionTitle>
-      <PropertySectionActions v-if="slots.actions" :class="styles.actions({ class: ui?.actions })">
+      <PropertySectionActions v-if="slots.actions" :class="classes.actions">
         <slot name="actions" />
       </PropertySectionActions>
     </PropertySectionHeader>
-    <PropertySectionContent :class="styles.body({ class: ui?.body })">
+    <PropertySectionContent :class="classes.body">
       <slot />
       <PropertySectionEmptyAction v-if="slots.emptyAction" as-child>
         <slot name="emptyAction" />

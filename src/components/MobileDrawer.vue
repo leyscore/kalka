@@ -1,204 +1,89 @@
 <script setup lang="ts">
-import { useElementSize, useWindowSize } from '@vueuse/core'
 import { motion } from 'motion-v'
-import type { PanInfo } from 'motion-v'
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from 'reka-ui'
-import { computed, defineAsyncComponent, ref } from 'vue'
+import { defineAsyncComponent, useTemplateRef } from 'vue'
+import IconCode from '~icons/hugeicons/code'
+import IconLayers from '~icons/hugeicons/layers-01'
+import IconDesign from '~icons/hugeicons/sliders-horizontal'
+import IconAgent from '~icons/hugeicons/sparkles'
 
-import { useI18n } from '@kalka/vue'
+import { useI18n, vTestId } from '@kalka/vue'
 
-import { useEditorStore } from '@/app/editor/active-store'
 import { useMotionTransition } from '@/app/shell/motion/transitions'
-import {
-  DRAWER_SPRING_DAMPING,
-  DRAWER_SPRING_STIFFNESS,
-  HALF_FRAC,
-  HUD_TOP,
-  SWIPE_THRESHOLD,
-  SWIPE_VELOCITY_THRESHOLD
-} from '@/constants'
+import CodePanel from '@/components/CodePanel.vue'
+import DesignPanel from '@/components/DesignPanel.vue'
+import LayerTree from '@/components/layers/LayerTree.vue'
+import { useMobileDrawer, type DrawerTab } from '@/components/mobile-hud/drawer'
+import PagesPanel from '@/components/pages/PagesPanel.vue'
+import { mobileDrawer } from '@/theme/mobile/drawer'
 
-import CodePanel from './CodePanel.vue'
-import DesignPanel from './DesignPanel.vue'
-import LayerTree from './LayerTree/LayerTree.vue'
-import PagesPanel from './PagesPanel.vue'
+// The chat loads with its tab, the only place the drawer shows it.
+const ChatPanel = defineAsyncComponent(() => import('@/components/ChatPanel.vue'))
 
-type Snap = 'closed' | 'half' | 'full'
-type DrawerTab = 'layers' | 'design' | 'code' | 'ai'
+/** The document's own panels sit on the left, what writes it on the right. */
+const GROUPS = [
+  [
+    { tab: 'layers', icon: IconLayers },
+    { tab: 'design', icon: IconDesign }
+  ],
+  [
+    { tab: 'code', icon: IconCode },
+    { tab: 'ai', icon: IconAgent }
+  ]
+] as const satisfies { tab: DrawerTab; icon: unknown }[][]
+const TABS = GROUPS.flat().map(({ tab }) => tab)
 
-// The chat loads with the AI tab, its only place in the drawer.
-const ChatPanel = defineAsyncComponent(() => import('./ChatPanel.vue'))
-const store = useEditorStore()
 const { settings } = useI18n()
-
-const headerRef = ref<HTMLElement | null>(null)
-
-const { height: headerH } = useElementSize(headerRef, { width: 0, height: 56 })
-const { height: windowH } = useWindowSize()
-
-const snap = computed({
-  get: (): Snap => store.state.mobileDrawerSnap,
-  set: (v: Snap) => {
-    store.state.mobileDrawerSnap = v
-  }
-})
-
-function getDrawerTab(): DrawerTab {
-  if (store.state.activeRibbonTab === 'code') return 'code'
-  if (store.state.activeRibbonTab === 'ai') return 'ai'
-  return store.state.panelMode === 'design' ? 'design' : 'layers'
-}
-
-function setDrawerTab(tab: DrawerTab) {
-  if (tab === 'code' || tab === 'ai') {
-    store.state.activeRibbonTab = tab
-    return
-  }
-  store.state.activeRibbonTab = 'panels'
-  store.state.panelMode = tab
-}
-
-const isOpen = computed(() => snap.value !== 'closed')
-
-function toggleTab(tab: DrawerTab) {
-  if (getDrawerTab() === tab && isOpen.value) {
-    snap.value = 'closed'
-    targetHeight.value = snapHeight('closed')
-    return
-  }
-
-  setDrawerTab(tab)
-  if (!isOpen.value) {
-    snap.value = 'half'
-    targetHeight.value = snapHeight('half')
-  }
-}
-
-function snapHeight(s: Snap): number {
-  switch (s) {
-    case 'full':
-      return windowH.value - HUD_TOP
-    case 'half':
-      return Math.round(windowH.value * HALF_FRAC)
-    default:
-      return headerH.value
-  }
-}
-
-const targetHeight = ref(snapHeight(snap.value))
-
-function onPan(_e: PointerEvent, info: PanInfo) {
-  const maxHeight = snapHeight('full')
-  const raw = snapHeight(snap.value) - info.offset.y
-  targetHeight.value = Math.max(headerH.value, Math.min(maxHeight, raw))
-}
-
-function onPanEnd(_e: PointerEvent, info: PanInfo) {
-  const isSwipeUp = info.offset.y < -SWIPE_THRESHOLD || info.velocity.y < -SWIPE_VELOCITY_THRESHOLD
-  const isSwipeDown = info.offset.y > SWIPE_THRESHOLD || info.velocity.y > SWIPE_VELOCITY_THRESHOLD
-
-  if (isSwipeUp) {
-    if (snap.value === 'closed') snap.value = 'half'
-    else snap.value = 'full'
-  } else if (isSwipeDown) {
-    if (snap.value === 'full') snap.value = 'half'
-    else snap.value = 'closed'
-  }
-
-  targetHeight.value = snapHeight(snap.value)
-}
-
-const drawerTransition = useMotionTransition({
-  type: 'spring',
-  stiffness: DRAWER_SPRING_STIFFNESS,
-  damping: DRAWER_SPRING_DAMPING
-})
+const header = useTemplateRef<HTMLElement>('header')
+const { height, tab: current, toggle, isOpen, drag, release } = useMobileDrawer(header)
+const spring = useMotionTransition({ type: 'spring', stiffness: 800, damping: 50 })
+const styles = mobileDrawer()
 </script>
 
 <template>
   <motion.div
     data-test-id="mobile-drawer"
-    class="fixed inset-x-0 bottom-0 z-30 flex touch-none flex-col rounded-t-[20px] border-t border-glass-strong-border bg-glass-strong pb-[env(safe-area-inset-bottom)] shadow-(--float-shadow) backdrop-blur-[28px] backdrop-saturate-150"
-    :animate="{ height: `${targetHeight}px` }"
-    :transition="drawerTransition"
-    @pan="onPan"
-    @panEnd="onPanEnd"
+    :class="styles.root()"
+    :animate="{ height: `${height}px` }"
+    :transition="spring"
+    @pan="drag"
+    @panEnd="release"
   >
-    <TabsRoot :model-value="getDrawerTab()" class="flex min-h-0 flex-1 flex-col">
-      <nav
-        ref="headerRef"
-        :aria-label="settings.mobilePanelNavigation"
-        class="flex shrink-0 flex-col"
-      >
-        <div class="flex w-full justify-center pt-2">
-          <div class="h-1 w-8 rounded-full bg-muted/40" />
-        </div>
-        <TabsList class="flex w-full items-center px-2 py-2">
-          <TabsTrigger
-            data-test-id="mobile-ribbon-layers"
-            value="layers"
-            class="flex h-full cursor-pointer items-center justify-center gap-1.5 px-4 text-xs transition-colors outline-none select-none data-[state=active]:text-primary"
-            @click="toggleTab('layers')"
+    <TabsRoot :model-value="current" class="flex min-h-0 flex-1 flex-col">
+      <nav ref="header" :aria-label="settings.mobilePanelNavigation" :class="styles.header()">
+        <span :class="styles.handle()" />
+        <TabsList :class="styles.tabs()">
+          <div
+            v-for="(group, side) in GROUPS"
+            :key="side"
+            :data-side="side === 0 ? 'left' : 'right'"
+            :class="styles.group()"
           >
-            <icon-hugeicons-layers-01 class="size-4" />
-          </TabsTrigger>
-
-          <TabsTrigger
-            data-test-id="mobile-ribbon-design"
-            value="design"
-            class="flex h-full cursor-pointer items-center justify-center gap-1.5 px-4 text-xs transition-colors outline-none select-none data-[state=active]:text-primary"
-            @click="toggleTab('design')"
-          >
-            <icon-hugeicons-sliders-horizontal class="size-4" />
-          </TabsTrigger>
-
-          <div class="flex-1" />
-
-          <TabsTrigger
-            data-test-id="mobile-ribbon-code"
-            value="code"
-            class="flex h-full cursor-pointer items-center justify-center px-3 transition-colors outline-none select-none data-[state=active]:text-primary"
-            @click="toggleTab('code')"
-          >
-            <icon-hugeicons-code class="size-4" />
-          </TabsTrigger>
-
-          <TabsTrigger
-            data-test-id="mobile-ribbon-ai"
-            value="ai"
-            class="flex h-full cursor-pointer items-center justify-center px-3 transition-colors outline-none select-none data-[state=active]:text-primary"
-            @click="toggleTab('ai')"
-          >
-            <icon-hugeicons-sparkles class="size-4" />
-          </TabsTrigger>
+            <TabsTrigger
+              v-for="{ tab, icon } in group"
+              :key="tab"
+              v-test-id="`mobile-ribbon-${tab}`"
+              :value="tab"
+              :class="styles.tab()"
+              @click="toggle(tab)"
+            >
+              <component :is="icon" class="size-4" />
+            </TabsTrigger>
+          </div>
         </TabsList>
       </nav>
 
       <div data-test-id="mobile-drawer-content" class="min-h-0 flex-1 overflow-y-auto">
-        <TabsContent value="layers" class="mt-0 h-full data-[state=inactive]:hidden">
-          <div data-test-id="mobile-drawer-layers" class="flex h-full flex-col">
-            <PagesPanel />
-            <div class="border-t border-hairline" />
-            <header class="shrink-0 px-3.5 py-2 text-[11px] text-muted">Layers</header>
-            <LayerTree class="min-h-0 flex-1" />
-          </div>
-        </TabsContent>
-
-        <TabsContent value="design" class="mt-0 h-full data-[state=inactive]:hidden">
-          <div data-test-id="mobile-drawer-design" class="flex h-full flex-col">
-            <DesignPanel />
-          </div>
-        </TabsContent>
-
-        <TabsContent value="code" class="mt-0 h-full data-[state=inactive]:hidden">
-          <div data-test-id="mobile-drawer-code" class="flex h-full flex-col">
-            <CodePanel :active="isOpen && getDrawerTab() === 'code'" />
-          </div>
-        </TabsContent>
-
-        <TabsContent value="ai" class="mt-0 h-full data-[state=inactive]:hidden">
-          <div data-test-id="mobile-drawer-ai" class="flex h-full flex-col">
-            <ChatPanel />
+        <TabsContent v-for="tab in TABS" :key="tab" :value="tab" :class="styles.panel()">
+          <div v-test-id="`mobile-drawer-${tab}`" class="flex h-full flex-col">
+            <template v-if="tab === 'layers'">
+              <PagesPanel />
+              <h2 :class="styles.layersTitle()">Layers</h2>
+              <LayerTree class="min-h-0 flex-1" />
+            </template>
+            <DesignPanel v-else-if="tab === 'design'" />
+            <CodePanel v-else-if="tab === 'code'" :active="isOpen && current === 'code'" />
+            <ChatPanel v-else />
           </div>
         </TabsContent>
       </div>

@@ -1,4 +1,4 @@
-import { onScopeDispose, toRaw } from 'vue'
+import { onScopeDispose } from 'vue'
 
 import type { Editor, WidthHandle } from '@kalka/core/editor'
 import {
@@ -8,7 +8,12 @@ import {
   widthProfileFunction,
   type Centerline
 } from '@kalka/core/vector'
-import { sortedWidthProfile, type SceneNode, type StrokeWidthPoint } from '@kalka/scene-graph'
+import {
+  drawnLayers,
+  sortedWidthProfile,
+  type SceneNode,
+  type StrokeWidthPoint
+} from '@kalka/scene-graph'
 import { getWorldMatrix } from '@kalka/scene-graph/coordinate'
 import Matrix from '@kalka/scene-graph/matrix'
 import type { Vector } from '@kalka/scene-graph/primitives'
@@ -43,7 +48,7 @@ interface Frame {
 }
 
 function frameOf(editor: Editor, node: SceneNode): Frame | null {
-  const world = getWorldMatrix(node, editor.graph)
+  const world = getWorldMatrix(node, drawnLayers(editor.graph))
   const inverse = Matrix.invert(world)
   if (!inverse) return null
   return {
@@ -261,7 +266,7 @@ export function moveVariableWidthDrag(drag: DragWidth, cx: number, cy: number, e
     profile[drag.index] = { ...point, position: Math.max(before, Math.min(after, at)) }
   } else {
     const center = pointAtLength(line, point.position * line.length)
-    // Signed distance along the left normal (ty, -tx).
+    // The cross product with the tangent: how far the pointer is from the line, and on which side.
     const across = (local.x - center.x) * center.ty - (local.y - center.y) * center.tx
     const width = Math.max(MIN_WIDTH, Math.abs(across) / Math.max(strokeWeight(node), 1e-6))
     if (drag.mode === 'both') profile[drag.index] = { ...point, ascent: width, descent: width }
@@ -274,8 +279,7 @@ export function moveVariableWidthDrag(drag: DragWidth, cx: number, cy: number, e
 
 /** Keeps the drag as one undo step, or puts the profile back; the point stays picked. */
 export function finishVariableWidthDrag(drag: DragWidth, editor: Editor, commit: boolean) {
-  // Drag state is reactive; its profile must reach the graph as plain data.
-  const original = toRaw(drag.original).map((point) => ({ ...toRaw(point) }))
+  const original = drag.original.map((point) => ({ ...point }))
   if (commit) {
     editor.commitNodeUpdate(drag.nodeId, { strokeWidthProfile: original }, 'Change stroke width')
   } else {

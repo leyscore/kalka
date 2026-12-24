@@ -33,7 +33,8 @@ const MEASURED_BY: Record<(typeof MEASURED_FIELDS)[number], readonly string[]> =
   height: ['height', 'aspect-ratio', 'bottom']
 }
 /**
- * Fields CSS never sets, what the layer is and holds rather than how it looks, and constraints,
+ * Fields CSS never sets: what the layer is and holds rather than how it looks, how much its corners
+ * are smoothed, which only the shape they are drawn with shows, and constraints,
  * which only the insets of a layer absolutely positioned in auto layout give: a free layer keeps
  * its own.
  */
@@ -41,16 +42,20 @@ const KEPT_FIELDS = new Set<string>([
   'type',
   'childIds',
   'text',
+  'cornerSmoothing',
   'horizontalConstraint',
   'verticalConstraint'
 ])
 
-/** The CSS properties the families written from `fields` own. */
-function propertiesWrittenFrom(fields: ReadonlySet<string>): Set<string> {
+/** The CSS properties that the families written from `fields` own, among `families`. */
+function propertiesWrittenFrom(
+  fields: ReadonlySet<string>,
+  families: readonly PropertyFamily[] = FAMILIES
+): Set<string> {
   return new Set(
-    FAMILIES.filter((family) => family.fields.some((field) => fields.has(field))).flatMap(
-      (family) => family.properties
-    )
+    families
+      .filter((family) => family.fields.some((field) => fields.has(field)))
+      .flatMap((family) => family.properties)
   )
 }
 
@@ -82,9 +87,20 @@ export function layerCSS(node: SceneNode, parent: SceneNode | undefined): CSSDec
   return { ...writeLayerStyle(node, { parent, css: literal }), ...node.style }
 }
 
+/** Whether a family writes a layer's paint, which CSS written as is fits to any size itself. */
+const isPaint = ({ fields }: PropertyFamily) => fields.includes('fills')
+
+/** The families of a layer whose own declarations give way once `fields` changed. */
+function familiesGivingWay(node: SceneNode, fields: ReadonlySet<string>) {
+  const own = propertiesFor(node)
+  const resized = [...fields].every((field) => field === 'width' || field === 'height')
+  return resized ? own.filter((family) => !isPaint(family)) : own
+}
+
 /**
  * The layer's `style` once fields changed: the declarations of the families written from those
- * fields give way to them; the others stay as written. Null when nothing gives way.
+ * fields give way to them; the others stay as written, such as the `color` a frame gives the
+ * texts in it. Null when nothing gives way.
  */
 export function styleAfterFieldChanges(
   node: SceneNode,
@@ -92,7 +108,8 @@ export function styleAfterFieldChanges(
 ): CSSDeclarations | null {
   // Most layers keep no CSS of their own; a gesture runs this every frame.
   if (isEmptyObject(node.style)) return null
-  const replaced = propertiesWrittenFrom(new Set(fields))
+  const changed = new Set(fields)
+  const replaced = propertiesWrittenFrom(changed, familiesGivingWay(node, changed))
   const kept = Object.entries(node.style).filter(
     ([property]) => !replaced.has(property) && !setsAnyOf(property, replaced)
   )
@@ -159,8 +176,42 @@ export function cssWrite(
 ): Partial<SceneNode> {
   const fields = fieldsFromStyle(node, parent, declarations)
   const written = writeLayerStyle({ ...node, ...fields }, { parent, css: literal })
+  // The shape of smoothed corners follows the fields; passed back as it was, it is no choice.
+  const { 'border-shape': shape } =
+    'border-shape' in declarations ? writeLayerStyle(node, { parent, css: literal }) : {}
   const style: CSSDeclarations = {}
-  for (const [property, value] of Object.entries(declarations))
+  for (const [property, value] of Object.entries(declarations)) {
+    if (property === 'border-shape' && value === shape) continue
     if (written[property] !== value) style[property] = value
+  }
   return { ...fields, style }
+}
+
+/** Sizes that a page without a reset counts without padding and borders, as layers never do. */
+const BOX_SIZE = /^(?:(?:min|max)-)?(?:width|height)$/
+
+/**
+ * The declarations that turn the CSS of `before` into that of `after`, for a layer whose element
+ * other rules may style too: a property that is gone is set back to its initial value, not only
+ * left out. `oldParent` is where the layer was, for one that went elsewhere.
+ */
+export function styleEdits(
+  before: SceneNode,
+  after: SceneNode,
+  parent: SceneNode | undefined,
+  oldParent = parent
+): CSSDeclarations {
+  const from = layerCSS(before, oldParent)
+  const to = layerCSS(after, parent)
+  const edits: CSSDeclarations = {}
+  for (const property of Object.keys(from)) if (!(property in to)) edits[property] = 'initial'
+  const reset = Object.keys(edits)
+  for (const [property, value] of Object.entries(to)) {
+    // A shorthand set back takes along what it sets, which has to be said again after it.
+    const undone = reset.some((shorthand) => setsAnyOf(shorthand, new Set([property])))
+    if (from[property] !== value || undone) edits[property] = value
+  }
+  if (Object.keys(edits).some((property) => BOX_SIZE.test(property)))
+    edits['box-sizing'] = 'border-box'
+  return edits
 }

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
+import { words } from '#dom-css-tests/drawing'
 import { cssRules } from '#dom-css-tests/helpers'
 import {
   stateStyles,
@@ -10,313 +11,271 @@ import {
   type StateRule,
   type StateStyles
 } from '#dom-css/behaviours/states/index'
-import { allElements } from '#dom-css/behaviours/states/layers'
+import { allElements } from '#dom-css/behaviours/states/tree'
 import { compileTailwindCSS } from '#dom-css/import/tailwind'
-import type { DesignElement, DesignNode } from '#dom-css/types'
+import type { DesignDocument, DesignNode } from '#dom-css/types'
 import { sortBy } from 'es-toolkit/array'
-import { isEqual } from 'es-toolkit/predicate'
 
 import { emptyBehaviour } from '@kalka/scene-graph'
 
 import {
   buttonSet,
   checkboxSet,
-  componentSet,
+  drawVariants,
+  emailField,
   switchSet,
-  tabsComponent,
-  textFieldSet,
-  toggleSet
-} from './fixtures'
+  tabs,
+  toggleSet,
+  type Drawn
+} from './library'
 
-function styles(fixture: ReturnType<typeof switchSet>): StateStyles {
-  const result = stateStyles(fixture.graph, fixture.set)
-  if (!result) throw new Error('No state styles')
-  return result
+function stylesOf({ graph, set }: Drawn): StateStyles {
+  const styles = stateStyles(graph, set)
+  if (!styles) throw new Error(`${set.name} has no styles for its states`)
+  return styles
 }
 
-function child(element: StateElement, key: string): StateElement {
-  const found = element.children.find(
-    (item): item is StateElement => item.type === 'element' && item.key === key
-  )
-  if (!found) throw new Error(`No layer ${JSON.stringify(key)}`)
-  return found
+/** The layer found by going down through these keys. */
+function layer(from: StateElement, ...keys: string[]): StateElement {
+  return keys.reduce((parent, key) => {
+    const found = parent.children.find((child) => child.type === 'element' && child.key === key)
+    if (found?.type !== 'element') throw new Error(`${parent.key} has no ${key}`)
+    return found
+  }, from)
 }
 
-/**
- * Tailwind's compiled rules as selector and declarations. Its escaped class selectors are
- * beyond the CSSOM parser, so innermost `selector { … }` blocks are read directly, which also
- * reaches rules nested in `@media`.
- */
-function compiledRules(css: string): [string, string][] {
-  return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((match) => [
-    (match[1] ?? '').trim(),
-    (match[2] ?? '').trim()
-  ])
+/** A condition in short, such as `hover`, `checked` or `Size=Large`. */
+function inShort(condition: StateCondition): string {
+  switch (condition.type) {
+    case 'state':
+      return condition.value
+    case 'interaction':
+      return condition.within ? `${condition.state} within` : condition.state
+    case 'prop':
+      return `${condition.name}=${condition.value}`
+    default:
+      return condition.type
+  }
 }
 
-/**
- * Tabs whose first trigger, and the label in it, change while that trigger is active, the
- * state Reka and Radix set on the trigger rather than the root.
- */
-function anchoredTabs() {
-  const root = styles(tabsComponent())
-  const trigger = { opacity: '0.5' }
-  const label = { color: '#fff' }
-  const triggerElement = child(child(root.root, 'List'), 'List/Trigger#0')
-  const labelElement = child(
-    triggerElement,
-    triggerElement.children.find((item) => item.type === 'element')?.key ?? ''
-  )
-  const active = [{ type: 'state' as const, value: 'active' }]
-  triggerElement.rules.push({ conditions: active, on: triggerElement, style: trigger })
-  labelElement.rules.push({ conditions: active, on: triggerElement, style: label })
-  return { root, trigger, label }
-}
+const when = ({ conditions }: StateRule) => conditions.map(inShort).join(' + ')
 
-function elements(node: DesignNode, into: DesignElement[] = []): DesignElement[] {
-  if (node.type !== 'element') return into
-  into.push(node)
-  for (const item of node.children) elements(item, into)
-  return into
-}
+/** What each state changes about a layer, in the order that the rules are written. */
+const changes = ({ rules }: StateElement) => rules.map((rule) => [when(rule), rule.style])
 
-describe('state styles', () => {
-  test('keeps the rest variant as base and each other variant as only what it changes', () => {
-    const { root } = styles(switchSet())
+describe('the variants of a control', () => {
+  test('are the one at rest, and what each other one changes about it', () => {
+    const { root } = stylesOf(switchSet())
     expect(root.base).toEqual({
+      position: 'relative',
       width: '40px',
       height: '22px',
-      'background-color': '#CCD6E0',
-      position: 'relative'
+      'background-color': '#CCD6E0'
     })
-    expect(root.rules).toEqual([
-      {
-        conditions: [{ type: 'interaction', state: 'hover' }],
-        style: { 'background-color': '#B8C4D6' }
-      },
-      { conditions: [{ type: 'disabled' }], style: { opacity: '0.5' } },
-      {
-        conditions: [{ type: 'state', value: 'checked' }],
-        style: { 'background-color': '#4F45E6' }
-      },
-      // Hover alone would paint a checked switch grey, so the combination keeps its fill.
-      {
-        conditions: [
-          { type: 'state', value: 'checked' },
-          { type: 'interaction', state: 'hover' }
-        ],
-        style: { 'background-color': '#4F45E6' }
-      }
+    expect(changes(root)).toEqual([
+      ['hover', { 'background-color': '#B8C4D6' }],
+      ['disabled', { opacity: '0.5' }],
+      ['checked', { 'background-color': '#4F45E6' }],
+      // It is the same as checked, but says so, since hover alone would make it grey.
+      ['checked + hover', { 'background-color': '#4F45E6' }]
     ])
-    expect(child(root, 'Thumb').rules).toEqual([
-      { conditions: [{ type: 'state', value: 'checked' }], style: { left: '20px' } }
-    ])
+    expect(changes(layer(root, 'Thumb'))).toEqual([['checked', { left: '20px' }]])
   })
 
-  test('hides a layer at rest that only a state draws', () => {
-    const indicator = child(styles(checkboxSet()).root, 'Indicator')
+  test('hide at rest the layer that only one of them has', () => {
+    const indicator = layer(stylesOf(checkboxSet()).root, 'Indicator')
     expect(indicator.base.display).toBe('none')
-    expect(indicator.rules).toEqual([
-      { conditions: [{ type: 'state', value: 'checked' }], style: { display: 'revert' } }
+    expect(changes(indicator)).toEqual([['checked', { display: 'revert' }]])
+  })
+
+  test('have a layer for each words that they show, as CSS changes no words', () => {
+    const { root } = stylesOf(toggleSet())
+    expect(changes(layer(root, 'Label\0Off'))).toEqual([['on', { display: 'none' }]])
+    expect(layer(root, 'Label\0On').base.display).toBe('none')
+  })
+
+  test('go by each property alone where the designer did not draw both together', () => {
+    expect(changes(stylesOf(buttonSet()).root)).toEqual([
+      ['hover', { 'background-color': '#B8C4D6' }],
+      ['Size=Large', { width: '160px' }]
     ])
   })
 
-  test('keeps a label that reads differently as a layer per state', () => {
-    const { root } = styles(toggleSet())
-    expect(child(root, 'Label\0Off').rules).toEqual([
-      { conditions: [{ type: 'state', value: 'on' }], style: { display: 'none' } }
-    ])
-    expect(child(root, 'Label\0On').base.display).toBe('none')
-  })
-
-  test('reads other variant properties as props, so missing combinations combine', () => {
-    const { root } = styles(buttonSet())
-    expect(root.rules).toEqual([
-      {
-        conditions: [{ type: 'interaction', state: 'hover' }],
-        style: { 'background-color': '#B8C4D6' }
-      },
-      { conditions: [{ type: 'prop', name: 'Size', value: 'Large' }], style: { width: '160px' } }
-    ])
-  })
-})
-
-test('rests on the top-left variant when the document records no default values', () => {
-  const fixture = buttonSet()
-  const { graph, set } = fixture
-  graph.updateNode(set.id, {
-    componentPropertyDefinitions: set.componentPropertyDefinitions.map((definition) => ({
-      ...definition,
-      defaultValue: ''
-    }))
-  })
-  // The small default variant sits in the top-left corner; the others below it.
-  const rest = graph
-    .getChildren(set.id)
-    .find((variant) => variant.name === 'Size=Small, Interaction=Default')
-  for (const [index, variant] of graph.getChildren(set.id).entries())
-    graph.updateNode(variant.id, { x: 0, y: variant === rest ? 0 : 100 + index * 50 })
-  expect(stateStyles(graph, graph.getNode(set.id) ?? set)?.restId).toBe(rest?.id)
-})
-
-/**
- * The words a variant shows: each text layer's display once every rule its conditions meet
- * applies, fewer conditions first, as the stylesheet orders them and the cascade resolves them.
- */
-function shownWords(root: StateElement, conditions: StateCondition[]): string[] {
-  const meets = (rule: StateRule) =>
-    rule.conditions.every((condition) => conditions.some((other) => isEqual(condition, other)))
-  return allElements(root).flatMap((element) => {
-    const display = sortBy(element.rules.filter(meets), [(rule) => rule.conditions.length]).reduce(
-      (value, rule) => rule.style.display ?? value,
-      element.base.display
+  test('each show their own words, even one that meets the conditions of another', () => {
+    const says = (size: string, state: string) => {
+      if (state === 'Done') return 'Value'
+      return size === 'Large' ? 'Placeholder' : 'Plain'
+    }
+    const { root } = stylesOf(
+      drawVariants('Field', {
+        axes: { Size: ['Small', 'Large'], State: ['Rest', 'Done'] },
+        behaviour: emptyBehaviour('button'),
+        look: ({ Size, State }) => [{}, words('Words', says(Size, State))]
+      })
     )
-    const words = element.children.find((child) => child.type === 'text')
-    return words && display !== 'none' ? [words.text] : []
+    // The words left once the cascade has gone through the rules, the longest conditions last.
+    const shown = (...met: string[]) =>
+      allElements(root).flatMap(({ base, rules, children }) => {
+        const text = children.find((child) => child.type === 'text')
+        const applied = rules.filter(({ conditions }) =>
+          conditions.every((condition) => met.includes(inShort(condition)))
+        )
+        const style = Object.assign(
+          { ...base },
+          ...sortBy(applied, [({ conditions }) => conditions.length]).map((rule) => rule.style)
+        )
+        return text && style.display !== 'none' ? [text.text] : []
+      })
+    expect(shown()).toEqual(['Plain'])
+    expect(shown('Size=Large')).toEqual(['Placeholder'])
+    expect(shown('State=Done')).toEqual(['Value'])
+    expect(shown('Size=Large', 'State=Done')).toEqual(['Value'])
   })
+})
+
+describe('the variant at rest', () => {
+  test('is the one in the top left corner when no property says what it is by default', () => {
+    const { graph, set } = buttonSet()
+    const { componentPropertyDefinitions } = set
+    graph.updateNode(set.id, {
+      componentPropertyDefinitions: componentPropertyDefinitions.map((definition) => ({
+        ...definition,
+        defaultValue: ''
+      }))
+    })
+    const variants = graph.getChildren(set.id)
+    for (const [index, { id, name }] of variants.entries())
+      graph.updateNode(id, {
+        x: 0,
+        y: name === 'Size=Small, Interaction=Default' ? 0 : 100 + index * 50
+      })
+    const rest = variants.find(({ name }) => name === 'Size=Small, Interaction=Default')
+    expect(stateStyles(graph, graph.getNode(set.id) ?? set)?.restId).toBe(rest?.id)
+  })
+
+  test('has to be drawn: a switch drawn only on would look on at rest', () => {
+    const { graph, set } = drawVariants('Switch', {
+      axes: { State: ['Off', 'On'] },
+      behaviour: {
+        ...emptyBehaviour('switch'),
+        booleans: { value: { propertyId: 'state', on: 'On', off: 'Off' } }
+      },
+      look: ({ State }) => (State === 'Off' ? null : [{}])
+    })
+    expect(stateStyles(graph, set)).toBeNull()
+  })
+})
+
+/** The classes of every element, outermost first. */
+function classesIn({ children }: DesignDocument): string[][] {
+  const classes = (node: DesignNode): string[][] =>
+    node.type === 'element' ? [node.attrs.class.split(' '), ...node.children.flatMap(classes)] : []
+  return children.flatMap(classes)
 }
 
-test('shows each combined variant its own words, not those a part of it shows', () => {
-  const { graph, set } = componentSet(
-    'Field',
-    { Size: ['Small', 'Large'], State: ['Rest', 'Done'] },
-    emptyBehaviour('button'),
-    (graph, variant, { Size, State }) => {
-      let text = 'Plain'
-      if (State === 'Done') text = 'Value'
-      else if (Size === 'Large') text = 'Placeholder'
-      graph.createNode('TEXT', variant, { name: 'Words', text })
-    }
-  )
-  const result = stateStyles(graph, set)
-  if (!result) throw new Error('No state styles')
-  const prop = (name: string, value: string): StateCondition => ({ type: 'prop', name, value })
-  expect(shownWords(result.root, [])).toEqual(['Plain'])
-  expect(shownWords(result.root, [prop('Size', 'Large')])).toEqual(['Placeholder'])
-  expect(shownWords(result.root, [prop('State', 'Done')])).toEqual(['Value'])
-  // Large and done meets the rule that shows the large field's placeholder, yet shows its value.
-  expect(shownWords(result.root, [prop('Size', 'Large'), prop('State', 'Done')])).toEqual(['Value'])
-})
+const ACTIVE = { trigger: { opacity: '0.5' }, label: { color: '#fff' } }
 
-test('has no state styles when no variant shows the rest state', () => {
-  // Only the checked variant is drawn; using it as the base would show it checked at rest.
-  const { graph, set } = componentSet(
-    'Switch',
-    { State: ['Off', 'On'] },
-    {
-      ...emptyBehaviour('switch'),
-      booleans: { value: { propertyId: 'state', on: 'On', off: 'Off' } }
-    },
-    () => undefined,
-    ({ State }) => State === 'Off'
-  )
-  expect(stateStyles(graph, set)).toBeNull()
-})
+/**
+ * Tabs of which the first trigger, and its label, look otherwise while it is active. That state is
+ * on the trigger, where Reka and Radix put it, and not on the root.
+ */
+function tabsWithActive(): StateStyles {
+  const styles = stylesOf(tabs())
+  const trigger = layer(styles.root, 'List', 'List/Trigger#0')
+  const label = trigger.children.find((child) => child.type === 'element')
+  if (!label) throw new Error('The trigger has no label')
+  const conditions: StateCondition[] = [{ type: 'state', value: 'active' }]
+  trigger.rules.push({ conditions, on: trigger, style: ACTIVE.trigger })
+  label.rules.push({ conditions, on: trigger, style: ACTIVE.label })
+  return styles
+}
 
-describe('state stylesheet', () => {
-  test('writes readable classes and state selectors on the root', async () => {
-    const { document, css } = await stateStylesToCSS(styles(switchSet()))
-    expect(
-      elements(document.children[0] ?? { type: 'text', text: '' }).map((el) => el.attrs.class)
-    ).toEqual(['switch', 'switch__thumb'])
-    const rules = cssRules(css)
-    expect(rules.get('.switch[data-state="checked"] .switch__thumb')).toEqual({ left: '20px' })
-    expect(rules.get('.switch:hover:not([data-disabled])')).toEqual({
-      'background-color': '#B8C4D6'
+describe('as a stylesheet', () => {
+  test('classes are named after the layers, and states are attributes of the root', async () => {
+    const { document, css } = await stateStylesToCSS(stylesOf(switchSet()))
+    expect(classesIn(document)).toEqual([['switch'], ['switch__thumb']])
+    const checked = '.switch[data-state="checked"]'
+    const hovered = ':hover:not([data-disabled])'
+    expect(Object.fromEntries(cssRules(css))).toMatchObject({
+      [`.switch${hovered}`]: { 'background-color': '#B8C4D6' },
+      '.switch[data-disabled]': { opacity: '0.5' },
+      [`${checked}${hovered}`]: { 'background-color': '#4F45E6' },
+      [`${checked} .switch__thumb`]: { left: '20px' }
     })
-    expect(rules.get('.switch[data-state="checked"]:hover:not([data-disabled])')).toEqual({
-      'background-color': '#4F45E6'
-    })
-    expect(rules.get('.switch[data-disabled]')).toEqual({ opacity: '0.5' })
-    // Fewer conditions come first, so the cascade never depends on emission order.
-    expect(css.indexOf('.switch[data-state="checked"] {')).toBeGreaterThan(-1)
-    expect(css.indexOf('.switch[data-state="checked"] {')).toBeLessThan(
-      css.indexOf('.switch[data-state="checked"]:hover')
-    )
+    // What needs more to be true comes later, so it wins whichever layer is written first.
+    const order = [...cssRules(css).keys()]
+    expect(order).toContain(checked)
+    expect(order.indexOf(checked)).toBeLessThan(order.indexOf(`${checked}${hovered}`))
   })
 
-  test("shows a field's filled look while its input or textarea has words", async () => {
-    const rules = cssRules((await stateStylesToCSS(styles(textFieldSet()))).css)
-    const filled = [...rules].filter(([selector]) =>
-      selector.startsWith('.email:has(:is(input, textarea):not(:placeholder-shown))')
-    )
-    expect(filled.length).toBeGreaterThan(0)
+  test('a field looks filled while its input has words, which the placeholder says', async () => {
+    const { css } = await stateStylesToCSS(stylesOf(emailField()))
+    const filled = '.email:has(:is(input, textarea):not(:placeholder-shown))'
+    expect([...cssRules(css).keys()].some((selector) => selector.startsWith(filled))).toBe(true)
   })
 
-  test('writes a prop condition as the data attribute a component sets', async () => {
-    const rules = cssRules((await stateStylesToCSS(styles(buttonSet()))).css)
-    expect(rules.get('.button[data-size="Large"]')).toEqual({ width: '160px' })
+  test('another property is a data attribute, which the component sets', async () => {
+    const { css } = await stateStylesToCSS(stylesOf(buttonSet()))
+    expect(cssRules(css).get('.button[data-size="Large"]')).toEqual({ width: '160px' })
   })
-  test('tests the state of the layer a rule names, for that layer and the ones inside it', async () => {
-    const { root, trigger, label } = anchoredTabs()
-    const rules = cssRules((await stateStylesToCSS(root)).css)
-    expect(rules.get('.settings .settings__trigger[data-state="active"]')).toEqual(trigger)
-    expect(rules.get('.settings .settings__trigger[data-state="active"] .settings__label')).toEqual(
-      label
-    )
+
+  test('a state of an inner layer is looked for on it, by the layers inside it too', async () => {
+    const { css } = await stateStylesToCSS(tabsWithActive())
+    const active = '.settings .settings__trigger[data-state="active"]'
+    expect(cssRules(css).get(active)).toEqual(ACTIVE.trigger)
+    expect(cssRules(css).get(`${active} .settings__label`)).toEqual(ACTIVE.label)
   })
 })
 
-describe('state Tailwind', () => {
-  test('writes the filled look as a variant Tailwind compiles to the same condition', async () => {
-    const document = stateStylesToTailwind(styles(textFieldSet()))
-    const classes = elements(document.children[0] ?? { type: 'text', text: '' }).flatMap(
-      (element) => element.attrs.class.split(' ')
-    )
-    const filled = classes.filter((item) =>
-      item.includes('has-[:is(input,textarea):not(:placeholder-shown)]')
-    )
-    expect(filled.length).toBeGreaterThan(0)
-    const rules = compiledRules(await compileTailwindCSS(filled))
-    // Tailwind writes the condition as the stylesheet does, inside an `:is()` of its own.
+describe('as Tailwind classes', () => {
+  /**
+   * The selectors that Tailwind compiles these classes to for one property. A CSS parser stumbles on
+   * its escaped names, so this takes the innermost blocks, which are in media queries as well.
+   */
+  async function selectorsFor(property: string, classes: string[]): Promise<string[]> {
+    const css = await compileTailwindCSS(classes)
+    return Array.from(css.matchAll(/([^{}]+)\{\s*([^{}]*)\}/g))
+      .filter(([, , body]) => body.startsWith(`${property}:`))
+      .map(([, selector]) => selector.trim())
+  }
+
+  test('each state is a variant that compiles to the condition of the stylesheet', async () => {
+    const [root, thumb] = classesIn(stateStylesToTailwind(stylesOf(switchSet())))
+    expect(root).toContain('group/switch')
+    expect(thumb).toContain('group-data-[state=checked]/switch:left-5')
+
+    const all = [...root, ...thumb]
+    const ending = async (property: string, end: string) =>
+      (await selectorsFor(property, all)).filter((selector) => selector.endsWith(end))
+    // The thumb finds the root of its own switch by the name of the group.
     expect(
-      rules.some(([selector]) =>
-        selector.includes(':has(:is(:is(input, textarea):not(:placeholder-shown)))')
-      )
-    ).toBe(true)
+      await ending('left', ':is(:where(.group\\/switch)[data-state="checked"] *)')
+    ).toHaveLength(1)
+    // Both conditions at once, which wins over either, and not while disabled.
+    expect(
+      await ending('background-color', '[data-state="checked"]:not([data-disabled]):hover')
+    ).toHaveLength(1)
   })
 
-  test('names a group for the layer a rule tests, which the layers inside it test', async () => {
-    const document = stateStylesToTailwind(anchoredTabs().root)
-    const [, , trigger, label] = elements(document.children[0] ?? { type: 'text', text: '' })
-    const triggerClasses = trigger?.attrs.class.split(' ') ?? []
-    const labelClasses = label?.attrs.class.split(' ') ?? []
-    expect(triggerClasses).toContain('group/settings-1')
-    expect(triggerClasses).toContain('data-[state=active]:opacity-50')
-    expect(labelClasses).toContain('group-data-[state=active]/settings-1:text-[#fff]')
-
-    const rules = compiledRules(await compileTailwindCSS([...triggerClasses, ...labelClasses]))
-    expect(
-      rules.some(
-        ([selector, body]) =>
-          body.startsWith('color:') &&
-          selector.endsWith(':is(:where(.group\\/settings-1)[data-state="active"] *)')
-      )
-    ).toBe(true)
+  test('a field looks filled on the same condition', async () => {
+    const classes = classesIn(stateStylesToTailwind(stylesOf(emailField()))).flat()
+    const variant = 'has-[:is(input,textarea):not(:placeholder-shown)]'
+    const filled = classes.filter((name) => name.includes(variant))
+    expect(filled).not.toEqual([])
+    expect(await compileTailwindCSS(filled)).toContain(
+      ':has(:is(:is(input, textarea):not(:placeholder-shown)))'
+    )
   })
 
-  test('writes state variants that Tailwind compiles to the same selectors', async () => {
-    const document = stateStylesToTailwind(styles(switchSet()))
-    const [root, thumb] = elements(document.children[0] ?? { type: 'text', text: '' })
-    const rootClasses = root?.attrs.class.split(' ') ?? []
-    const thumbClasses = thumb?.attrs.class.split(' ') ?? []
-    expect(rootClasses).toContain('group/switch')
-    expect(thumbClasses).toContain('group-data-[state=checked]/switch:left-5')
-
-    const rules = compiledRules(await compileTailwindCSS([...rootClasses, ...thumbClasses]))
-    const declaring = (property: string, matches: (selector: string) => boolean) =>
-      rules.filter(([selector, body]) => matches(selector) && body.startsWith(`${property}:`))
-    // The thumb moves when its own root is checked, found through the named group.
-    expect(
-      declaring('left', (selector) =>
-        selector.endsWith(':is(:where(.group\\/switch)[data-state="checked"] *)')
-      )
-    ).toHaveLength(1)
-    // Hover excludes a disabled root, and a checked hover is more specific than either part.
-    expect(
-      declaring('background-color', (selector) =>
-        selector.endsWith('[data-state="checked"]:not([data-disabled]):hover')
-      )
-    ).toHaveLength(1)
+  test('an inner layer with a state is a group of its own', async () => {
+    const [, , trigger, label] = classesIn(stateStylesToTailwind(tabsWithActive()))
+    expect(trigger).toEqual(
+      expect.arrayContaining(['group/settings-1', 'data-[state=active]:opacity-50'])
+    )
+    expect(label).toContain('group-data-[state=active]/settings-1:text-[#fff]')
+    const colored = await selectorsFor('color', [...trigger, ...label])
+    expect(colored.map((selector) => selector.slice(selector.indexOf(':is(')))).toContain(
+      ':is(:where(.group\\/settings-1)[data-state="active"] *)'
+    )
   })
 })

@@ -2,6 +2,293 @@
 
 ## Unreleased
 
+## 0.3.0 — 2026-12-24
+
+### Breaking changes
+
+- `@kalka/vue` no longer exports `buildLayerTreeModel` and `indexLayerNodes`; `visibleLayerRows(items, open)` lists the rows of the open layers from the tree itself, and `layerSelectionForTarget(target, mode, { rows, selected, anchor })` takes the state of the selection as one object.
+- A `BindingProvider` of `@kalka/vue` groups the changes of an edit with one optional `startBatch(label)`, whose batch is kept or dropped, in place of `runBatch`, `beginBatch`, `commitBatch` and `rollbackBatch`.
+
+### Added
+
+- A layer of a page written as HTML shows its hover, focus and pressed looks, its changes on a tablet or a phone, and what is drawn before and after its content in a “States and screens” section of the Design panel. Opening one shows the page that way on the canvas, and adding, changing or removing a property edits the page's own CSS. A layer painted anew keeps its hover.
+- A page written as HTML plays its animations on the canvas: Play animations is under the selected screen and in the “States and screens” section. The page rests again when they end, or as soon as you select something else, so nothing moves while you edit.
+- A page written as HTML keeps what it takes from other sites: its style sheets, fonts, pictures and videos are read once, when the page is written, and saved with the design, so the canvas shows them and works offline. No script is ever loaded, no cookie is sent, and opening a design contacts no one. For a page that came without its files, the Design panel names the sites and loads them when you ask. Videos show their first picture and play with the page.
+- Present, client links and the prototype exported as HTML play a page written as HTML from its own code, whatever changes in it: seen as a new, busy, dark or phone user, with a variable set, a component in another variant, a control that runs or a video in a layer. A page changes in place, so what someone typed in it stays.
+- A page written as HTML exports to Tailwind, as JSX or HTML, from its own code: its tags, links and fields stay, and its hovers, its changes on a tablet or a phone and what it draws before and after its content become Tailwind variants. What no class can say, such as an animation, stays in a short style sheet. The Code panel and agents get the same code.
+- Pages an agent writes are drawn from their own HTML and CSS, kept as it was written: hovers, media queries, pseudo-elements and flowing layouts work as in a browser, layers edit that code, and it is what you export.
+- Forms and tables of a page written in HTML are edited like in a document: type in a field, a drop-down or a cell on the canvas, set a field's type, options and rules in the Design panel, and add, move, resize, align or delete rows and columns from the panel or the right-click menu. The code stays a real form and a real table.
+- The shapes and text drawn by an SVG in a page written in HTML are layers: move, color, group and retype them, icons of a shared sprite included, and the SVG's own code changes with them. A closed dialog, popover or collapsible answer has its layers too, shows open on the canvas while you work in it, and the page keeps it closed.
+- Add an agent beside the others from the chat or the full-screen canvas: say what it should do and choose its model, its rights and its Internet access. The list of agents says what each was asked, and a screen an agent finished is outlined in its color.
+- Choose the model and the thinking level of Claude Code, Codex or Gemini CLI from the chat: one menu lists the models your agent offers, with a search, beside how hard the model thinks. Each conversation keeps its own choice, a new one starts on the latest, and Settings › Models shows it for the Design agent.
+- Select a screen and a bar under it offers what comes next: say what should change, make 3 versions, write its empty, loading, error or long text state, make its phone version, fill it with examples, have it reviewed or comment on it.
+- Screens an agent finds for you, in Mobbin for instance, show in large over the canvas: touch those that speak to you, then let the agent take inspiration from them or look for others.
+- An automatic agent can have its own model and its own Internet access. One that has a model reached with your key works on its own even when the chat uses Claude Code or Codex.
+- Settings › Agent says how many agents work at the same time in a file, from two to six, and which model the ones you add use. Until you change it, three work at once, on the Design model.
+- The welcome asks where your agent finds its ideas: Inspo, free and without an account, is switched on, and Mobbin or Refero connect with yours. It wears the new colors, and an API key can be used from its AI step.
+- Automatic agents: hand over what comes back, such as reading over, translating or making other sizes. Give an agent a name, which gives it its face, say when it works (when a frame is marked ready, on request or every morning), what it does, and whether it may draw or only look. Make one from Home or from the bottom of the conversations, where a play button starts it on the open document; each works beside the main chat in its own conversation.
+- The Attach button of the chat and of Home adds an image or a website, and shows where the agent looks for references: Inspo, Mobbin or Refero, connected in a click and switched on or off. Settings › MCP starts with them, with the one to look in first, and Home reminds you of them until you choose.
+- Under the chat field, choose what the agent does without asking (look only, ask first, auto or full access) and whether it goes online. The same two choices are in Settings › Agent, which also covers Pi, whose own permission setting is gone. If you had set Pi to look only, it still does.
+- The console of Kalka Server speaks nine languages, like the page where a member lets an agent in: English, French, German, Spanish, Italian, Polish, Russian, Japanese and Chinese. It follows the browser's language, and Your account, under Appearance, keeps another choice.
+
+### Changed
+
+- A page of thousands of artboards stays fluid seen as a whole: with 2,200 artboards on screen, over 100,000 layers, moving them all or scrolling runs at 50 to 60 images a second on a MacBook with an M4, against 9 to 12 before.
+- Kalka Snapshot copies the HTML and CSS of a site as it wrote them, instead of the values the browser worked out: hovers, sizes for each screen, variables and animations come along, and the code of the page reads like the site's. Tablet and Phone take them too, each at its own width, and so does a whole page: Parent now goes up to the page's body, header and footer included.
+- Kalka Snapshot looks like the app: the same panels, fields, typeface and icons, light or dark as your computer is, and its shortcuts are written the way your keyboard has them.
+- The models of Claude Code and Codex in Kalka follow the ones on your computer: when yours is newer than the copy Kalka's connection came with, Kalka runs yours, so a new model shows in the menu once your agent is up to date. Kalka installs nothing for it.
+- The files on Home seen as a list are lines you can scan: a small picture of each file, its name with Draft beside it, the date, and the three dots inside the line instead of in a white square on its edge.
+- Settings › Models chooses each model in the menu of the chat: a search, the models by who runs them and, for the agent that designs, how hard it thinks, in one row instead of three. That level is kept with the model, from the chat too, after Kalka closes.
+- The field that asks the agent for a design on Home is wider, and so are the sizes under it.
+- What the pointer is on in the toolbar, menus, lists, tabs and side panels lights up in place, at once: the highlight that slid from one item to the next is gone.
+- The question a new, empty file opens on is larger: its title, its field and its buttons.
+- The button that folds the sidebar is at its top right, facing the logo, on Home, in Settings and on the page of variables. Folded, it stays at the top to open the sidebar again.
+- The console of Kalka Server has the look of the app: a sidebar with one page for each subject (General, Single sign-on, Email, GitHub, License, Audit log, Backups, Directory), settings in rows, a page for your account and your theme, and a menu that works on a phone. Setup and sign-in open on the sky.
+- The pointer over the canvas is Kalka's own arrow, the same on Mac, Windows and Linux, and the move tool wears it in the toolbar.
+- The toolbar goes from ten tools to seven, in the same places as in Figma, beside Ask AI: move, frame, shapes, pen, text, comment and More tools. The hand is in the move menu; inserting an icon, comparing two frames and recording a brief are under More tools. The pen wears a nib. Every shortcut stays the same.
+- Agents use fewer tokens. The write that completes a screen returns its picture, its problems and its layers, so an agent no longer spends a step on looking. A coding agent connected to Kalka from your computer gets a short list of tools and searches for the others; set `KALKA_MCP_TOOL_LIST=full` to list them all.
+- The skills and helper agents of Claude Code and Codex stay out of Kalka's chat, where they weighed on every reply. Settings › Agent brings them back; files, Git and the terminal work as before.
+- Variables are easier to read: collections and their groups on the left, values drawn as what they are (a color, a bar, a corner, letters) in cards, and settings only when something is selected. Click the top of a column to rename a mode or say when it applies; CSS names and the stylesheet wait behind **Show the code**. An empty document offers to find variables in your screens, import a file, or start from scratch.
+- The welcome is a conversation with Pebble: one question at a time with room around it, your last answer above, and an answer picked goes on by itself. It ends on your first design, written, said, or started from an idea or a site's link. Beside it, an agent builds the site of a furniture workshop, with real photographs, that your answers change.
+- The editor sits in one rounded sheet, with a wider layers panel, the chosen layer in full blue and a magnifier beside Layers. The bar under a screen has a microphone. Settings › Models shows which coding agents are ready, and Settings › MCP shows each app with its logo.
+- A large Figma file shows its first artboards without waiting for fonts to download: each font takes its place as it arrives, and a slow or missing connection no longer holds the file back.
+- The assets tab of the editor wears the four diamonds of components instead of a puzzle piece, which looked like a plugin.
+- The color picker opens on the hex code, with the eyedropper, the format and its values on one line.
+- The Typography section shows the font, its marks and both alignments; paragraph, list, direction, truncation and ligature settings open from the button beside the alignments, as in Figma.
+- The command palette is as tall as what it lists and stays in place while you type, with one cross instead of two. The icon search has room for its words.
+- The chat is simpler. One line at the top names the agent, opens your conversations and says what the agent is doing. An empty conversation offers four things to do with your screen. What the agent may do, its Internet access and how many versions it writes are behind one button under the field, and Follow agents is in the conversation's menu.
+- Keyboard shortcuts, in Settings and from Help, open on a drawn keyboard: press a key or click it to see the shortcuts that take it. Families are tabs, and each shortcut has a row of its own with keys that are easy to read. The keyboard follows your layout, such as AZERTY.
+- Text is one size larger across the app: Home, Settings, the editor's panels, menus and the chat. The side panels and menus are a little wider so labels keep their room.
+- Home is a house at the start of the tabs instead of the word Dashboard, which leaves more room for the open designs. Fields across the app no longer light up in blue when you click in them; the border shows only when you reach them with the Tab key.
+- The Design panel keeps to what a layer uses: a name, its position, layout, appearance, fill, stroke, effects, theme and export. Frame presets, tweaks, component behaviour and usage, shader, HTML and layout guides wait in the menu beside the name until the layer has some. Blend modes are a drop beside the opacity and in the paint picker, corner smoothing opens with the corners, and a field offers its variables under the pointer.
+- The right-click menu is shorter and has icons: what the AI can do, arranging and masking, and what is for developers each open from one line.
+- Components of Kalka Fresh link to the work they were made from: open one in Assets and follow the name of its library.
+- Share is laid out in clear steps: the link to copy, how others will see you (with **Change** beside it), a room to join, the public link and the handoff to developers. In a preview, the bar is under the screen, **View as** shows its choices side by side, and **Share** is one click away.
+- Labels across the app read as plain words, with a comma or a colon where a middle dot stood.
+- The editor's panels are easier to read: Comments goes from seven tabs to three, with who wrote, Reply, Ask Pebble and Resolve on each comment and what agents changed right below; versions restore in one press; Lint names each fix in words and can apply them all; Project keeps each part in its own card. The open panel's icon is grey, so color stays with your design.
+- Settings › Models is sorted by provider: each connection shows whether it works and opens on its models, the model of every task is in sight, and any other provider is one search and one key away. Adding one no longer changes the model that designs.
+- Settings › Dictation is a page of its own: pick what turns your voice into text, keep it on this computer or send it to OpenAI, ElevenLabs or Groq with your key, download a better model, and try a sentence.
+- Settings › Usage shows what the AI cost and used: today, over 7 or 30 days, with a bar per day, then model by model and conversation by conversation, for one file or all of them. The cost comes from the agent when it gives one, or from each model's public price; it says so when neither is known.
+- When an agent asks before doing something, the question sits in its conversation instead of covering the design, and says what it wants: the command, the site or the file. Tools of the MCP servers you connected ask too, unless their server says they only read.
+- The gear under the chat field is gone: the agent's settings, with the time limit, open from the menu of what it does without asking.
+- Large documents open about twice as fast and take far less memory: the layers no one is editing stay in a compact form until they are looked at. Turn it off with Compact large documents in Settings.
+- A document of thousands of screens left open keeps taking less memory: the thumbnail of each screen holds only the fonts and the photo sizes it shows, and the layers it was made from go back to their compact form right after.
+- The rest of a large page opened from a `.fig` file comes in sooner on a computer with several cores, which now read its layers side by side.
+- The guide an agent reads before it writes code from a design starts from the design's own HTML, tokens and component map, and has it compare the result with a screenshot.
+- The chat's conversations open as a list over the panel, each with a face, its title and when it last changed, instead of a small menu. Several agents at work show one under the other, each with its creature, what it is doing and whether it waits on you.
+- Settings are sorted one page per subject (Appearance, Editing, Shortcuts, Models, Agent, MCP, Skills, Usage, Shared storage, Images, Updates and Diagnostics), each saying what it is for, with a sidebar that folds, a path at the top and arrows between the pages you opened. Kalka's skills and your own moved there from the Project panel, which keeps those of the project's folder.
+- Calmer neutral greys in the dark theme and a warm white in the light one, across the editor, Home and Settings.
+- The full-screen canvas keeps only what you use: each agent is a small face at the bottom left whose conversation opens above it, Ask AI takes the place of the tools while you write, properties come with a selection, rulers stay out of the way, and one button at the top leaves it.
+- Home opens on one question, in the middle of the page: the request to the agent is now the chat's own field, with images, the model, up to three versions and the microphone. Paste a link there and choose to copy the page, get its design system or take inspiration from it. The sizes sit in a tidy grid, recent files show their name and how long ago you opened them under the picture, and the sidebar and the page are one panel, as in Settings.
+- With an Anthropic or OpenRouter key, Kalka suggests Claude Sonnet 5.6, Opus 5.6 and Fable 5.2 in place of the versions before them.
+
+### Fixed
+
+- Codex works in the document you have open: when your Codex also knew another Kalka, such as the hosted one, it tried that one first in the app's chat. Your Codex settings are not changed.
+- A page written as HTML whose rules are in cascade layers, as Tailwind 4 writes them, keeps the layout of its outermost element: a `main` laid out as a row no longer comes out as a column.
+- Kalka no longer closes about a minute after an edit in a very large `.fig` with pages you never opened: an automatic version of it loaded them all. It now leaves them in the file, and loads them when the version is opened, compared or restored.
+- A `.fig` of several pages saved as `.kalka`, duplicated, kept as a version or shared live before all its pages were opened keeps what they hold: those never opened were written empty. The `.fig` itself was never changed.
+- Saving a very large `.fig` as `.kalka` no longer closes the app when the document does not fit in memory: Kalka says so, writes nothing and keeps the `.fig` you have open, where saving works.
+- Moving over, dragging in and panning a file of tens of thousands of layers stays smooth: the pointer finds its layers without a pause, and every screen becomes a picture once the whole page is in view.
+- With several layers selected, a press on one of them moves them all. Near the unseen handles of one, which on small layers was everywhere, it resized that one alone.
+- Selecting everything on a page and moving it follows the pointer in files of tens of thousands of layers: the screens are taken to their new place as they are, and a whole page moves as one picture instead of being gone through layer by layer. Letting go of them, and undoing the move, takes a fraction of the time.
+- Dragging a layer on a page of a hundred thousand no longer starts with a stutter: finding where it can be dropped, and naming the pictures of the screens, are prepared in short steps while nothing else goes on.
+- Zooming in on a page of large screens that hold turned or blended shapes stays fluid: on 77 screens and 36,000 layers, 57 to 60 images a second in our test, against 15 before. A large screen is drawn sharp as soon as the zoom stops.
+- Panning a page of thousands of screens seen from far drops fewer frames, most of all once every screen has its picture: each is drawn from a copy about its size on screen, and nothing looks for background work while the view moves.
+- A page whose screens hold a hundred thousand layers no longer runs out of memory while its pictures are made.
+- The copy kept in case of a crash, automatic saving and automatic versions no longer stop or slow a drag, a scroll or a zoom: they wait for its end.
+- Selecting thousands of layers, letting go of them after a move and undoing it takes about a third of the time: the panels went through copies of the whole selection several times at each change.
+- A very large document that was only opened no longer stops for a second or two about half a minute later: a version of it was written although nothing had changed.
+- Working on a very large document no longer stops for half a second or more now and then after an edit, while Kalka keeps a draft of it.
+- A page written as HTML keeps the background of its `body` or `html` on the canvas at rest, in Preview, in PNG and JPG exports and in the pictures agents look at. It was left transparent.
+- Every tool of the toolbar stays in reach in a small window with both panels open: Ask AI shrinks to its icon, then the bar takes more rows. The bar under a selected screen takes a second row too, where Comment was cut off.
+- Layers, pictures or a piece of a page pasted in a new design go to the canvas, though the field that asks what to make has the keyboard. Words still go to the field.
+- A `.fig` file keeps the HTML and CSS of the pages written that way, so a recovered or duplicated draft, a tab moved to another window and a saved file open with their own code: grids, hovers and screen sizes included. When Figma or an older Kalka saved the file since, its layers are what opens.
+- The corners of a line drawn in Kalka, such as a check mark in an icon, stay pointed when its `.fig` file opens in Figma, instead of being cut off.
+- An element its page draws away from its place, such as a dialog centered with `transform: translate(-50%, -50%)`, is selected, outlined, measured and dragged where it shows on the canvas. Its position and its code stay as written.
+- The Tailwind export only writes classes Tailwind knows: a text of 28 or 40 px keeps its size, letter and word spacing in pixels are no longer lost, and a border or outline of 12 px or more keeps its width instead of a quarter of it.
+- `kalka diff show --attributes` refuses a number written without braces, such as `h=48`, instead of making a patch that cannot be applied.
+- A page written as HTML hides the layers you hide, no longer takes the dark colors of your computer's theme on the canvas, shows to its end when it starts with a heading, and is as wide in Present as on the canvas when it is one element.
+- HTML that is pasted, opened from a file or a link, or brought in from Claude Design keeps the code it was written with, as pages an agent writes do.
+- A page that uses components of the library keeps its own code around them.
+- An instance in a page keeps how its component looks under the pointer and in narrow windows, with its transitions.
+- Outside the app, pages are read for the width of their window. Every `@media` rule applied, so a wide page got the padding meant for phones.
+- The tablet and phone versions of a page written as HTML are as wide as they say. One whose code sets a width stayed at that width. When the page has `@media` rules for that width, they decide how it looks there.
+- An artboard dragged into a page with code becomes part of that code instead of disappearing.
+- `kalka import` and the tools `kalka` runs without the app lay a page out from its code. Boxes with no height were 100 px tall and their content overlapped.
+- `kalka eval`, `kalka tool call` and `kalka diff apply` write their edits into the code of a page, which showed the old code once saved.
+- A change made on the canvas while the code you type is being drawn is kept. The drawing used to put the old value back.
+- A section written into an existing page reads every style of that page's code, also after the file was closed and opened again.
+- In a page written as HTML, what you change on the canvas always shows: words typed in a list, a color or a size its styles insist on with `!important` or set in a container query, the width of a link. An embedded page or a chart keeps its room, a shadow root is drawn, and a button written alone grows with its words.
+- An exported SVG keeps the opacity, blend mode and crop of an image fill, the opacity of a gradient, the spread of a shadow, and a progressive blur. A color that lets light through is no longer paler than in the design, and a large shadow or blur is no longer cut off.
+- A layer or background blur is as strong as in Figma on the canvas and in the HTML you export, where it was twice as strong: a blur of 8 is `blur(4px)` in CSS. A blur read from CSS keeps its look, so `blur(4px)` gives a layer blur of 8. Files saved by an earlier Kalka, `.fig` and `.kalka`, look the same when you open them: their blurs now say the radius Figma needs for that look.
+- An image fill shows on the canvas and in exported HTML when it lies over or under another fill, or behind the layers of a frame, with its opacity, its adjustments and its blend mode. An image turned or flipped inside its crop is drawn that way, not straight. A hidden image fill is no longer drawn, and the fill above it keeps its color.
+- An animation, hover or press effect set in the Prototype tab on a layer of a page written as HTML plays in the preview and in the exported page.
+- Text that was too pale is easier to read: hidden layers and slots in the light theme, the file counts of Home, deleted layers in the design check, the name of a code block's language, and the message shown while you drag a file over a field.
+- A table with a width of its own keeps the widths of its columns once saved as a .fig and opened again.
+- Dragging an edge of the selected layer resizes it anywhere along the edge, not only in the middle, where a page in auto layout changed its padding instead. The padding is still dragged from further inside.
+- Making a page written as HTML taller no longer makes it narrower when its code counts padding outside its width.
+- Draw corner smoothing on the canvas, in Present and in PNG, SVG and HTML exports, as Figma does.
+- When an agent changes the zoom, brings layers into view or selects layers, the canvas shows it; before, the agent was told it had worked and nothing moved.
+- A web font chosen just after Kalka opens no longer waits for the lists of every font service, and a font still on its way no longer replaces one chosen after it.
+- An agent you added that cannot answer says why under its conversation, such as an account out of credit, with a button to try again. The list shows it as stopped instead of ready, and an OpenAI account with nothing left is no longer reported as a rate limit.
+- Escape closes the value editor of an auto layout padding or gap right after you double-click it on the canvas; it used to stay open until you clicked in its field.
+- Screen readers name the close button of every dialog, tell which line a checkbox belongs to in the assistant's replies, and read the sections of Settings in order.
+- Opening a design with no icons no longer asks the Internet for the list of icon sets.
+- What is placed freely in a frame with a border stays where it is. In some frames it slid away by itself, and went on sliding in a `.fig` opened again.
+- Draw diamond gradients as diamonds on the canvas and in exported HTML, instead of as radial ones.
+- What is in a frame with a border is selected, measured and snapped to where it is drawn, no longer off by the width of the border, and a card with one thicker side, such as an accent on its left, keeps it.
+- Undoing right after the arrow keys moved a layer undoes that move. It undid the step before it, which could take away the page just drawn.
+- With pages drawn from their own HTML: resizing a page or painting a card keeps its other colors, grouped layers stay in their place, and a layer its page lays out stays on its element when the arrow keys push it. A new width for a page is the only thing that changes in its code, a card of a grid moves with the pointer or the arrow keys without the others, and grouping a few cards moves none of them.
+- Whisper and Parakeet dictate on Macs from macOS 13.3 on. They started only on the version of macOS that packaged the app.
+- An icon swapped in an instance follows its component again once the swap is undone, and redo swaps it again.
+- A reply the connection cut in the middle says Cut off under it, also once the conversation is reopened, and the message names the connection instead of the provider settings.
+- A model on your own server, such as Ollama, starts without a key on a computer that has no keyring. Start did nothing there.
+- The choice between Ollama, LM Studio and another server fits in the agent's panel.
+- Stop, New chat and opening another conversation work at once while a connected agent, such as Claude Code, is still starting. They waited for it, up to half a minute.
+- The welcome works with the keyboard alone: Tab goes round its controls instead of stopping at Continue, and no longer wanders into the illustration on the last screen. Long answers show whole.
+- An instance copied before its component changed pastes as the component is now. It showed the old one until the file was opened again.
+- An instance in a slot whose content was edited keeps following its main component. It stayed as it was until the file was opened again.
+- A layer that follows a property of its component pastes into another window. Nothing was pasted.
+- A shape starts on the point you press, whatever the width of the window. The canvas began between two pixels beside its panels, which could put the shape one pixel off.
+- The copy of a slot is a plain frame instead of a second frame for the same slot, Remove frame and Ungroup leave the layers an instance takes from its component, an edit to a component inside another one reaches the instances of both, and Restore main component keeps the instances that hold the component in a saved `.fig` file.
+- A copied component has properties of its own, as in Figma, so an instance of a component pasted into itself or next to a copy keeps what each slot holds in a `.fig` file.
+- Restore main component brings back the slots of the component, so what its instances put in them is saved in a `.fig` file. A copy of a slot that was made a component is no longer a second slot.
+- Layers placed in a cell of a grid keep their cell in a `.fig` file when the grid is in a component or an instance, and so does an instance placed in a grid.
+- What an instance changes inside its component is kept in a `.fig` file for every setting: smallest and largest sizes, layout direction, grid columns and rows, scrolling, prototype links, HTML tag and classes, paragraph spacing and underline details went back to the component's, at any scale.
+- What an instance puts in a slot that belongs to a component inside its component is there again when a `.fig` file is opened, files already saved included. An instance made from a component inside a deleted one keeps its layers in a `.fig` file.
+- A frame turned into a group in a component becomes one in its instances too, and layers an instance takes from its component can no longer change type, be combined or be flattened there, which left `.fig` files that did not save or open. In a slot they still can.
+- Making a component from a slot wraps it, so instances keep what they have in the slot, and a component can no longer be placed in its own copy inside an instance, which a `.fig` file could not hold.
+- On a page with a tablet or phone version, a layer added to a component comes once in its instances, instead of twice with a `.fig` file that no longer saves, and instances keep following a component whose slot changes. Grouping layers, wrapping them in auto layout, or moving one from a version to another no longer doubles them, and undo and redo bring every version back as it was.
+- What an agent changes on a layer inside an instance stays when the component changes and in a `.fig` file. Agents can no longer ungroup or move out the layers an instance has from its component, which stopped the file from saving, or ungroup a text, which deleted it.
+- A duplicated button from inside an instance follows its own component, and an instance can no longer go into another one of the same component once that component is deleted, which stopped the `.fig` file from saving.
+- Pointed corners of a stroke follow their miter limit, on the canvas and in SVG and HTML, and the points of a star or the square ends of a slanted line are no longer cut off at the edge of their layer. An open line drawn beside a closed shape in the same vector shows again.
+- A layer set to fill its auto layout frame keeps its size once turned: it grew at each layout, without end at a quarter turn.
+- Moving, duplicating or adding thousands of layers on one page is many times faster: each one had the editor look through the whole page for tablet and phone versions.
+- Publishing a library from a second document no longer starts with the ID of the first.
+- A new variable saved into a `.fig` always comes after the variables the file already had, instead of sometimes sharing the place of one.
+- Deleting the last layer of a component used inside another component empties it everywhere, and the document can still be saved as `.fig`.
+- An instance made from the copy of a component inside another instance shows the component itself, making a component of a layer that belongs to an instance no longer breaks the instance, and Restore main component links every layer again. Each of these left layers that a `.fig` file lost.
+- A control you set while presenting, such as a switch, keeps its value when the document is edited elsewhere at the same time.
+- An agent that copies, groups or makes a component of a layer inside an instance no longer leaves a document that cannot be saved as `.fig`.
+- A file opened on the first launch loads behind the welcome, instead of its loading screen covering part of it.
+- A padded frame whose HTML asks for `box-sizing: content-box` keeps its size. It grew by its padding each time the canvas drew it.
+- Deleting a page, or everything on it, no longer deletes the shared styles made there from the rest of the document.
+- A turned line is measured where it is drawn, so exports no longer leave blank space around it and other layers snap to it.
+- A frame set left to right inside a right-to-left one is laid out left to right.
+- An instance pasted into another file keeps what its component properties were set to, such as its text, for components made in Kalka.
+- Importing HTML without a browser, as the CLI and the MCP server do, reads a `gap` written for rows and columns at once.
+- Saving a page with thousands of layers directly on it takes under a second instead of eight.
+- A stroke's weight, alignment and dashes, and Clip content, changed inside an instance are kept in .fig files instead of going back to the component's.
+- Save works on a document opened from a link in the browser: it downloads a copy, where it did nothing before, and recovery keeps your edits until then.
+- Cancelling the browser's Save dialog no longer opens a second box that asks for a name.
+- Opening a Kalka folder while it is being saved waits for the save, and a folder whose name ends in `.kalka` saves.
+- An autosave that overlaps Save or Save As never puts an older state, or another format, over the newer file, and two saves of a Kalka folder no longer mix.
+- A menu taller than the window, such as Object on a laptop, scrolls to its last items instead of running off the screen.
+- Publishing a library again right after publishing it remembers which library it is and shows only what changed since, instead of offering everything as new under an ID you could change.
+- A rotated line opened from a `.fig` file sits where Figma has it, instead of half its length away.
+- A document with a text set to cut what does not fit can be saved as `.fig` again, and a wrapping row keeps its lines spread apart there.
+- Detaching an instance keeps the instances inside it linked to their own components, and detaching one inside another detaches both, as in Figma, instead of showing it twice.
+- Move to page leaves the layers of an instance in place instead of taking them out of it.
+- Dragging a component into another one it uses, in the layers panel, leaves it where it is instead of breaking the updates of instances. Sections stay out of frames there too.
+- Undo pressed while a menu is open no longer takes back, without a word, what was typed in a field left earlier, such as a variable's new name.
+- Removing a fill or stroke, swapping them, hiding other layers or changing auto layout in an instance is kept when its component changes.
+- Duplicating turned frames again after moving the copies repeats the move every time, instead of only sometimes.
+- Redoing a group made from separate layers of an auto layout keeps its layers in place, instead of shifting them beside the group.
+- Undoing Flatten or Outline stroke puts every layer back in its place in the stack, also when other layers sat between them.
+- Taking a page back to before an agent's change leaves alone the layers moved to another page since, instead of listing them on both.
+- Undo takes back a link, an underline style or a font feature given to part of a text, also when nothing else in the text changed.
+- Undoing an edit of a text on a path gives it back the lettering it had.
+- Pasting layers with several styles into another document brings all of them, instead of keeping only the last.
+- Pasting from Figma, or from Kalka in another window, works when a layer uses a style or a variable mode that is not in the copy, instead of pasting nothing. The layer keeps its look.
+- Duplicating a layer in a slot is one undo step.
+- An instance inside another instance keeps the color, visibility and other edits you gave it when the outer component changes, and a layer you locked or renamed in an instance stays so.
+- An instance follows its component again once detaching it is undone.
+- Closing a large file soon after opening it frees its memory at once instead of minutes later.
+- Copying an instance that sits inside another instance, such as a button in a card, works instead of failing without a word, and the copy follows the button's own component.
+- Undoing the deletion of a variable or a collection links it again to every layer that used it, instead of bringing back the variable alone.
+- Instances follow the variables their component uses again after one of its variables is deleted, or after Create tweaks is undone.
+- A large document in S3 storage opens over a slow connection: its download is no longer cut off after 20 seconds.
+- Publishing a library no longer fails when a component uses a variant, or another component, that was never given a library key.
+- One library missing on this device no longer hides the assets and updates of a document's other libraries.
+- Shared libraries can be published and used when this device has no room left to keep a copy of them. Publishing used to say it failed although it had worked.
+- A shared library is checked before it is published, so that one nobody could open, for example a too large one, is refused right away.
+- The library updates list, with all pages shown, leaves out instances inside the document's hidden copies of library components.
+- Switching documents quickly no longer leaves the assets panel with the other document's libraries.
+- Publishing a component for the first time no longer takes along another library's component that has the same key.
+- A component added to a file since its library was last published can be published too, instead of stopping the publication.
+- Publishing after duplicating a frame, a page or a component set gives the copied components their own library keys. They kept the originals', and a shared library with two components under one key could no longer be opened.
+- Instances of a component set's variants are offered their library updates again, and Update moves them to the same variant of the new version.
+- Deleting the last layer inside a component's frame removes it from every instance, instead of leaving it there for good.
+- Undo after Add auto layout puts the layers back where they were, instead of leaving them lined up.
+- Undoing everything and redoing it brings frames back with each of their layers once, not listed twice or missing.
+- Recovery still keeps your draft when it cannot be written as a `.fig`: it keeps a `.kalka` copy instead of nothing.
+- A shape that an SVG turns, mirrors or stretches has an outline that follows it, also when the style sheet of the page does it, in place of a straight box around it. The gradients of the SVGs in a page show in the Design panel for shapes, strokes and text, and changing one there rewrites its own code. An exported gradient no longer has the transparency of its colors twice.
+- The outline of a skewed shape of an SVG is slanted as the shape is, and a group that an SVG turns has a turned outline, in place of straight boxes around them. The repeated patterns of the SVGs in a page show in the Design panel, where they can be hidden, faded or replaced. A gradient there also has what is drawn past its ends, and the point a radial one starts from.
+- An SVG whose clip or copies refer to themselves imports instead of failing or drawing shapes twice, and one that asks for a billion copies no longer freezes Kalka.
+- Importing an SVG keeps a gradient that takes its colors from another one, instead of turning it black, and no longer draws the hidden shapes of its patterns, markers and symbols, or the text of a clip.
+- Converting a document to another color space keeps the opacity of its fills and strokes, and converts gradients on part of a text too.
+- Arrow keys pressed right after selecting another layer move it in a step that Undo takes back.
+- HTML an agent writes keeps the colors its `:root` variables name, its page background and its SVG symbols: buttons, footers and drawings no longer turn blank or black once the page is written. `@media` rules and viewport units read the width of the screen being written, instead of the editor window.
+- Redoing a drawn frame or section, or Wrap in auto layout, brings its layers back once each, instead of doubled or missing.
+- Undoing the removal of a variable collection shows the mode the document was showing, such as Dark, instead of the default one.
+- Variables: Rename and New group… in a row's menu leave the field ready to type in, a mode can go from a ready-made condition to Custom CSS, and changing a number's unit updates the number shown beside it.
+- Renaming a style in Local styles, from its menu or with a double click, always leaves its name selected and ready to type over, instead of only the first time.
+- Undoing a path drawn with the pen, then redoing it, brings back the path with its points, fill and stroke, instead of an empty layer.
+- SVG exports keep all of a text styled in places: the characters outside its styled parts are no longer lost, and no space appears where two styles meet.
+- Agents keep their MCP server when two Kalka apps are open and the one that started it is closed: the other starts its own within a few seconds, instead of showing Stopped until it is restarted.
+- Importing design tokens reads Tokens Studio themes kept in their own `$themes.json`, with the token sets in files beside it.
+- The font picker's search field speaks the language of the interface instead of always English.
+- Undoing a move out of a frame, or a section taking in the layers under it, puts each layer back at its place among the others, instead of in front of them all.
+- In the desktop app, Variables… and Insert Icon… in the system menu bar open their panels; before, they did nothing.
+- Escape in the toolbar's zoom field puts the zoom back instead of applying what you typed.
+- Opening a vector's points no longer removes the colors given to parts of its shape.
+- A layer dragged in the layers panel fades while it moves, and the selected row keeps the right tint after a layer is opened, closed or moved.
+- The desktop Software Update window opens on its own background instead of blank white.
+- A Video action can be set back to This layer after another video was chosen; before, that choice was ignored.
+- Image exports: a stroke with an odd number of dash lengths, such as 4, 2, 4, exports instead of failing; the shadow and the underline of text filled with a gradient or an image take the right color, and a dashed stroke no longer leaves its dashes on the next section or boolean shape.
+- Text in title case downloads the small letters of its web font too, instead of drawing them in a fallback font.
+- Fields that open to be typed in take the keyboard every time: a link or a document added in the Project panel, and the dialogs for a text link, a theme, Offset path, Simplify and the font catalogue, which gave it to their Close button.
+- When an agent that runs on your computer stops by itself in the middle of a reply, or while it starts, the chat says so, keeps what the agent wrote and offers Retry, instead of staying on Working. A permission question it left open closes with it.
+- In a split view, the active canvas shows its own zoom in its header, instead of the one it had when it was split.
+- In the desktop app, pasting after copying layers brings the layers even when they also read as SVG code, and still works while another app keeps the clipboard busy.
+- Closing one canvas of a split view leaves the sizes of the others around it as you dragged them.
+- A text's line height stays as set in a `.fig` file: Auto no longer becomes a fixed height, and a line of two sizes no longer grows when the file is opened.
+- A screen is marked as finished once the agent is really done. The mark came up after 20 seconds of silence, while an agent such as Codex was still writing the rest.
+- Opus 5.6 and Sonnet 5.6, used with your own key, answer when thinking is off: they always think, so they now think as little as they can instead of refusing the message.
+- A page written or pasted as HTML keeps its body around its one element when the body has a size, a margin, a padding or a layout of its own, or when CSS moves the element: a card centered on a colored screen came in as the card alone, a quarter of it in view.
+- A page whose body has a margin is as wide as its window, with the margin around it, instead of shrinking until nothing was left.
+- A page written as HTML keeps its rules for a phone once you let go of it at that width. Its frame grew to show what the wider layout had sticking out, so the page took itself for a wide one again. The drag writes only the side you dragged in the page's code: the pictures in it no longer get a fixed width, nor lose their background. Undo gives the page its width back.
+- Update class and Reset to class work on a page written as HTML: the class is changed in the page's own style sheet, for every element that has it. The buttons did nothing there, and said nothing.
+- Make design system no longer freezes the app for a minute on a large page imported by link: its code is read once for the whole change, not again for each layer.
+- Kalka Snapshot and Open from a URL bring over more of what a page looks like: a gradient inside letters no longer comes in as a filled block, a button in a line of text no longer breaks the line, fields, boxes limited in width and paragraphs keep their size, and text shadows, outlines, columns, floats, tables with single borders and text cut after some lines come along. The copy is also shorter, and leaves out the attributes a site keeps for its scripts.
+- A Kalka Snapshot copy pasted in a page that has its own style sheets keeps the look of its site, instead of taking the page's margins, type or a class of the same name.
+- Kalka Snapshot and Open from a URL bring the typeface of a site that links Google Fonts, or another site's fonts, instead of showing its text in a fallback, and the icons a site draws from an SVG file of its own, which came in empty.
+- Settings › Models shows a server of your own that needs no key, such as Ollama, as connected, as the chat does.
+- Kalka Snapshot and Open from a URL leave out the menus a site's own components keep closed, which came in open over the page, and keep what those components show between their tags.
+- Pressing Copy twice in a row in Kalka Snapshot, or holding the keys down, no longer gives a copy that cannot be seen, or leaves the element hidden on the site.
+- In the web version, and as WebP everywhere, an image exported from a page written as HTML looks as it does on the canvas: titles keep their font and weight, and stay where they are.
+
+### Performance
+
+- Without a graphics card to draw them, the pictures of artboards no longer keep their pixels once shown: a document of 2,000 artboards left up to a gigabyte behind while it filled in. A photo whose colors are adjusted gives its memory back too, on every computer.
+- The app's own code takes half the room in memory: a few accents and arrows made the browser keep all of it at two bytes a character.
+- Artboards just off a high-density screen no longer have their picture taken over and over in a document opened from a file: one let its picture go for its thumbnail, found the thumbnail too small, and took it again at once.
+- Writing a large document needs much less memory: a page is written and checked a few artboards at a time, instead of holding every layer of the page twice until the end. The history writes one of these a while after a file opens, so a document of 100,000 layers no longer swells at that moment.
+- The Mac app is a much smaller download and takes less room on disk. A first dictation on a Mac without a speech model of its own now downloads Whisper for the app's built-in engine, which runs it natively.
+- Artboards fill in faster while a large page opens: the browser is asked once for each layer whether it is turned, no longer once for every layer inside it.
+- A `.fig` file full of instances opens faster: a file of 8,000 instances in about 3.5 seconds instead of 5, a large design kit in about a fifth less time.
+- A `.fig` file of hundreds of pages opens much faster: loading a page no longer copies every other page of the document, so 400 pages load in about 3 seconds instead of 14.
+- The variables page answers about four times faster in a large collection: with 1,000 variables, selecting one or changing a value takes about 0.1 s instead of 0.4 s.
+- Comparing versions, reviewing a branch and saving a Kalka folder look for changed layers about four times faster on a 20,000-layer document, and a page with thousands of top-level layers no longer slows the comparison down.
+- Opening or closing a layer in the layers panel answers about four times faster on a page of 20,000 layers.
+- The home screen is ready sooner at launch: its code loads as two files instead of about 250.
+- The desktop canvas draws artboard previews on the GPU, with no pixel copied back, so zooming and scrolling a large document redraws faster; it falls back to the CPU where WebGL is unavailable.
+- Opening and saving a Kalka folder is faster: its pages are parsed by the Rust engine, so a 20,000-layer document opens in about a third of the time and saves in about two thirds.
+- Hovering, clicking and dropping on the canvas of a large document find the layer under the pointer in an index of where layers sit instead of looking through the whole page: on a page of thousands of nested layers, such as a component library, a hover takes about a tenth of a millisecond instead of up to 20.
+- Publishing a component library, and finding what changed since it was last published, takes about half the time on large files.
+- The design check slows large documents less: after an edit on a page of 25,000 layers it takes about 8 milliseconds instead of about 80, and it now also follows an edited heading back to the label above it.
+
 ## 0.2.5 — 2026-12-22
 
 ### Fixed
@@ -116,6 +403,21 @@
 - A right click on the name above a frame, a section or a component selects it and opens its menu, as a left click selects it, instead of a menu for nothing selected.
 - Shortcuts follow the keyboard layout: on AZERTY, QWERTZ or Dvorak, Ctrl+Z (⌘Z) undoes with the key marked Z, and keys marked with a sign run the shortcut for that sign, so the QWERTZ minus zooms out without opening the shortcuts panel, and / asks the agent on AZERTY and QWERTZ, where it is typed with Shift. Layouts without Latin letters, such as Cyrillic, keep the US key positions, and signs typed with AltGr run no shortcut.
 - Number fields, export scales and number variables accept a decimal comma: 12,5 is 12.5.
+- A Video action can be set back to This layer after another video was chosen; before, that choice was ignored.
+- Image exports: a stroke with an odd number of dash lengths, such as 4, 2, 4, exports instead of failing; the shadow and the underline of text filled with a gradient or an image take the right color, and a dashed stroke no longer leaves its dashes on the next section or boolean shape.
+- Text in title case downloads the small letters of its web font too, instead of drawing them in a fallback font.
+
+### Performance
+
+- Comparing versions, reviewing a branch and saving a Kalka folder look for changed layers about four times faster on a 20,000-layer document, and a page with thousands of top-level layers no longer slows the comparison down.
+- Opening or closing a layer in the layers panel answers about four times faster on a page of 20,000 layers.
+- The home screen is ready sooner at launch: its code loads as two files instead of about 250.
+- The desktop canvas draws artboard previews on the GPU, with no pixel copied back, so zooming and scrolling a large document redraws faster; it falls back to the CPU where WebGL is unavailable.
+- Opening and saving a Kalka folder is faster: its pages are parsed by the Rust engine, so a 20,000-layer document opens in about a third of the time and saves in about two thirds.
+- Saving and opening large `.fig` files is faster: writing the records of an 87,000-layer file takes about 1 second instead of 9, and reading them about 30% less time.
+- Hovering, clicking and dropping on the canvas of a large document find the layer under the pointer in an index of where layers sit instead of looking through the whole page: on a page of thousands of nested layers, such as a component library, a hover takes about a tenth of a millisecond instead of up to 20.
+- Publishing a component library, and finding what changed since it was last published, takes about half the time on large files.
+- The design check slows large documents less: after an edit on a page of 25,000 layers it takes about 8 milliseconds instead of about 80, and it now also follows an edited heading back to the label above it.
 
 ## 0.2.0 — 2026-12-18
 
@@ -882,7 +1184,7 @@
 - In scripts, new frames and components hug along their main axis, which auto layout keeps when a script turns it on, a resize fixes a hugging auto layout frame's axes, and a grid fixes both, as in Figma. `instance.overrides` lists each layer edited in an instance with Figma's field names, `resetOverrides()` returns the instance to its component while keeping component property values, setting a field to the value it has no longer counts as an override, and `counterAxisAlignContent` is refused on a layer inside an instance.
 - Double-clicking an auto layout gap on the canvas edits it like a padding, as in Figma, in an editor over the gap's tick; padding and gap values show in pills as wide as their value in Figma's colors, and the value editor closes and keeps its value when the selection, page, or document changes or the frame is deleted.
 - Trackpads and mouse wheels pan and zoom the canvas as in Figma. A two-finger pan moves the canvas twice as far, up to 120 px per scroll event. A pinch zooms as far in the desktop app and Safari as in other browsers, where it zooms a little less than before, and in the desktop app and Safari a pinch over Preview's live controls now zooms the canvas, where it did nothing. On Windows each mouse wheel notch pans 16 px instead of 100 px, and notches less than 50 ms apart pan up to 120 px each.
-- Import SVG as editable layers, as pasting it into Figma does, from `import_svg`, dropped files, and pasted markup ([#734](https://github.com/open-pencil/open-pencil/issues/734)). Each `<g>` becomes a group, each shape its own vector, and each `<text>` a text layer with its fonts, loaded before it is placed, `<tspan>` styles, alignment, and rotation, named after its `id`, element opacity is kept, and clipped content sits in a clip path group whose mask is drawn from the clip's shapes, on the canvas and in HTML exports. The imported frame is white, clips its content, and is named after the root `<svg>` `id`; an SVG without a size imports as a group. Shapes are no longer merged into one multi-color vector, and a group with a mask spans the mask and the layers below it, not the masked layers.
+- Import SVG as editable layers, as pasting it into Figma does, from `import_svg`, dropped files, and pasted markup. Each `<g>` becomes a group, each shape its own vector, and each `<text>` a text layer with its fonts, loaded before it is placed, `<tspan>` styles, alignment, and rotation, named after its `id`, element opacity is kept, and clipped content sits in a clip path group whose mask is drawn from the clip's shapes, on the canvas and in HTML exports. The imported frame is white, clips its content, and is named after the root `<svg>` `id`; an SVG without a size imports as a group. Shapes are no longer merged into one multi-color vector, and a group with a mask spans the mask and the layers below it, not the masked layers.
 
 ### Fixed
 
@@ -927,7 +1229,7 @@
 - The app renders `render` JSX itself and no longer accepts the pre-rendered tree that earlier versions of `kalka-mcp` send, so an older `kalka-mcp` fails to render into this app version; update it with the app.
 - `exportFigFile` from `@kalka/core` takes one options object, `exportFigFile(graph, { ck, renderer, rasterize, pageId, renderHeadlessThumbnail, documentName })`, instead of positional CanvasKit, renderer, page, thumbnail, and rasterizer arguments.
 - `computeImageHash` from `@kalka/core` and `@kalka/scene-graph` returns the hex SHA-1 of the bytes, the name Figma gives an image, instead of a Kalka-only hash of the same length. New images are stored under that name, so `.fig` files and the Figma clipboard carry it as it is; images in documents saved before keep their names.
-- Every process mints new layer, variable, and collection IDs in a random session, as the editor already did, so `generateId()` no longer starts at `0:1` in the CLI, MCP, or scripts using `@kalka/scene-graph`. Layers that separate CLI or MCP runs add to copies of one `.fig` file are saved under their own GUIDs instead of the same `1:n` ones, while layers read from a file keep the same IDs on every run. Code that needs fixed IDs calls `setIdSession`, which now returns the previous session and takes only non-negative 31-bit sessions, or gives the `SceneGraph` its own generator (#770).
+- Every process mints new layer, variable, and collection IDs in a random session, as the editor already did, so `generateId()` no longer starts at `0:1` in the CLI, MCP, or scripts using `@kalka/scene-graph`. Layers that separate CLI or MCP runs add to copies of one `.fig` file are saved under their own GUIDs instead of the same `1:n` ones, while layers read from a file keep the same IDs on every run. Code that needs fixed IDs calls `setIdSession`, which now returns the previous session and takes only non-negative 31-bit sessions, or gives the `SceneGraph` its own generator.
 - A paint's `gradientTransform` follows Figma's convention everywhere: it maps the layer's unit square onto gradient space, where a linear gradient runs from (0, 0.5) to (1, 0.5). Gradients made before this release, which used the inverse, draw differently; code that builds gradients by hand should use `linearGradientTransform` and `ellipticalGradientTransform` from the new `@kalka/scene-graph/gradient`, which also has Figma's default transform and stops.
 
 ### Added
@@ -939,7 +1241,7 @@
 - MCP clients and the built-in AI chat get `get_metadata`, `get_variable_defs`, and `search_design_system`, named and answering like the tools of Figma's Dev Mode MCP server, so prompts and agent skills written for Figma work on Kalka: an XML outline of a layer or the selection, the variables and styles it uses with their values in each mode, and a search of the components, variables, and styles of the document and its libraries. The first two also work while Kalka shares only the selection.
 - The conversation menu saves a chat's trace as a JSON file: every message, reasoning step, and tool call, and each run's model, settings, usage, timing, and errors, with enough to rebuild and check every request the model received.
 - Settings › Diagnostics saves the diagnostics report as a JSON file, next to Copy diagnostics.
-- Read what a frame says without rendering it: the `query_nodes` and `get_page_tree` AI and MCP tools return the text of text layers, and XPath selectors match `@id`, so `//*[@id='1:2']//TEXT[not(ancestor-or-self::*[@visible='false'])]` lists a frame's visible text in layer order with each layer's ID (#861).
+- Read what a frame says without rendering it: the `query_nodes` and `get_page_tree` AI and MCP tools return the text of text layers, and XPath selectors match `@id`, so `//*[@id='1:2']//TEXT[not(ancestor-or-self::*[@visible='false'])]` lists a frame's visible text in layer order with each layer's ID.
 - Enter opens a selected vector's path for editing, as a double-click does, as in Figma.
 - `kalka export`, `eval`, `convert`, `lint` and `tool` lay layers out with Chromium, as the canvas does, when the desktop app is built beside it, so CSS a layer keeps as written, such as `width: 50%`, sizes it as on the canvas; they use Yoga otherwise or with `KALKA_LAYOUT=yoga`.
 - See what AI agents are still building: the layers the built-in chat or an MCP agent writes keep a dashed outline in its color with its name until it calls the new `finish_working_on_nodes` tool, goes a minute without a tool call, or its reply or session ends, and collaborators in a room see the same marks. Kalka remembers which agent last read and last wrote each layer, outside the document and its undo history. An agent's new layers stay hidden until they animate in instead of showing first, and MCP agents are asked to build one section per call so a design takes shape in view.
@@ -971,7 +1273,7 @@
 - AI chat and ACP agents are told to draw on the canvas rather than write HTML or run terminal commands, to name the document they mean when several are open, and to revert their own changes with undo.
 - Stopping a Pi reply in the desktop app cancels that turn and keeps the session. Pi remembers the conversation and its sandbox for your next message. Before, the stop raised an error, dropped the connection, and started a new Pi process, leaving the old one running.
 - `export_image` says why it returned no image: an ID that is not in the document, layers that are all hidden, a render that came back empty, or, in the app, a document that neither the canvas nor CanvasKit could draw, instead of always answering "No visible nodes to export".
-- Keep design variable bindings and honor `replace_id` and `insert_index` when `render` runs through the stdio MCP server (`kalka-mcp`) against the desktop or web app, as it already did through the HTTP endpoint (#830).
+- Keep design variable bindings and honor `replace_id` and `insert_index` when `render` runs through the stdio MCP server (`kalka-mcp`) against the desktop or web app, as it already did through the HTTP endpoint.
 - People in a shared room see the overrides of instances in the shared document: text, slot content, and every other overridden field arrived empty, and editing such an instance could throw. Rooms opened by earlier builds do not meet rooms opened by this one.
 - Fill and stroke bindings to variables made in Kalka survive a paste into Figma, which keeps them as remote variables as it does for variables copied from another Figma file.
 - Instances pasted into Figma keep their names and no longer carry their component's library identity.
@@ -1011,8 +1313,8 @@
 ### Breaking changes
 
 - `SceneNode` from `@kalka/scene-graph` has `style`, the layer's CSS declarations, which the scene graph keeps in step with the fields it maps and which also holds CSS no field can, so code that builds `SceneNode` objects itself must include it. The mapping between fields and CSS moved from `@kalka/dom-css` to `@kalka/scene-graph/css-model`.
-- The workspace packages are named `@kalka/*` instead of `@open-pencil/*`, such as `@kalka/core`, `@kalka/scene-graph` and `@kalka/vue`; update imports accordingly.
-- The commands are `kalka`, `kalka-mcp`, `kalka-mcp-http` and `kalka-harness` instead of their `openpencil` names, environment variables start with `KALKA_` instead of `OPENPENCIL_`, the browser API is `window.kalka`, and exported HTML and plugin data use `kalka` names. Settings, chats, recovery snapshots and libraries saved under the previous names move on first launch, and files, tokens and clipboard data written before still open. Reconnect MCP clients from Settings › MCP so their configuration uses the new commands.
+- The workspace packages are named `@kalka/*`, such as `@kalka/core`, `@kalka/scene-graph` and `@kalka/vue`; update imports accordingly.
+- The commands are `kalka`, `kalka-mcp`, `kalka-mcp-http` and `kalka-harness`, environment variables start with `KALKA_`, the browser API is `window.kalka`, and exported HTML and plugin data use `kalka` names. Settings, chats, recovery snapshots and libraries saved under the previous names move on first launch, and files, tokens and clipboard data written before still open. Reconnect MCP clients from Settings › MCP so their configuration uses the new commands.
 - `SceneNode` from `@kalka/scene-graph` has `htmlTag` and `htmlClasses`, the HTML tag and class names a layer is written with, `cssClasses`, the document's CSS classes on its root, `responsiveSource`, the primary layer a breakpoint copy mirrors, and `shader`, its live shader layer, so code that builds `SceneNode` objects itself must include them.
 - `SceneNode` from `@kalka/scene-graph` has `isExposedInstance`, whether an instance inside a component shows its properties on instances of that component, so code that builds `SceneNode` objects itself must include it. In the plugin API, `isExposedInstance` and `exposedInstances` follow that flag and Figma's rules instead of treating an instance whose swap is bound to a property as exposed: only an instance in a component's own layers whose component has properties can be exposed, and its copies in instances report it but cannot change it.
 - `usePosition` from `@kalka/vue` reports and edits `x`, `y`, and `rotation` as Figma's properties panel does: the turned layer's box on the canvas, measured from its frame or page, and its counterclockwise angle. `getDefaultCanvasBgColor` and `CANVAS_BG_COLOR_DARK` are removed from `@kalka/core/constants`; new pages use `PAGE_DEFAULT_BACKGROUNDS`, keyed by interface theme.
@@ -1076,10 +1378,10 @@
 - A three-step welcome on first launch asks what you came for, sets the theme and the code the Code tab opens on, and connects your agents, with a live connection status. In the desktop app, **Connect** adds Kalka to Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Codex, Gemini CLI, LM Studio or opencode, keeping their other servers and a backup of the previous file; any other MCP client gets a server entry to paste. The same list is in Settings › MCP.
 - The home screen starts a design at a device size, opens a `.fig` or `.html` file, a pasted piece of HTML or a file from a URL, and opens the sample file or a one-minute tour of the editor.
 - Show the pixel grid when zoomed in, as in Figma: from 800% on a standard display and 400% on a Retina one, toggled with **View → Pixel Grid** or <kbd>⇧</kbd><kbd>'</kbd>. <kbd>⇧</kbd><kbd>⌘</kbd><kbd>'</kbd> toggles **Snap to Pixel Grid**. The zoom menu in the properties panel lists both, with Figma's shortcuts, and labels its shortcuts for zoom to fit (<kbd>⇧</kbd><kbd>1</kbd>) and 100% (<kbd>⌘</kbd><kbd>0</kbd>); <kbd>⇧</kbd><kbd>R</kbd> toggles rulers and <kbd>⌥</kbd><kbd>⌘</kbd><kbd>\\</kbd> multiplayer cursors.
-- Set a component's text, boolean, and swap properties on a design JSX `<Instance>` by name, as variants are set, such as `<Instance of="Card" Title="Hello" Badge={false} />`; `properties` accepts names too. An instance written this way still works after the document is saved to `.fig` and reopened, which gives each property a new ID ([#750](https://github.com/open-pencil/open-pencil/issues/750)).
+- Set a component's text, boolean, and swap properties on a design JSX `<Instance>` by name, as variants are set, such as `<Instance of="Card" Title="Hello" Badge={false} />`; `properties` accepts names too. An instance written this way still works after the document is saved to `.fig` and reopened, which gives each property a new ID.
 - Save the open document to cloud storage with **File → Save to storage…**. The tab stays bound to the stored copy, so Save and auto-save write to the bucket; before storage is configured, the command opens its settings. A new Cloud Storage guide covers connecting a bucket, CORS, syncing, and provider notes.
-- Add a variant to a standalone component from the header's **Add variant** button, as in Figma (#847): it becomes a component set named after it, whose existing instances and properties carry over, with a `Property 1=Variant2` copy below. A set's variant properties are rows of its **Properties** list, each opening to rename it and add, rename, reorder, or remove its values; removing a value variants still use moves them to another value. Variants that share a combination of values are named in a notice that selects them.
-- Create and edit a component's text, boolean, and instance swap properties from the properties panel, as in Figma (#847). A layer in a main component links its text content, visibility, or swapped component to a new or existing property from the Typography and Appearance sections and the instance header, and shows the linked property in place of the value. The component lists its properties, each opening to rename it, change its default, see and unlink the layers it drives, or delete it, and reorders them by dragging. Expose nested instances so their properties show, grouped under the instance's name, on instances of the component. Typing into text a property drives sets the property: its default in the main component, the instance's value in an instance.
+- Add a variant to a standalone component from the header's **Add variant** button, as in Figma: it becomes a component set named after it, whose existing instances and properties carry over, with a `Property 1=Variant2` copy below. A set's variant properties are rows of its **Properties** list, each opening to rename it and add, rename, reorder, or remove its values; removing a value variants still use moves them to another value. Variants that share a combination of values are named in a notice that selects them.
+- Create and edit a component's text, boolean, and instance swap properties from the properties panel, as in Figma. A layer in a main component links its text content, visibility, or swapped component to a new or existing property from the Typography and Appearance sections and the instance header, and shows the linked property in place of the value. The component lists its properties, each opening to rename it, change its default, see and unlink the layers it drives, or delete it, and reorders them by dragging. Expose nested instances so their properties show, grouped under the instance's name, on instances of the component. Typing into text a property drives sets the property: its default in the main component, the instance's value in an instance.
 - An icon picker searches Iconify's open-source sets from the toolbar, the Object menu, and the command palette, and inserts the chosen icon at the middle of the view. It starts with the icons already in the file and the ones picked lately, and a set button in the search field narrows it to one set. Placed icons keep their name, so the Design panel's Icon section can swap the glyph or change its color in one undo step, and design JSX and HTML exports write them as icons. Icons show as icons in the layer tree, are named after the icon, such as `cat`, go without a frame title on the canvas, and scale their paths when resized. An icon whose paths were edited is marked Modified, exports as the paths it draws, can be reset to the original icon, and asks before a swap discards the edit; **Detach icon** in the Icon section, the canvas menu, and the Object menu makes any icon plain artwork.
 - Attach images to an AI chat message by dropping them anywhere on the chat panel: an outline over the composer shows where they go, or why they cannot be attached while a reply is running or four images are already attached. SVG images are drawn as PNGs when dropped, pasted, or chosen. Documents dropped on the chat still open in a new tab.
 - Share only the selected layers with MCP clients: **Share only the selection** under **Settings → MCP → Local server**, or `KALKA_MCP_SCOPE=selection` for a server you start yourself, limits clients to `get_selection`, `get_node`, `get_page_tree`, `describe`, and `export_image` on the selected layers and what they hold, enforced by the server for MCP sessions, stdio clients, and `/rpc` alike.
@@ -1115,7 +1417,7 @@
 - Swap the component behind an instance with `instance.swapComponent(component)` in the plugin API, as in Figma.
 - Detach an instance from its component with `detachInstance()` in the plugin API, as in Figma, from scripts run through `eval`.
 - Run scripts written for Figma's dynamic-page mode that call `figma.getNodeByIdAsync()` or `getMainComponentAsync()`; both resolve to the same nodes as their synchronous forms.
-- Export components to Storybook with `kalka export -f storybook`: one CSF3 story file per component set or component for React, Vue, or HTML, titled by the document and, when several have components, its page, with a story and `select` controls per variant (a component with a behaviour gets boolean `checked`, `pressed`, `open`, and `disabled` controls instead, and each interaction state stays a story; with `--framework vue` or `--framework react`, a Button, Switch, Checkbox, Toggle, Collapsible, Tabs, Radio group, Toggle group, or Accordion becomes a Reka UI or Radix UI component whose variants are compiled into state styles and whose text properties are string props with a text control, tabs and groups choosing a value named after each tab's or item's label, each tab's trigger drawn with the chosen tab's look while it is active, and groups writing an item component they use once per item with the words each item shows; inside it, an instance of another generated component uses that component, also where a state draws it in place of another layer, operable from the value the design draws, and an icon is an `@iconify/vue` or `@iconify/react` component; with stories whose play function operates it), a design image per variant, and an `kalka://` link that opens the variant in Kalka. `--watch` re-exports on every save and removes stories of deleted components, and `--beside` writes each document's stories next to it, for many documents at once (#727).
+- Export components to Storybook with `kalka export -f storybook`: one CSF3 story file per component set or component for React, Vue, or HTML, titled by the document and, when several have components, its page, with a story and `select` controls per variant (a component with a behaviour gets boolean `checked`, `pressed`, `open`, and `disabled` controls instead, and each interaction state stays a story; with `--framework vue` or `--framework react`, a Button, Switch, Checkbox, Toggle, Collapsible, Tabs, Radio group, Toggle group, or Accordion becomes a Reka UI or Radix UI component whose variants are compiled into state styles and whose text properties are string props with a text control, tabs and groups choosing a value named after each tab's or item's label, each tab's trigger drawn with the chosen tab's look while it is active, and groups writing an item component they use once per item with the words each item shows; inside it, an instance of another generated component uses that component, also where a state draws it in place of another layer, operable from the value the design draws, and an icon is an `@iconify/vue` or `@iconify/react` component; with stories whose play function operates it), a design image per variant, and an `kalka://` link that opens the variant in Kalka. `--watch` re-exports on every save and removes stories of deleted components, and `--beside` writes each document's stories next to it, for many documents at once.
 - Export HTML and Tailwind JSX from the app's export options and through the IO registry, and export Tailwind JSX from the CLI with `-f tailwind-jsx` (`-f jsx --style tailwind` still works). HTML export of a single layer now includes the layer itself, as other formats do. Vector shapes, booleans, stars, and polygons export as inline SVG with their fills, gradients, strokes, and shadows, in HTML, Tailwind JSX, and Storybook stories.
 - Choose PPTX in the Export panel's format list, alongside PNG, JPG, WEBP, SVG, and PDF.
 - Let AI and MCP agents verify and replay their edits with diff tools: `diff_visual` returns a pixel diff of two rendered nodes with the changed region, and `diff_apply` applies a `diff_create` or `diff_show` patch, including moved, added, and removed children, only when every node still matches it. The built-in AI chat enables `diff_create`, `diff_jsx`, and `diff_visual` by default.
@@ -1147,7 +1449,7 @@
 - Confirm deleting an AI conversation in the standard confirmation dialog, which names the conversation, instead of a prompt inside the chat panel.
 - Run Pi with the providers you signed in to in the Pi CLI and Pi's default model, so an AI Gateway key and a model ID are optional. The Pi model editor shows whether the Harness companion and MCP server are installed and match the app, and a chat whose Harness companion is missing, or whose companion or MCP server does not match the app, says what to fix and offers guided setup instead of failing with a generic error, and the message and its attachments stay in the composer.
 - Point Codex install instructions at `@agentclientprotocol/codex-acp`, which replaces `@zed-industries/codex-acp` and provides the same `codex-acp` command.
-- The desktop app shows an available update in a Software Update window with formatted, scrollable release notes, a link to the full notes, and download progress you can cancel, instead of a system dialog that showed raw Markdown and could grow taller than the screen (#743). On macOS and Linux the update installs first and you choose when to restart; restarting, and on Windows installing, first asks about unsaved documents as Quit does.
+- The desktop app shows an available update in a Software Update window with formatted, scrollable release notes, a link to the full notes, and download progress you can cancel, instead of a system dialog that showed raw Markdown and could grow taller than the screen. On macOS and Linux the update installs first and you choose when to restart; restarting, and on Windows installing, first asks about unsaved documents as Quit does.
 - Show Go to main component and Detach instance as buttons in an instance's panel header instead of a row of links below it.
 - `kalka eval` prints the value of a script's last expression, as the `eval` tool and app automation already do, so `-c 'figma.currentPage.children.length'` prints the count without a `return`.
 - In scripts, children of groups and booleans report `x`, `y`, and `relativeTransform` in their container's space, as in Figma, and a group refits whenever a script moves, resizes, rotates, adds, or removes one of its children; a group left without children is removed. The canvas and the plugin API share the refit.
@@ -1210,16 +1512,16 @@
 - Draw layer blur, drop and inner shadows, and background blur with Figma's falloff. They spread about 15% too far, with a long faint edge Figma does not draw; SVG export keeps Figma's own `stdDeviation` of half the radius.
 - Load the fonts of SVG text before placing it from `import_svg`, so centred and right-aligned text sits where Figma puts it; `figma.loadFontAsync` in scripts now loads the font instead of doing nothing.
 - Gradient stops in the fill picker show their full position and opacity, such as 100%, instead of cutting them off; each stop's colour, hex, and opacity share one field as in the properties panel.
-- Keep design variable bindings and honor `replace_id` and `insert_index` when `render` runs through the stdio MCP server (`openpencil-mcp`) against the desktop or web app, as it already did through the HTTP endpoint (#830).
+- Keep design variable bindings and honor `replace_id` and `insert_index` when `render` runs through the stdio MCP server (`kalka-mcp`) against the desktop or web app, as it already did through the HTTP endpoint.
 - Draw layers masked by a group, such as Figma's clip path groups, instead of hiding them; a group used as a mask masks with what its layers draw.
 - Draw what a mask masks through the mask's opacity and layer blur, as Figma does, so a half-transparent or blurred mask fades or softens its layers instead of masking them fully. An outline mask ignores how opaque its fill is, and a luminance mask counts its opacity twice, as in Figma.
 - Import SVG files that start with an XML declaration or doctype, such as Illustrator and Inkscape exports, instead of reporting no supported elements.
 - Keep `fill-opacity` and `stroke-opacity` when importing SVG instead of drawing those paints opaque.
 - Use an API key saved in Settings for the open AI chat right away, including when asking again after a failed request, instead of only after reloading; the failure's notice closes once the request is sent again.
 - Renaming a section title on the canvas keeps the title's size, weight, and place. Section titles draw in Inter SemiBold rather than an emboldened regular weight, and labels that are not rotated sit on whole pixels, so they stay crisp.
-- Reject an argument an AI, MCP, CLI, or WebMCP tool does not take, such as `properties: { y: 500 }` for `update_node` or `font: { family }` for `set_font`, and name it, instead of reporting success without changing anything (#977).
+- Reject an argument an AI, MCP, CLI, or WebMCP tool does not take, such as `properties: { y: 500 }` for `update_node` or `font: { family }` for `set_font`, and name it, instead of reporting success without changing anything.
 - Choose an instance's variant by its variant property in design JSX, such as `<Instance component="Button" State="Pressed" />`, without a warning that the property is unsupported.
-- Keep memory flat while the AI chat or an MCP client edits a document (#587). Each edit kept two copies of its whole page in the undo history, about 10 MB a call on a 400-layer page, until the 200-step history limit, so long sessions grew until the app ran out of memory; an edit now keeps only the layers it changed, and undoing it leaves the other layers as they are.
+- Keep memory flat while the AI chat or an MCP client edits a document. Each edit kept two copies of its whole page in the undo history, about 10 MB a call on a 400-layer page, until the 200-step history limit, so long sessions grew until the app ran out of memory; an edit now keeps only the layers it changed, and undoing it leaves the other layers as they are.
 - Keep the new-tab button and the active tab in view when many documents are open. Tabs shrink before the tab bar scrolls, the clipped side fades with a chevron that scrolls to hidden tabs, and the new-tab button is a compact button beside the last tab instead of scrolling away with the tabs.
 - Show when the browser menubar has more menus than fit in the left panel. The clipped side fades out and a chevron scrolls to the hidden menus; before, Arrange and Text could be cut off with no sign the bar scrolls.
 - List storage documents as soon as storage settings are saved. The home tab kept asking to configure storage until it next refreshed, which happened on window focus or up to a minute later.
@@ -1227,13 +1529,13 @@
 - Offer only components that fit in an instance swap's list: one that would contain itself, such as the component the swapped layer sits in, is left out, and a variant is named with its set, as in `Badge / State=Info`.
 - Undo a change to a property that drives several layers of an instance on all of them, and show an instance's value on a layer linked to that property after the instance was made.
 - Open S3 storage documents and show their previews on servers that answer a byte-range read with `200` instead of `206`, such as `rclone serve s3`. Previews failed to load, and the browser cached the partial reply as the whole document, so opening it failed with "Invalid fig-kiwi container". Storage requests now skip the browser cache, and a `200` whose `Content-Range` matches the request is accepted.
-- Keep a layer's `.fig` ID the same across saves (#890). Layers created in Kalka were numbered in tree order on each save until the file was reopened, so inserting a layer shifted the IDs of the layers after it; variable collections and modes could also be renumbered.
+- Keep a layer's `.fig` ID the same across saves. Layers created in Kalka were numbered in tree order on each save until the file was reopened, so inserting a layer shifted the IDs of the layers after it; variable collections and modes could also be renumbered.
 - Store crash recovery snapshots of documents over 127 MiB, and in Safari Private Browsing. Those snapshots failed to save to IndexedDB and stayed in memory for the rest of the session.
 - Keep browser-stored documents over 127 MiB: Chromium refused to save them to IndexedDB. Binary data is stored as Blobs where the browser allows it, and as plain bytes in Safari Private Browsing, where IndexedDB cannot store Blobs.
 - Keep an opened `.fig` file saved until it is edited. Laying out its first page, which recomputes auto-layout sizes and positions, and showing another page for the first time, which loads its layers from the file, marked it unsaved, so closing it asked to save changes nobody made.
 - Save variable edits to an opened `.fig` file. After changing only variables, variable collections, or the document's color profile or libraries, saving wrote the original file unchanged.
 - Run crash recovery and autosave after edits, not whenever the canvas redraws. Opening a document, laying out a page, or loading a font started a recovery snapshot or an autosave, which encoded the whole document again once another page had loaded. In Safari, where every opened file gets recovery snapshots, a large page froze the browser for minutes after it first appeared.
-- Open image-heavy `.fig` files without the canvas running out of memory (#924). Decoded images stay within a fixed budget, and documents with many large images draw previews sized to the view, decoded in the background a few at a time, while exports keep the full images.
+- Open image-heavy `.fig` files without the canvas running out of memory. Decoded images stay within a fixed budget, and documents with many large images draw previews sized to the view, decoded in the background a few at a time, while exports keep the full images.
 - Show tables in AI chat replies at the chat's text size and weight, with a light header and copy as their only action, and task lists with a checkbox in place of the bullet. Tooltips, the copy menu, and the confirmation before opening a link follow the app's style, and links no longer load each site's favicon.
 - Fill one axis of a grid cell: a grid child set to fill its width or its height no longer fills both, and an auto-layout child of a grid keeps its own size unless it fills, as in Figma. Design JSX renders and exports `w="fill"` and `h="fill"` in grids, and HTML and Tailwind export leave out the size a child fills, so it stretches in the browser too.
 - Resize auto-layout frames that fill across their parent with it: one with a fixed size on that axis kept its old size. A filling child still counts toward a hugging parent's size, as in Figma.
@@ -1250,7 +1552,7 @@
 - HTML and Tailwind export place layers of frames without auto layout at their coordinates instead of stacking them, leave the size of hugging auto layout frames and auto-sizing text to their content, and round ellipses.
 - Show the blinking caret in a new, empty text layer before the first character is typed.
 - Frames and instances that fill their auto layout parent keep filling it when saved to `.fig` or copied to Figma, instead of shrinking to their content there, as a filled title row or full-width button did.
-- Text saved to `.fig` or copied to Figma keeps its layout in Figma: it wraps at the layer's width with its alignment and line height, and keeps ligatures and contextual forms such as Inter's arrows, where Figma previously drew every saved Kalka text layer on one unwrapped line (#914). Text copied to Figma also keeps growing with its content, instead of keeping the width Kalka measured, which clipped or wrapped labels Figma draws wider.
+- Text saved to `.fig` or copied to Figma keeps its layout in Figma: it wraps at the layer's width with its alignment and line height, and keeps ligatures and contextual forms such as Inter's arrows, where Figma previously drew every saved Kalka text layer on one unwrapped line. Text copied to Figma also keeps growing with its content, instead of keeping the width Kalka measured, which clipped or wrapped labels Figma draws wider.
 - Release a document's memory when its tab closes. Every closed tab kept its scene, canvas, and editor panels alive until reload, so memory grew with each document opened and closed. Menus and shortcuts now also follow the active document, so Undo and Redo are offered according to its history rather than the first document opened.
 - Put a deleted variable back in its place in its collection when the deletion is undone, instead of at the end.
 - Start Pi chats with Kalka's MCP tools when the Harness companion runs on Node 22.15 or later; the companion now installs the dependency Pi's MCP adapter needs and loads its TypeScript sources. A reopened Pi session starts fresh instead of failing to resume its in-memory sandbox, and npm output from Pi no longer mixes into the companion's protocol.
@@ -1267,23 +1569,23 @@
 - Report a failed MCP `save_file` or `new_document` save as an error instead of success, and ask for a path rather than opening a Save dialog when the document has never been saved.
 - Undo layers that MCP clients and the CLI create, delete, or rearrange in the running app, including `render` and `eval` changes, with Edit → Undo. Previously only their property edits were undoable.
 - Save a `.fig` file that was opened and not edited yet. In the app the save never finished, and MCP `save_file` timed out without writing the file.
-- Show the text, visibility, or swapped component an instance sets when the component gains that layer after the instance was placed, instead of the component's default ([#849](https://github.com/open-pencil/open-pencil/issues/849)).
+- Show the text, visibility, or swapped component an instance sets when the component gains that layer after the instance was placed, instead of the component's default.
 - Show `.fig` thumbnails in the desktop app's recent files, which the app was not permitted to read.
 - Give paints set through the plugin API, `eval`, and AI and MCP scripts an opacity of 1 and make them visible when the script leaves those out, as Figma does. Such paints were stored without them, which the Design panel could not show.
 - Keep a layer's other plugin data when you pick or clear a colour in OkHCL. Picking one rewrote every plugin-data entry on the layer, including other plugins' and its export settings, as OkHCL data.
 - Keep a model picker in Settings → Models open when you open it while the model editor is still sliding in. Focus jumped to the editor's first field once the animation ended, which closed the picker.
 - Show variable-bound colours and numbers correctly when a `.fig` exported from Kalka opens in Figma. Figma draws the value a bound field stores until something makes it resolve the variable again, and exports stored the colour from before the binding, so a bound fill appeared in its old colour. Each bound field is now written as it resolves in its layer's mode, or in the collection's default mode when the layer sets none.
-- Give strokes the same paints fills have. A `.fig` file's gradient or image stroke imported as opaque black, because a stroke could hold only one color; it now keeps its stops, transform, and image, and renders and saves the way the same paint does as a fill. The stroke panel opens the fill picker, so you can give a stroke a gradient or an image and its weight, align, cap, join, and dashes stay as they were ([#797](https://github.com/open-pencil/open-pencil/issues/797)).
+- Give strokes the same paints fills have. A `.fig` file's gradient or image stroke imported as opaque black, because a stroke could hold only one color; it now keeps its stops, transform, and image, and renders and saves the way the same paint does as a fill. The stroke panel opens the fill picker, so you can give a stroke a gradient or an image and its weight, align, cap, join, and dashes stay as they were.
 - Stop showing a “signal is aborted without reason” error when you switch pages again before the previous page has finished loading.
 - Export layers with two shadows as one `effects` prop instead of repeating the `shadow` attribute, background blurs as `backgroundBlur` instead of a layer blur, hidden children with `visible={false}` instead of leaving them out, and per-corner radii even when the uniform radius is 0.
 - Apply `strokeAlign`, `strokeDash`, `minH`, and `maxH` in design JSX, which were accepted but ignored, and make `minW` and `maxW` set the layer's minimum and maximum width rather than only clamping its initial width.
 - Keep the text, visibility, or swapped component an instance sets through a component property when a page it appears on loads on its own, instead of resetting it to the component's default.
-- Run XPath queries from `kalka query` and the MCP `query_nodes` tool under Node, which failed with `evaluateXPathToNodes is not a function` (#787).
+- Run XPath queries from `kalka query` and the MCP `query_nodes` tool under Node, which failed with `evaluateXPathToNodes is not a function`.
 - Render the canvas with the Vue SDK's `CanvasRoot` and `CanvasSurface`; CanvasKit never started there and the canvas stayed blank.
 - Keep the view centered on what you were looking at when zooming to 100% or another fixed level, instead of jumping elsewhere whenever the zoom changes.
 - Draw collaborators' names on their cursors with proper letter spacing and fallback fonts, and end long names with an ellipsis.
-- Keep one layer tree in a shared room when people move layers into each other at the same time. Both moves used to apply, making each layer the other's parent, which hid both and froze the editor of anyone in the room; now every peer undoes the latest move that would close the loop, a layer moved into a parent someone else deleted returns to its previous parent, and a layer left without any parent goes back to its page ([#888](https://github.com/open-pencil/open-pencil/issues/888)).
-- Show every peer in a shared room the same layer list in the same order. A layer moved to another parent stayed listed under its old one for others, reordering layers did not reach them, and layers added at the same time could end up in different orders or drop out of the Layers panel; now moves, reorders, and additions by different people merge, and only two people moving the same layer at once have one move win ([#889](https://github.com/open-pencil/open-pencil/issues/889)).
+- Keep one layer tree in a shared room when people move layers into each other at the same time. Both moves used to apply, making each layer the other's parent, which hid both and froze the editor of anyone in the room; now every peer undoes the latest move that would close the loop, a layer moved into a parent someone else deleted returns to its previous parent, and a layer left without any parent goes back to its page.
+- Show every peer in a shared room the same layer list in the same order. A layer moved to another parent stayed listed under its old one for others, reordering layers did not reach them, and layers added at the same time could end up in different orders or drop out of the Layers panel; now moves, reorders, and additions by different people merge, and only two people moving the same layer at once have one move win.
 - Keep every layer two people add at the same time in a shared room. Each editor window started its layer IDs from the same counter, so layers added at once could get the same IDs and one person's would replace the other's; each window now mints IDs under a random session of its own, while the CLI and MCP server keep giving a file's layers the same IDs on every run.
 - Keep line breaks in multi-line text when exporting Kalka JSX, so `get_jsx` output and `kalka export -f jsx` render back to the same text instead of joining the lines with spaces.
 - Announce unavailable commands in the command palette as disabled to screen readers.
@@ -1299,23 +1601,23 @@
 - Read `.fig` text bound to a string variable, in a component and through an instance override, and keep the bound value where Figma does instead of applying a literal override the layer's binding retires. Text bindings also survive export. Bound text and visibility then follow the variable when its value or the shown mode changes, on the canvas and in saved `.fig` files; a bound font family still changes only when the file is reopened.
 - Draw a `.fig` fill or stroke bound to a colour variable at the variable's own transparency, which was previously ignored in favour of the paint's own opacity — so a translucent token drew opaque, and an opacity left over from an override the binding supersedes drew in its place.
 - Export the instance overrides you make in Kalka to `.fig` beyond text and fill colour — strokes, size, padding and spacing, sizing modes, text styles, visibility, name, opacity, and variable bindings, including the variable bound to an overridden fill — addressed through nested instances so Figma applies each one to the right layer.
-- Reject malformed effects assigned to `node.effects` in the plugin API with an error naming the invalid field, as Figma does, instead of storing them. `node.effects` now reads back in Figma's shape: layer blurs are `LAYER_BLUR` with `blurType`, and blurs no longer carry shadow fields (#786).
+- Reject malformed effects assigned to `node.effects` in the plugin API with an error naming the invalid field, as Figma does, instead of storing them. `node.effects` now reads back in Figma's shape: layer blurs are `LAYER_BLUR` with `blurType`, and blurs no longer carry shadow fields.
 - Render fragments (`<>…</>`) nested inside other elements in JSX from the AI and MCP `render` tool, which previously failed with `Unknown element: <>`.
-- Judge text contrast in the AI and MCP `describe` tool by its WCAG 2 ratio (4.5:1, or 3:1 for large text), the same ratio the `color-contrast` lint rule computes. It no longer reports passing dark text on mid-tone backgrounds as "dark on dark", now reports low-contrast light text, measures translucent and faded text as it is drawn, skips text whose color is bound to a variable, and says the ratio and the threshold it missed (#735).
+- Judge text contrast in the AI and MCP `describe` tool by its WCAG 2 ratio (4.5:1, or 3:1 for large text), the same ratio the `color-contrast` lint rule computes. It no longer reports passing dark text on mid-tone backgrounds as "dark on dark", now reports low-contrast light text, measures translucent and faded text as it is drawn, skips text whose color is bound to a variable, and says the ratio and the threshold it missed.
 - Keep the Code tab and the canvas in sync while you edit Design JSX. Canvas edits patch only the values, text, layers, and layer order that changed, under the property names you wrote (such as `width` for `w`), keeping your comments, formatting, and expressions; an expression or loop the canvas has changed is marked instead of overwritten. Code edits update the existing layers instead of recreating them, and each edit is one undo step. Before, canvas changes did not reach edited code until the tab was reopened.
-- Warn about options the paint and effect helpers ignore when rendering JSX instead of dropping them silently, and point `blur` in effect helpers at `radius`, the name Figma uses (#736).
-- Size groups and boolean operations made through the AI and MCP `group_nodes` and `boolean_*` tools to what they contain, as the editor's commands already do, instead of a default 100 × 100 box or the first operand's box (#738).
-- Keep a layer where it is drawn when it moves into or out of a rotated or flipped parent, instead of shifting it and leaving it at its old angle (#737).
+- Warn about options the paint and effect helpers ignore when rendering JSX instead of dropping them silently, and point `blur` in effect helpers at `radius`, the name Figma uses.
+- Size groups and boolean operations made through the AI and MCP `group_nodes` and `boolean_*` tools to what they contain, as the editor's commands already do, instead of a default 100 × 100 box or the first operand's box.
+- Keep a layer where it is drawn when it moves into or out of a rotated or flipped parent, instead of shifting it and leaving it at its old angle.
 - Size auto-width text from `.pen` files to its content in CLI exports, instead of a 10000px placeholder that stretched hugging frames in HTML and Storybook output, and keep narrow widths a `.pen` file sets explicitly instead of widening multi-character text.
 - Keep grid layouts, rotation, inner shadows, every shadow of a layer, layer and background blur, flex grow, right-to-left direction, and sections in HTML export, which previously turned grids into columns and dropped the rest.
-- Show what to update instead of a blank window when the browser or system WebView is too old, naming the detected macOS, Safari, Chrome, Edge, Firefox, WebKitGTK, or WebView2 version and linking a prefilled bug report, and explain a failed start the same way (#744).
-- Start on macOS 13 with WebKit older than Safari 17.4, which previously failed with `Promise.withResolvers is not a function` (#744).
+- Show what to update instead of a blank window when the browser or system WebView is too old, naming the detected macOS, Safari, Chrome, Edge, Firefox, WebKitGTK, or WebView2 version and linking a prefilled bug report, and explain a failed start the same way.
+- Start on macOS 13 with WebKit older than Safari 17.4, which previously failed with `Promise.withResolvers is not a function`.
 - Evaluate the `**` operator in the AI and MCP `calc` tool, which its own description advertised but which the tool rejected. `calc` now accepts exactly the arithmetic it documents — `+ - * / % **`, parentheses and `min max floor ceil round abs sqrt pow` — and no longer evaluates undocumented expressions such as `random()`, factorials, trigonometry, strings, arrays, or property access.
-- Show Chinese, Japanese, Korean, and Arabic characters in a fallback font when the text's own font is unavailable and another font substitutes for it, instead of drawing missing-glyph boxes (#746).
-- Explain in the font issues banner when an installed font, such as PingFang on macOS 15 and later, stores outlines in a format Kalka cannot draw yet, instead of spending over a second trying to load each of its styles (#746).
+- Show Chinese, Japanese, Korean, and Arabic characters in a fallback font when the text's own font is unavailable and another font substitutes for it, instead of drawing missing-glyph boxes.
+- Explain in the font issues banner when an installed font, such as PingFang on macOS 15 and later, stores outlines in a format Kalka cannot draw yet, instead of spending over a second trying to load each of its styles.
 - Render the Medium, Semibold, Bold, and other styles of variable fonts at their named weights instead of drawing Regular or a synthetic bold.
-- Load the Bold, Medium, and other styles of macOS system fonts packaged as font collections, such as Menlo, Helvetica Neue, and Avenir Next, instead of reporting them as substituted or drawing a different style (#746).
-- Load the Medium, Semibold, Bold, and other styles of installed variable fonts such as SF Pro on macOS instead of reporting them as substituted (#752).
+- Load the Bold, Medium, and other styles of macOS system fonts packaged as font collections, such as Menlo, Helvetica Neue, and Avenir Next, instead of reporting them as substituted or drawing a different style.
+- Load the Medium, Semibold, Bold, and other styles of installed variable fonts such as SF Pro on macOS instead of reporting them as substituted.
 - Ship the MIT license text in every published npm package, and add READMEs for `@kalka/core`, `@kalka/cli`, and `@kalka/mcp` on npm.
 - Draw unchecked checkboxes in the Publish library dialog as empty boxes instead of filled squares, which were nearly black in the light theme.
 - Show a saved AI key the browser can no longer read as Unavailable on its model in Settings, instead of a "Browser credential operation failed" error each time Settings or the app opens.
@@ -1357,1115 +1659,3 @@
 - Validate component library revisions from shared storage and from CLI catalogs before reading them, and run the CLI's revisions through the same size, identity, and content-hash checks as the app, so a malformed or tampered revision is rejected instead of crashing or entering the document.
 - Validate MCP and automation WebSocket messages and the MCP discovery file, so a malformed message or a non-string auth token is rejected instead of being used unchecked.
 - List AI models when the models.dev catalog returns a malformed entry: the curated list is shown instead of model listing failing until the app restarts.
-
-## 0.15.1 — 2026-09-18
-
-### Added
-
-- Configure built-in AI and local MCP tool access independently on a Tool access page, including optional extended AI tools, searchable read-only and side-effect groups, and per-target defaults (#584).
-- Set the built-in AI's maximum steps per message in Chat settings, including a custom number, with consistent stopping and remaining-step warnings (#573).
-- Open documents and jump to a named layer from `openpencil://open?file=&node=` links, resolving the file against open tabs or a one-time file picker. Path segments match the way the filesystem does: case-insensitively on macOS and Windows, exactly on Linux.
-- Open documents and jump to a named layer in the web app from `?file=&node=` links, fetching the file from an `https:` URL without credentials, ignoring the URL fragment, and refusing a document larger than 64 MiB — a ceiling the automation bridge's `openFile` now shares.
-
-### Changed
-
-- Create new documents with the sRGB colour profile, so Display P3 is reserved for documents that declare it.
-- Export diagnostics from Settings only, with a retention count you choose. AI requests and tool activity now carry conversation and request identifiers, while chat no longer offers a separate diagnostic log or includes transcript content.
-- Replace the demo's legacy reference page with a component library on the first page, including component sets, linked instances, component properties, and the variable collections, and show the standard canvas loading overlay and tab indicator while it is generated instead of an empty canvas.
-
-### Fixed
-
-- Store colours edited in the colour picker in the document's colour profile, and convert them on the way to the display, so a Display-P3 document no longer looks different on an sRGB display than on a wide-gamut one.
-- Keep Display-P3 documents rendering correctly in wide gamut where the browser supports it and in sRGB elsewhere, fixing the black rectangles and incorrect blend colours, with a dismissible notice when wide gamut is unavailable.
-- Classify MCP `open_file` and `close_file` operations as read-only hints, and close opened document tabs through the new `close_file` tool with the usual unsaved-change prompt.
-- Let the desktop app use an MCP server you started yourself by allowing the app's own origin by default, instead of requiring `OPENPENCIL_MCP_CORS_ORIGIN`.
-- Explain why the local MCP server did not start — a missing `@open-pencil/mcp` install, a denied command, an early exit, or an unreachable address — with translated guidance, and find a globally installed server when the desktop app is launched from the system shell.
-- Animate the AI chat tool-call disclosure, which expanded and collapsed without motion because its animation classes were misspelled.
-- Mark unsaved documents and ask whether to save before closing a tab, the desktop window, or the application, rather than relying on recovery alone.
-- Defer AI provider connections and system credential reads until you send a message or use a connected feature, so opening documents and browsing chat history no longer trigger unexpected credential prompts.
-- Save and recover documents whose text uses disabled numeric, fraction, or small-caps OpenType features, which previously failed to write a `.fig` file.
-- Update instance text properties on the canvas while typing, with grouped undo for rapid edits.
-- Point Homebrew installation instructions to the official `openpencil` cask and document separate CLI installation.
-- Reach the custom model option in the model picker for providers with large model catalogs instead of requiring a search for it.
-
-### Performance
-
-- Reduce editor pauses while generating recovery snapshots and exporting text-heavy `.fig` documents.
-- Recompute layout only for the pages an edit affects, instead of every page, when editing a component or its instances.
-
-## 0.15.0 — 2026-09-16
-
-### Breaking changes
-
-- Use MCP SDK v2 server/client types for programmatic MCP integrations. Define custom tools with native Valibot `input` schemas and execution metadata instead of `params`, `ParamDef`, or `paramToZod()`.
-- Replace Scene Graph `overrides` records with `instanceOverrides`, using separate `self` and `descendants` maps. Rename `figmaDerivedLayout`, `figmaDerivedTextGlyphs`, and `FigmaDerivedTextGlyph` to `derivedLayout`, `derivedTextGlyphs`, and `DerivedTextGlyph`.
-- Update custom Vue SDK binding providers to implement `getBindingId()` and handle `unresolved`. Replace `setValue()` with `prepareEdit()`, returning a stable edit key, captured value, setter, and restoration callback.
-- Replace Vue SDK `useDialogMessages()`, `dialogMessages`, and their catalog keys with the corresponding product-domain message composables and catalogs.
-- Use Vue 3.5.41 or newer within Vue 3 for the Vue SDK, and CanvasKit 0.41.1 or newer when supplying its optional CanvasKit peer. Update custom CanvasKit integrations to use `PathBuilder` and immutable `Path` operations.
-
-### Added
-
-- Expose design inspection and undoable layer-property and variable edits to browser agents through experimental WebMCP in supporting browsers, with explicit Off, Inspect, and Edit access controls in Settings.
-- Control custom tool exposure independently through `mcp`, `ai`, and `webmcp` exclusions. Tools are included by default, subject to execution support and user permissions.
-- Bind Design JSX spacing, sizing, corners, and typography directly to numeric document variables.
-- Define component properties and assign instance values in Design JSX using stable property IDs.
-- Save AI conversations and attachment previews locally, switch between chats, rename or delete them, and browse saved transcripts across documents. Choose whether reasoning stays collapsed, expands while thinking, or stays expanded, with animated disclosure controls that respect reduced motion.
-- Add a searchable command palette for editor and application actions.
-- Search current AI provider catalogs from model pickers, with curated recommendations, recent compatible models, and offline fallbacks.
-- Render triangle and line arrow stroke caps on lines and open vector paths, and choose them from the stroke cap picker.
-- Expose component properties and instance-swap targets through the Figma API and automation.
-- Create, select, move, duplicate, transfer, and delete canvas and frame guides directly from rulers, with undoable edits, measurements, context-menu actions, and `.fig` round-trip fidelity.
-- Open to a unified home with recent and configured storage documents in grid or list layouts, and open multiple selected design files in separate tabs.
-- Snap vector points, moved layers, and resized edges to nearby geometry, guides, frame and canvas bounds, and whole-pixel coordinates, with visible alignment guides and persistent snapping preferences.
-- Run Pi through AI SDK HarnessAgent as a configurable desktop provider with saved model profiles, secure credentials, existing MCP design tools, and per-profile thinking and permission settings.
-- Combine components into variant sets through Figma API scripts and automation.
-- Add local AI usage and technical diagnostics, including token telemetry, provider/model summaries, recent failures, configurable retention, export, and clear controls (#588).
-- Import, render, edit, resize, select, and export Figma text-on-path layers while preserving their curved glyph layout.
-- Show temporary Figma-style distance measurements between selected and Option/Alt-hovered layers (#491).
-- Edit Design JSX and HTML/CSS previews in CodeMirror, with theme-aware highlighting, Tailwind viewing, completion, diagnostics, bounded execution, and session-level undo (#130).
-- Set provider-specific reasoning effort on supported AI model profiles (#454).
-- Show unavailable or substituted document fonts with affected-layer selection and retry actions, and expose font fidelity through the Figma API, MCP, and `openpencil fonts [file] --json`. Choose `warn`, `strict`, or `allow` font-substitution policies for file-backed CLI raster and PDF exports with `--font-policy` (#503, #625).
-- Add reusable remote MCP connections for ACP agents, with Streamable HTTP endpoints and credential-backed bearer tokens.
-- Author and manage multidimensional component variants and published component libraries, including revision previews, linked-instance updates, stable library identities, offline catalogs, storage-backed catalogs, and read-only library definitions (#239).
-- Recover unsaved and pathless documents locally, including after closing their tabs, with options to disable recovery and restore or discard retained snapshots (#487, #505, #574).
-- Inspect selected designs with a configured Vision model and attach images to AI chat with bounded analysis and previews (#232, #471).
-- Pin selected layers as explicit AI chat context, show collapsible reasoning, copy individual responses, and grow the composer with multiline prompts (#13).
-
-### Changed
-
-- Refresh the OpenPencil mark across the editor, documentation, browser tabs, installed web apps, and desktop icons, with small-size and dark-background adaptations.
-- Explore editable component, typography, and paint comparisons in the demo, with the original examples preserved on a reference page.
-- Use compact desktop Home search actions with consistent responsive layout and control sizing.
-- Keep pixel-grid rounding invisible while showing alignment guides only for real geometry, objects, and canvas/layout guides.
-- Embed images when copying selections into Figma, and preserve geometry, text sizing, component links, variables, modes, and shared styles when pasting within OpenPencil.
-- Choose the app theme and whether animations follow the system or stay off under Appearance in General Settings, with live updates and persistent preferences.
-- Simplify property panels with fill and stroke style pickers in section headers, concise effect style rows, and collapsed equal corner fields when all four share a variable. Preserve applied and missing styles and remove the redundant Dimensions heading for text layers.
-- Open variable pickers below their trigger when space permits, flipping above near the viewport edge.
-- Keep AI chat preferences with the model overview and edit models in a fixed-size Settings pane with explicit Save and Cancel actions.
-- Match page-list density to the layer tree and add subtle, reduced-motion-aware dialog transitions.
-- Fade in streaming Markdown list items and code lines without animating completed responses.
-- Vertically center shaped section titles and allow renaming a section by double-clicking its canvas label.
-- Load supported online fonts before revealing imported pages, preserve substituted text during editing, and shape canvas labels with Inter typography and shared Arabic/CJK font fallback.
-- Complete translated app, accessibility, font, color, file, clipboard, collaboration, chat, vectorization, storage, recovery, component-library, and connection feedback across supported locales, and synchronize document language with the selected locale.
-- Separate local MCP server controls, browser WebMCP access, and remote connections in Settings, with inline searchable tool permissions.
-- Show translated field errors, hints, and consistent contextual alerts in Settings forms, focus the first invalid field on submission, and explain missing requirements instead of silently disabling Save or Test.
-- Pan horizontally with Shift+wheel while preserving native horizontal trackpad movement.
-
-### Fixed
-
-- Render four-point diamond gradients, preserve text layout across fill types, and keep image colors accurate on sRGB displays.
-- Keep newly created and edited objects visible during zoom instead of replaying outdated scene content.
-- Keep property fields and paint previews live during editing, rotated selection labels readable and aligned, and object edges stable when previews settle.
-- Show compact bordered section labels with inset nested titles and clearer hover feedback.
-- Keep Undo and Redo commands available as edit history changes, without requiring another scene edit.
-- Avoid recursive desktop HTTP proxy requests when font downloads intercept Tauri IPC traffic.
-- Keep FIT image fills proportional, centered, and fully visible without stretching or cropped edges.
-- Preserve edited instance text, including cleared labels, when saving and reopening `.fig` files.
-- Honor `.pen` frame layout defaults and sizing and padding shorthands so imported auto-layout frames keep their computed dimensions and child positions (#564).
-- Avoid macOS Keychain prompts during credential status checks and pause repeated credential access after failures until explicitly retried from Settings.
-- Honor explicit Design JSX instance dimensions and preserve authored overrides through component synchronization.
-- Route browser Command/Ctrl plus and minus shortcuts to canvas zoom instead of page zoom.
-- Resolve `$name` references in imported `.pen` fills, stroke fills, font families, dimensions, and spacing without requiring a `--` prefix (#563).
-- Resolve bound fields in each layer’s mode, keep variable edits scoped and undoable, and make broken bindings visible and recoverable.
-- Display letter spacing in pixels and support explicit automatic line height.
-- Prevent the stock photo tool from replacing text, lines, structural layers, or containers with content while supporting closed shape geometry.
-- Preserve imported Figma text alignment metadata, explicit normal blend modes on text and vectors, and implicit fixed text sizing in auto-layout frames across save and reload.
-- Render imported Figma strokes with odd-length dash patterns correctly.
-- Stop showing a misleading desktop-only warning when web font loading or catalog lookup fails.
-- Resolve fallback fonts reliably for cached characters, mixed-language text, and text-case transformations.
-- Preserve imported Figma divider-line geometry during auto-layout recomputation, preventing half-pixel shifts on save and reload.
-- Resolve package imports under Node and Bun from ordinary tarballs while preserving Bun source-first workspace execution (#663).
-- Use the user's home directory as the default MCP file root on Windows, avoiding the caller's unreliable working directory.
-- Open legacy raw `.fig` files that store the Kiwi document and thumbnail without a ZIP wrapper (#582).
-- Preserve a frame's auto-layout HUG sizing, variable bindings, and variable modes when converting it into a component through the Figma API or automation (#595).
-- Run `openpencil import` on Node so npm-installed CLI users no longer encounter `Bun is not defined` (#575).
-- Generate recent-file previews from the conventional `Cover` page without modifying the source file.
-- Resolve Vue SDK semantic test selectors correctly in non-browser runtimes (#397).
-- Commit vector vertex and Bézier-handle edits when the pointer is released and keep transformed vector-edit overlays aligned (#586).
-- Preserve app-created component properties and instance-swap targets across `.fig` save and reload cycles (#548).
-- Reconnect desktop automation to an already-running MCP server through its discovery file (#546).
-- Keep text-editing carets, hit testing, and selection highlights aligned with vertically centered or bottom-aligned text (#539).
-- Match AI chat code-block colors and backgrounds to the active theme, and let desktop users select and copy chat text without replacing it with canvas layers (#537, #538).
-- Restore visible above, below, and child drop feedback while dragging layers in the Layers panel.
-- Place editor-created instances beside nested source components in world space, including transformed parents.
-- Prevent malformed collaboration updates from corrupting synchronized nodes or derived text rendering.
-- Transfer native `.fig` exports over binary Tauri IPC, preventing large desktop saves from being truncated or exhausting WebView memory (#484).
-- Decode zstd-compressed FIG containers and reject invalid compressed payloads (#397).
-- Compose caller CSS with Tailwind defaults when importing DOM/CSS documents (#397).
-- Preserve desktop HTTP timeout, abort, and empty-response semantics (#397).
-- Report whether missing Figma clipboard images were actually fetched (#397).
-- Report exhausted provider credit, request failures, and output-token limits through localized chat toasts and copied diagnostics (#451, #454).
-- Prevent Windows desktop crashes when loading large system fonts for non-Latin text.
-- Preserve open vector segments when the same vector network also contains filled regions (#450).
-- Match Figma Plugin API behavior for `rescale()`, page `backgrounds`, and nullable visual `absoluteRenderBounds` (#442).
-- Keep imported and pasted Figma instances linked to their remapped source components so later component edits update existing instances (#385).
-- Restore native copy, cut, and paste shortcuts in desktop text inputs while preserving design clipboard handling on the canvas.
-- Preserve committed desktop text input when the WebView supplies text through the input event before updating the hidden text field (#607).
-- Preserve selected layers when browser clipboard serialization fails during cut operations, and fall back to the session clipboard when system clipboard access is unavailable (#568).
-- Treat MCP tool results with an omitted `isError` field as successful while preserving explicit MCP errors (#583).
-- Preserve effective nested instance text overrides when importing complex Figma component hierarchies (#102).
-- Preserve SVG clip paths, including clip shapes referenced through `<use>`, when importing editable vectors.
-- Preserve circles, ellipses, rectangles, lines, polylines, and polygons supplied as JSX children of inline SVG elements (#452).
-- Stop local MCP servers after the app disconnects instead of leaving orphaned background processes (#494).
-- Prevent unbounded instance duplication when editing Figma-imported or pasted components with serialized or renamed children, keep extra instance children in their intended order, and avoid pasted instances re-linking pre-existing instances during clipboard import.
-
-### Performance
-
-- Reduce pauses after repeated frame creation without leaving hidden property edits or popups active.
-- Reduce repeated text shaping and scene invalidation while moving and resizing objects, and reuse fitting canvas labels during zoom.
-- Reduce unnecessary layout work after automation and Figma API edits by updating only affected layers and containers.
-- Keep rapid trackpad zoom reversals and effect-heavy document navigation responsive by cancelling obsolete reconstruction and reusing safe raster snapshots.
-- Show the FIG page list from a lightweight Kiwi scan before materializing the full document.
-- Avoid redundant collaboration writes when synchronized node fields have not changed.
-- Release completed streaming-response state to reduce retained chat memory (#544).
-- Open large documents faster by reducing repeated position calculations when finding layers under the pointer (#527).
-- Avoid redundant autosaves while a `.fig` export is in progress, while ensuring newer edits are saved afterward (#528).
-- Defer JSX generation and syntax highlighting until the Code panel is active, keeping large canvas selections responsive (#500).
-- Paste large, flat Figma selections faster by avoiding repeated scans of clipboard layers (#500).
-- Reduce peak memory during `.fig` export by sharing immutable binary resources with the isolated export graph.
-
-### Security
-
-- Protect new real-time collaboration sessions with stronger invitation credentials.
-
-## 0.14.0 — 2026-08-10
-
-### Breaking changes
-
-- **Core SDK:** Import scene graph types, geometry, coordinate, matrix, snapping, undo, and path helpers from `@open-pencil/scene-graph`; import `.pen` parsing from `@open-pencil/pen`; import synchronous Kiwi decompression from `@open-pencil/kiwi` instead of the `@open-pencil/core` compatibility barrel; use uppercase acronym casing in exported identifiers, including `JSONObject`, `JSONArray`, `JSONValue`, `RPCCommand`, and `executeRPCCommand`; and use the renamed tool exports `importSVG`, `exportSVG`, `exportPDF`, `getJSX`, `diffJSX`, and `setPexelsAPIKey`.
-- **Vue SDK:** Replace the removed color-picker model helpers with `useColorModel()`; replace the deprecated `FillPickerRoot` and `useFillPicker()` APIs with `FillRoot`, `FillSwatch`, `useFill()`, and a consumer-owned popover; rename `FontPickerUi` to `FontPickerUI`; and remove the exported `testId` prop helper types in favor of semantic component anatomy.
-- **CLI and MCP SDKs:** Use uppercase acronym casing in exported identifiers, including `AppTargetCLIArgs`, `appTargetRPCArgs`, `loadRPCData`, `prepareDocumentForRPC`, `RPCSender`, `createBrowserRPCBridge`, `createMCPSessionManager`, and `createStdioRPCBridge`.
-
-### Added
-
-- Export selections, pages, and documents as editable PowerPoint (`.pptx`) files from the File menu, CLI, and SDK. Text, rectangles, ellipses, and lines remain editable; visually complex layers are embedded as images.
-- Import HTML, CSS, Tailwind, and JSX as editable documents from the app, CLI, and SDK, and export standalone browser-ready HTML with compiled CSS and optional external assets.
-- Drag image files into the desktop app and paste Figma layers with their remote image fills.
-- Import dropped SVG files as editable vector layers, preserving compatible multi-color fills and transparent paints. (#386, #392, #394, #446).
-- Convert image layers into editable vectors with Recraft or fal.ai from the canvas context menu. (#322).
-- Browse document components as thumbnails or a list in the Assets panel, group them by page, and drag instances directly onto the canvas. (#424).
-- Create centered frames from Figma-style device and asset presets, or resize selected frames to a preset while preserving their names. (#418).
-- Manage pages by renaming, deleting, and dragging to reorder them in the Pages panel.
-- Create text by dragging a fixed-size text box or clicking for auto-width text.
-- Create and edit layout grids for frames and components, including columns, rows, counts, gutters, margins, visibility, and grid size.
-- Inspect and edit constraints, stroke caps and joins, corner smoothing, shared styles, component properties, blend modes, masks, advanced typography, text resizing, and per-node export settings from the Design panel.
-- Edit solid fill colors by entering hex values directly in the Design panel.
-- Use Figma-style number-key opacity shortcuts: `1`–`9` set 10%–90%, `0` sets 100%, and two-digit sequences set exact values.
-- Access more common design actions from the browser and desktop menus, including visibility, locking, masks, flipping, components, z-order, distribution, selection, rulers, multiplayer cursors, and Settings.
-- Find overlapping layers and overflowing children from the CLI, AI tools, and MCP.
-- Target a specific open document and page from live CLI and MCP automation, including sessions with multiple documents.
-- Connect local MCP clients through automatically discovered private Unix sockets on macOS and Linux, with localhost TCP fallback. (#338).
-- Test OpenAI-compatible provider connections from AI settings with clearer setup errors.
-- Configure separate Design, Review, Fast, and Vision models, providers, endpoints, and credentials from AI settings.
-- Manage AI, agent, media, and storage credentials from unified Settings, using the system credential store on desktop and encrypted browser storage by default, with a session-only browser option.
-- Connect an S3-compatible storage workspace with local-first saves, background synchronization, embedded `.fig` previews loaded without downloading full documents, and automatic refresh while the workspace is active.
-- Add Japanese localization and improve menu translations across the existing supported languages. (#367).
-- Author richer Design JSX with components, instances, variables, gradients, structured fills, shadows, blur effects, masks, and inline SVG vectors.
-- Build custom property panels and document workspaces with new Vue SDK number fields, bindable values, property sections, responsive grids, segmented controls, property lists, color models, fill controls, gradient primitives, and the headless `useDocumentWorkspace()` composable.
-- Use `useColorModel()` in the Vue SDK for extensible color formats and shared RGB, HSL, HSB, and OkHCL channel behavior.
-- Add dedicated SceneGraph, Pen, Kiwi, Fig, and DOM/CSS packages with documented public entry points for building on OpenPencil.
-
-### Changed
-
-- Simplify AI model setup with clearly separated model, connection, and advanced settings, automatic compatibility and output-limit defaults for recognized models, and an explicit custom-model option.
-- Redesign the editor chrome and Design panel with denser, better-aligned controls, clearer selection and section states, improved menus and overlays, consistent light/dark theming, and better keyboard and screen-reader support.
-- Choose Freeform, vertical, horizontal, or grid flow directly from the contextual Layout section, with sizing controls grouped alongside it.
-- Choose Auto width, Auto height, or Fixed size directly from the Layout section for text layers.
-- Scale the Layers panel to documents with thousands of nodes through virtualized rows, faster incremental updates, stable expansion, range selection, and scroll-to-selection.
-- Open and save large `.fig` documents substantially faster while preserving original metadata and user edits, and switch between large pages with fewer Layers panel stalls. (#420).
-- Resolve fonts before text appears, with language-aware CJK and Arabic fallbacks, character-specific remote subsets, and more reliable rendering as fonts load.
-- Use MiniMax M3 as the default model for MiniMax AI connections. (#431).
-- Center empty and setup states consistently across panels, dialogs, and workspaces.
-
-### Fixed
-
-- Keep desktop startup clean when optional MCP automation is unavailable, retain startup diagnostics for MCP-dependent features, and load JSX syntax highlighting without browser globals.
-
-- Preserve Figma’s imported glyph outlines through layout and appearance updates so text keeps its intended weight and shape.
-- Keep swapped image avatars and thin stepper dividers at their effective imported size and position.
-- Scale proportion-constrained `.fig` instance geometry through fixed wrapper layers so imported logos and icons retain their intended size.
-- Match Figma auto-layout spacing, padding, min/max constraints, scalar variable bindings, CanvasKit-shaped generated text, imported text bounds, and nested instance geometry more closely.
-- Match Figma Plugin API vector path and network editing, including bounds, transforms, winding rules, region fills, validation, and handle mirroring. (#444).
-- Let AI and MCP tools create arbitrary vectors from SVG path data, validating input without leaving blank layers behind. (#440).
-- Improve AI design accuracy by exposing every supported shape, including visible stroke colors and weights in visual descriptions, and accepting supported inline SVG attributes without false warnings. (#445, #447, #448).
-- Restore Anthropic AI connections in the web app instead of failing with a browser endpoint error. (#438).
-- Reconnect live CLI and automation sessions automatically after an unexpected bridge disconnection.
-- Keep MCP file access inside its configured root when paths contain symlinks, and strengthen local authentication token checks. (#338).
-- Start globally installed ACP agents correctly on Windows instead of reporting them as unavailable. (#361).
-- Resume pending cloud saves after restarting the app or temporarily losing credentials, without reviving deleted documents or overwriting newer local changes.
-- Handle S3 object listings, pagination, and escaped names more reliably, and explain required CORS setup without modifying bucket rules.
-- Show HTML, CSS, Tailwind, and JSX import errors instead of failing silently.
-- Preserve inline SVG attributes, nested transforms, and explicit icon dimensions when rendering Design JSX artwork.
-- Save auto-layout frames that stretch their children to `.fig` without failing. (#427).
-- Preserve nested instance text, visibility, paint, geometry, clipping, variable modes, and component swaps in `.fig` files.
-- Improve `.fig` import and rendering fidelity for groups, booleans, instances, rotated vectors, complex text fills, auto-sized text, layout grids, page guides, patterns, noise effects, masks, and canvas backgrounds.
-- Preserve pages, components, prototype and library metadata, export settings, unsupported effects, and other unrelated Figma data when editing and resaving `.fig` files.
-- Prevent duplicate generated IDs from corrupting `.fig` round trips.
-- Preserve the whole document when exporting FIG unless a page is explicitly requested, populate unopened pages for file-mode CLI inspection, and expose vector paths and variable modes to Plugin API scripts.
-- Report corrupted compressed `.fig` data as an error instead of opening it as valid content.
-- Match Figma auto-layout reflow after deleting children, hiding optional instance slots, or syncing component changes.
-- Make group and boolean-operation children scale with their parent during resize.
-- Edit vectors in opened documents at the correct position, with live fill updates and working undo and redo. (#390).
-- Keep duplicated layers independent instead of sharing mutable fills, strokes, bindings, overrides, or vector data, and remove stale bindings when paints are deleted.
-- Keep desktop text visible across scene and overlay canvases, refresh it after local fonts load, and preserve rendering when an italic face is unavailable. (#395).
-- Vertically center text correctly when an explicit line height adds space above and below its glyphs. (#422).
-- Preserve Hangul IME composition while editing text.
-- Restore desktop copy, cut, and paste when browser clipboard events are unavailable.
-- Finish pasting Figma layers promptly even when remote images are slow or unavailable, and hydrate their image fills when downloads complete.
-- Reuse the existing tab when reopening a file through its desktop path or browser file handle, avoiding duplicate watchers and conflicting saves. (#297).
-- Share public app links from the desktop collaboration panel and send the current document to newly joined collaborators.
-- Show only the most specific tooltip when property controls contain nested actions.
-- Match regional browser languages to supported locales without selecting a lower-priority language. (#417).
-- Improve Simplified Chinese translations and correct localized menu terminology.
-- Resolve published package types correctly for TypeScript consumers and keep file-backed CLI commands working under Node.
-
-### Security
-
-- Update the collaboration WebSocket dependency to address a protocol-length advisory.
-
-## 0.13.2 — 2026-05-30
-
-### Changed
-
-- Update the Homebrew install command to use the published `openpencil` cask.
-
-### Fixed
-
-- Fix the published MCP package so global installs include the `openpencil-mcp` and `openpencil-mcp-http` launchers required by desktop app integrations.
-
-## 0.13.1 — 2026-05-29
-
-### Fixed
-
-- Fix the npm package contents for the CLI so Bun installs include the built `openpencil` binary and runtime bundle.
-
-## 0.13.0 — 2026-05-29
-
-### Fixed
-
-- Fix the published CLI package so Bun global installs run the built `openpencil` binary instead of raw TypeScript sources.
-
-- Greatly improve importing Figma `.fig` files with complex component systems: badges, avatars, icons, links, input fields, lists, date pickers, nested instances, component swaps, and variant properties now open much closer to their original Figma appearance.
-- Fix missing or white content in imported `.fig` files caused by unresolved Figma variable bindings, including image/avatar badges, icon colors, text colors, and variable-backed component overrides.
-- Preserve more Figma document details when opening and saving `.fig` files, including internal component pages, component ordering, page metadata, canvas backgrounds, text layout, glyph rendering, vector geometry, effects, shadows, and instance overrides.
-- Keep user edits after opening an imported `.fig` file: changing size, position, fills, text, or layout now wins over preserved Figma round-trip data when the document is saved again.
-- Fix `.fig` exports so files reopened in Figma or OpenPencil keep their pages, components, instances, text wrapping, icons, avatars, and preview thumbnail intact.
-- Fix live canvas updates during move/resize/edit previews so visible scene changes repaint immediately.
-- Fix accidental duplicate creation when Alt-clicking without dragging.
-- Fix MCP startup in the browser.
-- Fix CanvasKit loading outside the browser when project paths contain spaces.
-- Render imported Figma layer and fill blend modes such as multiply, screen, overlay, difference, hue, saturation, color, and luminosity.
-- Render common imported Figma mask stacks so visible layers above alpha, vector, or luminance masks are clipped by the mask shape, including consecutive mask layers.
-- Render Figma-style smoothed rectangle corners, including independent corner radii, and effect blend modes from imported Figma files.
-- Improve imported tiled image fills by applying Figma image transforms when repeating image patterns.
-- Keep imported Figma boolean operations editable as boolean-operation nodes instead of flattening them to vectors.
-- Apply imported variable font axes from Figma `fontVariations` when rendering text.
-- Render more imported Figma visual metadata, including text decoration styles, leading trim, pattern fills, layout grids, page guides, and deterministic fallbacks for raw noise effects.
-
-### Performance
-
-- Open large `.fig` files faster by deferring work for pages you have not viewed yet while still preparing all needed content before export.
-- Improve canvas responsiveness during zooming, panning, dragging, and editing by reusing cached scene backing where safe.
-- Speed up `.fig` export for documents with many preserved Figma paint and variable payloads.
-
-## 0.12.2 — 2026-05-19
-
-### Added
-
-- Allow OpenRouter users to enter any model ID from provider settings with cached autocomplete suggestions for tool-capable models, while keeping the curated dropdown as the default when no custom model is set.
-
-### Changed
-
-- Use localized app tooltips instead of native browser titles across editor controls, panels, and menus.
-- Update Claude Code MCP setup documentation and the docs landing screenshot.
-- Ignore non-source Markdown files in the app dev watcher so documentation edits do not reload the running editor.
-
-### Fixed
-
-- Route Claude Code stdio MCP requests through the live OpenPencil app connection, including immediate disconnected errors when no document is connected.
-- Keep MCP disconnected guidance focused on starting OpenPencil and opening a document.
-- Improve agent-rendered JSX compatibility with Figma-style text, alignment, and rotation aliases; strip HTML comments; and report unsupported props from render tools.
-- Load exact text font styles after MCP and AI tool mutations so newly created bold/weighted text renders immediately.
-- Include text style fields in MCP `get_node` output so agents can verify generated text accurately.
-- Keep provider settings tooltip/popover composition working in WebKit.
-
-## 0.12.1 — 2026-05-19
-
-### Fixed
-
-- Fix `.fig` round-trips for OpenPencil component sets and variable bindings, and recompute imported layouts after opening documents.
-- Report desktop/MCP package version mismatches explicitly and include package-manager-aware install guidance from the MCP server.
-- Support scoped MCP `save_file({ path })` workflows while keeping file saving in the desktop app.
-- Use native Tauri path handling for save parent directories so Unicode and Windows paths are handled correctly.
-- Fix the web font picker so Google Fonts remain available in Safari, local font access is requested on first open when supported, font sources are labeled, and Google font previews load lazily for visible rows.
-- Fix background blur rendering so it blurs the backdrop behind a layer instead of applying a no-op content filter, and keep effect parameter controls visible in the properties panel.
-
-## 0.12.0 — 2026-05-18
-
-### Added
-
-- Assets panel — browse, search, and insert document components directly from the left sidebar.
-- Component variants — switch instance variants from the right inspector; default variant respects property definitions.
-- Figma library metadata — component keys, source libraries, version IDs, descriptions, and docs links are preserved on import/export.
-- Desktop file associations — double-click `.fig` or `.pen` files in Finder/Explorer to open them in OpenPencil.
-- Auto-update — startup update checks and a Check for Updates menu item on desktop.
-- Light theme with theme-aware canvas rulers.
-- PDF export — available in the export panel, CLI (`--format pdf`), and MCP.
-- SVG import tool for automation workflows.
-- DeepSeek AI provider.
-- Variable modes — create, rename, duplicate, delete, and set defaults per collection.
-- Variable binding controls for fills, strokes, sizing, min/max, and typography fields.
-- Auto-layout inspector controls for min/max dimensions, auto gap, wrap gap, and two-axis padding.
-- Stroke dash/gap controls.
-- Font settings — local font access, fallback predownloads, and downloaded font cache management.
-- Editor commands for frame selection, paste to replace, Boolean operations, flatten, outline text, and outline stroke.
-- Boolean operations panel control and canvas context-menu entries for flattening and outlining supported selections.
-
-### Changed
-
-- Smaller domain modules across core, app, Vue SDK, CLI, MCP, docs, and desktop with enforced package boundaries.
-- Separate scene and overlay canvas layers — rulers, labels, and selections no longer cause scene redraws.
-- Shared menu schema between browser and native Tauri menus.
-- Editor command metadata now drives shortcut display across browser menus, native menus, tooltips, and context menus.
-- Text-to-vector conversion now uses shared loaded-font outline geometry across Boolean, flatten, and outline commands.
-
-### Fixed
-
-- Fix `.fig` export of component variant properties and text stretch alignment so designs round-trip correctly through Figma.
-- Fix CJK and Arabic text rendering — fallback fonts now load before the first paint instead of showing blank text.
-- Fix large `.fig` files freezing on open — parsing runs in a worker, and the viewport fits to content after loading.
-- Improve Figma import fidelity — variable aliases, nested instances, avatar swaps, badge internals, and input text alignment are preserved.
-- Improve Figma export fidelity — flipped vectors, stroke geometry, visual overflow, and stroked-shape drop shadows are preserved.
-- Fix variant switching so instances update their contents, not just the component reference.
-- Fix text editing inside components and instances on double-click.
-- Fix paste into selected containers and entered frames.
-- Fix clipboard parsing to safely ignore invalid data.
-- Fix undo/redo for duplicate, state restore, and modifier-key release.
-- Prevent browser from intercepting app-level undo/redo shortcuts.
-- Fix font loading and bundled font resolution.
-- Show the startup loader until fonts load and the first render completes.
-- Improve light theme polish and canvas ruler colors.
-- Normalize browser zoom speed.
-- Fix variable picker popovers and color binding swatches.
-- Fix dashed strokes on vector nodes and gradient fills on text.
-- Fix inner shadow rendering on text nodes.
-- Fix imported Figma-derived underlined text rendering.
-- Fix exponential `.fig` file growth on repeated save/load cycles.
-- Fix opening large `.fig` files so every page populates component instances, preventing missing nested content when switching pages.
-- Fix canvas size badges scaling with zoom.
-- Fix layout inspector dropdown anchoring and spacing/padding icon clarity.
-- Fix section drawing and color input forwarding in the property panel.
-- Fix asset insertion coordinates inside entered containers.
-- Fix MCP stdio handshake and eval return values.
-- Fix `@open-pencil/vue` npm imports referencing an unexported core subpath.
-- Fix Figma clipboard text compatibility — pasted OpenPencil text keeps editable fixed bounds, line wrapping, baselines, glyph offsets, and Figma edit-mode layout.
-- Fix local font matching so requested upright and weighted faces do not fall back to italic or regular faces.
-- Fix CanvasKit paragraph rendering to preserve requested text weights and slants.
-- Fix nested text editing interactions — drill double-click enters nested text edit mode, and clicking another text node switches edit targets while editing.
-- Fix auto-height text edit commits so text bounds and undo state stay in sync.
-- Fix Boolean, flatten, and outline operations to reject unsupported image/complex-script sources safely instead of silently dropping geometry.
-- Fix outline stroke enablement for stroked descendants inside groups and containers.
-
-### Performance
-
-- Event-driven canvas rendering — scene and overlay layers only repaint when their inputs change, replacing continuous polling.
-- Shared RAF scheduler coalesces scene and overlay frames into a single animation frame per editor.
-- Font-family fallback arrays and downloaded remote fonts are cached to avoid repeated work.
-- WebGL draw-call instrumentation only runs while the profiler is active.
-- Instance override resolution is cached and `.fig` pages load lazily for large files.
-- Live drag/resize uses repaint-only previews to skip layout during interaction.
-
-## 0.11.8 — 2026-04-23
-
-### Fixed
-
-- Fix MCP server not spawning on Windows — use `cmd /c` to resolve `.cmd` wrappers from npm global installs.
-- Fix MCP server and automation WebSocket not connecting on Windows/Linux — inline `__TAURI_INTERNALS__` check at call time instead of using stale module-level `IS_TAURI` constant.
-- Fix shell PATH not inherited by GUI app on macOS/Linux — add `fix-path-env-rs` to read shell config.
-
-## 0.11.7 — 2026-04-22
-
-### Added
-
-- Add stdio transport for MCP server — `openpencil-mcp` now works as a proper stdio MCP server for Claude Code, Cursor, etc. HTTP server available as `openpencil-mcp-http`.
-- Default canvas background to dark when system prefers dark color scheme.
-- Add `list_available_fonts` MCP tool for font discovery.
-- Copy node ID / XPath from context menu; CLI selection command.
-- Arrow key nudge for selected nodes (1px, Shift+arrow for 10px).
-- JSX renderer: `position="absolute"`, `top`, `left` props for absolute children inside auto-layout containers.
-- MCP server sends `notifications/tools/list_changed` when the desktop app connects or disconnects.
-- Headless text measurement via opentype.js per-glyph advance widths — no CanvasKit needed.
-- Add `open_file` and `new_document` MCP tools with `OPENPENCIL_MCP_ROOT` path scoping.
-- Optional `path` param on `export_image`, `export_svg`, `get_jsx` — write output to disk instead of returning base64/string.
-- Multi-root JSX support — multiple top-level elements auto-wrapped in a fragment.
-- `Component` and `Instance` tag aliases in JSX renderer.
-- JSX prop reference doc — copy to clipboard via book icon in Code panel.
-- Prompts (`CODEGEN_PROMPT`, `JSX_REFERENCE`) moved from embedded strings to markdown files.
-
-### Fixed
-
-- Fix Backspace not deleting selected nodes after clicking on canvas — canvas now receives focus on click so keyboard shortcuts aren't blocked by stale input focus.
-- Support Cmd/Ctrl+click for additive multi-select in layers panel (previously only Shift+click worked).
-- Fix macOS Tauri build — move `NSAllowsLocalNetworking` ATS config from invalid `tauri.conf.json` property to a proper `Info.plist` file.
-- Fix tab order and keyboard handling in inspector panel.
-- Fix design token variables not resolved before passing to yoga-layout.
-- Suppress keyboard shortcuts while editing property panel inputs.
-- Fix tooltip competing with popover trigger on Windows.
-- Fix hit area for nodes with rotated parents.
-- Error toasts auto-dismiss, deduplicate, and cap stack at 5.
-- Bump yoga-layout to 3.3.0-grid.3 with `Node.free()` support.
-- Bump PWA precache limit for canvaskit-webgpu.
-- Fix color picker dragging flooding the undo stack — fill/stroke/effect color and opacity drags now collapse into a single undo entry per interaction via debounced batching in `PropertyListRoot`.
-- Fix .fig import crash on alias variables without a GUID.
-- Fix `save_file` crash on vectors with missing tangent control points — default to straight segments.
-- Validate `create_vector` path JSON upfront with clear error messages for malformed input.
-- Fix MCP/AI tools rejecting string-encoded numeric arguments from MCP clients (`"42"` → `42`).
-- Fix "Create Instance" context menu item always grayed out — inverted disabled flag.
-- Show "Create Instance" instead of "Create Component" in context menu when a component is selected.
-- Fix headless layout: use stored .fig dimensions instead of rough text size estimates (26K → 11K mismatches on material3.fig).
-- Fix `--help` output with huge vertical gaps between commands — remove inline examples from query description.
-- Fix `openpencil-mcp` npm package missing `dist/stdio.js` — explicitly list entry points in tsconfig.
-- Show toast when MCP server fails to start instead of silently swallowing the error.
-- Fix provider settings popover not appearing — tooltip wrapper broke floating-ui positioning.
-- Fix `set_font_range` producing invalid style runs that crash `.fig` export — use `applyStyleToRange`, apply color and fontWeight from style name.
-- Fix MCP "app not connected" error — message now instructs the agent to stop and inform the user.
-- Fix external links in AI panel blocked by Tauri ACL — use opener plugin instead of shell.
-
-## 0.11.6 — 2026-04-08
-
-### Fixed
-
-- Switch `@open-pencil/core` build from `tsgo` + `fix-esm-import-path` to `tsdown` — fixes bare directory imports that broke Node.js and Bun consumers.
-
-## 0.11.5 — 2026-04-08
-
-### Fixed
-
-- Fix published npm packages resolving to TypeScript source instead of compiled JavaScript — `publishConfig.exports` overrides are now applied during CI publish.
-- Fix Windows CI build failures caused by backslash file paths in custom lint rules.
-
-## 0.11.4 — 2026-04-08
-
-### Fixed
-
-- Fix `@open-pencil/core` published package containing stale import paths from before the domain module restructuring — CLI and MCP installs from npm now resolve correctly.
-- Add `save_file` MCP tool for saving the current document to disk.
-- Clipboard text export now writes richer v4 `derivedTextData` payloads with glyph outlines for better paste fidelity.
-
-## 0.11.3 — 2026-04-08
-
-### Fixed
-
-- Show actionable install errors in the chat panel when a required local AI CLI is missing.
-- Fix inline layer rename so clearing the name restores the default name, and Backspace/Delete inside rename inputs no longer delete the layer.
-- Fix rotated frame hit testing, hover highlights, and selection overlays so interactive areas and overlay labels stay aligned during rotation.
-- Fix text edit undo so it restores both the original text and `styleRuns`.
-- Pressing Enter with a selected text node now starts text editing and selects all text.
-- Fix `ScrubInput` Enter handling so committing a value no longer triggers a second blur-based commit that overwrites it.
-- Show the auto-layout panel for `COMPONENT`, `COMPONENT_SET`, and `INSTANCE` nodes.
-- Fix missing layout direction icons in the auto-layout controls.
-- Fix nested text selection inside gradient cards.
-- Unify the size control into a single inline sizing input/dropdown with shorter localized labels to prevent overflow.
-
-## 0.11.2 — 2026-03-30
-
-### Fixed
-
-- Stabilize npm publishing with isolated temp publish directories instead of mutating tracked package manifests in CI.
-- Strip build-time scripts and dev dependencies from generated publish manifests so tarballs pack from verified artifacts only.
-- Fix `@open-pencil/mcp` release packaging so the published npm tarball includes its built `dist/` CLI and server entrypoints deterministically.
-- Fix `@open-pencil/core` release build configuration so CI publish jobs include Node and Bun ambient types when compiling package artifacts.
-
-## 0.11.1 — 2026-03-30
-
-### Fixed
-
-- Fix npm publishing pipeline to publish packed tarballs instead of raw package folders.
-- Attempt to fix `@open-pencil/mcp` npm package contents so the published CLI includes its built `dist/` entrypoints.
-- Fix `@open-pencil/vue` npm package metadata and build output so the published package resolves from `dist/` while local workspace development keeps using source aliases.
-
-## 0.11.0 — 2026-03-30
-
-### Added
-
-- Lock and visibility toggle buttons in layers panel (hover to reveal, always shown when active).
-- Figma-style selection scope — double-click to enter groups/frames/components, Escape to exit.
-- Nested container navigation — each double-click goes one level deeper.
-- Dashed border around entered container for visual feedback.
-- Layer panel click syncs canvas scope automatically.
-- Vue SDK internationalization primitives — `useI18n()`, locale detection, persisted locale selection, lazy-loaded locale JSON files, and exported locale metadata for custom editor shells.
-- Vue SDK docs and public API audit — documented advanced exports (`useOkHCL()`, variables helpers, viewport and locale APIs), aligned docs with the actual `provideEditor()` injection model, and expanded release-ready SDK guidance.
-- npm release pipeline now publishes `@open-pencil/core`, `@open-pencil/cli`, `@open-pencil/mcp`, and `@open-pencil/vue` together on version tags.
-- App language picker in the menu bar — switch UI locale without reloading.
-- Added a vector curve editor and improved drawing experience with the pen tool.
-- Resume pen drawing from existing open path endpoints — click an endpoint to continue the curve.
-- Close open paths by dragging one endpoint to the other.
-- Align selected anchor points relative to each other in vector edit mode — the standard alignment buttons in the position panel now operate on selected vertices when 2 or more are selected.
-- Unified core IO format registry — `.fig` is now modeled as the native document format alongside shared export adapters for PNG, JPG, WEBP, SVG, and JSX.
-- Export selection or current page as `.fig` from the app export UI and app menu.
-- New CLI commands: `open-pencil convert` for document conversion, `open-pencil formats` to inspect readable/writable/exportable formats, and `open-pencil lint` for design consistency, structure, and accessibility checks.
-- CLI export now supports `.fig` output and routes PNG/JPG/WEBP/SVG/JSX/`.fig` through the shared IO layer.
-- `Open…` now supports `.pen` Pencil documents through the shared document reader pipeline while keeping `.fig` as the native save format.
-- Display‑P3 document color space pipeline — documents now default to Display‑P3, `.fig` import/export preserves document color profiles, the live canvas requests P3 surfaces with sRGB fallback, and raster/SVG export paths accept explicit color-space targets.
-- Color picker overhaul — unified `RGB` / `HSL` / `HSB` / `OkHCL` field formats, slider-space-aware track/thumb previews, and better neutral-color editing behavior for fills, strokes, gradient stops, and component fills.
-- OkHCL metadata now round-trips through `.fig` plugin data and integrates directly into the main fill/stroke color workflow with preview gamut diagnostics.
-- Vue SDK now exposes reusable color-picker model helpers and solid fill/stroke commit helpers for custom editor shells.
-- Update built-in Z.ai and MiniMax model lists — Z.ai now uses the Anthropic-compatible endpoint for GLM coding models, adds GLM-5.1, and MiniMax adds M2.7 / M2.7-highspeed.
-- Arabic and RTL support across text rendering, editing, layout, export, and AI tooling — text nodes support `Auto`/`LTR`/`RTL`, auto-layout frames support `Auto`/`LTR`/`RTL` flow, and JSX/AI prompts/tools can now generate and edit both explicitly.
-
-### Fixed
-
-- Fix shortcuts, now work on non-English keyboard layouts.
-- Fix imported `.fig` file open and page-switch regressions — loaded documents now keep graph/store state in sync, remap imported canvas/page children correctly, and recompute imported auto-layout descendants when switching pages.
-- Fix first canvas render happening before fonts load — wait for fonts before the initial draw to avoid Safari and text measurement glitches.
-- Preserve `fig-kiwi` version on `.fig` roundtrip — imports keep the original header version instead of rewriting everything to a hardcoded value; new files default to version 101.
-- Normalize auto-layout text export for Figma — text children inside auto-layout frames now serialize with `NONE` auto-resize to match Figma behavior and avoid overflow on reimport.
-- Fix keyboard editing regressions after the refactor — canvas shortcuts no longer fire while editing text, and Delete/Backspace no longer delete nodes during text entry.
-- Fix MCP page switching persistence — `switch_page` now survives across tool calls in the same session.
-- Improve CJK font fallback coverage — load multiple Google Fonts for broader Han/Japanese/Korean text support.
-- Normalize more visible UI strings for localized app chrome — menus, panels, variables dialog, code panel, chat setup, and editor controls now respect the selected locale instead of falling back to English in common flows.
-- Fix imported text rendering in browser and headless export — preserve stored bounds until fonts are ready, restore missing font-loaded guards, use natural width for `WIDTH_AND_HEIGHT` text, and clip text to node bounds.
-- Fix browser/headless rendering mismatch for imported toolbar/instance content by correcting runtime imported layout recomputation instead of diverging browser rendering behavior.
-- Fix `set_layout` tool not defaulting to HUG sizing when enabling auto-layout — frames now shrink/grow to fit children instead of keeping fixed dimensions.
-- Normalize font family names on `.fig` export — strip optical size suffixes (e.g. "DM Sans 9pt" → "DM Sans") so Figma recognizes the font.
-- TEXT nodes now default to a solid black fill — previously exported with no fill, making text invisible when opened in Figma.
-- Fix save crash when COLOR variable is missing alpha channel.
-- Fix console error spam on deployed web app from automation WebSocket reconnect loop.
-- Fix headless CLI font fallback — bundled Inter font now ships with `@open-pencil/core` and loads without a web server.
-- Locked nodes now block move, resize, rotate, and delete on canvas.
-- Locked containers block double-click enter.
-- Marquee selection skips locked and hidden nodes.
-- COMPONENT/INSTANCE containers are now enterable via double-click.
-- Replaced the alignment and reflection icons with the correct ones.
-
-## 0.10.0 — 2026-03-15
-
-### Added
-
-- ACP agent support — use Claude Code, Codex, or Gemini CLI as AI assistants in the desktop chat panel.
-- Permission confirmation dialog — ACP agents request user approval for file/shell operations, MCP design tools auto-approved.
-- Unified MCP server — single HTTP + WebSocket proxy replaces Vite SSR bridge.
-- Stock photo integration — `stock_photo` tool fetches images from Pexels or Unsplash and applies to design nodes. Provider adapter supports custom providers.
-- Skeleton-first AI workflow — 4-phase design process (plan → skeleton → content fill via `replace_id` → polish) for more reliable AI-generated layouts.
-- Batched AI tools — `calc` accepts arrays of expressions, `stock_photo` fetches all images in parallel, `batch_update` applies multiple property changes in one call, `describe` accepts `ids` array for multi-node inspection.
-- AI visual feedback — blue pulsing border on nodes being modified, green flash on completion.
-- Auto-depth `describe` — adapts inspection depth to subtree size (small block → deeper, large page → shallower).
-- `set_fill` gradient support — linear gradients with `color_end` and `gradient` direction params.
-- `render` tool `replace_id` — atomically swap skeleton placeholders with real content.
-- MCP `export_image_file` tool for headless PNG rendering.
-- Grid layout in AI chat — JSX renderer supports `grid`, `columns`, `rows`, `gap` props.
-- Configurable max output tokens in AI provider settings (default 16384).
-- Z.ai AI provider with GLM-5, GLM-4.7, GLM-4.6, GLM-4.5 model families.
-- MiniMax AI provider with M2.5, M2.1, M2 models.
-
-### Fixed
-
-- Resolve variable-bound fill colors through alias chains.
-- Fix SCALE constraint resizing for auto-layout instances.
-- Propagate SCALE constraints through instance clone chains.
-- Skip self-referencing symbolOverrides on nodes with explicit kiwi properties.
-- Fix DSD resolution for swapped instance children.
-- Fix instance swap override propagation through clone chains.
-- Fix component property override resolution through clone chains.
-- Fix text/property overrides clobbered by second transitive sync.
-
-- Fix text rendering with wrong fonts on file open — all font weights (including default family) are now loaded before the first render.
-- Fix `weightToStyle` mapping: weight 400 now correctly maps to "Regular" instead of "Medium".
-- Fix detached ArrayBuffer crash when switching pages after saving — export worker now copies image buffers before transferring.
-- Show warning toast when fonts fail to load, error toast when file open fails.
-- Fix FillPicker crash when selecting image fills (missing `ref` import from #92).
-- Fix Google Fonts TLS/network errors not cached — failed families no longer retry on every render.
-- Fix CJK text garbled when font is unavailable — fallback now renders through paragraph shaper instead of raw `drawText`, preserving CJK characters via the fallback font chain.
-- Fix auto-layout overflow in AI-generated designs — text wrapping, min/max constraints, absolute positioning, and FILL sizing now work correctly.
-- Fix `layoutAlignSelf` limited to STRETCH — full range supported (CENTER, MAX, MIN, BASELINE).
-- Fix hidden auto-layout children losing their dimensions on layout recompute.
-- Fix ProviderSettings popover not visible in AI chat.
-- Fix paste/copy/cut intercepted by canvas in AI chat input.
-- Strip TypeScript casts from AI-generated JSX (`as any`, `as const`).
-- Fix parsing complex .fig files crashing on missing GUIDs in component overrides.
-- Fix headless text layout using 100×100 default size instead of estimated dimensions — multi-line wrapping now estimated correctly.
-- Fix clipboard roundtrip losing properties — clipsContent, constraints, arcData, strokeCap/Join, layoutAlignSelf, textAutoResize, autoRename now preserved in Figma Kiwi serialization.
-- Fix MCP headless export crashing on `window.queryLocalFonts` in non-browser runtimes (Bun/Node).
-- Fix MCP `export_image` rendering blank text — fonts now loaded before rasterization.
-- Fix text always using paragraph rendering with Inter fallback chain (no more missing-font garbling).
-- Clip children to rounded corners when `clipsContent` is true.
-- Use child shape for drop shadows on transparent containers.
-- Treat `FOREGROUND_BLUR` as layer blur wrapping children.
-- Fix radial, angular, and diamond gradient rendering.
-- Fix .fig export roundtrip: variable GUIDs colliding with document.
-- Fix file open dialog not working on first click in Safari.
-- Skip variable fonts from local font access, use Google Fonts instead.
-- Disable autosave by default.
-
-### Performance
-
-- Offload .fig parsing (unzip + Kiwi decode) to a Web Worker — main thread stays responsive during file open.
-- Offload .fig compression to a Web Worker during save (was blocking 450ms+).
-- Add instance index (`componentId → Set<nodeId>`) — `getInstances()` is O(1) instead of scanning all nodes.
-- Defer graph event subscription until after layout computation during file open — eliminates redundant `syncInstances` calls.
-- Cache label collection (sections/components) per scene mutation instead of walking the full tree every frame.
-- Blocking font loading — fonts load before first render to ensure correct glyphs.
-
-## 0.9.0 — 2026-03-09
-
-### Added
-
-- XPath query command — `open-pencil query design.fig "//FRAME[@width < 300]"` to find nodes by type, attributes, and tree structure using XPath selectors.
-- CSS Grid layout mode — select a frame, click the grid icon in the auto layout toolbar to switch from flex to grid. Configure column/row tracks (fr, fixed px, auto), column and row gaps, and per-side padding. Powered by a [Yoga fork](https://github.com/open-pencil/yoga/tree/grid) with cherry-picked CSS Grid PRs from upstream.
-- JSX and Tailwind CSS export for grid layouts — `grid grid-cols-N`, `gap-x-*`/`gap-y-*`, child `col-start-*`/`row-start-*`/`col-span-*`/`row-span-*`.
-- Multi-provider AI support — connect to Anthropic, OpenAI, Google AI, or any OpenAI-compatible endpoint directly, in addition to OpenRouter. Per-provider API key storage, provider settings popover, automatic migration from single OpenRouter key.
-- Anthropic-compatible provider for custom API endpoints.
-- New AI tools: `get_jsx` (JSX roundtrip view), `diff_jsx` (structural diff), `describe` (semantic role, visual style, layout, design issues).
-- AI visual verification — `export_image` returns image content to the model for vision-based review.
-- API type toggle (Completions/Responses) for OpenAI-compatible providers.
-- Figma zoom shortcuts — ⌘0 (100%), ⌘1 (zoom to fit), ⌘2 (zoom to selection), ⇧1/⇧2 alternatives.
-- XPath query tool — `query_nodes` for AI/MCP with attribute selectors, tree traversal, and type filtering.
-
-### Changed
-
-- Padding on a frame auto-enables vertical auto-layout.
-- AI tools run `computeAllLayouts` after execution — layout updates immediately.
-- Enhanced AI system prompt with full JSX prop reference and verification workflow.
-- Chat panel preserves messages when toggling UI visibility.
-- SceneGraph event bus (nanoevents) — `node:created`, `node:updated`, `node:deleted`, `node:reparented`, `node:reordered` events replace monkey-patching in collab sync and manual render invalidation.
-- Replace esbuild-wasm (14 MB) with sucrase (201 KB) for JSX transform — `buildComponent()` and `renderJSX()` now synchronous and browser-compatible.
-- `useMagicKeys` keyboard shortcut system — replaces tinykeys with VueUse built-in, cross-platform Meta/Control handling, modifier exclusion for combo conflicts.
-- Dev-only debug toolbar for copying chat logs.
-- Auto-layout icons in layer tree — vertical (rows), horizontal (columns), and grid icons for auto-layout frames; components keep their purple diamond.
-- Frame titles on canvas are now draggable — clicking a selected top-level frame's name label starts a drag.
-- Compact layout controls — icon-based gap (↔/↕) and padding (T/R/B/L) inputs instead of text labels.
-- Auto-detect horizontal vs vertical direction when wrapping in auto layout (Shift+A).
-- Fix alignment grid for vertical layouts — visual positions now match spatial axes.
-- Fix grid switch from HUG-sized frames — frame expands to fit children.
-- Remove unwanted white fill when wrapping in auto layout.
-
-### Fixed
-
-- Serialize variables, collections, and bindings to `.fig` files — previously lost on save (#65).
-- Text nodes created via MCP now render in Figma — emit `derivedTextData` with font metadata and layout size (#64).
-- Double-click on layer tree no longer toggles expand/collapse — use the chevron instead.
-- Page rename input matches layer rename styling.
-- Fix `w="fill"`/`h="fill"` in JSX renderer — now direction-aware based on parent flex axis.
-- Fix text auto-resize defaulting to fixed 100×100 — text without explicit width uses `WIDTH_AND_HEIGHT`.
-- Fix `clipsContent` not propagated to Yoga — frames with clip enabled now set `Overflow.Hidden`.
-- Fix `COUNTER_ALIGN_MAP` mapping stretch to `MIN` instead of `STRETCH`.
-- Fix JSX export omitting x/y for absolute-positioned children.
-- Fix JSX export ignoring `textAutoResize` for text sizing.
-- Fix drag terminating on mouseleave — drags now continue outside the canvas.
-- Fix `export_image` stack overflow on large nodes — chunked base64 encoding.
-- Undo support for auto-layout reorder, layer tree reorder, and drag reparent.
-- Page snapshot undo for AI tool mutations.
-- Fix collab sync for same-parent reorder — `node:reordered` events now propagated to Yjs peers.
-- Fix orphaned instances on clipboard paste — detach to FRAME when component is missing.
-- Fix text typography lost on Figma clipboard import — preserve fontFamily, fontWeight, fontSize, lineHeight.
-- Fix `copyFill` missing `gradientTransform` and `imageTransform` — gradient fills now round-trip correctly.
-
-### Performance
-
-- Event-driven rendering and component sync — `SceneGraph` emits typed events on mutations; `requestRender()` calls reduced from 94 to 22, component instance sync uses microtask batching with deduplication.
-- Replace `structuredClone` with typed copy helpers for fills, strokes, effects, and style runs (~24× faster in hot paths).
-- Filter .fig unzip to only decompress canvas and image entries, skipping metadata cruft.
-
-## 0.8.0 — 2026-03-07
-
-### Added
-
-- Mobile layout & PWA — responsive editor with touch-optimized toolbar, swipeable bottom drawer (layers/properties/design/code), HUD overlay, and installable PWA with icons and service worker.
-- Tailwind CSS v4 JSX export — export selections as HTML with Tailwind utility classes (`<div className="flex gap-4 p-3">`) from the Code panel, CLI (`bun open-pencil export --format jsx --style tailwind`), or programmatically via `sceneNodeToJSX(id, graph, 'tailwind')`. Supports layout, sizing, colors, border radius, opacity, rotation, overflow, shadows, blur, and typography. Uses v4 spacing semantics (px/4 multiplier) with automatic fallback to arbitrary values.
-- Code panel format toggle — switch between OpenPencil (custom components) and Tailwind (HTML + utility classes) output.
-- Homebrew tap — `brew install open-pencil/tap/open-pencil` for macOS (arm64 + x64), auto-updated on each release.
-- Double-click to rename layers — inline rename in layer panel, shared `useInlineRename` composable.
-- New AI/MCP tools: `analyze_colors`, `analyze_typography`, `analyze_spacing`, `analyze_clusters`, `diff_create`, `diff_show`, `get_components`, `get_current_page`, `arrange`, `node_to_component`.
-- CLI-to-app RPC bridge — all CLI commands work against the running app when no file is specified. Start the app, then run `bun open-pencil tree` to inspect the live document.
-- VitePress docs site — user guide, reference, architecture, and development docs at openpencil.dev with 6 locales (en, de, fr, es, it, pl), SEO (OG tags, hreflang, JSON-LD, sitemap), and dark theme.
-
-### Changed
-
-- Refactor mobile drawer tabs, layout sizing dropdowns, and inline rename to use Reka UI primitives.
-- Add shared UI style helpers with tailwind-variants for menus, selects, buttons, and surfaces.
-- Unified tool definitions — define once in `packages/core/src/tools/`, automatically available in AI chat, CLI, and MCP.
-- Harden FigmaAPI — hide internals via Symbols, freeze arrays, fix `layoutSizing`, 30+ new properties and methods.
-- Split tools into domain files (read, create, modify, structure, variables, vector, analyze) — easier to navigate and extend.
-- Replace inline type definitions with named types (`Color`, `Vector`, `SceneNode`) across the codebase.
-- Split 3200-line `renderer.ts` into `packages/core/src/renderer/` with 10 focused files (scene, overlays, fills, strokes, shapes, effects, rulers, labels).
-- Centralize all color utilities in `packages/core/src/color.ts` — `colorToHex8`, `colorToCSSCompact`, `normalizeColor`, `colorDistance`; remove 5 duplicate implementations across the codebase.
-- Add `geometry.ts` with shared rotation math (`degToRad`, `radToDeg`, `rotatePoint`, `rotatedCorners`, `rotatedBBox`).
-- Extract `isArrayMixed()` helper for multi-selection property panels.
-
-- Add `motion-v` for declarative animations — used in mobile drawer (spring-animated height with pan gestures) and toolbar (layout-animated category switching with directional slide transitions).
-- Mobile drawer: replace `useSwipe` + manual rAF animation with `motion.div` `:animate` + `@pan`/`@panEnd`; always-on tab state (no more null `activeRibbonTab`); content stays rendered when closed.
-- Mobile toolbar: replace manual `scrollWidth` measuring + inline CSS transitions with `motion.div layout` + `AnimatePresence` directional slide variants.
-- Mobile UI cleanup: extract shared `colorToCSS` util to core, `initials` to `src/utils/text`, `toolIcons` to `src/utils/tools`; replace hand-rolled dropdowns with reka-ui Popover/DropdownMenu; narrow `mobileDrawerSnap` type to string union; move magic numbers to constants; disable PWA service worker in dev mode.
-- 83 new E2E tests (57 → 140): design panel, code panel, components, copy/paste, multi-page, text editing, keyboard shortcuts, context menu.
-- 150 new unit tests (588 → 738): color, undo, snap, vector, style-runs, text-editor.
-- 48 new E2E tests (9 spec files) + 26 mutation unit tests + store/canvas test helpers.
-- Add `data-test-id` attributes to AppearanceSection, LayoutSection, TypographySection, VariablesDialog, EditorView.
-
-### Fixed
-
-- Fix drawer animation jump on close — single spring transition instead of two-phase.
-- Fix `ALL_TOOLS` registry missing newer tools (`analyzeColors`, `diffCreate`, `exportImage`, `arrangeNodes`).
-- Fix `renderJSX` typo in tool definitions (`renderJsx` → `renderJSX`).
-- Fix all oxlint warnings and tsgo errors — replace `!` non-null assertions in `use-collab.ts` with local const captures.
-- Fix broken test imports — stale `../../src/engine/` paths updated to `@open-pencil/core`.
-- Fix flaky E2E tests: layers panel navigates to `/demo`, zoom-to-fit test zooms in first, snapshot rendering stabilized with `workers: 1` and `colorScheme: dark`.
-- Fix bogus .fig import mappings for `expanded` and `strokeMiterLimit` fields.
-- Fix PWA manifest error in dev mode, handle invalid font data gracefully.
-- Fix eval response unwrapping and `export_jsx` page selection in RPC bridge.
-- Fix automation commands not recomputing layouts after mutations.
-- Fix workspace dependency not resolved when installing from npm (switch CI to pnpm publish).
-
-## 0.7.0 — 2026-03-05
-
-### Added
-
-- SVG export — export selections as SVG from the export panel, context menu, CLI (`bun open-pencil export --format svg`), or MCP/AI tools (`export_svg`). Supports rectangles, ellipses, lines, stars, polygons, vectors, text with style runs, gradients, image fills, effects, blend modes, clip paths, and nested groups (#46).
-- Copy/Paste as submenu in context menu — Copy as text, Copy as SVG, Copy as PNG (⇧⌘C), Copy as JSX.
-- Stroke align (Inside/Center/Outside) with clip-based rendering matching Figma behavior.
-- Individual stroke weights per side (Top/Right/Bottom/Left) with side selector dropdown.
-- Google Fonts fallback — automatically loads fonts from Google Fonts API when not available locally.
-- Auto-save toggle in File menu — disable to prevent automatic writes to the opened .fig file.
-- Renderer profiler with in-canvas HUD overlay, GPU timing, and phase instrumentation.
-
-### Changed
-
-- Replace custom color picker with Reka UI Color components (ColorArea, ColorSlider, ColorField) — adds keyboard navigation and accessibility to the color area, hue, and alpha controls.
-
-### Fixed
-
-- CJK text rendering — load a system CJK font (PingFang SC, Microsoft YaHei, Noto Sans CJK) as fallback; falls back to Noto Sans SC from Google Fonts when no system font is available (#48).
-- Font registration errors no longer cache invalid font data — `loadFont` only caches after successful CanvasKit registration.
-- Fix `render` tool failing on Windows + Bun with "Cannot find module" error (#43).
-- Fix hover highlighting nodes from internal component pages — scope hit-test to current page.
-- Fix hit-testing on transparent frames and groups — empty containers without fills or strokes are now click-through, clipping parents reject hits outside their bounds, matching Figma behavior.
-- Fix instance overrides on .fig import and clipboard paste — resolve guidPaths by overrideKey, handle component swaps (`overriddenSymbolID`), propagate through nested clone chains. Import and paste now share a single override engine.
-- Apply Figma component property assignments on import — boolean visibility toggles and instance swaps via `componentPropRefs`/`componentPropAssignments`.
-- Apply `derivedSymbolData` sizes on import — containers now shrink correctly when component properties hide children.
-- Fix override resolution for nested instance targets — check the current node before searching descendants.
-- Fix component property assignments for nested instances — resolve scoped `componentPropAssignments` inside `symbolOverrides` via guidPath, handle `guidValue` for instance swaps, reorder phases so transitive sync doesn't clobber visibility.
-- Pixel-perfect vector rendering using pre-computed `fillGeometry`/`strokeGeometry` blobs from .fig files — eliminates white gaps between adjacent stroked shapes.
-- Stroke outlines on clipboard paste — convert vectorNetwork paths to filled outlines via CanvasKit when geometry blobs are unavailable.
-- Apply `derivedSymbolData` transforms and geometry during import — instance children render at correct scale and position.
-- Fix internal pages becoming visible after .fig round-trip — preserve `internalOnly` flag on export.
-- Scope layout recomputation to current page for paste/undo/font-load (major speedup on large multi-page files).
-- Show loading overlay until all document fonts are loaded (no more partially rendered text).
-- Load fonts when switching pages (previously only loaded for the first page).
-- Always show visibility toggle on fill, stroke, and effect rows (matches Figma).
-- Fix renderer crash on double destroy when closing files quickly.
-- Fix .fig page ordering — use deterministic byte comparison for fractional index positions.
-- Fix text truncation using `textTruncation` field instead of `textAutoResize`.
-- Fix horizontal scrollbar on design and pages panels.
-- Style scrollbars for Tauri (thin dark overlay instead of default OS chrome).
-- Enable file watcher in Tauri — `watch` feature was missing from `tauri-plugin-fs`.
-
-## 0.6.0 — 2026-03-04
-
-### Added
-
-- Multi-selection properties panel — edit position, size, appearance, fill, stroke, and effects across multiple selected nodes.
-- Shared values display normally, differing values show "Mixed".
-- W/H inputs in multi-selection mode.
-- Flip horizontal/vertical using scale transform instead of rotation.
-- Single-node alignment aligns to parent frame bounds.
-- ACP agent package — Agent Communication Protocol server for AI coding tools, reusing core ToolDefs.
-
-### Changed
-
-- Apple code signing and notarization for macOS builds.
-- Git LFS storage moved from GitHub to Cloudflare R2.
-
-### Fixed
-
-- Fix Figma clipboard paste: extract shared kiwi→SceneNode conversion, fixing broken auto-layout, missing gradient/image fills, effects, style runs, and text properties.
-- Fix vector rendering on paste — scale path coordinates from Figma's normalizedSize to actual node bounds.
-- Fix pasted instances having no children — populate from component via symbolData when both are in clipboard.
-- Detect component sets on import — promote FRAME nodes with VARIANT componentPropDefs to COMPONENT_SET.
-- Skip internal canvas on paste — components on Figma's hidden internal page populate instances but are not pasted as visible nodes.
-- Apply instance overrides on paste — text content, fills, visibility, layoutGrow, and textAutoResize from symbolOverrides.
-- Fix auto-layout child ordering — sort by geometric position instead of z-order position strings.
-- Load fonts on paste and .fig import — collect font families from text nodes and load into CanvasKit.
-- Text measurement in auto-layout — use CanvasKit paragraph metrics for WIDTH_AND_HEIGHT text nodes.
-- Recompute layouts after font loading completes.
-- Fix PERCENT line height conversion — was stored as raw value instead of pixels.
-- Fix InvalidCharacterError when copying nodes with non-ASCII text.
-- Load all font weight/style variants needed by pasted text nodes.
-- Fix font loading not registering in core cache.
-- Fix halfLeading applied to text measurement — enable only for rendering.
-- Clear hover on zoom/pinch to keep scene picture cache valid.
-- Fix flip buttons using rotation math instead of actual mirroring.
-- Fix flip transform encoding — scale first matrix column only (was incorrectly producing 180° rotation).
-- Decode flip state from .fig transform matrix on import.
-
-## 0.5.1 — 2026-03-03
-
-### Fixed
-
-- Fix File → Save crash when document has layer blur effects.
-
-## 0.5.0 — 2026-03-03
-
-### Added
-
-- Effects rendering: drop shadow, inner shadow, shadow spread, layer blur, background blur, foreground blur.
-- Text shadows render on glyphs instead of bounding box.
-- Multi-file tabs — open multiple documents in tabs within a single window.
-- Tab bar with close buttons, middle-click to close, and new tab (+) button.
-- Keyboard shortcuts: ⌘N/⌘T new tab, ⌘W close tab, ⌘O opens in new tab.
-- Native Tauri menu: File → New and File → Close Tab wired to tab actions.
-- Render text from SkPicture cache when fonts are missing — pixel-perfect display without the font installed.
-- Missing font indicator (⚠) next to font picker in the sidebar.
-- Right-click context menu on layers panel — same actions as the canvas context menu.
-- 40+ new AI/MCP tools ported from figma-use:
-  - Granular set tools: `set_rotation`, `set_opacity`, `set_radius`, `set_minmax`, `set_text`, `set_font`, `set_font_range`, `set_text_resize`, `set_visible`, `set_blend`, `set_locked`, `set_stroke_align`
-  - Node operations: `node_bounds`, `node_move`, `node_resize`, `node_ancestors`, `node_children`, `node_tree`, `node_bindings`, `node_replace_with`
-  - Variable CRUD: `get_variable`, `find_variables`, `create_variable`, `set_variable`, `delete_variable`, `bind_variable`
-  - Collection CRUD: `get_collection`, `create_collection`, `delete_collection`
-  - Boolean operations: `boolean_union`, `boolean_subtract`, `boolean_intersect`, `boolean_exclude`
-  - Vector path tools: `path_get`, `path_set`, `path_scale`, `path_flip`, `path_move`
-  - Create tools: `create_page`, `create_vector`, `create_slice`
-  - Viewport: `viewport_get`, `viewport_set`, `viewport_zoom_to_fit`, `page_bounds`
-  - Misc: `flatten_nodes`, `list_fonts`
-- `set_text_properties` tool: alignment, auto-resize, decoration.
-- `set_layout_child` tool: sizing, grow, align_self, positioning.
-- 13 MCP server integration tests via `InMemoryTransport`.
-
-### Changed
-
-- Resizable pages/layers split in left panel with reka-ui Splitter.
-- Layers tree auto-expands and scrolls to reveal selected node.
-- Loading overlay on canvas while opening .fig files.
-- Hide internal-only pages (e.g. "Internal Only Canvas" in design systems).
-- Render page dividers — pages named with only dashes/asterisks/spaces show as horizontal lines.
-- Only show component labels for COMPONENT and COMPONENT_SET, not instances.
-- Replace all native `<select>` dropdowns with reka-ui `AppSelect` component.
-- Smoother trackpad pinch-to-zoom with `Math.exp` curve and deltaMode normalization.
-- Fix font picker dropdown truncating long font names.
-- Show explanation in font picker when Local Font Access API unavailable (Safari/Firefox).
-
-- Auto-populate GitHub Release notes from CHANGELOG.md via `ffurrer2/extract-release-notes@v2`.
-- Skip already-published npm versions on CI re-runs instead of failing.
-- Exclude non-app directories from Vite file watcher.
-
-- Extract shared color constants (`BLACK`, `TRANSPARENT`, `DEFAULT_SHADOW_COLOR`) — replaces 8 inline literals across core.
-- Extract shared `NodeContextMenuContent` component to avoid menu duplication.
-- Fix `@open-pencil/core` dep in MCP package: `workspace:*` for local dev (pnpm resolves at publish time).
-- Replace store thunks with a late-binding proxy.
-
-- Clipboard roundtrip tests: encode to Figma Kiwi binary → decode → verify.
-- 9 visual regression snapshot tests for effects rendering.
-- Zoom/pan E2E tests and pipeline benchmark.
-- MCP server edge-case tests for `find_nodes` and Zod validation.
-- 6 unit tests for absolute position cache.
-
-### Fixed
-
-- Fix drop shadow rendering on top of fills — shadow now draws behind opaque content.
-- Fix effect property changes not recorded in undo/redo history.
-- Fix active tab text invisible against same-color background.
-- Fix clipboard "Outside int range" error — `pasteID` used unsigned int exceeding Kiwi's signed 32-bit field.
-- Error toasts are now sticky (don't auto-dismiss), with selectable text, copy button, and close button.
-- Truncate long node names in export button.
-
-### Performance
-
-- Per-node SkPicture cache for effect rendering — unchanged shadow/blur nodes replay from cache on scene redraws.
-- Drop shadows use `MaskFilter` direct draw instead of `saveLayer` offscreen buffers.
-- Cached `ImageFilter`, `MaskFilter`, reusable effect paint — zero per-frame WASM allocations for effects.
-- Reuse GL context on panel resize — swap surface without recreating renderer, preserving all caches.
-- Per-frame absolute position cache — avoids repeated parent-chain walks during rendering.
-- Optimize zoom/pan smoothness with `shallowReactive`, `useRafFn`, and input coalescing.
-
-## 0.4.2 — 2026-03-02
-
-### Changed
-
-- Import additional properties from Figma clipboard: `layoutAlignSelf`, `clipsContent`, `fontWeight`, `italic`, `letterSpacing`, `lineHeight`.
-- Convert `letterSpacing` PERCENT units to pixels based on font size.
-
-- 7 new clipboard import unit tests (14 total).
-
-### Fixed
-
-- Fix Figma clipboard paste: skip non-visual node types (variables, widgets, stickies, connectors).
-- Fix text not rendering after paste — `letterSpacing` from Figma is a `{value, units}` object, was passed as-is → `NaN` broke CanvasKit paragraph layout.
-- Fix undo/redo for Figma paste — no undo entry was recorded; redo duplicated `childIds`.
-- Center pasted Figma content in viewport instead of using original coordinates.
-- Compute auto-layouts after clipboard paste (same as .fig import and demo creation).
-
-## 0.4.1 — 2026-03-02
-
-### Changed
-
-- Highlight copy & paste with Figma in README and feature docs.
-- Replace "fig-kiwi" format name with "Kiwi binary" — the format is shared between .fig files and clipboard.
-
-### Fixed
-
-- Fix text disappearing after hover when SkPicture cache was recorded before fonts loaded.
-- Invalidate scene picture cache on font load to prevent stale fallback text.
-
-## 0.4.0 — 2026-03-02
-
-### Added
-
-- MCP server (`@open-pencil/mcp`) — 29 tools for headless .fig editing via stdio (Claude Code, Cursor, Windsurf) or HTTP (Hono + Streamable HTTP with sessions).
-- `openpencil-mcp` and `openpencil-mcp-http` binaries — install globally via `bun add -g @open-pencil/mcp`.
-
-### Changed
-
-- All packages emit JS via tsgo + fix-esm-import-path — `@open-pencil/core` and `@open-pencil/mcp` work on Node.js without Bun.
-- Core package exports: `bun` condition → src (dev), `import` condition → dist (npm consumers).
-- `@open-pencil/mcp` added to CI publish workflow.
-
-## 0.3.2 — 2026-03-02
-
-### Changed
-
-- Visual regression tests for SkPicture cache: hover on/off cycle, multiple cycles, mouse hover, scene change + hover.
-- Type `window.__OPEN_PENCIL_STORE__` globally, remove ad-hoc casts from tests.
-
-### Performance
-
-- Re-apply SkPicture scene caching for ~7x faster pan/zoom (0.98ms vs 6.8ms per frame at 500 nodes).
-
-## 0.3.1 — 2026-03-02
-
-### Fixed
-
-- Fix text disappearing after hovering a frame (revert SkPicture scene caching).
-- Fix macOS startup hang: async font loading, show window on reopen.
-
-## 0.3.0 — 2026-03-01
-
-### Fixed
-
-- Fix npm publish: use pnpm for workspace dependency resolution with provenance.
-- CLI version now reads from package.json instead of hardcoded value.
-- Update README: accurate app size (~7 MB), streamlined feature list, current project structure.
-
-### Performance
-
-- SkPicture scene caching — pan/zoom replays cached display list instead of re-rendering all nodes.
-- Cache vector network paths — avoid rebuilding WASM paths every frame.
-- Cache ruler and pen overlay paints — eliminate 10 WASM Paint allocations per frame.
-- Only enable `preserveDrawingBuffer` in test mode.
-- Hoist URL param parsing out of render loop.
-
-## 0.2.1 — 2026-03-01
-
-### Changed
-
-- Panel header with app logo, editable document name, and sidebar toggle.
-- ⌘\\ to toggle side panels for distraction-free canvas.
-- Panels hidden by default on mobile (< 768px).
-- Floating bar with logo, filename, and restore button when panels hidden.
-- Always show local user avatar in collab header.
-- Touch support for pan and pinch-zoom on iOS.
-
-### Performance
-
-- Stubbed shiki to remove 9MB of unused language grammars (20MB → 11MB bundle).
-
-## 0.2.0 — 2026-03-01
-
-### Added
-
-- Real-time P2P collaboration via Trystero (WebRTC) + Yjs CRDT.
-- Peer-to-peer sync — no server relay, zero hosting cost.
-- WebRTC signaling via MQTT public brokers.
-- STUN (Google, Cloudflare) + TURN (Open Relay) for NAT traversal.
-- Awareness protocol: live cursors, selections, presence.
-- Figma-style colored cursor arrows with name pills.
-- Click peer avatar to follow their viewport, click again to stop.
-- Stale cursor cleanup on peer disconnect.
-- Local persistence via y-indexeddb — room survives page refresh.
-- Share link at `/share/<room-id>` with vue-router.
-- Secure room IDs via `crypto.getRandomValues()`.
-- Removed Cloudflare Durable Object relay server (`packages/collab/`).
-
-### Changed
-
-- Toast notifications via Reka UI Toast — top-center blue pill for info, red for errors.
-- Global error handler (window.error + unhandledrejection) shows errors as toasts.
-- Link copied toast on share and copy link actions.
-- HsvColorArea extracted as shared component (ColorPicker + FillPicker).
-- Scrollable app menu without visible scrollbar.
-- Selection broadcasting to remote peers.
-
-## 0.1.0-alpha — 2026-03-01
-
-First public alpha. The editor is functional but not production-ready.
-
-### Added
-
-- Canvas rendering via CanvasKit (Skia WASM) on WebGL surface.
-- Rectangle, Ellipse, Line, Polygon, Star drawing tools.
-- Pen tool with vector network model (bezier curves, open/closed paths).
-- Inline text editing on canvas with phantom textarea for input/IME.
-- Rich text formatting: bold, italic, underline per-character via style runs.
-- Font picker with system font enumeration (font-kit on desktop, Local Font Access API in browser).
-- Auto-layout via Yoga WASM (direction, gap, padding, justify, align, child sizing).
-- Components, instances, component sets with live sync and override preservation.
-- Variables with collections, modes, color bindings, alias chains.
-- Undo/redo for all operations (inverse-command pattern).
-- Snap guides with rotation-aware edge/center snapping.
-- Canvas rulers with selection range badges.
-- Marquee selection, multi-select, resize handles, rotation.
-- Group/ungroup, z-order, visibility, lock.
-- Sections with title pills and auto-adoption of overlapping nodes.
-- Multi-page documents with independent viewport state.
-- Hover highlight following node geometry (ellipses, rounded rects, vectors).
-- Context menu with clipboard, z-order, grouping, component, and visibility actions.
-- Color picker with HSV, gradients (linear, radial, angular, diamond), image fills.
-- Properties panel: position, appearance, fill, stroke, effects, typography, layout, export.
-- ScrubInput drag-to-change number controls.
-- Resizable side panels via reka-ui Splitter.
-
-- .fig file import via Kiwi binary codec (194 definitions, ~390 fields).
-- .fig file export with Kiwi encoding, Zstd compression, thumbnail generation.
-- Figma clipboard: copy/paste between OpenPencil and Figma.
-- Round-trip fidelity for supported node types.
-
-- Built-in AI chat in properties panel (⌘J).
-- Direct browser → OpenRouter communication, no backend.
-- Model selector: Claude, Gemini, GPT, DeepSeek, Qwen, Kimi, Llama.
-- 10 AI tools: create_shape, set_fill, set_stroke, update_node, set_layout, delete_node, select_nodes, get_page_tree, get_selection, rename_node.
-- Streaming markdown responses (vue-stream-markdown).
-- Tool call timeline with collapsible details.
-
-- JSX export of selected nodes with Tailwind-like shorthand props.
-- Syntax highlighting via Prism.js.
-- Copy to clipboard.
-
-- `info` — document stats, node types, fonts.
-- `tree` — visual node tree.
-- `find` — search by name/type.
-- `export` — render to PNG/JPG/WEBP at any scale.
-- `node` — detailed properties by ID.
-- `pages` — list pages with node counts.
-- `variables` — list design variables and collections.
-- `eval` — run scripts with Figma-compatible plugin API.
-- `analyze colors` — color palette usage.
-- `analyze typography` — font/size/weight distribution.
-- `analyze spacing` — gap/padding values.
-- `analyze clusters` — repeated patterns.
-- All commands support `--json`.
-
-- Scene graph with flat Map storage and parentIndex tree.
-- FigmaAPI with ~65% Figma plugin API compatibility.
-- JSX renderer (TreeNode builder functions with shorthand props).
-- Kiwi binary codec (encode/decode).
-- Vector network blob encoder/decoder.
-
-- Tauri v2 (~5 MB).
-- Native menu bar, save/open dialogs.
-- System font enumeration via font-kit.
-- Zstd compression in Rust.
-- macOS and Windows builds via GitHub Actions.
-
-- Runs at [app.openpencil.dev](https://app.openpencil.dev).
-- No installation required.
-- File System Access API for save/open (Chrome/Edge), download fallback elsewhere.
-
-- [openpencil.dev](https://openpencil.dev) — VitePress site with user guide, reference, and development docs.
-- Deployed via Cloudflare Pages.

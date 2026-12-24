@@ -9,7 +9,7 @@ These rules hold for every page. The style index below lists the styles Kalka kn
 3. **Palette.** Build it with the colour procedure below. Write the tokens as CSS variables before any section.
 4. **Page type.** Note what this page type needs (pricing needs a comparable table; a restaurant needs hours and the menu above the fold of section 2; an app screen needs one real workflow moment).
 5. **Build** the page frame with a placeholder per section, then one write per section, every section with the style's grid, scale and patterns. Never repeat a section skeleton twice in a row.
-6. **Check** with a screenshot at 1440 and 390, the lint, and the style's self-check. Fix before you finish.
+6. **Check** the picture and the lint that the last write returns, at 390 too when the person asked for a phone version, against the style's self-check. Fix before you finish.
 7. **Template check.** Swap the product name for a competitor's in the same category. If the headline, the hero visual and the section titles still fit, they are generic: rewrite them with this product's own nouns, data and workflow until the swap breaks them.
 
 ## Colour procedure

@@ -1,94 +1,83 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
 import {
   componentPropertyDefinitions,
   createPropertyAuthoringScene,
   nestedInstanceText,
-  selectNode,
   type PropertyAuthoringScene
 } from '#tests/helpers/components/properties'
+import { useEditor } from '#tests/helpers/editor/session'
 import { propertySection } from '#tests/helpers/properties'
 
-let page: Page
-let canvas: CanvasHelper
-let ids: PropertyAuthoringScene
+const editor = useEditor()
+let scene: PropertyAuthoringScene
 
-async function select(nodeId: string) {
-  await selectNode(page, nodeId)
-  await canvas.waitForRender()
+test.beforeEach(async () => {
+  scene = await createPropertyAuthoringScene(editor.page)
+  await editor.canvas.waitForRender()
+})
+
+const definitions = () => componentPropertyDefinitions(editor.page, scene.buttonId)
+
+/** Makes the label's words a property of the button, from the Typography section. */
+async function makeLabelProperty() {
+  await editor.select(scene.labelId)
+  const typography = propertySection(editor.page, 'Typography')
+  await typography.getByRole('button', { name: /Use a component property/ }).click()
+  await editor.page.getByRole('menuitem', { name: /Create property/ }).click()
+  await expect(typography.getByRole('button', { name: 'Detach property' })).toBeVisible()
 }
 
-test.describe.configure({ mode: 'serial' })
-
-test.beforeAll(async ({ browser }) => {
-  page = await browser.newPage()
-  canvas = new CanvasHelper(page)
-  await page.goto('/?test')
-  await canvas.waitForInit()
-  ids = await createPropertyAuthoringScene(page)
-  await canvas.waitForRender()
-})
-
-test.afterAll(async () => {
-  await page.close()
-})
+async function addToProperties(kind: RegExp) {
+  const { page } = editor
+  const properties = propertySection(page, 'Properties')
+  await properties.getByRole('button', { name: 'Create property…' }).click()
+  await page.getByRole('menuitem', { name: kind }).click()
+}
 
 test('links a layer field to a new property from the section that owns the field', async () => {
-  await select(ids.labelId)
-  const typography = propertySection(page, 'Typography')
-  await typography.getByRole('button', { name: /Apply component property/ }).click()
-  await page.getByRole('menuitem', { name: /Create property/ }).click()
-
-  await expect(typography.getByRole('button', { name: 'Detach property' })).toBeVisible()
-  await expect
-    .poll(() => componentPropertyDefinitions(page, ids.buttonId))
-    .toEqual([{ name: 'Label', type: 'TEXT', defaultValue: 'Button' }])
+  await makeLabelProperty()
+  await expect.poll(definitions).toEqual([{ name: 'Label', type: 'TEXT', defaultValue: 'Button' }])
 })
 
 test('edits a property from its row and adds another from the section menu', async () => {
-  await select(ids.buttonId)
-  const properties = propertySection(page, 'Properties')
-  await properties.getByRole('button', { name: /^Label/ }).click()
-  const name = page.getByRole('dialog', { name: 'Label' }).getByRole('textbox', { name: 'Name' })
-  await name.fill('Caption')
-  await name.press('Enter')
-  // The popover is named after the property, so it follows the rename.
-  const value = page
-    .getByRole('dialog', { name: 'Caption' })
-    .getByRole('textbox', { name: 'Default value' })
-  await value.fill('Continue')
-  await value.press('Enter')
-  await page.keyboard.press('Escape')
+  await makeLabelProperty()
+  await editor.select(scene.buttonId)
+  const { page } = editor
+  await propertySection(page, 'Properties')
+    .getByRole('button', { name: /^Label/ })
+    .click()
+  // Renaming to Caption renames the popover too.
+  for (const [popover, field, value] of [
+    ['Label', 'Name', 'Caption'],
+    ['Caption', 'Default value', 'Continue']
+  ]) {
+    const input = page.getByRole('dialog', { name: popover }).getByRole('textbox', { name: field })
+    await input.fill(value)
+    await input.press('Enter')
+  }
+  await editor.press('Escape')
+  await addToProperties(/^Boolean$/)
 
-  await properties.getByRole('button', { name: 'Create property…' }).click()
-  await page.getByRole('menuitem', { name: 'Boolean' }).click()
-
-  await expect
-    .poll(() => componentPropertyDefinitions(page, ids.buttonId))
-    .toEqual([
-      { name: 'Caption', type: 'TEXT', defaultValue: 'Continue' },
-      { name: 'Boolean', type: 'BOOLEAN', defaultValue: 'true' }
-    ])
+  await expect.poll(definitions).toEqual([
+    { name: 'Caption', type: 'TEXT', defaultValue: 'Continue' },
+    { name: 'Boolean', type: 'BOOLEAN', defaultValue: 'true' }
+  ])
 })
 
 test('exposes a nested instance and sets its properties from the outer instance', async () => {
-  await select(ids.cardId)
-  await propertySection(page, 'Properties')
-    .getByRole('button', { name: 'Create property…' })
-    .click()
-  await page.getByRole('menuitem', { name: /Nested instances/ }).click()
-  await page
-    .getByRole('dialog', { name: 'Nested instances' })
-    .getByRole('checkbox', { name: 'Action' })
-    .click()
-  await page.keyboard.press('Escape')
+  await makeLabelProperty()
+  const { page } = editor
+  await editor.select(scene.cardId)
+  await addToProperties(/Nested instances/)
+  const nested = page.getByRole('dialog', { name: 'Nested instances' })
+  await nested.getByRole('checkbox', { name: 'Action' }).click()
+  await editor.press('Escape')
 
-  await select(ids.cardInstanceId)
-  const instance = propertySection(page, 'Component properties')
-  await expect(instance.getByRole('button', { name: 'Action' })).toBeVisible()
-  const caption = instance.getByRole('textbox', { name: 'Caption' })
-  await caption.fill('Upgrade')
-  await caption.press('Enter')
-  await expect.poll(() => nestedInstanceText(page, ids.cardInstanceId, 'Action')).toBe('Upgrade')
+  await editor.select(scene.cardInstanceId)
+  const outer = propertySection(page, 'Component properties')
+  await expect(outer.getByRole('button', { name: 'Action' })).toBeVisible()
+  await outer.getByRole('textbox', { name: 'Label' }).fill('Upgrade')
+  await editor.press('Enter')
+  await expect.poll(() => nestedInstanceText(page, scene.cardInstanceId, 'Action')).toBe('Upgrade')
 })

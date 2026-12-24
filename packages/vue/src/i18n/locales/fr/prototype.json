@@ -174,7 +174,7 @@
   "dataCapped": "Seules les {max} premières lignes sont utilisées.",
   "dataFill": "Remplir",
   "filledWithData": "{count} calques remplis avec vos données",
-  "viewAs": "Voir comme…",
+  "viewAs": "Voir comme",
   "personaDefault": "Tel que conçu",
   "personaNew": "Nouvel utilisateur",
   "personaLoaded": "Utilisateur chargé",
@@ -231,5 +231,6 @@
   "flowMapNoLinks": "Aucun écran ne mène encore à un autre. Reliez les écrans pour dessiner la carte.",
   "flowMapPresent": "Présenter depuis ici",
   "flowMapShow": "Voir sur le canvas",
-  "flowMapOverlay": "S’ouvre par-dessus l’écran"
+  "flowMapOverlay": "S’ouvre par-dessus l’écran",
+  "examples": "Exemples"
 }

@@ -1,6 +1,6 @@
 import type { UIMessage } from 'ai'
 import { isEqual } from 'es-toolkit'
-import { shallowReactive, shallowRef, type ShallowRef } from 'vue'
+import { shallowReactive } from 'vue'
 
 import type { UndoneCalls } from '@/app/ai/chat/context'
 import { undoOf, type ReplyUndo } from '@/app/ai/chat/metadata'
@@ -16,26 +16,21 @@ interface TurnRecord {
   undone: ReadonlySet<string>
 }
 
-/** Keyed by the assistant message the turn produced. The undo stack lives as long as the session. */
+/** By reply id. Kept in memory only, like the undo stacks these records point into. */
 const turns = shallowReactive(new Map<string, TurnRecord>())
 const undoListeners = new Set<(messageId: string, undone: readonly string[]) => void>()
 
-/** Bumped on every undo stack change of a store, so turn state reads stay reactive. */
-const historyVersions = new WeakMap<EditorStore, ShallowRef<number>>()
+/** How often each document's undo stack changed, for what reads it to be read again. */
+const stackChanges = shallowReactive(new WeakMap<EditorStore, number>())
 
-function historyVersion(store: EditorStore): number {
-  let version = historyVersions.get(store)
-  if (!version) {
-    const created = shallowRef(0)
-    // The store's emitter goes away with the store, and the listener with it.
-    store.onEditorEvent('history:changed', () => {
-      created.value++
-      noticeUndoneCalls(store)
-    })
-    historyVersions.set(store, created)
-    version = created
-  }
-  return version.value
+/** Hears of every undo and redo in a document, for as long as its store lives. */
+function followStack(store: EditorStore): void {
+  if (stackChanges.has(store)) return
+  stackChanges.set(store, 0)
+  store.onEditorEvent('history:changed', () => {
+    stackChanges.set(store, (stackChanges.get(store) ?? 0) + 1)
+    noticeUndoneCalls(store)
+  })
 }
 
 /**
@@ -81,7 +76,7 @@ export function recordTurn(
     turns.delete(messageId)
     return
   }
-  historyVersion(store)
+  followStack(store)
   const record: TurnRecord = {
     store,
     calls: [...calls],
@@ -127,41 +122,48 @@ function split(turn: TurnRecord) {
   return { undone, applied }
 }
 
-/** Reactive: follows both the recorded turns and the store's undo stack. */
+/**
+ * What a reply edited and how much of it is still applied. It is computed again when the turn or
+ * the document's undo stack changes.
+ */
 export function turnEdits(messageId: string): TurnEdits | null {
   const turn = turns.get(messageId)
   if (!turn) return null
-  historyVersion(turn.store)
+  stackChanges.get(turn.store)
   const { undone, applied } = split(turn)
   const { undo } = turn.store
+  // Undo takes the newest edit first, redo the oldest.
+  const newestFirst = applied.toReversed()
+  const isNext = (calls: RunUndoCall[], peek: (depth: number) => unknown) =>
+    calls.length > 0 && calls.every(({ entry }, depth) => peek(depth) === entry)
   return {
     count: turn.calls.length,
     undone: undone.length,
-    revertable:
-      applied.length > 0 &&
-      applied.every(({ entry }, index) => undo.peekUndo(applied.length - 1 - index) === entry),
-    restorable:
-      undone.length > 0 && undone.every(({ entry }, index) => undo.peekRedo(index) === entry)
+    revertable: isNext(newestFirst, (depth) => undo.peekUndo(depth)),
+    restorable: isNext(undone, (depth) => undo.peekRedo(depth))
   }
 }
 
-/** Undoes the turn's edits still applied, when nothing has been pushed on top of them. */
-export function revertTurn(messageId: string): boolean {
+/** Takes a turn's edits back or forth, one entry of the undo stack each, if they are next on it. */
+function replay(messageId: string, way: 'undo' | 'redo'): boolean {
   const turn = turns.get(messageId)
-  if (!turn || !turnEdits(messageId)?.revertable) return false
-  // Each step undoes one of the turn's entries, newest first; the history change marks them.
-  for (const _call of split(turn).applied) turn.store.undoAction()
+  const edits = turnEdits(messageId)
+  if (!turn || !edits) return false
+  if (way === 'undo' ? !edits.revertable : !edits.restorable) return false
+  // Counted first: each step moves an edit from one side to the other.
+  const steps = way === 'undo' ? edits.count - edits.undone : edits.undone
+  for (let taken = 0; taken < steps; taken++) {
+    if (way === 'undo') turn.store.undoAction()
+    else turn.store.redoAction()
+  }
   return true
 }
 
+/** Does nothing and returns false if other edits came after the reply's. */
+export const revertTurn = (messageId: string): boolean => replay(messageId, 'undo')
+
 /** Redoes the turn's undone edits while nothing has been edited since they were undone. */
-export function restoreTurn(messageId: string): boolean {
-  const turn = turns.get(messageId)
-  if (!turn || !turnEdits(messageId)?.restorable) return false
-  // Each step redoes one of the turn's entries, oldest first.
-  for (const _call of split(turn).undone) turn.store.redoAction()
-  return true
-}
+export const restoreTurn = (messageId: string): boolean => replay(messageId, 'redo')
 
 export function clearTurns(): void {
   turns.clear()

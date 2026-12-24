@@ -1,134 +1,83 @@
-import type { CanvasKit } from 'canvaskit-wasm'
+import type { CanvasKit, Image } from 'canvaskit-wasm'
 
 import type { Size } from '@kalka/scene-graph/primitives'
 
-const MIN_DIMENSION = 256
-const MAX_DIMENSION = 4096
-const MAX_MEGAPIXELS = 16_000_000
-const MAX_BYTES = 5 * 1024 * 1024
+/** What the services that trace images accept, or trace well. */
+const SHORTEST_SIDE = 256
+const LONGEST_SIDE = 4096
+const MOST_PIXELS = 16_000_000
+const MOST_BYTES = 5 * 1024 * 1024
 
 export type GetCanvasKit = () => CanvasKit | null
 
-export interface PreprocessForVectorizeResult {
-  pngBytes: Uint8Array
-  originalWidth: number
-  originalHeight: number
-  width: number
-  height: number
+/** An image as PNG, at a size that can be traced, and the size it had before. */
+export interface TraceableImage extends Size {
+  png: Uint8Array
+  original: Size
 }
 
-function clampDimensions(width: number, height: number): Size {
-  let w = width
-  let h = height
-  const minDim = Math.min(w, h)
-  if (minDim > 0 && minDim < MIN_DIMENSION) {
-    const scale = MIN_DIMENSION / minDim
-    w = Math.round(w * scale)
-    h = Math.round(h * scale)
-  }
-
-  const maxDim = Math.max(w, h)
-  if (maxDim > MAX_DIMENSION) {
-    const scale = MAX_DIMENSION / maxDim
-    w = Math.round(w * scale)
-    h = Math.round(h * scale)
-  }
-
-  if (w * h > MAX_MEGAPIXELS) {
-    const scale = Math.sqrt(MAX_MEGAPIXELS / (w * h))
-    w = Math.max(1, Math.round(w * scale))
-    h = Math.max(1, Math.round(h * scale))
-  }
-
-  return { width: w, height: h }
+function scaled({ width, height }: Size, scale: number): Size {
+  return { width: Math.round(width * scale), height: Math.round(height * scale) }
 }
 
-function encodePNG(
-  ck: CanvasKit,
-  image: ReturnType<CanvasKit['MakeImageFromEncoded']>
-): Uint8Array | null {
-  if (!image) return null
-  const encoded = image.encodeToBytes(ck.ImageFormat.PNG, 100)
-  return encoded ? new Uint8Array(encoded) : null
+/** The nearest size that is neither too small nor too large; the most pixels wins. */
+function traceableSize(size: Size): Size {
+  const shortest = Math.min(size.width, size.height)
+  if (shortest < SHORTEST_SIDE) size = scaled(size, SHORTEST_SIDE / shortest)
+  const longest = Math.max(size.width, size.height)
+  if (longest > LONGEST_SIDE) size = scaled(size, LONGEST_SIDE / longest)
+  const pixels = size.width * size.height
+  if (pixels > MOST_PIXELS) size = scaled(size, Math.sqrt(MOST_PIXELS / pixels))
+  return size
 }
 
-function resizeImage(
-  ck: CanvasKit,
-  source: NonNullable<ReturnType<CanvasKit['MakeImageFromEncoded']>>,
-  width: number,
-  height: number
-): Uint8Array | null {
+function toPNG(ck: CanvasKit, image: Image): Uint8Array | null {
+  const bytes = image.encodeToBytes(ck.ImageFormat.PNG, 100)
+  return bytes && new Uint8Array(bytes)
+}
+
+/** The image as PNG at another size, transparent where it was. */
+function toResizedPNG(ck: CanvasKit, image: Image, { width, height }: Size): Uint8Array | null {
+  const info = {
+    width,
+    height,
+    alphaType: ck.AlphaType.Unpremul,
+    colorType: ck.ColorType.RGBA_8888,
+    colorSpace: ck.ColorSpace.SRGB
+  }
   const pixels = ck.Malloc(Uint8Array, width * height * 4)
-  const surface = ck.MakeRasterDirectSurface(
-    {
-      alphaType: ck.AlphaType.Unpremul,
-      colorType: ck.ColorType.RGBA_8888,
-      colorSpace: ck.ColorSpace.SRGB,
-      width,
-      height
-    },
-    pixels,
-    width * 4
-  )
-  if (!surface) {
+  const surface = ck.MakeRasterDirectSurface(info, pixels, width * 4)
+  try {
+    if (!surface) return null
+    const canvas = surface.getCanvas()
+    canvas.clear(ck.TRANSPARENT)
+    const whole = ck.XYWHRect(0, 0, image.width(), image.height())
+    const target = ck.XYWHRect(0, 0, width, height)
+    const { FilterMode, MipmapMode } = ck
+    canvas.drawImageRectOptions(image, whole, target, FilterMode.Linear, MipmapMode.None, null)
+    surface.flush()
+    const resized = surface.makeImageSnapshot()
+    const png = toPNG(ck, resized)
+    resized.delete()
+    return png
+  } finally {
+    surface?.delete()
     ck.Free(pixels)
-    return null
   }
-  const canvas = surface.getCanvas()
-  canvas.clear(ck.TRANSPARENT)
-  const srcW = source.width()
-  const srcH = source.height()
-  canvas.drawImageRectOptions(
-    source,
-    ck.LTRBRect(0, 0, srcW, srcH),
-    ck.LTRBRect(0, 0, width, height),
-    ck.FilterMode.Linear,
-    ck.MipmapMode.None,
-    null
-  )
-  surface.flush()
-  const snapshot = surface.makeImageSnapshot()
-  const encoded = encodePNG(ck, snapshot)
-  snapshot.delete()
-  surface.delete()
-  ck.Free(pixels)
-  return encoded
 }
 
-export function preprocessForVectorize(
-  bytes: Uint8Array,
-  getCk: GetCanvasKit
-): PreprocessForVectorizeResult | null {
+/** An image made ready for tracing, or null when it cannot be read or stays too heavy. */
+export function traceableImage(bytes: Uint8Array, getCk: GetCanvasKit): TraceableImage | null {
   const ck = getCk()
-  if (!ck) return null
-
-  const source = ck.MakeImageFromEncoded(bytes)
-  if (!source) return null
-
-  const originalWidth = source.width()
-  const originalHeight = source.height()
-  if (originalWidth <= 0 || originalHeight <= 0) {
-    source.delete()
-    return null
-  }
-
-  const target = clampDimensions(originalWidth, originalHeight)
-  let pngBytes: Uint8Array | null
-  if (target.width === originalWidth && target.height === originalHeight) {
-    pngBytes = encodePNG(ck, source)
-  } else {
-    pngBytes = resizeImage(ck, source, target.width, target.height)
-  }
-  source.delete()
-
-  if (!pngBytes || pngBytes.length === 0) return null
-  if (pngBytes.length > MAX_BYTES) return null
-
-  return {
-    pngBytes,
-    originalWidth,
-    originalHeight,
-    width: target.width,
-    height: target.height
+  const image = ck?.MakeImageFromEncoded(bytes)
+  if (!ck || !image) return null
+  try {
+    const original = { width: image.width(), height: image.height() }
+    const size = traceableSize(original)
+    const isKept = size.width === original.width && size.height === original.height
+    const png = isKept ? toPNG(ck, image) : toResizedPNG(ck, image, size)
+    return png && png.length > 0 && png.length <= MOST_BYTES ? { png, original, ...size } : null
+  } finally {
+    image.delete()
   }
 }

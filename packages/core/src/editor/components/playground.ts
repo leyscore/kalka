@@ -87,7 +87,7 @@ export function createComponentPlayground(
   const pageId = component ? findPageId(source, component.id) : null
   if (!component || !properties || !pageId) return null
   const set = owningSet(source, component)
-  const graph = extractPageContext(source, pageId, [set?.id ?? component.id])
+  const graph = extractPageContext({ graph: source, pageId, nodeIds: [set?.id ?? component.id] })
 
   const variantValues: Record<string, string> = {}
   for (const definition of properties.definitions) {

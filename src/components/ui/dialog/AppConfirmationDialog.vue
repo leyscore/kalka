@@ -1,69 +1,57 @@
 <script setup lang="ts">
-import {
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogDescription,
-  AlertDialogTitle
-} from 'reka-ui'
-import { computed } from 'vue'
+import { AlertDialogAction, AlertDialogDescription } from 'reka-ui'
 
 import AppButton from '@/components/ui/button/AppButton.vue'
 
+import AppAlertDialogFooter from './AppAlertDialogFooter.vue'
+import AppAlertDialogHeading from './AppAlertDialogHeading.vue'
 import AppAlertDialogRoot from './AppAlertDialogRoot.vue'
 import AppDialogBody from './AppDialogBody.vue'
-import AppDialogFooter from './AppDialogFooter.vue'
 
-const {
-  heading,
-  description,
-  cancelLabel,
-  confirmLabel,
-  tone = 'primary',
-  confirmDisabled = false,
-  confirmLoading = false
-} = defineProps<{
+/** The confirm button's colour for each tone: a warning still confirms in the accent. */
+const TONES = {
+  danger: 'error',
+  warning: 'primary',
+  primary: 'primary',
+  neutral: 'neutral'
+} as const
+
+/** Asks before something that cannot be taken back, such as deleting; cancel comes first. */
+const { tone = 'primary' } = defineProps<{
+  /** The question, then what answering yes will do. */
   heading: string
   description?: string
-  cancelLabel: string
+  tone?: keyof typeof TONES
   confirmLabel: string
-  tone?: 'neutral' | 'primary' | 'warning' | 'danger'
+  /** The owner is not ready for a yes, or is already carrying it out. */
   confirmDisabled?: boolean
   confirmLoading?: boolean
+  cancelLabel: string
 }>()
-
-const emit = defineEmits<{ confirm: []; cancel: [] }>()
+defineEmits<{ cancel: []; confirm: [] }>()
 const open = defineModel<boolean>('open', { default: false })
-const confirmColor = computed(() => {
-  if (tone === 'danger') return 'error'
-  if (tone === 'neutral') return 'neutral'
-  return 'primary'
-})
 </script>
 
 <template>
   <AppAlertDialogRoot v-model:open="open">
-    <div class="border-b border-border px-4 py-3">
-      <AlertDialogTitle class="text-sm font-semibold text-surface">{{ heading }}</AlertDialogTitle>
-    </div>
+    <AppAlertDialogHeading>{{ heading }}</AppAlertDialogHeading>
     <AppDialogBody v-if="description">
-      <AlertDialogDescription class="text-xs text-muted">{{ description }}</AlertDialogDescription>
+      <AlertDialogDescription class="text-xs text-muted">
+        {{ description }}
+      </AlertDialogDescription>
     </AppDialogBody>
-    <AppDialogFooter>
-      <AlertDialogCancel as-child>
-        <AppButton color="neutral" variant="ghost" @click="emit('cancel')">{{
-          cancelLabel
-        }}</AppButton>
-      </AlertDialogCancel>
+    <AppAlertDialogFooter :back="cancelLabel" @back="$emit('cancel')">
       <AlertDialogAction as-child>
         <AppButton
-          :color="confirmColor"
           variant="solid"
-          :disabled="confirmDisabled"
+          :color="TONES[tone]"
           :loading="confirmLoading"
-          @click="emit('confirm')"
-          >{{ confirmLabel }}</AppButton
+          :disabled="confirmDisabled"
+          @click="$emit('confirm')"
         >
+          {{ confirmLabel }}
+        </AppButton>
       </AlertDialogAction>
-    </AppDialogFooter>
+    </AppAlertDialogFooter>
   </AppAlertDialogRoot>
 </template>

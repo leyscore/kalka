@@ -1,20 +1,19 @@
 import type { Transition } from 'motion-v'
-import { computed, toValue, type MaybeRefOrGetter } from 'vue'
+import { computed } from 'vue'
 
 import { animationsEnabled } from '@/app/shell/motion'
 import { motionTransitions, resolveMotionTransition } from '@/theme/motion/transitions'
 
-/** App adapter: presets stay store-free; this binds them to the effective motion policy. */
-export function useMotionTransitions() {
-  const quick = computed(() =>
-    resolveMotionTransition(animationsEnabled.value, motionTransitions.quick)
-  )
-  const layout = computed(() => ({
-    layout: resolveMotionTransition(animationsEnabled.value, motionTransitions.layout)
-  }))
-  return { quick, layout }
+/** A transition under the app's motion setting: instant once animations are off. */
+export function useMotionTransition(transition: Transition) {
+  return computed(() => resolveMotionTransition(animationsEnabled.value, transition))
 }
 
-export function useMotionTransition(transition: MaybeRefOrGetter<Transition>) {
-  return computed(() => resolveMotionTransition(animationsEnabled.value, toValue(transition)))
+/** The theme's named transitions, under the app's motion setting. */
+export function useMotionTransitions() {
+  const slide = useMotionTransition(motionTransitions.layout)
+  return {
+    quick: useMotionTransition(motionTransitions.quick),
+    layout: computed(() => ({ layout: slide.value }))
+  }
 }

@@ -1,22 +1,37 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { tv } from 'tailwind-variants'
 
-import { dropOverlay, type DropOverlayProps } from './drop-overlay'
+import { useSlotClasses, type ThemeUI } from '@/components/ui/styles'
+import theme from '@/theme/feedback/drop-overlay'
+import { veilTransition } from '@/theme/motion/styles'
 
-const { visible, label, shape = 'surface', accepts = true, ui } = defineProps<DropOverlayProps>()
-
-const cls = computed(() => dropOverlay({ shape, accepts }))
+/** The outline and message over a surface while files are dragged across it. */
+const {
+  accepts = true,
+  shape = 'surface',
+  label,
+  ui,
+  visible
+} = defineProps<{
+  visible: boolean
+  /** What a drop will do, or why it will not; only the outline shows without it. */
+  label?: string
+  shape?: keyof (typeof theme)['variants']['shape']
+  /** A surface that refuses the drop is drawn muted. */
+  accepts?: boolean
+  ui?: ThemeUI<typeof theme>
+}>()
+const overlay = tv(theme)
+const classes = useSlotClasses(
+  () => overlay({ shape: shape, accepts: accepts }),
+  () => ui
+)
 </script>
 
 <template>
-  <Transition
-    enter-active-class="transition-opacity duration-150"
-    enter-from-class="opacity-0"
-    leave-active-class="transition-opacity duration-150"
-    leave-to-class="opacity-0"
-  >
-    <div v-if="visible" data-slot="drop-overlay" :class="cls.root({ class: ui?.root })">
-      <span v-if="label" role="status" :class="cls.label({ class: ui?.label })">
+  <Transition v-bind="veilTransition">
+    <div v-if="visible" data-slot="drop-overlay" :class="classes.root">
+      <span v-if="label" role="status" :class="classes.label">
         <icon-hugeicons-image-plus v-if="accepts" class="size-3.5" />
         {{ label }}
       </span>

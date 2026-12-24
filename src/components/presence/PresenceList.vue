@@ -1,111 +1,46 @@
 <script setup lang="ts">
-import { colorToCSS } from '@kalka/scene-graph/color'
-import { useI18n, useInlineRename } from '@kalka/vue'
+import { useCommonMessages } from '@kalka/vue'
 
-import type { FollowTarget } from '@/app/presence/types'
-import IconButton from '@/components/ui/button/IconButton.vue'
-import { avatar } from '@/theme/collaboration/avatar'
-import { presenceList } from '@/theme/collaboration/presence-list'
+import { slotClasses } from '@/components/ui/styles'
+import { personPicture } from '@/theme/collaboration/people'
+import { presenceList } from '@/theme/collaboration/presence'
 
-import { isFollowing, type PresenceAgentRow, type PresencePersonRow } from './rows'
+import FollowButton from './FollowButton.vue'
+import PresenceAgent from './PresenceAgent.vue'
+import type { PresencePersonRow } from './rows'
 
-const { rows, following } = defineProps<{
-  rows: PresencePersonRow[]
-  following: FollowTarget | null
-}>()
+/** People, each followed by their agents, any of whom but yourself can be followed. */
+const { rows } = defineProps<{ rows: PresencePersonRow[] }>()
 
-const emit = defineEmits<{
-  follow: [target: FollowTarget | null]
-  rename: [agentId: string, name: string]
-}>()
-
-const { common, collaboration: messages } = useI18n()
-const ui = presenceList()
-
-const rename = useInlineRename<string>((agentId, name) => emit('rename', agentId, name))
-
-/** The rename input sits inside v-for, so take it from a function ref rather than an array. */
-function focusRename(element: unknown) {
-  if (element instanceof HTMLInputElement) void rename.focusInput(element)
-}
-
-function toggle(target: FollowTarget) {
-  emit('follow', isFollowing(following, target) ? null : target)
-}
-
-function status(agent: PresenceAgentRow): string {
-  const label = {
-    thinking: messages.value.agentThinking,
-    editing: messages.value.agentEditing,
-    idle: messages.value.agentIdle
-  }[agent.status]
-  // The page is a document name, not translated text, so a separator joins the two.
-  return agent.page ? `${label} · ${agent.page}` : label
-}
-
-function followLabel(name: string, target: FollowTarget): string {
-  return isFollowing(following, target)
-    ? messages.value.stopFollowing({ name })
-    : messages.value.follow({ name })
-}
+const common = useCommonMessages()
+const classes = slotClasses(presenceList())
 </script>
 
 <template>
-  <ul data-test-id="collab-presence-list" :class="ui.root()">
-    <li v-for="person in rows" :key="person.clientId ?? 'self'">
-      <div data-slot="person" :class="ui.person()">
-        <img :src="person.picture" alt="" draggable="false" :class="avatar()" />
-        <span :class="ui.name()">
-          {{
-            person.clientId === undefined
-              ? `${person.name || common.you} (${common.youSuffix})`
-              : person.name
-          }}
-        </span>
-        <IconButton
-          v-if="person.clientId !== undefined"
-          :label="followLabel(person.name, { kind: 'person', clientId: person.clientId })"
-          :active="isFollowing(following, { kind: 'person', clientId: person.clientId })"
-          @click="toggle({ kind: 'person', clientId: person.clientId })"
-        >
-          <icon-hugeicons-view class="size-3.5" />
-        </IconButton>
+  <ul data-test-id="collab-presence-list" :class="classes.root">
+    <li
+      v-for="{ clientId, name, picture, color, agents } in rows"
+      :key="clientId === undefined ? 'self' : clientId"
+    >
+      <div data-slot="person" :class="classes.person">
+        <img :class="personPicture()" :src="picture" alt="" draggable="false" />
+        <template v-if="clientId === undefined">
+          <span :class="classes.personName">
+            {{ name || common.you }} ({{ common.youSuffix }})
+          </span>
+        </template>
+        <template v-else>
+          <span :class="classes.personName">{{ name }}</span>
+          <FollowButton :target="{ kind: 'person', clientId }" :name="name" />
+        </template>
       </div>
-      <ul v-if="person.agents.length > 0">
-        <li v-for="agent in person.agents" :key="agent.id" data-slot="agent" :class="ui.agent()">
-          <icon-hugeicons-sparkle
-            :class="ui.agentIcon()"
-            :style="{ color: colorToCSS(agent.color ?? person.color) }"
-          />
-          <input
-            v-if="rename.editingId.value === agent.id"
-            :ref="focusRename"
-            :aria-label="messages.agentName"
-            :class="ui.renameInput()"
-            :value="agent.name"
-            @blur="rename.commit(agent.id, $event)"
-            @keydown.stop="rename.onKeydown"
-          />
-          <button
-            v-else-if="agent.renamable"
-            type="button"
-            :aria-label="messages.renameAgent({ name: agent.name })"
-            :class="ui.agentName()"
-            @click="rename.start(agent.id, agent.name)"
-            @keydown.enter.prevent="rename.start(agent.id, agent.name)"
-          >
-            {{ agent.name }}
-          </button>
-          <span v-else :class="ui.agentName()">{{ agent.name }}</span>
-          <span :class="ui.status()">{{ status(agent) }}</span>
-          <IconButton
-            :label="followLabel(agent.name, { kind: 'agent', agentId: agent.id })"
-            :active="isFollowing(following, { kind: 'agent', agentId: agent.id })"
-            @click="toggle({ kind: 'agent', agentId: agent.id })"
-          >
-            <icon-hugeicons-view class="size-3.5" />
-          </IconButton>
-        </li>
+      <ul v-if="agents.length > 0">
+        <PresenceAgent
+          v-for="agent in agents"
+          :key="agent.id"
+          :agent="agent"
+          :owner-color="color"
+        />
       </ul>
     </li>
   </ul>

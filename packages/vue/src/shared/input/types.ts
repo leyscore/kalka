@@ -1,33 +1,24 @@
-import type { Editor, MoveOriginal, ScaleSession, SmartGrid, Tool } from '@kalka/core/editor'
 import type {
-  CSSDeclarations,
-  DerivedTextGlyph,
+  Editor,
+  MoveOriginal,
+  PageTableEdit,
+  ScaleSession,
+  SmartGrid
+} from '@kalka/core/editor'
+import type {
   Effect,
-  GeometryPath,
-  NodeType,
   PrototypeReaction,
   SceneNode,
-  Stroke,
   StrokeWidthPoint,
-  TextPathData,
-  VectorNetwork
+  WrittenHTML
 } from '@kalka/scene-graph'
 import type { Rect, Vector } from '@kalka/scene-graph/primitives'
 import type { ResizeSnapshot } from '@kalka/scene-graph/resize'
 
+import type { CornerPosition, CornerRadii } from '#vue/shared/corners'
 import type { AutoLayoutValueField } from '#vue/shared/input/auto-layout-hover'
 
 export type HandlePosition = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w'
-
-export type CornerPosition = 'nw' | 'ne' | 'se' | 'sw'
-
-export type CornerKey =
-  | 'topLeftRadius'
-  | 'topRightRadius'
-  | 'bottomRightRadius'
-  | 'bottomLeftRadius'
-
-export type CornerRadii = Pick<SceneNode, CornerKey | 'cornerRadius' | 'independentCorners'>
 
 /** A padding or the gap of an auto layout frame dragged on the canvas, as Figma's handles are. */
 export interface DragAutoLayoutValue {
@@ -107,98 +98,99 @@ export interface DragBlurHandle {
   original: Effect[]
 }
 
+/** A layer being drawn, already in the document and sized by the drag. */
 export interface DragDraw {
   type: 'draw'
-  /** Start point in the parent's axes. */
-  startX: number
-  startY: number
-  /** Maps a canvas point into the parent's axes. */
-  toLocal: (x: number, y: number) => Vector
-  /** A line is drawn by its length and angle, as in Figma, not as a box. */
+  nodeId: string
+  /** The corner, or the end of a line, that stays put, in the parent's axes. */
+  start: Vector
+  /** Set for line layers, whose drag gives a length and a rotation. */
   line?: boolean
-  /** Lands a coordinate on the pixel grid while Snap to pixel grid is on. */
+  /** Undoes the parent's position, rotation and flip. */
+  toLocal: (x: number, y: number) => Vector
+  /** Rounds when pixel snapping is on; returns the value unchanged otherwise. */
   snap: (value: number) => number
   /** Lands the edges a drag moves on nearby layers, guides and the grid, as resizing does. */
   snapEdges: (rect: Rect, handle: HandlePosition, disable: boolean) => Rect
-  nodeId: string
   update: (changes: Partial<SceneNode>) => void
+  /** Ends the drawing, kept as one undo step or taken back. */
   commit: () => void
   cancel: () => void
 }
 
+/** The selected layers being moved, or copies of them. */
 export interface DragMove {
   type: 'move'
-  startX: number
-  startY: number
-  currentX: number
-  currentY: number
-  appliedDx: number
-  appliedDy: number
-  startScreenX: number
-  startScreenY: number
-  dragStarted: boolean
+  /** The layers as they were at the press, by id. */
   originals: Map<string, MoveOriginal>
-  duplicated?: boolean
-  duplicatedPreviousSelection?: Set<string>
-  autoLayoutParentId?: string
-  brokeFromAutoLayout?: boolean
-  /** Space is held: layers keep their parents wherever they are dropped. */
+  /** The press on the page, and the pointer there now. */
+  start: Vector
+  pointer: Vector
+  /** The press on the screen, which tells a drag from a click at any zoom. */
+  pressed: Vector
+  /** The pointer went far enough to be a drag. */
+  dragging: boolean
+  /** How far the layers are shown from where they were, snapping included. */
+  offset: Vector
+  /** All the page holds moves together, so the canvas carries it as one until the drop. */
+  carries?: boolean
+  /** The selection that copies were made of, when Option made copies. */
+  copiedFrom?: ReadonlySet<string>
+  /** The auto layout frame the layer is reordered in, until it is dragged out of it. */
+  flowId?: string
+  /** Follows the Space key, and stops any change of parent. */
   keepParents?: boolean
-  /** Control is held: auto layout frames take the layers as absolute-positioned children. */
+  /** Follows Control over an auto layout frame: the layers become absolute there. */
   ignoreAutoLayout?: boolean
-  /** Selected instead if the press ends as a click without dragging. */
-  selectOnClick?: string
-  /** Where Control drops layers among an auto layout frame's children. */
+  /** Index the layers would take in that frame. */
   absoluteInsertIndex?: number
+  /** Layer to select on release, provided the pointer never moved far enough to drag. */
+  selectOnClick?: string
 }
 
+/** The canvas itself being moved, by the hand tool, the middle button or a finger. */
 export interface DragPan {
   type: 'pan'
-  startScreenX: number
-  startScreenY: number
-  startPanX: number
-  startPanY: number
+  /** The pan that would put the canvas's origin under the pointer's own origin. */
+  origin: Vector
 }
 
+/** A resize handle of a layer being dragged. */
 export interface DragResize {
   type: 'resize'
-  handle: HandlePosition
-  startX: number
-  startY: number
-  origRect: Rect
   nodeId: string
-  origVectorNetwork: VectorNetwork | null
-  origFillGeometry: GeometryPath[]
-  /** Path-text OUTSIDE outlines / vector stroke blobs — must scale with the node. */
-  origStrokeGeometry: GeometryPath[]
-  origDerivedTextGlyphs: DerivedTextGlyph[] | null
-  origStrokes: Stroke[]
-  origTextPathData: TextPathData | null
-  origTextPathBox: Rect | null
-  /** The layer's CSS before the resize, which the resize may let give way. */
-  origStyle: CSSDeclarations
-  origChildren: Map<string, ResizeSnapshot> | null
-  appliedRect?: Rect
+  handle: HandlePosition
+  start: Vector
+  /** The layer at the press: its box, its CSS and what it draws, which stretches with the box. */
+  before: ResizeSnapshot
+  /** The layers inside it at the press, which their constraints place; null when it has none. */
+  inside: Map<string, ResizeSnapshot> | null
+  /** The layers inside that the drag has placed so far, rather than the page they are in. */
+  placed?: Set<string>
+  /** For a cell of a table, how the drag resizes it and the code its page had at the press. */
+  cell?: { edit: PageTableEdit; page: WrittenHTML }
 }
 
+/** A selection rectangle being drawn over empty canvas. */
 export interface DragMarquee {
   type: 'marquee'
-  startX: number
-  startY: number
-  /** The open frame or section the marquee started in, whose layers it selects. */
+  start: Vector
+  /** Limits the marquee to this container's children, when it began inside one. */
   containerId?: string
   /** The layer a click without a drag selects: the frame a Cmd-press landed in. */
   selectOnClick?: string
 }
 
+/** A layer turned about its middle. */
 export interface DragRotate {
   type: 'rotate'
   nodeId: string
-  centerX: number
-  centerY: number
-  startAngle: number
-  origRotation: number
-  rotationDirection: 1 | -1
+  center: Vector
+  /** The angle the pointer was at from the middle, and the layer's own rotation, at the press. */
+  pointerAngle: number
+  rotation: number
+  /** -1 in a mirrored parent, where the layer turns against the pointer. */
+  direction: 1 | -1
 }
 
 /** A handle dragged with the Scale tool (K): the selection scales about the opposite handle. */
@@ -235,67 +227,75 @@ export interface DragPencil {
   type: 'pencil'
 }
 
+/** A press of the Pen tool: the point is down, and dragging pulls its handles out. */
 export interface DragPen {
   type: 'pen-drag'
-  startX: number
-  startY: number
-  modifierMode: 'default' | 'continuous' | 'independent'
-  frozenOppositeTangent: Vector | null
-  spaceDown: boolean
-  spaceStartX: number
-  spaceStartY: number
-  knotStartX: number
-  knotStartY: number
+  /** Where the point was put down, which its handles are pulled from. */
+  start: Vector
+  /** The keys held: both handles mirrored, kept in line, or one moved alone. */
+  pulls: 'mirrored' | 'aligned' | 'alone'
+  /** The handle on the other side as it was when a key first kept it. */
+  keptHandle: Vector | null
+  /** While Space moves the point itself: the pointer and the point when it went down. */
+  carried: { pointer: Vector; point: Vector } | null
 }
 
+/** Text being selected from where the caret was put down. */
 export interface DragTextSelect {
   type: 'text-select'
-  startX: number
-  startY: number
 }
 
+/** Points of a path being moved together. */
 export interface DragEditNode {
   type: 'edit-node'
-  startX: number
-  startY: number
-  origPositions: Map<number, Vector>
+  start: Vector
+  /** Where the points were at the press, by their index in the path. */
+  points: ReadonlyMap<number, Vector>
 }
 
-export interface DragEditHandle {
-  type: 'edit-handle'
+/** A Bézier handle of a path: an end of one of its segments. */
+interface PathHandle {
   segmentIndex: number
   tangentField: 'tangentStart' | 'tangentEnd'
-  vertexIndex: number
-  startX: number
-  startY: number
-  initialTangent: Vector | null
 }
 
+/** A Bézier handle being pulled. */
+export interface DragEditHandle extends PathHandle {
+  type: 'edit-handle'
+  /** The point the handle comes out of. */
+  vertexIndex: number
+  /** The handle at the press, whose direction Shift keeps. */
+  tangent: Vector
+}
+
+/** A handle pulled out of a point pressed with Cmd or Ctrl. */
 export interface DragBendHandle {
   type: 'bend-handle'
   vertexIndex: number
-  startX: number
-  startY: number
-  lockedMode: 'symmetric' | 'independent' | null
-  dragSamples: Vector[]
-  targetSegmentIndex: number | null
-  targetTangentField: 'tangentStart' | 'tangentEnd' | null
+  /** The point, where the press landed on it. */
+  start: Vector
+  /** Whether Option left the other side alone when the drag began; null while it is a click. */
+  alone: boolean | null
+  /** The first places the pointer went, which show the handle that the drag pulls. */
+  aim: Vector[]
+  target: PathHandle | null
 }
 
+/** A ruler guide being placed: a new one off a ruler, or one already on the canvas. */
 export interface DragGuide {
   type: 'guide'
   axis: 'x' | 'y'
+  /** The page or frame it lands in, and where, in the owner's own axes. */
   ownerId: string
   position: number
-  startScreenX: number
-  startScreenY: number
-  currentScreenX: number
-  currentScreenY: number
-  dragStarted: boolean
-  duplicate?: boolean
-  guideId?: string
-  originalOwnerId?: string
-  originalPosition?: number
+  /** The pointer on the canvas element: at the press, and now. */
+  pressed: Vector
+  pointer: Vector
+  /** The pointer went far enough to be a drag. */
+  moved: boolean
+  /** The guide that was pressed, where it was then; a copy of it is dragged with Alt. */
+  source: { ownerId: string; guideId: string } | null
+  duplicate: boolean
 }
 
 /** A prototype connection dragged out of the selected layer's handle. */
@@ -311,9 +311,8 @@ export interface DragPrototypeOverlay {
   /** The Open overlay action: its interaction's index and its own. */
   reaction: number
   action: number
-  /** The pointer where the drag started, in canvas coordinates. */
-  startX: number
-  startY: number
+  /** The press on the canvas. */
+  start: Vector
   /** The overlay's offset from the layer when the drag started, and where it is now. */
   origin: Vector
   offset: Vector | null
@@ -345,15 +344,3 @@ export type DragState =
   | DragSmartReorder
   | DragPrototypeLink
   | DragPrototypeOverlay
-
-export const TOOL_TO_NODE: Partial<Record<Tool, NodeType>> = {
-  FRAME: 'FRAME',
-  SECTION: 'SECTION',
-  RECTANGLE: 'RECTANGLE',
-  ELLIPSE: 'ELLIPSE',
-  LINE: 'LINE',
-  ARROW: 'LINE',
-  POLYGON: 'POLYGON',
-  STAR: 'STAR',
-  TEXT: 'TEXT'
-}

@@ -4,21 +4,18 @@ import { parseColor } from '@kalka/scene-graph/color'
 
 import { DEFAULT_SHADOW_COLOR } from '#core/constants'
 import type { FigmaEffect } from '#core/figma-api/effects'
-import { toolNumber, nodeIdInput } from '#core/tools/input'
-import { defineTool, nodeNotFound } from '#core/tools/schema'
+import { flag, nodeIdInput, number, oneOf, text } from '#core/tools/input'
+import { notFound } from '#core/tools/layers'
+import { RUN, defineTool } from '#core/tools/schema'
 
-const optionalNumber = (description: string) =>
-  v.optional(toolNumber(v.pipe(v.number(), v.description(description))))
+const optionalNumber = (description: string) => v.optional(number(description))
 
-const unitNumber = (description: string) =>
-  v.optional(
-    toolNumber(v.pipe(v.number(), v.minValue(0), v.maxValue(1), v.description(description)))
-  )
+const unitNumber = (description: string) => v.optional(number(description, { min: 0, max: 1 }))
 
 const input = v.strictObject({
   id: nodeIdInput,
-  type: v.pipe(
-    v.picklist([
+  type: oneOf(
+    [
       'DROP_SHADOW',
       'INNER_SHADOW',
       'FOREGROUND_BLUR',
@@ -26,30 +23,17 @@ const input = v.strictObject({
       'NOISE',
       'TEXTURE',
       'GLASS'
-    ]),
-    v.description('Effect type')
+    ],
+    'Effect type'
   ),
-  replace: v.optional(
-    v.pipe(v.boolean(), v.description('Replace the node effects instead of adding one')),
-    false
-  ),
-  color: v.optional(
-    v.pipe(v.string(), v.description('Shadow or noise color (hex). Ignored for other effects.'))
-  ),
-  offset_x: v.optional(toolNumber(v.pipe(v.number(), v.description('Shadow X offset'))), 0),
-  offset_y: v.optional(toolNumber(v.pipe(v.number(), v.description('Shadow Y offset'))), 4),
-  radius: v.optional(
-    toolNumber(
-      v.pipe(v.number(), v.minValue(0), v.description('Blur, texture or glass frost radius'))
-    ),
-    4
-  ),
-  spread: v.optional(toolNumber(v.pipe(v.number(), v.description('Shadow spread'))), 0),
+  replace: v.optional(flag('Replace the node effects instead of adding one'), false),
+  color: v.optional(text('Shadow or noise color (hex). Ignored for other effects.')),
+  offset_x: v.optional(number('Shadow X offset'), 0),
+  offset_y: v.optional(number('Shadow Y offset'), 4),
+  radius: v.optional(number('Blur, texture or glass frost radius', { min: 0 }), 4),
+  spread: v.optional(number('Shadow spread'), 0),
   progressive: v.optional(
-    v.pipe(
-      v.boolean(),
-      v.description('Blur from start_radius at the start point to radius at the end point')
-    ),
+    flag('Blur from start_radius at the start point to radius at the end point'),
     false
   ),
   start_radius: optionalNumber('Progressive blur radius at its start point, default 0'),
@@ -57,17 +41,12 @@ const input = v.strictObject({
   start_y: unitNumber('Progressive blur start, as a fraction of the height; default 0'),
   end_x: unitNumber('Progressive blur end, as a fraction of the width; default 0.5'),
   end_y: unitNumber('Progressive blur end, as a fraction of the height; default 1'),
-  noise_type: v.optional(
-    v.pipe(v.picklist(['MONOTONE', 'DUOTONE', 'MULTITONE']), v.description('Noise grains')),
-    'MONOTONE'
-  ),
-  secondary_color: v.optional(
-    v.pipe(v.string(), v.description('Second grain color of a DUOTONE noise (hex)'))
-  ),
+  noise_type: v.optional(oneOf(['MONOTONE', 'DUOTONE', 'MULTITONE'], 'Noise grains'), 'MONOTONE'),
+  secondary_color: v.optional(text('Second grain color of a DUOTONE noise (hex)')),
   noise_size: optionalNumber('Grain size of a noise or texture, default 0.5'),
   density: unitNumber('Share of the layer a noise covers, default 0.5'),
   opacity: unitNumber('Opacity of a MULTITONE noise, default 1'),
-  clip_to_shape: v.optional(v.pipe(v.boolean(), v.description('Keep a texture in its layer'))),
+  clip_to_shape: v.optional(flag('Keep a texture in its layer')),
   refraction: unitNumber('How much glass bends what lies behind it, default 0.8'),
   depth: optionalNumber('Depth of the glass edge in pixels, default 20'),
   light_angle: optionalNumber('Angle the glass is lit from in degrees, default -45'),
@@ -89,6 +68,15 @@ function blurEffect(args: EffectInput): FigmaEffect {
     startOffset: { x: args.start_x ?? 0.5, y: args.start_y ?? 0 },
     endOffset: { x: args.end_x ?? 0.5, y: args.end_y ?? 1 }
   }
+}
+
+function shadowEffect(
+  type: 'DROP_SHADOW' | 'INNER_SHADOW',
+  { color, offset_x: x, offset_y: y, radius, spread }: EffectInput
+): FigmaEffect {
+  const tint = color === undefined || color === '' ? { ...DEFAULT_SHADOW_COLOR } : parseColor(color)
+  const cast = { offset: { x, y }, radius, spread }
+  return { type, visible: true, blendMode: 'NORMAL', color: tint, ...cast }
 }
 
 function noiseEffect(args: EffectInput): FigmaEffect {
@@ -139,15 +127,7 @@ function effectFromInput(args: EffectInput): FigmaEffect {
       }
     case 'DROP_SHADOW':
     case 'INNER_SHADOW':
-      return {
-        type: args.type,
-        color: args.color ? parseColor(args.color) : { ...DEFAULT_SHADOW_COLOR },
-        offset: { x: args.offset_x, y: args.offset_y },
-        radius: args.radius,
-        spread: args.spread,
-        visible: true,
-        blendMode: 'NORMAL'
-      }
+      return shadowEffect(args.type, args)
     default: {
       const exhaustive: never = args.type
       return exhaustive
@@ -160,11 +140,11 @@ export const setEffects = defineTool({
 
   description:
     'Add an effect to a node, or replace its effects with it: drop or inner shadow, layer or background blur (progressive with `progressive`), noise, texture, or glass.',
-  execution: { kind: 'sync', mutation: 'properties' },
+  execution: RUN.properties,
   input,
   execute: (figma, args) => {
     const node = figma.getNodeById(args.id)
-    if (!node) return nodeNotFound(args.id)
+    if (!node) return notFound(args.id)
     const effect = effectFromInput(args)
     node.effects = args.replace ? [effect] : [...node.effects, effect]
     return { id: args.id, effects: node.effects.length }

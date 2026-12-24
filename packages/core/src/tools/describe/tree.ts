@@ -1,94 +1,92 @@
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
+import { notFound } from '#core/tools/layers'
+
 import { detectIssues } from './issues'
-import type { DescribeIssue } from './issues'
 import { detectRole } from './roles'
-import { describeLayout, describeVisual, summarizeContainer, summarizeText } from './summaries'
+import type { DescribeIssue } from './subject'
+import { describeLayout, describeVisual, summarize } from './summaries'
 
-interface ChildDescription {
+interface ChildDescription extends Pick<SceneNode, 'id' | 'name'> {
+  /** What it seems to be for: a button, a card, a heading. */
   role: string
-  name: string
   summary: string
-  id: string
-  issues?: DescribeIssue[]
   children?: ChildDescription[]
+  issues?: DescribeIssue[]
 }
 
-function describeChild(
-  node: SceneNode,
-  graph: SceneGraph,
-  depth: number,
-  gridSize: number
-): ChildDescription {
-  const role = detectRole(node)
-  const summary =
-    node.type === 'TEXT' ? summarizeText(node, graph) : summarizeContainer(node, graph)
-  const result: ChildDescription = { role, name: node.name, summary, id: node.id }
+const DEEPEST = 5
 
-  const issues = detectIssues(node, gridSize, graph)
-  if (issues.length > 0) result.issues = issues
+/** How deep to go when nobody says: the fewer layers there are, the more of each is worth saying. */
+const DEPTH_BY_SIZE = [
+  { layers: 15, depth: 4 },
+  { layers: 40, depth: 3 },
+  { layers: 100, depth: 2 }
+]
 
-  if (depth > 0 && node.childIds.length > 0) {
-    const kids: ChildDescription[] = []
-    for (const childId of node.childIds) {
-      const child = graph.getNode(childId)
-      if (!child || !child.visible) continue
-      kids.push(describeChild(child, graph, depth - 1, gridSize))
+function autoDepth(graph: SceneGraph, id: string): number {
+  const size = graph.flattenTree(id).length
+  return DEPTH_BY_SIZE.find(({ layers }) => size <= layers)?.depth ?? 1
+}
+
+/** Descriptions of one part of the document; empty lists are left out of what the agent reads. */
+class Describer {
+  constructor(
+    private readonly graph: SceneGraph,
+    private readonly grid: number
+  ) {}
+
+  layer(layer: SceneNode, depth: number) {
+    const { id, name, type, width, height } = layer
+    const layout = describeLayout(layer)
+    return {
+      id,
+      name,
+      type,
+      role: detectRole(layer),
+      size: `${width}×${height}`,
+      visual: describeVisual(layer, this.graph),
+      ...(layout && { layout }),
+      ...this.children(layer, depth),
+      ...this.issues(layer)
     }
-    if (kids.length > 0) result.children = kids
   }
-  return result
+
+  private child(layer: SceneNode, depth: number): ChildDescription {
+    return {
+      role: detectRole(layer),
+      name: layer.name,
+      summary: summarize(layer, this.graph),
+      id: layer.id,
+      ...this.issues(layer),
+      ...(depth > 0 && this.children(layer, depth))
+    }
+  }
+
+  private children(layer: SceneNode, depth: number): Pick<ChildDescription, 'children'> {
+    const children = this.graph
+      .getChildren(layer.id)
+      .filter(({ visible }) => visible)
+      .map((child) => this.child(child, depth - 1))
+    return children.length > 0 ? { children } : {}
+  }
+
+  private issues(layer: SceneNode): Pick<ChildDescription, 'issues'> {
+    const issues = detectIssues(layer, this.grid, this.graph)
+    return issues.length > 0 ? { issues } : {}
+  }
 }
 
-export function describeOneNode(
-  figma: { graph: SceneGraph },
-  nodeId: string,
-  depth: number,
-  gridSize: number
-): Record<string, unknown> {
-  const raw = figma.graph.getNode(nodeId)
-  if (!raw) return { id: nodeId, error: `Node "${nodeId}" not found` }
-
-  const role = detectRole(raw)
-  const visual = describeVisual(raw, figma.graph)
-  const layout = describeLayout(raw)
-  const issues = detectIssues(raw, gridSize, figma.graph)
-
-  const children: ChildDescription[] = []
-  for (const childId of raw.childIds) {
-    const child = figma.graph.getNode(childId)
-    if (!child || !child.visible) continue
-    children.push(describeChild(child, figma.graph, depth - 1, gridSize))
-  }
-
-  const result: Record<string, unknown> = {
-    id: raw.id,
-    name: raw.name,
-    type: raw.type,
-    role,
-    size: `${raw.width}×${raw.height}`,
-    visual
-  }
-  if (layout) result.layout = layout
-  if (children.length > 0) result.children = children
-  if (issues.length > 0) result.issues = issues
-  return result
+export interface DescribeOptions {
+  /** Levels of children to describe; it depends on how many there are when left out. */
+  depth?: number
+  grid: number
 }
 
-function countDescendants(graph: SceneGraph, nodeId: string): number {
-  const node = graph.getNode(nodeId)
-  if (!node) return 0
-  let count = 0
-  for (const childId of node.childIds) {
-    count += 1 + countDescendants(graph, childId)
-  }
-  return count
-}
-
-export function autoDepth(graph: SceneGraph, nodeId: string): number {
-  const size = countDescendants(graph, nodeId)
-  if (size <= 15) return 4
-  if (size <= 40) return 3
-  if (size <= 100) return 2
-  return 1
+/** What a layer is, how it looks, what it holds, and what seems wrong with it. */
+export function describeLayer(graph: SceneGraph, id: string, { depth, grid }: DescribeOptions) {
+  const layer = graph.getNode(id)
+  if (!layer) return { id, ...notFound(id) }
+  const levels = Math.min(depth ?? autoDepth(graph, id), DEEPEST)
+  return new Describer(graph, grid).layer(layer, levels)
 }

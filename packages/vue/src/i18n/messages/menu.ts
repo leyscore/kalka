@@ -1,12 +1,12 @@
-import { i18n } from '#vue/i18n/create'
-
-export const menuMessageDefaults = {
+export const menu = {
   file: 'File',
   edit: 'Edit',
   view: 'View',
   object: 'Object',
   arrange: 'Arrange',
-  convert: 'Convert',
+  arrangeAndMask: 'Arrange and mask',
+  withAI: 'With AI',
+  forDev: 'For developers',
   text: 'Text',
 
   new: 'New',
@@ -23,7 +23,7 @@ export const menuMessageDefaults = {
   exportSelectionAsSVG: 'Export selection as SVG',
   exportSelectionAsPPTX: 'Export selection as PPTX',
   exportSelectionAsFig: 'Export selection as .fig',
-  autosave: 'Auto-save to local file',
+  autosave: 'Save to the local file automatically',
   closeTab: 'Close tab',
   reopenClosedTab: 'Reopen closed tab',
 
@@ -182,5 +182,3 @@ export const menuMessageDefaults = {
   offsetPathJoinRound: 'Round',
   offsetPathJoinBevel: 'Bevel'
 } as const
-
-export const menuMessages = i18n('menu', menuMessageDefaults)

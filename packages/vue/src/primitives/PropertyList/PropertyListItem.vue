@@ -1,91 +1,76 @@
 <script setup lang="ts" generic="K extends PropertyListKey">
 import { Primitive } from 'reka-ui'
-import { computed } from 'vue'
-import type { Component, VNode } from 'vue'
+import { computed, type VNode } from 'vue'
 
+import { presenceAttrs } from '#vue/internal/part-attrs'
 import { usePropertyListPart } from '#vue/primitives/PropertyList/context'
 
 import type {
   PropertyListItemActions,
-  PropertyListItemFor,
+  PropertyListItemEvents,
   PropertyListItemSlotProps,
   PropertyListKey,
-  PropertyListPatchFor
+  PropertyListPartProps
 } from './types'
 
 const {
   propKey,
   index,
-  dragging = false,
-  disabled: disabledProp = false,
+  dragging,
+  disabled,
   as = 'div',
-  asChild = false
-} = defineProps<{
-  propKey: K
-  index: number
-  dragging?: boolean
-  disabled?: boolean
-  as?: string | Component
-  asChild?: boolean
-}>()
-const emit = defineEmits<{
-  update: [index: number, item: PropertyListItemFor<K>]
-  patch: [index: number, changes: PropertyListPatchFor<K>]
-  remove: [index: number]
-  toggleVisibility: [index: number]
-}>()
-defineSlots<{
-  default(props: PropertyListItemSlotProps<K>): VNode[]
-}>()
+  asChild
+} = defineProps<PropertyListPartProps<K> & { index: number; dragging?: boolean }>()
+const emit = defineEmits<PropertyListItemEvents<K>>()
+defineSlots<{ default(row: PropertyListItemSlotProps<K>): VNode[] }>()
 defineOptions({ inheritAttrs: false })
 
-const context = usePropertyListPart(propKey)
+const list = usePropertyListPart(propKey)
+const locked = computed(() => disabled || list.disabled.value)
 
-const item = computed(() => context.items.value[index])
-const hidden = computed(() => item.value?.visible === false)
-const disabled = computed(() => disabledProp || context.disabled.value)
+// Each edit is reported by the row, then by the list.
 const actions: PropertyListItemActions<K> = {
-  update: (nextItem) => {
-    if (disabled.value) return
-    emit('update', index, nextItem)
-    context.actions.update(index, nextItem)
+  update(next) {
+    if (locked.value) return
+    emit('update', index, next)
+    list.actions.update(index, next)
   },
-  patch: (changes) => {
-    if (disabled.value) return
+  patch(changes) {
+    if (locked.value) return
     emit('patch', index, changes)
-    context.actions.patch(index, changes)
+    list.actions.patch(index, changes)
   },
-  remove: () => {
-    if (disabled.value) return
+  remove() {
+    if (locked.value) return
     emit('remove', index)
-    context.actions.remove(index)
+    list.actions.remove(index)
   },
-  toggleVisibility: () => {
-    if (disabled.value) return
+  toggleVisibility() {
+    if (locked.value) return
     emit('toggleVisibility', index)
-    context.actions.toggleVisibility(index)
+    list.actions.toggleVisibility(index)
   }
 }
-const slotProps = computed<PropertyListItemSlotProps<K>>(() => ({
-  item: item.value,
-  index,
-  hidden: hidden.value,
-  dragging,
-  disabled: disabled.value,
-  actions
-}))
+
+const row = computed<PropertyListItemSlotProps<K>>(() => {
+  const item = list.items.value[index]
+  return {
+    item,
+    index,
+    hidden: item?.visible === false,
+    dragging,
+    disabled: locked.value,
+    actions
+  }
+})
+const stateAttrs = computed(() => {
+  const { hidden, disabled: isDisabled } = row.value
+  return presenceAttrs({ hidden, dragging, disabled: isDisabled })
+})
 </script>
 
 <template>
-  <Primitive
-    v-bind="$attrs"
-    :as="as"
-    :as-child="asChild"
-    :data-hidden="hidden ? '' : undefined"
-    :data-dragging="dragging ? '' : undefined"
-    :data-disabled="disabled ? '' : undefined"
-    data-slot="item"
-  >
-    <slot v-bind="slotProps" />
+  <Primitive v-bind="{ ...$attrs, ...stateAttrs, as, asChild }" data-slot="item">
+    <slot v-bind="row" />
   </Primitive>
 </template>

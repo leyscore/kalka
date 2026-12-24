@@ -1,86 +1,109 @@
-import type { Component, ComputedRef, VNode } from 'vue'
+import type { PrimitiveProps } from 'reka-ui'
+import type { ComputedRef, VNode } from 'vue'
 
 import type { Effect, Fill, Stroke } from '@kalka/scene-graph'
 
-export interface PropertyListItemMap {
-  fills: Fill
-  strokes: Stroke
-  effects: Effect
-}
+type PropertyListItems = { fills: Fill; strokes: Stroke; effects: Effect }
 
-export type PropertyListKey = keyof PropertyListItemMap
-export type PropertyListItemFor<K extends PropertyListKey> = PropertyListItemMap[K]
-export type PropertyListPatchFor<K extends PropertyListKey> = Partial<PropertyListItemFor<K>>
+/** The layer properties that hold a list, and what each one lists. */
+export type PropertyListItemMap = PropertyListItems
+export type PropertyListKey = keyof PropertyListItems
+export type PropertyListItemFor<Key extends PropertyListKey> = PropertyListItems[Key]
+export type PropertyListPatchFor<Key extends PropertyListKey> = Partial<PropertyListItems[Key]>
+/** What a row is keyed by. */
 export type PropertyListIdentity = string | number
 
-export interface PropertyListActions<K extends PropertyListKey> {
-  add(item: PropertyListItemFor<K>): void
-  remove(index: number): void
-  update(index: number, item: PropertyListItemFor<K>): void
-  patch(index: number, changes: PropertyListPatchFor<K>): void
-  toggleVisibility(index: number): void
-  reorder(fromIndex: number, toIndex: number): void
+type KeyOf<Key extends PropertyListKey> = (
+  item: PropertyListItemMap[Key],
+  index: number
+) => PropertyListIdentity
+
+/** What a row reports, its index first. */
+export type PropertyListItemEvents<Key extends PropertyListKey> = {
+  /** Puts another item in the row's place. */
+  update: [index: number, item: PropertyListItemFor<Key>]
+  /** Changes some of the item's fields. */
+  patch: [index: number, changes: PropertyListPatchFor<Key>]
+  remove: [index: number]
+  toggleVisibility: [index: number]
 }
 
-export interface PropertyListContext<K extends PropertyListKey = PropertyListKey> {
-  propKey: K
-  items: ComputedRef<PropertyListItemFor<K>[]>
-  isMixed: ComputedRef<boolean>
-  disabled: ComputedRef<boolean>
-  keyOf(item: PropertyListItemFor<K>, index: number): PropertyListIdentity
-  actions: PropertyListActions<K>
+/** What the list reports: the edits of its rows, plus one added and one moved. */
+export type PropertyListEvents<Key extends PropertyListKey> = PropertyListItemEvents<Key> & {
+  add: [item: PropertyListItemFor<Key>]
+  reorder: [fromIndex: number, toIndex: number]
 }
 
-export interface PropertyListRootProps<K extends PropertyListKey> {
-  /** Discriminator that provides exact Fill, Stroke, or Effect types to slots and actions. */
-  propKey: K
-  /** Controlled list items. */
-  items: PropertyListItemFor<K>[]
-  /** Marks values across the current selection as inconsistent. @default false */
+type EditOf<Event extends unknown[]> = (...args: Event) => void
+type EditOfRow<Event extends unknown[]> = Event extends [number, ...infer Rest]
+  ? (...args: Rest) => void
+  : never
+
+/** Edits of one item of the list. */
+export type PropertyListItemActions<Key extends PropertyListKey> = {
+  [Name in keyof PropertyListItemEvents<Key>]: EditOfRow<PropertyListItemEvents<Key>[Name]>
+}
+
+/** Edits of the whole list: those of an item, by its index, plus adding and moving one. */
+export type PropertyListActions<Key extends PropertyListKey> = {
+  [Name in keyof PropertyListEvents<Key>]: EditOf<PropertyListEvents<Key>[Name]>
+}
+
+type ListState = Record<'isMixed' | 'disabled', ComputedRef<boolean>>
+
+export interface PropertyListContext<
+  Key extends PropertyListKey = PropertyListKey
+> extends ListState {
+  propKey: Key
+  items: ComputedRef<PropertyListItemFor<Key>[]>
+  keyOf: KeyOf<Key>
+  actions: PropertyListActions<Key>
+}
+
+export interface PropertyListRootProps<Key extends PropertyListKey> {
+  /** The property listed, which gives slots and actions the exact type of its items. */
+  propKey: Key
+  /** The items, kept by the owner. */
+  items: PropertyListItemMap[Key][]
+  /** The selected layers do not all hold the same list. @default false */
   mixed?: boolean
-  /** Prevents item actions. @default false */
+  /** Ignores every edit. @default false */
   disabled?: boolean
-  /** Stable identity for keyed rows. Defaults to the item index. */
-  getKey?: (item: PropertyListItemFor<K>, index: number) => PropertyListIdentity
-  /** Optional accessible label exposed to consumers. */
+  /** Gives rows a key that survives reordering; the index is used without it. */
+  getKey?: KeyOf<Key>
+  /** Accessible name, for the owner to put on the element it renders. */
   label?: string
 }
 
-export interface PropertyListRootSlotProps<K extends PropertyListKey> {
-  items: PropertyListItemFor<K>[]
+export interface PropertyListRootSlotProps<Key extends PropertyListKey> {
+  items: PropertyListItemMap[Key][]
   isMixed: boolean
   disabled: boolean
-  keyOf(item: PropertyListItemFor<K>, index: number): PropertyListIdentity
-  actions: PropertyListActions<K>
+  keyOf: KeyOf<Key>
+  actions: PropertyListActions<Key>
 }
 
-export interface PropertyListRootSlots<K extends PropertyListKey> {
-  default?(props: PropertyListRootSlotProps<K>): VNode[]
+export interface PropertyListRootSlots<Key extends PropertyListKey> {
+  default?(list: PropertyListRootSlotProps<Key>): VNode[]
 }
 
-export interface PropertyListItemActions<K extends PropertyListKey> {
-  update(item: PropertyListItemFor<K>): void
-  patch(changes: PropertyListPatchFor<K>): void
-  remove(): void
-  toggleVisibility(): void
-}
-
-export interface PropertyListPartProps<K extends PropertyListKey> {
-  /** Must match the nearest PropertyListRoot and preserves generic inference. */
-  propKey: K
-  /** Element or component rendered by this part. @default 'button' */
-  as?: string | Component
-  /** Merge behavior into the single child element. @default false */
+export interface PropertyListPartProps<Key extends PropertyListKey> {
+  /** The same property as the list around it, which types the part's item. */
+  propKey: Key
+  /** The element or component to render. @default 'button' */
+  as?: PrimitiveProps['as']
+  /** Render the part's only child, with the part's behavior added to it. @default false */
   asChild?: boolean
-  /** Prevent activation. @default false */
+  /** Turns off this part only. @default false */
   disabled?: boolean
 }
 
-export interface PropertyListItemSlotProps<K extends PropertyListKey> {
-  item: PropertyListItemFor<K> | undefined
+/** A row: its item, or none once it is removed, and how it stands. */
+export type PropertyListItemSlotProps<Key extends PropertyListKey> = Record<
+  'hidden' | 'dragging' | 'disabled',
+  boolean
+> & {
   index: number
-  hidden: boolean
-  dragging: boolean
-  disabled: boolean
-  actions: PropertyListItemActions<K>
+  item: PropertyListItemMap[Key] | undefined
+  actions: PropertyListItemActions<Key>
 }

@@ -1,246 +1,95 @@
 import { randomBytes } from 'node:crypto'
-import { access, constants, lstat, readFile, rename, unlink, writeFile } from 'node:fs/promises'
-import { Socket } from 'node:net'
+import { readFile, rename, rm, writeFile } from 'node:fs/promises'
 
 import * as v from 'valibot'
 
-import { MCP_TOOL_SCOPES, type MCPToolScope } from '#mcp/tool/scope'
-import { getDiscoveryPath, getSocketPath, platformHasUnixSockets } from '#mcp/transport/paths'
+import { errorCode, errorMessage } from '#mcp/json'
+import { MCP_TOOL_SCOPES } from '#mcp/tool/scope'
+import { getDiscoveryPath } from '#mcp/transport/paths'
 
-/**
- * Metadata written to the discovery file so clients can auto-locate
- * the running MCP server without knowing the socket path or TCP port.
- *
- * WARNING: The discovery file contains a plaintext auth token. Do not sync
- * this file to cloud storage or include it in backups without encryption.
- * Any process running as the same user can read this file.
- */
-export interface DiscoveryInfo {
-  pid: number
-  /** Unix domain socket path, or null on platforms that don't support them (Windows). */
-  socketPath: string | null
-  httpPort: number
-  authRequired: boolean
-  authToken: string | null
-  version: string
-  startedAt: string
-  disabledTools?: string[]
-  /** What MCP clients can reach; stdio clients started outside the app follow it. */
-  scope?: MCPToolScope
+const whole = (min: number, max = Number.MAX_SAFE_INTEGER) =>
+  v.pipe(v.number(), v.integer(), v.minValue(min), v.maxValue(max))
+
+/** Where the server listens. */
+const address = {
+  /** `null` on Windows, where the server listens on TCP alone. */
+  socketPath: v.nullable(v.pipe(v.string(), v.nonEmpty())),
+  /** 0 when the server does not listen on TCP. */
+  httpPort: whole(0, 65_535)
 }
 
-const DiscoveryInfoJSON = v.pipe(
-  v.string(),
-  v.parseJson(),
-  v.object({
-    pid: v.pipe(v.number(), v.integer(), v.minValue(1)),
-    version: v.string(),
-    httpPort: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(65535)),
-    authRequired: v.boolean(),
-    startedAt: v.string(),
-    socketPath: v.nullable(v.pipe(v.string(), v.nonEmpty())),
-    authToken: v.nullable(v.string()),
-    disabledTools: v.optional(v.array(v.string()), () => []),
-    scope: v.optional(v.picklist(MCP_TOOL_SCOPES), 'document')
-  })
-) satisfies v.GenericSchema<string, DiscoveryInfo>
+/** What clients must show, and what they may then do. */
+const access = {
+  authToken: v.nullable(v.string()),
+  authRequired: v.boolean(),
+  /** For the stdio clients, which the app does not start and so cannot tell in person. */
+  scope: v.optional(v.picklist(MCP_TOOL_SCOPES), 'document'),
+  disabledTools: v.optional(v.array(v.string()), () => [])
+}
 
-/** Parse discovery file contents, or null when the file is not valid discovery JSON. */
+const serverRecord = v.object({
+  ...address,
+  ...access,
+  version: v.string(),
+  pid: whole(1),
+  /** Tells apart two servers that a process ID, a port, and a token do not. */
+  startedAt: v.string()
+})
+
+/**
+ * What a running server tells clients about itself, in a file only the user can read. It holds the
+ * auth token in plain text, so the file must not be synced or backed up unencrypted.
+ */
+export type DiscoveryInfo = v.InferInput<typeof serverRecord>
+
+const DiscoveryFile = v.pipe(v.string(), v.parseJson(), serverRecord)
+
+/** What a discovery file says, or `null` when it is not one. */
 export function parseDiscoveryInfo(raw: string): DiscoveryInfo | null {
-  const result = v.safeParse(DiscoveryInfoJSON, raw)
-  return result.success ? result.output : null
+  const { success, output } = v.safeParse(DiscoveryFile, raw)
+  return success ? output : null
 }
 
-/**
- * Writes the discovery JSON file at the platform-appropriate location.
- * Overwrites any existing file (from a previous server instance).
- *
- * The write is atomic: a sibling temp file is written first with `0o600`
- * permissions, then renamed over the final path. This avoids leaving
- * a half-written file visible to readers if the process is killed
- * mid-write, and prevents concurrent writers from corrupting the file
- * by interleaving their writes.
- *
- * WARNING: The auth token is written in plaintext. Do not sync the discovery
- * file to cloud storage or include it in backups without encryption.
- */
-export async function writeDiscoveryFile(info: DiscoveryInfo): Promise<void> {
-  const path = await getDiscoveryPath()
-  const json = JSON.stringify(info, null, 2)
-  // Add a random component to guarantee uniqueness
-  const random = randomBytes(6).toString('hex')
-  const tmpPath = `${path}.${process.pid}.${random}.tmp`
-  await writeFile(tmpPath, json, { mode: 0o600, encoding: 'utf-8' })
+/** Whether a process runs under `pid`. One the user may not signal runs all the same. */
+export function isProcessAlive(pid: number): boolean {
   try {
-    await rename(tmpPath, path)
-  } catch (err) {
-    // Best-effort cleanup of the temp file on rename failure
-    await unlink(tmpPath).catch(() => undefined)
-    throw err
+    return process.kill(pid, 0)
+  } catch (error) {
+    return errorCode(error) !== 'ESRCH'
   }
 }
 
-/**
- * Reads the discovery file. Returns null if:
- * - The file does not exist
- * - The file cannot be parsed
- * - The recorded PID is no longer running (stale file)
- *
- * On success, returns the parsed DiscoveryInfo.
- */
+/** The discovery file as it is on disk, even when the server that wrote it is gone. */
+export async function readDiscoveryRecord(): Promise<DiscoveryInfo | null> {
+  return parseDiscoveryInfo(await readFile(await getDiscoveryPath(), 'utf8'))
+}
+
+/** The running server, or `null` when none has left a file or the one that did has ended. */
 export async function readDiscoveryFile(): Promise<DiscoveryInfo | null> {
-  const path = await getDiscoveryPath()
-  let raw: string
   try {
-    raw = await readFile(path, 'utf-8')
-  } catch (e) {
-    if (!isEnoent(e))
-      process.stderr.write(
-        `  Discovery: read warning (${e instanceof Error ? e.message : String(e)})\n`
-      )
+    const info = await readDiscoveryRecord()
+    return info && isProcessAlive(info.pid) ? info : null
+  } catch (error) {
+    if (errorCode(error) !== 'ENOENT') {
+      process.stderr.write(`  Discovery: read warning (${errorMessage(error)})\n`)
+    }
     return null
   }
-
-  const info = parseDiscoveryInfo(raw)
-  if (!info) return null
-  if (!isProcessAlive(info.pid)) return null
-
-  return info
 }
 
-/**
- * Removes the discovery file. Does not throw if the file does not exist.
- */
-export async function removeDiscoveryFile(): Promise<void> {
+/** Replaces the file in one step, so a reader never sees half of it, nor two writers' mix. */
+export async function writeDiscoveryFile(info: DiscoveryInfo): Promise<void> {
   const path = await getDiscoveryPath()
+  const draft = `${path}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`
   try {
-    await unlink(path)
-  } catch (e) {
-    if (!isEnoent(e)) throw e
+    await writeFile(draft, JSON.stringify(info, null, 2), { mode: 0o600 })
+    await rename(draft, path)
+  } catch (error) {
+    await rm(draft, { force: true }).catch(() => undefined)
+    throw error
   }
 }
 
-// TCP health check is more reliable than Unix socket connections in some
-// runtimes (Bun on Linux). We read the discovery file directly instead of
-// using readDiscoveryFile() to bypass the isProcessAlive PID check — the
-// TCP fetch is a stronger liveness probe than process.kill(pid, 0).
-async function isSocketLiveViaTcp(socketPath: string): Promise<boolean> {
-  let discoveryPath: string
-  try {
-    discoveryPath = await getDiscoveryPath()
-  } catch {
-    return false
-  }
-  const raw = await readFile(discoveryPath, 'utf-8').catch(() => null)
-  if (!raw) return false
-  const info = parseDiscoveryInfo(raw)
-  if (!info || info.socketPath !== socketPath) return false
-
-  // If TCP is disabled (httpPort <= 0), fall back to PID-based liveness check
-  if (info.httpPort <= 0) {
-    return isProcessAlive(info.pid)
-  }
-
-  return fetch(`http://127.0.0.1:${info.httpPort}/health`, {
-    signal: AbortSignal.timeout(2000)
-  })
-    .then(() => true)
-    .catch((e) => {
-      // A timeout means the process is likely alive but slow — don't delete its socket
-      if (e instanceof Error && e.name === 'TimeoutError') return true
-      return false
-    })
-}
-
-/**
- * Direct Unix-socket connection probe. A server binds the socket before
- * writeDiscovery(), so isSocketLiveViaTcp() can return false during that
- * window. This probe connects directly to the socket path — a successful
- * connection or timeout means the socket is live; only ECONNREFUSED means
- * no process is listening.
- */
-function probeSocketLive(socketPath: string): Promise<boolean> {
-  return new Promise((resolve) => {
-    let settled = false
-    const socket = new Socket()
-    const finish = (result: boolean) => {
-      if (settled) return
-      settled = true
-      clearTimeout(timer)
-      socket.destroy()
-      // oxlint-disable-next-line no-multiple-resolved -- settled flag guarantees single resolution
-      resolve(result)
-    }
-    const timer = setTimeout(() => finish(true), 1000)
-    socket.once('connect', () => finish(true))
-    socket.once('error', (err) => {
-      const code = (err as NodeJS.ErrnoException).code
-      finish(code !== 'ECONNREFUSED')
-    })
-    socket.connect(socketPath)
-  })
-}
-
-/**
- * Removes a stale Unix domain socket file if it exists and is not live.
- * A socket is considered stale if no process is listening on it.
- */
-export async function removeStaleSocket(socketPathOverride?: string): Promise<void> {
-  if (!platformHasUnixSockets()) return
-
-  const socketPath = socketPathOverride ?? (await getSocketPath())
-  let exists: boolean
-  try {
-    await access(socketPath, constants.F_OK)
-    exists = true
-  } catch {
-    exists = false
-  }
-
-  if (!exists) return
-
-  // Verify the path is actually a socket before unlinking it.
-  // A misconfigured KALKA_MCP_SOCKET could point at a regular file;
-  // we must never delete non-socket paths.
-  const stat = await lstat(socketPath).catch((e) => {
-    if (isEnoent(e)) return null
-    throw e
-  })
-  if (!stat) return
-  if (!stat.isSocket()) {
-    throw new Error(`Refusing to remove non-socket path: ${socketPath}`)
-  }
-
-  if (await probeSocketLive(socketPath)) return
-  if (await isSocketLiveViaTcp(socketPath)) return
-
-  // No live server claims this socket — remove the stale file.
-  try {
-    await unlink(socketPath)
-  } catch (e) {
-    if (e instanceof Error && 'code' in e && (e as NodeJS.ErrnoException).code !== 'ENOENT') {
-      process.stderr.write(`Failed to remove stale socket: ${e.message}\n`)
-    }
-  }
-}
-
-/**
- * Checks if a process with the given PID is still running.
- * Uses process.kill(pid, 0) which doesn't send a signal, just checks existence.
- * Works on both Unix and Windows.
- */
-function isProcessAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch (e) {
-    if (e instanceof Error && 'code' in e && (e as NodeJS.ErrnoException).code === 'ESRCH') {
-      return false
-    }
-    return true
-  }
-}
-
-function isEnoent(e: unknown): boolean {
-  return e instanceof Error && 'code' in e && (e as NodeJS.ErrnoException).code === 'ENOENT'
+export async function removeDiscoveryFile(): Promise<void> {
+  await rm(await getDiscoveryPath(), { force: true })
 }

@@ -1,127 +1,99 @@
 <script setup lang="ts" generic="T extends string | number">
 import {
-  SelectContent,
   SelectItem,
   SelectItemIndicator,
   SelectItemText,
-  SelectPortal,
   SelectRoot,
-  SelectScrollDownButton,
-  SelectScrollUpButton,
   SelectTrigger,
-  SelectValue,
-  SelectViewport
+  SelectValue
 } from 'reka-ui'
 import { tv } from 'tailwind-variants'
 import { computed, shallowRef } from 'vue'
 
 import { useRetainedPopup } from '@kalka/vue'
 
-import type { ComponentUI } from '@/components/ui/types'
-import theme from '@/theme/select/app'
-import type { AppSelectTheme } from '@/theme/select/app'
+import { useSlotClasses, type ThemeUI } from '@/components/ui/styles'
+import theme, { type AppSelectTheme } from '@/theme/select/app'
 
-interface AppSelectProps<TValue extends string | number> {
-  modelValue: TValue
-  label?: string
-  options: { value: TValue; label: string; disabled?: boolean }[]
-  placeholder?: string
-  /** Shown in the trigger instead of the chosen option, such as a summary of what it sets. */
-  displayLabel?: string
-  ui?: ComponentUI<AppSelectTheme>
-  /**
-   * Shows an option on the canvas while it is hovered or focused in the open list, and `null`
-   * when the list closes or a choice is made, so the hovered value never outlives the menu.
-   */
-  preview?: (value: T | null) => void
-}
+import SelectList from './SelectList.vue'
 
 defineOptions({ inheritAttrs: false })
-
-const { modelValue, options, label, placeholder, displayLabel, ui, preview } =
-  defineProps<AppSelectProps<T>>()
-// Emitted on every choice, even when a preview already shows the chosen value in `modelValue`.
+const { displayLabel, label, modelValue, options, placeholder, preview, ui } = defineProps<{
+  modelValue: T
+  options: { value: T; label: string; disabled?: boolean }[]
+  /** The trigger's accessible name. */
+  label?: string
+  placeholder?: string
+  /** Shown in the trigger in place of the chosen option, such as a summary of what it sets. */
+  displayLabel?: string
+  ui?: ThemeUI<AppSelectTheme>
+  /**
+   * Tries an option out on the canvas while it is hovered or focused in the open list, and is
+   * called with `null` when the list closes or a choice is made, so a preview never outlives it.
+   */
+  preview?: (value: T | null) => void
+}>()
+/** Sent for every choice, even one a preview already put in `modelValue`. */
 const emit = defineEmits<{ 'update:modelValue': [value: T] }>()
-const styles = tv(theme)()
-const { open: popupOpen, portalActive } = useRetainedPopup()
-/**
- * The value the list was opened on. A preview feeds the hovered value back into `modelValue`, so
- * while the list is open it keeps this one: the check stays on the document's value, and choosing
- * the hovered option is still a change.
- */
-const openedOn = shallowRef<T>()
-const shownValue = computed(() =>
-  popupOpen.value && preview && openedOn.value !== undefined ? openedOn.value : modelValue
-)
 
-/** A choice ends the preview first, so the commit starts from the document's own value. */
+const classes = useSlotClasses(tv(theme), () => ui)
+const { open, portalActive } = useRetainedPopup()
+
+/**
+ * The document's value when the list opened. A preview writes the hovered option into
+ * `modelValue`; the check mark stays on this one meanwhile, and picking the hovered option
+ * still counts as a change.
+ */
+const valueAtOpen = shallowRef<T>()
+const shown = computed(() =>
+  open.value && preview && valueAtOpen.value !== undefined ? valueAtOpen.value : modelValue
+)
+const shownLabel = computed(() => options.find((option) => option.value === shown.value)?.label)
+
+function toggle(opening: boolean) {
+  if (opening) valueAtOpen.value = modelValue
+  else preview?.(null)
+  open.value = opening
+}
+
+/** The preview ends before the choice, so the change starts from the document's own value. */
 function choose(value: T) {
   preview?.(null)
   emit('update:modelValue', value)
 }
 
-function setOpen(open: boolean) {
-  if (open) openedOn.value = modelValue
-  else preview?.(null)
-  popupOpen.value = open
+function tryOut(option: { value: T; disabled?: boolean }) {
+  if (!option.disabled) preview?.(option.value)
 }
-
-const selectedLabel = computed(
-  () => options.find((option) => option.value === shownValue.value)?.label
-)
 </script>
 
 <template>
-  <SelectRoot
-    :model-value="shownValue"
-    :open="popupOpen"
-    @update:model-value="choose"
-    @update:open="setOpen"
-  >
+  <SelectRoot :model-value="shown" :open="open" @update:model-value="choose" @update:open="toggle">
     <SelectTrigger v-if="$slots.trigger" as-child v-bind="$attrs" :aria-label="label">
       <slot name="trigger" />
     </SelectTrigger>
-    <SelectTrigger
-      v-else
-      v-bind="$attrs"
-      :class="styles.trigger({ class: ui?.trigger })"
-      :aria-label="label"
-    >
-      <SelectValue :placeholder="placeholder" :class="styles.value({ class: ui?.value })">
-        {{ displayLabel ?? selectedLabel ?? placeholder }}
+    <SelectTrigger v-else v-bind="$attrs" :aria-label="label" :class="classes.trigger">
+      <SelectValue :placeholder="placeholder" :class="classes.value">
+        {{ displayLabel ?? shownLabel ?? placeholder }}
       </SelectValue>
       <icon-hugeicons-chevron-down class="ml-1 size-3 shrink-0 text-muted" />
     </SelectTrigger>
-    <SelectPortal v-if="portalActive">
-      <SelectContent
-        position="popper"
-        :side-offset="2"
-        :class="styles.content({ class: ui?.content })"
+    <SelectList :active="portalActive" :classes="classes" arrows>
+      <SelectItem
+        v-for="option in options"
+        :key="String(option.value)"
+        :value="option.value"
+        :disabled="option.disabled"
+        :class="classes.item"
+        @pointerenter="tryOut(option)"
+        @focus="tryOut(option)"
       >
-        <SelectScrollUpButton class="flex items-center justify-center py-0.5 text-muted">
-          <icon-hugeicons-chevron-up class="size-3.5" />
-        </SelectScrollUpButton>
-        <SelectViewport :class="styles.viewport({ class: ui?.viewport })">
-          <SelectItem
-            v-for="opt in options"
-            :key="String(opt.value)"
-            :value="opt.value"
-            :disabled="opt.disabled"
-            :class="styles.item({ class: ui?.item })"
-            @pointerenter="!opt.disabled && preview?.(opt.value)"
-            @focus="!opt.disabled && preview?.(opt.value)"
-          >
-            <SelectItemIndicator :class="styles.indicator({ class: ui?.indicator })">
-              <icon-hugeicons-check class="size-3 text-primary" />
-            </SelectItemIndicator>
-            <SelectItemText>{{ opt.label }}</SelectItemText>
-            <slot name="option-end" :option="opt" />
-          </SelectItem>
-        </SelectViewport>
-        <SelectScrollDownButton class="flex items-center justify-center py-0.5 text-muted">
-          <icon-hugeicons-chevron-down class="size-3.5" />
-        </SelectScrollDownButton>
-      </SelectContent>
-    </SelectPortal>
+        <SelectItemIndicator :class="classes.indicator">
+          <icon-hugeicons-check class="size-3 text-primary" />
+        </SelectItemIndicator>
+        <SelectItemText>{{ option.label }}</SelectItemText>
+        <slot name="option-end" :option="option" />
+      </SelectItem>
+    </SelectList>
   </SelectRoot>
 </template>

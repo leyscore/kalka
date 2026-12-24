@@ -1,77 +1,81 @@
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
-import { computed, onMounted, onScopeDispose, ref, watch } from 'vue'
+import { tryOnScopeDispose } from '@vueuse/core'
+import { computed, onMounted, ref, watch } from 'vue'
 
 import { IS_TAURI } from '@kalka/core/constants'
 
-import { nativeCredentialAccessRevision, invalidateNativeCredentialAccess } from '../access-state'
+import { useLatest } from '@/app/settings/latest'
+
+import { invalidateNativeCredentialAccess, nativeCredentialAccessRevision } from '../access-state'
 import { browserCredentialsRemembered } from '../app'
 import { setRememberCredentials } from '../media'
 import { createCredentialAccessCheck } from './access-check'
 
+/** Whether a browser remembers keys, and on the desktop whether the keychain lets Kalka in. */
 export function useCredentialSettings() {
   const busy = ref(false)
-  const { paused, checkFailed, check, invalidate } = createCredentialAccessCheck(() =>
+  const failed = ref(false)
+  const noteFailure = () => {
+    failed.value = true
+  }
+  const { paused, checkFailed, check } = createCredentialAccessCheck(() =>
     invoke<boolean>('credential_access_paused')
   )
-  const failed = ref(false)
-  let disposed = false
-  let unlisten: (() => void) | undefined
-  onScopeDispose(() => {
-    disposed = true
-    invalidate()
-    unlisten?.()
-  })
-  onMounted(async () => {
-    if (!IS_TAURI) return
-    try {
-      const stop = await listen('credential-access-changed', invalidateNativeCredentialAccess)
-      if (disposed) stop()
-      else {
-        unlisten = stop
-        invalidateNativeCredentialAccess()
-      }
-    } catch {
-      if (!disposed) failed.value = true
-    }
-  })
+
   const remembered = computed({
     get: () => browserCredentialsRemembered.value,
-    set: (value) => {
-      void setRememberCredentials(value).catch(() => {
-        failed.value = true
-      })
-    }
+    set: (remember) => void setRememberCredentials(remember).catch(noteFailure)
   })
-  watch(
-    nativeCredentialAccessRevision,
-    async () => {
-      if (IS_TAURI) await check()
-    },
-    { immediate: true }
-  )
-  async function retryCheck() {
+
+  async function whileBusy(work: () => Promise<void>): Promise<void> {
     if (busy.value) return
     busy.value = true
     try {
-      await check()
+      await work()
     } finally {
       busy.value = false
     }
   }
-  async function retry() {
-    if (busy.value) return
-    busy.value = true
-    failed.value = false
-    try {
-      await invoke('credential_retry_access')
+
+  const retryCheck = () => whileBusy(check)
+
+  /** Lets Kalka ask the keychain again after the person refused it. */
+  const retry = () =>
+    whileBusy(async () => {
+      failed.value = false
+      const refused = await invoke('credential_retry_access').then(
+        () => false,
+        () => true
+      )
+      if (refused) return noteFailure()
       paused.value = false
       invalidateNativeCredentialAccess()
-    } catch {
-      failed.value = true
-    } finally {
-      busy.value = false
-    }
+    })
+
+  if (IS_TAURI) {
+    watch(nativeCredentialAccessRevision, check, { immediate: true })
+    followAccess(noteFailure)
   }
+
   return { busy, paused, failed, checkFailed, remembered, retry, retryCheck }
+}
+
+/** Hears from the desktop app when the keychain opens or closes, for as long as the page shows. */
+function followAccess(onFailure: () => void): void {
+  const page = useLatest()
+  let stop: (() => void) | undefined
+  tryOnScopeDispose(() => stop?.())
+
+  onMounted(async () => {
+    try {
+      const unlisten = await listen('credential-access-changed', invalidateNativeCredentialAccess)
+      if (page.isGone()) return unlisten()
+      stop = unlisten
+      // It may have changed before anyone listened.
+      invalidateNativeCredentialAccess()
+    } catch {
+      if (!page.isGone()) onFailure()
+    }
+  })
 }

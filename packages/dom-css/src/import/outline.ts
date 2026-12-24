@@ -33,7 +33,7 @@ function isPlaceholder(node: DesignNode): boolean {
   return (
     node.type === 'element' &&
     node.children.length === 0 &&
-    !!authoredLayerName(node) &&
+    (!!authoredLayerName(node) || !!node.attrs.id) &&
     !paintsBox(mergedStyle(node))
   )
 }

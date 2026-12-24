@@ -1,6 +1,4 @@
-import dedent from 'dedent'
-
-import authoring from './reference/authoring.md?raw'
+import authoringGuide from './reference/authoring.md?raw'
 import { AUTHORING_EXAMPLES } from './reference/examples'
 import {
   DESIGN_JSX_ELEMENTS,
@@ -8,23 +6,31 @@ import {
   DESIGN_JSX_SUPPORTED_PROPERTY_NAMES
 } from './schema'
 
-export { AUTHORING_EXAMPLES, type AuthoringExample } from './reference/examples'
+export { AUTHORING_EXAMPLES } from './reference/examples'
 
-/** Canonical scene-authoring guidance shared by runtime prompts and generated skill references. */
+function inventory(title: string, names: readonly string[]): string {
+  return `**${title}:** ${names.map((name) => `\`${name}\``).join(', ')}.`
+}
+
+const ELEMENTS = DESIGN_JSX_ELEMENTS.map(({ name }) => name)
+
+/** Controls and their parts are written with a dot, as `Switch.Thumb`. */
+const isControlPart = (name: string) => name.includes('.')
+
+/** How to write design JSX: what the assistant is told, and what the installable skill says. */
 export const JSX_REFERENCE = [
-  authoring.trim(),
-  ...AUTHORING_EXAMPLES.map(
-    ({ title, jsx }) => dedent`
-## ${title}
-
-\`\`\`jsx
-${jsx}
-\`\`\`
-`
+  authoringGuide.trim(),
+  ...AUTHORING_EXAMPLES.flatMap(({ title, jsx }) => [`## ${title}`, `\`\`\`jsx\n${jsx}\n\`\`\``]),
+  '## Everything there is',
+  'These lists come from the renderer. Another prop is ignored, with a warning.',
+  inventory(
+    'Elements',
+    ELEMENTS.filter((name) => !isControlPart(name))
   ),
-  '## Supported syntax inventory',
-  'Generated from the renderer metadata. This inventory lists accepted names, not arbitrary browser CSS support.',
-  `**Elements:** ${DESIGN_JSX_ELEMENTS.map(({ name }) => `\`${name}\``).join(', ')}.`,
-  `**Helpers:** ${DESIGN_JSX_HELPERS.map(({ name }) => `\`${name}\``).join(', ')}.`,
-  `**Properties:** ${DESIGN_JSX_SUPPORTED_PROPERTY_NAMES.map((name) => `\`${name}\``).join(', ')}.`
+  inventory('Controls', ELEMENTS.filter(isControlPart)),
+  inventory(
+    'Helpers',
+    DESIGN_JSX_HELPERS.map((helper) => helper.name)
+  ),
+  inventory('Properties', DESIGN_JSX_SUPPORTED_PROPERTY_NAMES)
 ].join('\n\n')

@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import { variantProperty } from '#core-tests/helpers/sketch'
+
 import { createEditor } from '@kalka/core/editor'
 
 import {
@@ -30,13 +32,7 @@ function setup() {
   variant('Large', 200)
   editor.graph.updateNode(set.id, {
     componentPropertyDefinitions: [
-      {
-        id: 'size',
-        name: 'Size',
-        type: 'VARIANT',
-        defaultValue: 'Small',
-        variantOptions: ['Small', 'Large']
-      },
+      variantProperty('Size', ['Small', 'Large'], 'size'),
       { id: 'label', name: 'Label', type: 'TEXT', defaultValue: 'OK' }
     ]
   })
@@ -53,7 +49,7 @@ describe('component playground', () => {
 
   test('shows the tried values on a private copy and leaves the file alone', () => {
     const { editor, set } = setup()
-    const before = editor.graph.nodes.size
+    const before = editor.graph.nodeCount
     const playground = createComponentPlayground(editor.graph, set.id, {
       size: 'Large',
       label: 'Buy'
@@ -63,7 +59,7 @@ describe('component playground', () => {
     expect(instance?.width).toBe(200)
     const label = playground.graph.getChildren(playground.nodeId)[0]
     expect(label?.text).toBe('Buy')
-    expect(editor.graph.nodes.size).toBe(before)
+    expect(editor.graph.nodeCount).toBe(before)
     expect(editor.undo.canUndo).toBe(false)
   })
 })

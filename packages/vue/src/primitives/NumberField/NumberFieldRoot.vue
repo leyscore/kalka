@@ -1,18 +1,21 @@
 <script setup lang="ts">
-import { useEventListener, watchImmediate } from '@vueuse/core'
-import { computed, nextTick, onBeforeUnmount, onDeactivated, ref, watch } from 'vue'
+import { watchImmediate } from '@vueuse/core'
+import { computed, nextTick, onBeforeUnmount, onDeactivated, shallowRef, watch } from 'vue'
 
+import type { BoundEditPolicy } from '#vue/controls/binding-provider/types'
 import {
-  clampNumberValue,
   evaluateNumberExpression,
   normalizeDecimalComma,
   normalizeNumberValue,
   stepNumberValue
 } from '#vue/controls/number-expression'
 import type { NumberExpressionError } from '#vue/controls/number-expression'
+import { presenceAttrs } from '#vue/internal/part-attrs'
 import { useRetainedActivity } from '#vue/lifecycle/retention/context'
 import { useOptionalBindableValue } from '#vue/primitives/BindableValue/context'
+import { createNumberChange } from '#vue/primitives/NumberField/change'
 import { provideNumberField } from '#vue/primitives/NumberField/context'
+import { createScrub } from '#vue/primitives/NumberField/scrub'
 import type {
   NumberFieldActions,
   NumberFieldEditPolicy,
@@ -22,345 +25,248 @@ import type {
   NumberFieldRootProps,
   NumberFieldRootSlots,
   NumberFieldSlotProps,
-  NumberFieldState,
-  NumberFieldStateAttrs
+  NumberFieldState
 } from '#vue/primitives/NumberField/types'
 import { inputValue } from '#vue/shared/dom-events'
 
 const {
   modelValue,
-  min = -Infinity,
-  max = Infinity,
+  ariaLabel,
+  placeholder = 'Mixed',
   step = 1,
   sensitivity = 1,
+  min = Number.NEGATIVE_INFINITY,
+  max = Number.POSITIVE_INFINITY,
+  editPolicy = 'editable',
   inheritBinding = true,
-  placeholder = 'Mixed',
-  ariaLabel,
-  disabled: disabledProp = false,
-  bound: boundProp = false,
-  editPolicy = 'editable'
+  bound,
+  disabled
 } = defineProps<NumberFieldRootProps>()
-const emit = defineEmits<NumberFieldRootEmits>()
 defineSlots<NumberFieldRootSlots>()
+const emit = defineEmits<NumberFieldRootEmits>()
 
-const retainedActivity = useRetainedActivity()
-const enclosingBinding = useOptionalBindableValue<number>()
-const binding = inheritBinding ? enclosingBinding : undefined
-const editing = ref(false)
-const scrubbing = ref(false)
-const draftValue = ref('')
-const inputRef = ref<HTMLInputElement | null>(null)
-const invalidReason = ref<NumberExpressionError | null>(null)
-const workingValue = ref(0)
-
-const isMixed = computed(() => binding?.state.value === 'mixed' || typeof modelValue === 'symbol')
-const numericValue = computed(() => {
-  const resolved = binding?.resolvedValue.value
-  if (binding?.state.value === 'bound' && typeof resolved === 'number') return resolved
-  return typeof modelValue === 'number' ? modelValue : 0
-})
-const displayValue = computed(() => {
-  if (binding?.state.value === 'unresolved') return '—'
-  return isMixed.value ? '' : String(normalizeNumberValue(numericValue.value))
-})
-const disabled = computed(() => disabledProp)
-const bound = computed(() =>
-  binding ? binding.state.value === 'bound' || binding.state.value === 'unresolved' : boundProp
-)
-const effectiveEditPolicy = computed<NumberFieldEditPolicy>(() => {
-  if (!binding) return editPolicy
-  if (binding.policy.value === 'readonly-when-bound') return 'readonly'
-  if (binding.policy.value === 'detach-on-edit') return 'detach-on-edit'
-  return 'editable'
-})
-const minValue = computed(() => min)
-const maxValue = computed(() => max)
-const stepValue = computed(() => (Number.isFinite(step) && step > 0 ? step : 1))
-const ariaLabelValue = computed(() => ariaLabel)
-
-let interactionStartValue = 0
-let interactionStartedMixed = false
-let mutationRequested = false
-let stopMove: (() => void) | undefined
-let stopUp: (() => void) | undefined
-let stopCancel: (() => void) | undefined
-let scrubTarget: Element | undefined
-let scrubPointerId: number | undefined
-
-function canMutate(): boolean {
-  if (binding?.state.value === 'unresolved') return false
-  return !disabled.value && !(bound.value && effectiveEditPolicy.value === 'readonly')
+/** What a binding's policy lets this field do to a bound value. */
+const BINDING_POLICY: Partial<Record<BoundEditPolicy, NumberFieldEditPolicy>> = {
+  'readonly-when-bound': 'readonly',
+  'detach-on-edit': 'detach-on-edit'
 }
 
-function requestMutation(source: NumberFieldMutationSource): boolean {
-  if (mutationRequested) return true
-  if (!canMutate()) return false
-  if (binding && !binding.actions.beginMutation(source)) return false
-  if (!binding && bound.value && effectiveEditPolicy.value === 'detach-on-edit') {
-    emit('detach-request', source)
-  }
-  mutationRequested = true
+/** A number typed out in full, which shows at once; `+10` or `50%` wait for the end of the edit. */
+const PLAIN_NUMBER = /^\s*(\d+\.?\d*|\.\d+)(e[+-]?\d+)?\s*$/i
+
+const ARROW_DIRECTIONS: Partial<Record<string, 1 | -1>> = { ArrowUp: 1, ArrowDown: -1 }
+
+const surroundingBinding = useOptionalBindableValue<number>()
+const binding = inheritBinding ? surroundingBinding : undefined
+const active = useRetainedActivity()
+
+const editing = shallowRef(false)
+const scrubbing = shallowRef(false)
+const draftValue = shallowRef('')
+const inputRef = shallowRef<HTMLInputElement | null>(null)
+const invalidReason = shallowRef<NumberExpressionError | null>(null)
+
+const unresolved = computed(() => binding?.state.value === 'unresolved')
+const isMixed = computed(() => typeof modelValue === 'symbol' || binding?.state.value === 'mixed')
+const isBound = computed(() =>
+  binding ? unresolved.value || binding.state.value === 'bound' : bound
+)
+const policy = computed(() =>
+  binding ? (BINDING_POLICY[binding.policy.value] ?? 'editable') : editPolicy
+)
+const pace = computed(() => (step > 0 && Number.isFinite(step) ? step : 1))
+
+const numericValue = computed(() => {
+  const resolved = binding?.state.value === 'bound' ? binding.resolvedValue.value : undefined
+  if (typeof resolved === 'number') return resolved
+  return typeof modelValue === 'symbol' ? 0 : modelValue
+})
+
+const displayValue = computed(() => {
+  if (unresolved.value) return '—'
+  return isMixed.value ? '' : `${normalizeNumberValue(numericValue.value)}`
+})
+
+function canChange() {
+  if (disabled || unresolved.value) return false
+  return !isBound.value || policy.value !== 'readonly'
+}
+
+function allow(source: NumberFieldMutationSource) {
+  if (!canChange()) return false
+  if (binding) return binding.actions.beginMutation(source)
+  if (isBound.value && policy.value === 'detach-on-edit') emit('detach-request', source)
   return true
 }
 
-function beginInteraction() {
-  interactionStartValue = numericValue.value
-  interactionStartedMixed = isMixed.value
-  workingValue.value = numericValue.value
-  mutationRequested = false
+const change = createNumberChange({
+  binding,
+  read: () => ({ value: numericValue.value, mixed: isMixed.value }),
+  model: () => modelValue,
+  range: () => ({ min, max }),
+  allow,
+  update: (value) => emit('update:modelValue', value),
+  commit: (value, previous) => emit('commit', value, previous)
+})
+
+function begin() {
+  change.begin()
   invalidReason.value = null
 }
 
-function updateValue(value: number) {
-  const normalized = normalizeNumberValue(clampNumberValue(value, min, max))
-  workingValue.value = normalized
-  if (binding?.actions.applyValue(normalized)) return
-  if (modelValue !== normalized) emit('update:modelValue', normalized)
-}
-
-function restoreInteractionValue() {
-  if (!mutationRequested) return
-  if (workingValue.value !== interactionStartValue || interactionStartedMixed !== isMixed.value) {
-    workingValue.value = interactionStartValue
-    if (!binding?.actions.applyValue(interactionStartValue)) {
-      emit('update:modelValue', interactionStartValue)
-    }
-  }
-}
-
-function finishCommit(value: number) {
-  updateValue(value)
-  editing.value = false
-  if (
-    mutationRequested ||
-    workingValue.value !== interactionStartValue ||
-    interactionStartedMixed
-  ) {
-    emit('commit', workingValue.value, interactionStartValue)
-  }
-  binding?.actions.commitMutation()
-}
-
-function startEdit() {
-  if (editing.value || !canMutate()) return
-  beginInteraction()
-  draftValue.value = interactionStartedMixed ? '' : String(interactionStartValue)
-  editing.value = true
-  void nextTick(() => {
-    inputRef.value?.focus()
-    inputRef.value?.select()
+/** Works out what is typed, `+10` and `50%` being relative to the value the edit started from. */
+const evaluateDraft = () =>
+  evaluateNumberExpression(draftValue.value, {
+    current: change.start.value,
+    mixed: change.start.mixed,
+    max
   })
+
+async function startEdit() {
+  if (editing.value || !canChange()) return
+  begin()
+  const { mixed, value } = change.start
+  draftValue.value = mixed ? '' : String(value)
+  editing.value = true
+  await nextTick()
+  const field = inputRef.value
+  field?.focus()
+  field?.select()
 }
 
-function setDraft(value: string) {
-  if (value !== draftValue.value && !requestMutation('edit')) return
-  draftValue.value = value
-  const number = normalizeDecimalComma(value)
-  const absoluteNumber = /^\s*(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?\s*$/i.test(number)
-  if (absoluteNumber) updateValue(Number(number))
+function setDraft(typed: string) {
+  if (typed !== draftValue.value && !change.request('edit')) return
+  draftValue.value = typed
+  const number = normalizeDecimalComma(typed)
+  if (PLAIN_NUMBER.test(number)) change.set(Number(number))
 }
 
-function onInput(event: Event) {
-  setDraft(inputValue(event))
+/** Ends the edit or the drag with the value it started from. */
+function giveUp() {
+  change.cancel()
+  editing.value = false
+  scrubbing.value = false
+  emit('cancel')
 }
 
 function commitEdit() {
   if (!editing.value) return
-  const expression = draftValue.value
-  const result = evaluateNumberExpression(expression, {
-    current: interactionStartValue,
-    max,
-    mixed: interactionStartedMixed
-  })
-  if (!result.ok) {
-    invalidReason.value = result.error
-    restoreInteractionValue()
+  const result = evaluateDraft()
+  if (result.ok) {
+    change.set(result.value)
     editing.value = false
-    binding?.actions.cancelMutation()
-    emit('cancel')
-    emit('invalid', expression, result.error)
+    change.commit()
     return
   }
-  finishCommit(result.value)
+  invalidReason.value = result.error
+  giveUp()
+  emit('invalid', draftValue.value, result.error)
 }
 
 function cancelEdit() {
   if (!editing.value) return
-  restoreInteractionValue()
   invalidReason.value = null
-  editing.value = false
-  binding?.actions.cancelMutation()
-  emit('cancel')
+  giveUp()
 }
 
-function stopScrubListeners() {
-  stopMove?.()
-  stopUp?.()
-  stopCancel?.()
-  stopMove = undefined
-  stopUp = undefined
-  stopCancel = undefined
-  if (scrubTarget && scrubPointerId != null && scrubTarget.hasPointerCapture(scrubPointerId)) {
-    scrubTarget.releasePointerCapture(scrubPointerId)
+/** The value of a drag before it is rounded and kept in range, so slow drags still add up. */
+let dragged = 0
+
+const scrub = createScrub({
+  start() {
+    if (!change.request('scrub')) return false
+    scrubbing.value = true
+    return true
+  },
+  move(distance) {
+    dragged += distance * pace.value * sensitivity
+    change.set(dragged)
+  },
+  end(how) {
+    if (how === 'cancel') return giveUp()
+    scrubbing.value = false
+    if (how === 'click') startEdit()
+    else change.commit()
   }
-  scrubTarget = undefined
-  scrubPointerId = undefined
-  if (typeof document !== 'undefined') document.body.style.cursor = ''
-}
+})
 
 function startScrub(event: PointerEvent) {
-  if (!canMutate()) return
+  if (!canChange()) return
   event.preventDefault()
-  beginInteraction()
-
-  const startX = event.clientX
-  let lastX = startX
-  let accumulated = numericValue.value
-  let hasMoved = false
-  const target = event.currentTarget instanceof Element ? event.currentTarget : undefined
-  scrubTarget = target
-  scrubPointerId = event.pointerId
-  target?.setPointerCapture(event.pointerId)
-  const listenerTarget = target ?? document
-
-  stopMove = useEventListener(listenerTarget, 'pointermove', (moveEvent: PointerEvent) => {
-    if (moveEvent.pointerId !== event.pointerId) return
-    const dx = moveEvent.clientX - lastX
-    lastX = moveEvent.clientX
-    if (!hasMoved && Math.abs(moveEvent.clientX - startX) > 2) {
-      if (!requestMutation('scrub')) return
-      hasMoved = true
-      scrubbing.value = true
-      document.body.style.cursor = 'ew-resize'
-    }
-    if (!hasMoved) return
-    accumulated += dx * stepValue.value * sensitivity
-    updateValue(accumulated)
-  })
-
-  const finish = (cancelled: boolean) => {
-    stopScrubListeners()
-    scrubbing.value = false
-    if (cancelled) {
-      restoreInteractionValue()
-      binding?.actions.cancelMutation()
-      emit('cancel')
-      return
-    }
-    if (!hasMoved) {
-      startEdit()
-      return
-    }
-    emit('commit', workingValue.value, interactionStartValue)
-    binding?.actions.commitMutation()
-  }
-
-  stopUp = useEventListener(listenerTarget, 'pointerup', (upEvent: PointerEvent) => {
-    if (upEvent.pointerId === event.pointerId) finish(false)
-  })
-  stopCancel = useEventListener(listenerTarget, 'pointercancel', (cancelEvent: PointerEvent) => {
-    if (cancelEvent.pointerId === event.pointerId) finish(true)
-  })
+  begin()
+  dragged = change.start.value
+  scrub.press(event)
 }
 
-function stepValueFromKeyboard(event: KeyboardEvent) {
-  if (event.code !== 'ArrowUp' && event.code !== 'ArrowDown') return false
-  if (!editing.value) beginInteraction()
-  if (!requestMutation('step')) return true
+/** One arrow key: part of the edit while the text field is open, else a change of its own. */
+function stepBy(direction: 1 | -1, event: KeyboardEvent) {
+  if (!editing.value) begin()
+  if (!change.request('step')) return
   event.preventDefault()
-
-  const draftResult = editing.value
-    ? evaluateNumberExpression(draftValue.value, {
-        current: interactionStartValue,
-        max,
-        mixed: interactionStartedMixed
-      })
-    : undefined
-  const base = draftResult?.ok ? draftResult.value : workingValue.value
-  const next = stepNumberValue(
-    base,
-    event.code === 'ArrowUp' ? 1 : -1,
-    stepValue.value,
-    event,
-    min,
-    max
-  )
-  updateValue(next)
-  draftValue.value = String(next)
-
-  if (!editing.value) {
-    emit('commit', next, interactionStartValue)
-    binding?.actions.commitMutation()
-  }
-  return true
+  const typed = editing.value ? evaluateDraft() : undefined
+  const from = typed?.ok ? typed.value : change.current
+  change.set(stepNumberValue(from, direction, pace.value, event, min, max))
+  draftValue.value = `${change.current}`
+  if (!editing.value) change.commit()
 }
 
 function onKeydown(event: KeyboardEvent) {
-  if (stepValueFromKeyboard(event)) return
-  if (event.code === 'Enter') {
-    event.preventDefault()
-    commitEdit()
-  } else if (event.code === 'Escape') {
-    event.preventDefault()
-    cancelEdit()
-  }
+  const direction = ARROW_DIRECTIONS[event.code]
+  if (direction) return stepBy(direction, event)
+  if (event.code !== 'Enter' && event.code !== 'Escape') return
+  event.preventDefault()
+  if (event.code === 'Enter') commitEdit()
+  else cancelEdit()
 }
-
-const state = computed<NumberFieldState>(() => ({
-  editing: editing.value,
-  scrubbing: scrubbing.value,
-  mixed: isMixed.value,
-  disabled: disabled.value,
-  bound: bound.value
-}))
-
-const stateAttrs = computed<NumberFieldStateAttrs>(() => ({
-  'data-editing': editing.value ? '' : undefined,
-  'data-scrubbing': scrubbing.value ? '' : undefined,
-  'data-mixed': isMixed.value ? '' : undefined,
-  'data-disabled': disabled.value ? '' : undefined,
-  'data-bound': bound.value ? '' : undefined
-}))
-
-const rootTabindex = computed<0 | -1 | undefined>(() => {
-  if (editing.value) return undefined
-  return disabled.value ? -1 : 0
-})
-
-const rootAttrs = computed<NumberFieldRootAttrs>(() => ({
-  ...stateAttrs.value,
-  role: editing.value ? undefined : 'spinbutton',
-  tabindex: rootTabindex.value,
-  'aria-valuenow':
-    editing.value || isMixed.value || binding?.state.value === 'unresolved'
-      ? undefined
-      : numericValue.value,
-  'aria-readonly': binding?.state.value === 'unresolved' ? true : undefined,
-  'aria-valuemin': !editing.value && Number.isFinite(min) ? min : undefined,
-  'aria-valuemax': !editing.value && Number.isFinite(max) ? max : undefined,
-  'aria-disabled': !editing.value && disabled.value ? 'true' : undefined,
-  'aria-label': editing.value ? undefined : ariaLabel,
-  onFocus: startEdit,
-  onKeydown
-}))
 
 const actions: NumberFieldActions = {
   startScrub,
   startEdit,
-  cancelEdit,
-  commitEdit,
   setDraft,
-  input: onInput,
+  commitEdit,
+  cancelEdit,
+  input: (event) => setDraft(inputValue(event)),
   keydown: onKeydown
 }
 
+const state = computed<NumberFieldState>(() => ({
+  disabled,
+  bound: isBound.value,
+  mixed: isMixed.value,
+  scrubbing: scrubbing.value,
+  editing: editing.value
+}))
+const stateAttrs = computed(() => presenceAttrs(state.value))
+
+/** The spinbutton role and its values, which move to the text field while it is open. */
+const spinbuttonAttrs = computed(() => {
+  if (editing.value) return { role: undefined, tabindex: undefined }
+  return {
+    role: 'spinbutton' as const,
+    tabindex: disabled ? (-1 as const) : (0 as const),
+    'aria-label': ariaLabel,
+    'aria-valuenow': isMixed.value || unresolved.value ? undefined : numericValue.value,
+    'aria-valuemin': Number.isFinite(min) ? min : undefined,
+    'aria-valuemax': Number.isFinite(max) ? max : undefined,
+    'aria-disabled': disabled ? ('true' as const) : undefined
+  }
+})
+
+const rootAttrs = computed<NumberFieldRootAttrs>(() => ({
+  ...stateAttrs.value,
+  ...spinbuttonAttrs.value,
+  'aria-readonly': unresolved.value || undefined,
+  onFocus: startEdit,
+  onKeydown
+}))
+
 const slotProps = computed<NumberFieldSlotProps>(() => ({
-  modelValue,
-  displayValue: displayValue.value,
-  draftValue: draftValue.value,
-  isMixed: isMixed.value,
-  placeholder,
   ...state.value,
+  isMixed: state.value.mixed,
+  modelValue,
+  placeholder,
+  draftValue: draftValue.value,
+  displayValue: displayValue.value,
   state: state.value,
   attrs: rootAttrs.value,
   actions
@@ -368,58 +274,46 @@ const slotProps = computed<NumberFieldSlotProps>(() => ({
 
 provideNumberField({
   modelValue: computed(() => modelValue),
+  min: computed(() => min),
+  max: computed(() => max),
+  step: pace,
+  ariaLabel: computed(() => ariaLabel),
+  disabled: computed(() => disabled),
+  bound: isBound,
   numericValue,
   displayValue,
   draftValue,
   isMixed,
   editing,
   scrubbing,
-  disabled,
-  bound,
-  min: minValue,
-  max: maxValue,
-  step: stepValue,
-  ariaLabel: ariaLabelValue,
   inputRef,
+  invalidReason,
   state,
   stateAttrs,
   rootAttrs,
   slotProps,
-  actions,
-  invalidReason
+  actions
 })
 
-watch(editing, (value) => emit('editing-change', value))
-watch(
-  () => modelValue,
-  (value) => {
-    if (!editing.value && !scrubbing.value && typeof value === 'number') workingValue.value = value
-  },
-  { immediate: true }
-)
+watch(editing, (open) => emit('editing-change', open))
 
-function cancelDetachedInteraction() {
-  stopScrubListeners()
-  if (editing.value || scrubbing.value) {
-    restoreInteractionValue()
-    editing.value = false
-    scrubbing.value = false
-    binding?.actions.cancelMutation()
-    emit('cancel')
-  }
+/** Gives up what is under way when the field goes away or is put aside. */
+function abandon() {
+  scrub.stop()
+  if (editing.value || scrubbing.value) giveUp()
 }
 
-// Cancel before KeepAlive moves a focused input: detachment can synchronously
-// fire blur, which must not commit the draft before onDeactivated runs.
+// Before KeepAlive moves a focused text field: that blurs it at once, and the blur would commit
+// the draft before onDeactivated runs.
 watchImmediate(
-  () => retainedActivity?.value ?? true,
-  (active) => {
-    if (!active) cancelDetachedInteraction()
+  () => active?.value === false,
+  (inactive) => {
+    if (inactive) abandon()
   },
   { flush: 'sync' }
 )
-onBeforeUnmount(cancelDetachedInteraction)
-onDeactivated(cancelDetachedInteraction)
+onDeactivated(abandon)
+onBeforeUnmount(abandon)
 </script>
 
 <template>

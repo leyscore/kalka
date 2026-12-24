@@ -2,27 +2,24 @@ import { tv } from 'tailwind-variants'
 
 import type { BindingState } from '@kalka/vue'
 
-import type { ComponentUI } from '@/components/ui/types'
-import theme from '@/theme/binding/field'
-import type { BindingFieldTheme } from '@/theme/binding/field'
+import { slotClasses, type ThemeUI } from '@/components/ui/styles'
+import theme, { type BindingFieldTheme } from '@/theme/binding/field'
 
-export type BindingFieldUI = ComponentUI<BindingFieldTheme>
+/** The theme with its state still open, for the parts that follow a field's binding. */
+export const bindingField = tv(theme)
 
-export interface BindingFieldUIOptions {
+export type BindingFieldUI = ThemeUI<BindingFieldTheme>
+
+/** What a bound field looks like depends on: its binding, an open picker, a derived value. */
+export interface BindingFieldState {
   state?: BindingState
   open?: boolean
   disabled?: boolean
+  /** The value comes from elsewhere, such as an instance's main component. */
   derived?: boolean
 }
 
-export function useBindingFieldUI(options: BindingFieldUIOptions = {}, ui?: BindingFieldUI) {
-  const styles = tv(theme)(options)
-  return {
-    root: styles.root({ class: ui?.root }),
-    pill: styles.pill({ class: ui?.pill }),
-    pillLabel: styles.pillLabel({ class: ui?.pillLabel }),
-    trigger: styles.trigger({ class: ui?.trigger }),
-    createForm: styles.createForm({ class: ui?.createForm }),
-    createInput: styles.createInput({ class: ui?.createInput })
-  }
+/** Every part of an unbound field, for a field that lays one out itself. */
+export function useBindingFieldUI() {
+  return slotClasses(bindingField())
 }

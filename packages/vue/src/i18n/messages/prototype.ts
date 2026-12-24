@@ -1,9 +1,7 @@
 import { count, params } from '@nanostores/i18n'
 
-import { i18n } from '#vue/i18n/create'
-
 /** Labels of the Prototype tab, its interactions and the presenter, with Figma's names. */
-export const prototypeMessageDefaults = {
+export const prototype = {
   design: 'Design',
   prototypeTab: 'Prototype',
   interactions: 'Interactions',
@@ -169,6 +167,7 @@ export const prototypeMessageDefaults = {
   flowMapPresent: 'Present from here',
   flowMapShow: 'Show on canvas',
   flowMapOverlay: 'Opens over the screen',
+  examples: 'Examples',
   fillWithExamples: 'Fill with examples',
   fillRealistic: 'Realistic examples',
   fillHard: 'Hard cases',
@@ -197,7 +196,7 @@ export const prototypeMessageDefaults = {
   dataCapped: params('Only the first {max} rows are used.'),
   dataFill: 'Fill',
   filledWithData: params('Filled {count} layers with your data'),
-  viewAs: 'View as…',
+  viewAs: 'View as',
   personaDefault: 'As designed',
   personaNew: 'New user',
   personaLoaded: 'Busy user',
@@ -239,5 +238,3 @@ export const prototypeMessageDefaults = {
     'Loops forever. Repeat the content once inside the layer so the loop has no gap.',
   animationCustom: 'This layer plays its own CSS animation. Pick a preset to replace it.'
 } as const
-
-export const prototypeMessages = i18n('prototype', prototypeMessageDefaults)

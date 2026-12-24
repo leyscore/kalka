@@ -1,18 +1,14 @@
-import { runSecretScan, type ScanCommand, type ScanOutcome } from './scan'
+import { scanForSecrets } from './scan.ts'
 
-function spawn({ command, args }: ScanCommand): ScanOutcome | null {
-  try {
-    const proc = Bun.spawnSync([command, ...args], { stdout: 'inherit', stderr: 'inherit' })
-    return { exitCode: proc.exitCode, success: proc.success }
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return null
-    throw error
-  }
-}
+const exitCode = scanForSecrets((argv) => {
+  if (!Bun.which(argv[0] ?? '')) return undefined
+  const { exitCode, success } = Bun.spawnSync(argv, { stdout: 'inherit', stderr: 'inherit' })
+  // A scanner that a signal stopped has no exit code of its own.
+  return success ? 0 : exitCode || 1
+})
 
-const outcome = runSecretScan(spawn)
-if (!outcome.success) {
+if (exitCode !== 0) {
   console.error('Secret scan failed.')
-  process.exit(outcome.exitCode || 1)
+  process.exit(exitCode)
 }
 console.log('Secret scan passed.')

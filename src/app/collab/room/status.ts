@@ -1,91 +1,82 @@
-/**
- * Where a room tab stands, from what this peer can actually observe:
- * - `connecting`: this device's saved copy is loading, or the service that introduces peers has
- *   not answered yet;
- * - `looking`: that service answered, and people already in the room have not had time to meet
- *   this peer yet;
- * - `receiving`: someone who has the file is here and it is on its way;
- * - `waiting`: nobody who has the file is online;
- * - `unreachable`: the service that introduces peers cannot be reached;
- * - `live`: the room's file is here and other people are too;
- * - `alone`: the room's file is here, from this device's copy, and nobody else is;
- * - `missing`: the room is a server document the server does not have, or no longer;
- * - `empty`: the room is a server document with nothing in it yet, and this person cannot
- *   start it, as a viewer cannot;
- * - `signed-out`: the room is a server document and this person must sign in to the server.
- */
-export type RoomStatus =
+/** Why a room tab has no document to show yet. Each state has its own screen. */
+export type PendingRoomStatus =
+  /** Loading the saved copy, or waiting for the signaling service. */
   | 'connecting'
+  /** The service answered; people already in the room may not have met this peer yet. */
   | 'looking'
+  /** Someone here has the file, and it is on its way. */
   | 'receiving'
+  /** Nobody online has the file. */
   | 'waiting'
+  /** The service that introduces peers does not answer. */
   | 'unreachable'
-  | 'live'
-  | 'alone'
+  /** The server does not have this document, or no longer. */
   | 'missing'
+  /** The server's document has nothing in it, and a viewer cannot start it. */
   | 'empty'
+  /** The server needs this person to sign in. */
   | 'signed-out'
 
-/** The states a room tab shows its own screen for, until the room's file arrives. */
-export type PendingRoomStatus = Exclude<RoomStatus, 'live' | 'alone'>
+/** The states a room tab shows the file in: with other people, or from this device's copy. */
+type OpenRoomStatus = 'live' | 'alone'
 
-export interface RoomStatusInput {
-  /** Whether the room's root is known, from a peer or from this device's saved copy. */
-  hasDocument: boolean
-  /** Whether this device's saved copy of the room has loaded. */
-  savedCopyLoaded: boolean
-  /** How long the tab has been in the room. */
-  openFor: number
-  /** How long the peer has been connected to the service that introduces peers, if it is. */
-  connectedFor: number | null
-  /** How long after connecting everyone already in the room has met this peer. */
-  discoveryMs: number
-  /** How long without connecting before the tab says the service cannot be reached. */
-  unreachableMs: number
-  peerCount: number
-  /** Peers who have the room's file. */
-  peersWithFile: number
-  /** For a room on a Kalka server, what the server said of its document. */
-  server?: ServerRoomState | null
-}
+/** Where a room tab stands, from what this device can observe by itself. */
+export type RoomStatus = PendingRoomStatus | OpenRoomStatus
 
+/** What a Kalka server said of a room's document. */
 export interface ServerRoomState {
-  /** The server has sent what it keeps of the document. */
+  /** It sent everything it keeps of the document. */
   loaded: boolean
-  /** A version uploaded outside Kalka is being applied, or the document is being started. */
+  /** A version uploaded elsewhere is being applied, or an empty document is being started. */
   settling: boolean
-  /** The server does not have the document. */
+  /** It does not have the document. */
   gone: boolean
-  /** The server needs this person to sign in before it lets them in. */
+  /** It wants this person to sign in first. */
   signInNeeded: boolean
 }
 
-export function deriveRoomStatus(input: RoomStatusInput): RoomStatus {
-  if (input.server?.gone) return 'missing'
-  if (input.server?.signInNeeded && !input.hasDocument) return 'signed-out'
-  if (input.hasDocument) return input.peerCount > 0 ? 'live' : 'alone'
-  if (!input.savedCopyLoaded) return 'connecting'
-  // A server keeps the document, so nobody needs to be online: it is loading, or empty.
-  if (input.server) {
-    if (input.server.loaded && !input.server.settling) {
-      return input.peersWithFile > 0 ? 'receiving' : 'empty'
-    }
-    if (input.connectedFor === null && input.openFor >= input.unreachableMs) return 'unreachable'
-    return 'connecting'
-  }
-  if (input.peersWithFile > 0) return 'receiving'
-  if (input.connectedFor === null) {
-    return input.openFor >= input.unreachableMs ? 'unreachable' : 'connecting'
-  }
-  return input.connectedFor < input.discoveryMs ? 'looking' : 'waiting'
+export interface RoomStatusInput {
+  /** Whether the tab shows the room's document. */
+  hasDocument: boolean
+  /** Whether this device's copy of the room was read, whatever it held. */
+  savedCopyLoaded: boolean
+  /** Milliseconds since the tab entered the room. */
+  openFor: number
+  /** How long the service that introduces peers has been heard; null while it is not. */
+  connectedFor: number | null
+  /** How long that service takes to introduce everyone already in the room. */
+  discoveryMs: number
+  /** How long it may stay silent before the tab says so. */
+  unreachableMs: number
+  peerCount: number
+  peersWithFile: number
+  /** For a document a server keeps; absent in a live room. */
+  server?: ServerRoomState | null
 }
 
-/** Whether the room's file is shown, rather than the room's own screen. */
-export function showsRoomDocument(status: RoomStatus): status is 'live' | 'alone' {
+export function deriveRoomStatus(room: RoomStatusInput): RoomStatus {
+  const { server } = room
+  if (server?.gone) return 'missing'
+  if (room.hasDocument) return room.peerCount > 0 ? 'live' : 'alone'
+  if (server?.signInNeeded) return 'signed-out'
+  if (!room.savedCopyLoaded) return 'connecting'
+  // A server that has nothing more to send leaves a document only someone here could still have.
+  if (server?.loaded && !server.settling) return room.peersWithFile > 0 ? 'receiving' : 'empty'
+  if (!server && room.peersWithFile > 0) return 'receiving'
+  if (room.connectedFor === null) {
+    return room.openFor < room.unreachableMs ? 'connecting' : 'unreachable'
+  }
+  // A server is always there to answer, so there is nobody to look or wait for.
+  if (server) return 'connecting'
+  return room.connectedFor < room.discoveryMs ? 'looking' : 'waiting'
+}
+
+/** Whether the tab shows the room's file, rather than the screen that waits for it. */
+export function showsRoomDocument(status: RoomStatus): status is OpenRoomStatus {
   return status === 'live' || status === 'alone'
 }
 
-/** Whether the tab is still trying to get the room's file, so it shows progress. */
+/** Whether the file may still come by itself in a moment, so the tab shows progress. */
 export function isFetchingRoom(status: RoomStatus): boolean {
-  return status === 'connecting' || status === 'looking' || status === 'receiving'
+  return ['connecting', 'looking', 'receiving'].includes(status)
 }

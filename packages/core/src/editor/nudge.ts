@@ -1,68 +1,60 @@
+import { compact, uniq } from 'es-toolkit'
+
 import type { Vector } from '@kalka/scene-graph/primitives'
 
-import { collectNodePositions, pushPositionUndo } from './history/position'
+import { positionsOf, readLayers, recordStates } from './history/layer-states'
+import { runMovedLayout } from './moved-layout'
+import { movingLayer } from './page-elements/containers'
 import { fitEnclosingGroupsWithUndo } from './structure/group-bounds'
 import type { EditorContext } from './types'
 
-const NUDGE_COMMIT_DELAY = 300
+/** Arrow presses closer together than this are one undo step. */
+const PAUSE_MS = 300
 
+/** The arrow keys: a run of presses moves layers as it goes and is undone as a whole. */
 export function createNudgeActions(ctx: EditorContext) {
-  let nudgeOriginals: Map<string, Vector> | null = null
-  let nudgeCommitTimer: ReturnType<typeof setTimeout> | null = null
+  /** Where each layer of the run was before it. */
+  const origins = new Map<string, Vector>()
+  let pause: ReturnType<typeof setTimeout> | undefined
 
-  function commitNudge() {
-    if (!nudgeOriginals) return
-    const originals = nudgeOriginals
-    nudgeOriginals = null
-    nudgeCommitTimer = null
+  /** Records where the run took its layers, with the groups that grew or shrank around them. */
+  function recordRun(before: ReadonlyMap<string, Vector>) {
+    const { graph } = ctx
+    const parentIds = readLayers(graph, before.keys(), ({ parentId }) => parentId).values()
+    recordStates(ctx, 'Nudge', before, positionsOf(graph, before.keys()))
+    fitEnclosingGroupsWithUndo(ctx, compact([...parentIds]))
+  }
 
-    const finals = collectNodePositions(ctx, originals.keys())
-    const parentIds = [...originals.keys()].flatMap((id) => ctx.graph.getNode(id)?.parentId ?? [])
-    // Groups and booleans fit their nudged children, in the same undo step.
-    ctx.undo.runBatch('Nudge', () => {
-      pushPositionUndo(ctx, 'Nudge', originals, finals)
-      fitEnclosingGroupsWithUndo(ctx, parentIds)
-    })
+  /** Ends the run now, recording it. */
+  function flushNudge() {
+    clearTimeout(pause)
+    if (origins.size === 0) return
+    const before = new Map(origins)
+    origins.clear()
+    ctx.undo.runBatch('Nudge', () => recordRun(before))
     ctx.requestRender()
+  }
+
+  /** Moves a layer on from where it is, which the layout of another one can have changed. */
+  function moveOn(id: string, by: Vector) {
+    for (const { x, y } of positionsOf(ctx.graph, [id]).values())
+      ctx.graph.updateNode(id, { x: x + by.x, y: y + by.y })
+    runMovedLayout(ctx, id)
   }
 
   function nudgeSelected(dx: number, dy: number) {
-    const ids = [...ctx.state.selectedIds]
+    const selected = Array.from(ctx.state.selectedIds, (id) => movingLayer(ctx.graph, id))
+    const ids = uniq(selected).filter((id) => {
+      const node = ctx.graph.getNode(id)
+      return node && !node.locked
+    })
     if (ids.length === 0) return
-
-    const movable: string[] = []
-    for (const id of ids) {
-      const node = ctx.graph.getNode(id)
-      if (node && !node.locked) movable.push(id)
-    }
-    if (movable.length === 0) return
-
-    if (!nudgeOriginals) {
-      nudgeOriginals = new Map()
-      for (const id of movable) {
-        const node = ctx.graph.getNode(id)
-        if (node) nudgeOriginals.set(id, { x: node.x, y: node.y })
-      }
-    }
-
-    for (const id of movable) {
-      const node = ctx.graph.getNode(id)
-      if (!node) continue
-      ctx.graph.updateNode(id, { x: node.x + dx, y: node.y + dy })
-      ctx.runLayoutForNode(id)
-    }
-
-    if (nudgeCommitTimer) clearTimeout(nudgeCommitTimer)
-    nudgeCommitTimer = setTimeout(commitNudge, NUDGE_COMMIT_DELAY)
-
+    for (const [id, position] of positionsOf(ctx.graph, ids))
+      if (!origins.has(id)) origins.set(id, position)
+    for (const id of ids) moveOn(id, { x: dx, y: dy })
+    clearTimeout(pause)
+    pause = setTimeout(flushNudge, PAUSE_MS)
     ctx.requestRender()
-  }
-
-  function flushNudge() {
-    if (nudgeCommitTimer) {
-      clearTimeout(nudgeCommitTimer)
-      commitNudge()
-    }
   }
 
   return { nudgeSelected, flushNudge }

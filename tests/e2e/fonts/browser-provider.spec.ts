@@ -1,36 +1,25 @@
+import { expect, test } from '@playwright/test'
+
 import type { FontManager } from '#core/text/fonts'
 
-import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
+import { useEditor } from '#tests/helpers/editor/session'
 
-const editor = useEditorSetup('/?test&no-chrome&no-rulers')
+const editor = useEditor('/?test&no-chrome&no-rulers')
 
-test('loads document font families from the browser provider before rendering', async () => {
-  test.setTimeout(60_000)
-  const result = await editor.page.evaluate(async () => {
-    const coreTextURL = '/packages/core/src/text/index.ts'
-    const { fontManager }: { fontManager: FontManager } = await import(coreTextURL)
-    fontManager.setOnlineFontProviders({
-      google: false,
-      fontsource: true,
-      bunny: false,
-      fontshare: false
-    })
-    return Promise.all(
-      ['Geist', 'Geist Mono', 'Roboto Mono'].map(async (family) => {
-        const data = await fontManager.loadRemoteFont(family, 'Regular', 'Browser font')
-        return {
-          family,
-          bytes: data?.byteLength ?? 0,
-          source: fontManager.loadedFontSource(family, 'Regular')
-        }
-      })
-    )
+for (const family of ['Geist', 'Geist Mono', 'Roboto Mono']) {
+  test(`${family} is fetched from Fontsource when it is the only provider`, async () => {
+    // The font comes from the real service.
+    test.setTimeout(60_000)
+    const font = await editor.page.evaluate(async (name) => {
+      const path = '/packages/core/src/text/index.ts'
+      const { fontManager }: { fontManager: FontManager } = await import(path)
+      const others = { google: false, bunny: false, fontshare: false }
+      fontManager.setOnlineFontProviders({ ...others, fontsource: true })
+      const file = await fontManager.loadRemoteFont(name, 'Regular', { characters: 'Browser font' })
+      return { size: file?.byteLength, from: fontManager.loadedFontSource(name, 'Regular') }
+    }, family)
+
+    expect(font.from).toBe('fontsource')
+    expect(font.size).toBeGreaterThan(1_000)
   })
-
-  expect(result).toEqual([
-    { family: 'Geist', bytes: expect.any(Number), source: 'fontsource' },
-    { family: 'Geist Mono', bytes: expect.any(Number), source: 'fontsource' },
-    { family: 'Roboto Mono', bytes: expect.any(Number), source: 'fontsource' }
-  ])
-  for (const face of result) expect(face.bytes).toBeGreaterThan(1_000)
-})
+}

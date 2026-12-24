@@ -1,33 +1,22 @@
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { jsxNodeFields, parseJSXAttributes } from '#design-jsx/index'
+import type { GridTrack } from '@kalka/scene-graph'
 
-import { SceneGraph, type GridTrack } from '@kalka/scene-graph'
+import { attributesOf } from './helpers/jsx'
 
-function columns(value: string) {
-  const graph = new SceneGraph()
-  const attributes = parseJSXAttributes(`grid columns="${value}"`)
-  return jsxNodeFields(graph, 'FRAME', attributes, graph.getPages()[0].id).fields
-    .gridTemplateColumns
-}
+const share = (value = 1): GridTrack => ({ sizing: 'FR', value })
+const pixels = (value: number): GridTrack => ({ sizing: 'FIXED', value })
+const content: GridTrack = { sizing: 'AUTO', value: 0 }
 
-const fr = (value: number): GridTrack => ({ sizing: 'FR', value })
-const fixed = (value: number): GridTrack => ({ sizing: 'FIXED', value })
-const FR = fr(1)
-const AUTO: GridTrack = { sizing: 'AUTO', value: 0 }
-
-describe('grid track lists', () => {
-  test.each<[string, GridTrack[]]>([
-    ['1fr 200px 1fr', [FR, fixed(200), FR]],
-    ['repeat(3, 1fr)', [FR, FR, FR]],
-    ['repeat(2, 40px 1fr)', [fixed(40), FR, fixed(40), FR]],
-    ['minmax(0, 1fr) auto', [FR, AUTO]],
-    ['2fr 64', [fr(2), fixed(64)]]
-  ])('%p', (value, tracks) => {
-    expect(columns(value)).toEqual(tracks)
-  })
-
-  test('sizes a track the grid cannot express to its content, not to zero', () => {
-    expect(columns('10em 1fr')).toEqual([AUTO, FR])
-  })
+test.each<[columns: string, ...tracks: GridTrack[]]>([
+  ['240px 1fr 240px', pixels(240), share(), pixels(240)],
+  ['3fr 48', share(3), pixels(48)],
+  ['repeat(4, 1fr)', share(), share(), share(), share()],
+  ['repeat(2, 1fr 16px)', share(), pixels(16), share(), pixels(16)],
+  ['auto minmax(0, 1fr)', content, share()],
+  // Nothing in a grid is as wide as ten letters: such a column fits its content.
+  ['1fr 10em', share(), content]
+])('a grid reads the columns %p', (columns, ...tracks) => {
+  const { fields } = attributesOf('FRAME', `grid columns="${columns}"`)
+  expect(fields.gridTemplateColumns).toEqual(tracks)
 })

@@ -1,242 +1,214 @@
 import type { Editor } from '@kalka/core/editor'
-import type { SceneNode } from '@kalka/scene-graph'
-import type { Vector } from '@kalka/scene-graph/primitives'
+import { drawnLayers, type SceneNode } from '@kalka/scene-graph'
+import { getAbsolutePosition } from '@kalka/scene-graph/coordinate'
+import type { Rect } from '@kalka/scene-graph/primitives'
 import { resolveNodeLayoutDirection } from '@kalka/scene-graph/text-direction'
 
 import type { DragMove } from '#vue/shared/input/types'
 
-function resolveLayoutDirection(parent: SceneNode, editor: Editor): 'LTR' | 'RTL' {
-  const ancestor = parent.parentId ? editor.graph.getNode(parent.parentId) : null
-  const inheritedDirection = ancestor ? resolveLayoutDirection(ancestor, editor) : 'LTR'
-  return resolveNodeLayoutDirection(parent, inheritedDirection)
-}
-
-function isRTLRow(parent: SceneNode, isRow: boolean, editor: Editor) {
-  return isRow && resolveLayoutDirection(parent, editor) === 'RTL'
-}
-
-export function computeIndicatorPosition(
-  children: SceneNode[],
-  insertIndex: number,
-  parent: SceneNode,
-  parentAbs: Vector,
-  isRow: boolean,
-  editor: Editor
-): number {
-  const rtlRow = isRTLRow(parent, isRow, editor)
-
-  if (children.length === 0) {
-    if (isRow) {
-      return rtlRow
-        ? parentAbs.x + parent.width - parent.paddingRight
-        : parentAbs.x + parent.paddingLeft
-    }
-    return parentAbs.y + parent.paddingTop
-  }
-  if (insertIndex === 0) {
-    const firstAbs = editor.graph.getAbsolutePosition(children[0].id)
-    if (isRow) {
-      return rtlRow
-        ? firstAbs.x + children[0].width + parent.itemSpacing / 2
-        : firstAbs.x - parent.itemSpacing / 2
-    }
-    return firstAbs.y - parent.itemSpacing / 2
-  }
-  if (insertIndex >= children.length) {
-    const last = children[children.length - 1]
-    const lastAbs = editor.graph.getAbsolutePosition(last.id)
-    if (isRow) {
-      return rtlRow
-        ? lastAbs.x - parent.itemSpacing / 2
-        : lastAbs.x + last.width + parent.itemSpacing / 2
-    }
-    return lastAbs.y + last.height + parent.itemSpacing / 2
-  }
-  const prev = children[insertIndex - 1]
-  const next = children[insertIndex]
-  const prevAbs = editor.graph.getAbsolutePosition(prev.id)
-  const nextAbs = editor.graph.getAbsolutePosition(next.id)
-  if (isRow) {
-    return rtlRow
-      ? (prevAbs.x + nextAbs.x + next.width) / 2
-      : (prevAbs.x + prev.width + nextAbs.x) / 2
-  }
-  return (prevAbs.y + prev.height + nextAbs.y) / 2
-}
-
-export function filteredToRealIndex(
-  parentId: string,
-  insertIndex: number,
-  editor: Editor,
-  movingIds: ReadonlySet<string> = editor.state.selectedIds
-): number {
-  const allChildren = editor.graph.getChildren(parentId)
-  let realIndex = 0
-  let filteredCount = 0
-  for (const child of allChildren) {
-    if (movingIds.has(child.id)) continue
-    if (child.layoutPositioning === 'ABSOLUTE') {
-      realIndex++
-      continue
-    }
-    if (filteredCount === insertIndex) break
-    filteredCount++
-    realIndex++
-  }
-  return realIndex
-}
-
-interface FlowLine {
-  /** Index of the line's first child among the frame's flow children. */
-  offset: number
-  children: SceneNode[]
+/** A child's place on the canvas, along the frame's flow and across it. */
+interface FlowBox {
+  start: number
+  end: number
   crossStart: number
   crossEnd: number
 }
 
-/** Splits wrapped children into lines along the cross axis; one line when nothing wraps. */
-function flowLines(parent: SceneNode, children: SceneNode[], isRow: boolean, editor: Editor) {
+/** The children on one line of the flow; a frame that does not wrap has a single one. */
+interface FlowLine {
+  /** Where the line's first child is among the children in the flow. */
+  offset: number
+  boxes: FlowBox[]
+  crossStart: number
+  crossEnd: number
+}
+
+function canvasBox(node: SceneNode, editor: Editor): Rect {
+  const { x, y } = getAbsolutePosition(node, drawnLayers(editor.graph))
+  return { x, y, width: node.width, height: node.height }
+}
+
+function flowBox({ x, y, width, height }: Rect, isRow: boolean): FlowBox {
+  return isRow
+    ? { start: x, end: x + width, crossStart: y, crossEnd: y + height }
+    : { start: y, end: y + height, crossStart: x, crossEnd: x + width }
+}
+
+function layoutDirection(frame: SceneNode, editor: Editor): 'LTR' | 'RTL' {
+  const parent = frame.parentId ? editor.graph.getNode(frame.parentId) : undefined
+  return resolveNodeLayoutDirection(frame, parent ? layoutDirection(parent, editor) : 'LTR')
+}
+
+/** Breaks the flow where a child of a wrapping frame starts past the line before it. */
+function flowLines(boxes: readonly FlowBox[], wraps: boolean): FlowLine[] {
   const lines: FlowLine[] = []
-  for (const [index, child] of children.entries()) {
-    const abs = editor.graph.getAbsolutePosition(child.id)
-    const start = isRow ? abs.y : abs.x
-    const end = start + (isRow ? child.height : child.width)
-    const line = parent.layoutWrap === 'WRAP' ? lines.at(-1) : lines[0]
-    if (line && (parent.layoutWrap !== 'WRAP' || start < line.crossEnd)) {
-      line.children.push(child)
-      line.crossStart = Math.min(line.crossStart, start)
-      line.crossEnd = Math.max(line.crossEnd, end)
-    } else {
-      lines.push({ offset: index, children: [child], crossStart: start, crossEnd: end })
+  for (const [offset, box] of boxes.entries()) {
+    const line = lines.at(-1)
+    if (!line || (wraps && box.crossStart >= line.crossEnd)) {
+      const { crossStart, crossEnd } = box
+      lines.push({ offset, boxes: [box], crossStart, crossEnd })
+      continue
     }
+    line.boxes.push(box)
+    line.crossStart = Math.min(line.crossStart, box.crossStart)
+    line.crossEnd = Math.max(line.crossEnd, box.crossEnd)
   }
   return lines
 }
 
-/** The wrapped line under the cursor, or the nearest one. */
-function lineAt(lines: FlowLine[], cross: number): FlowLine | undefined {
-  return lines.find((line, i) => {
-    const next = lines.at(i + 1)
-    return !next || cross < (line.crossEnd + next.crossStart) / 2
-  })
+/** The line a point across the flow is on, or nearest to. */
+function lineAt(lines: readonly FlowLine[], cross: number): FlowLine | undefined {
+  return (
+    lines.find((line, index) => {
+      const next = lines.at(index + 1)
+      return next && cross < (line.crossEnd + next.crossStart) / 2
+    }) ?? lines.at(-1)
+  )
 }
 
-function autoLayoutInsertion(
-  parent: SceneNode,
-  cx: number,
-  cy: number,
-  editor: Editor,
+/**
+ * The index among all of the frame's children that puts a layer at `flowIndex` of the flow. The
+ * layers being moved do not count, and absolute-positioned ones only take up an index.
+ */
+function childIndex(
+  children: readonly SceneNode[],
+  flowIndex: number,
   movingIds: ReadonlySet<string>
-) {
-  const children = editor.graph
-    .getChildren(parent.id)
-    .filter((c) => c.layoutPositioning !== 'ABSOLUTE' && !movingIds.has(c.id))
-
-  const isRow = parent.layoutMode === 'HORIZONTAL'
-  const rtlRow = isRTLRow(parent, isRow, editor)
-  const line = lineAt(flowLines(parent, children, isRow, editor), isRow ? cy : cx)
-  const lineChildren = line?.children ?? []
-
-  let lineIndex = lineChildren.length
-  for (let i = 0; i < lineChildren.length; i++) {
-    const childAbs = editor.graph.getAbsolutePosition(lineChildren[i].id)
-    const mid = isRow
-      ? childAbs.x + lineChildren[i].width / 2
-      : childAbs.y + lineChildren[i].height / 2
-    const cursor = isRow ? cx : cy
-    const shouldInsertBefore = rtlRow ? cursor > mid : cursor < mid
-    if (shouldInsertBefore) {
-      lineIndex = i
-      break
+): number {
+  let index = 0
+  let inFlow = 0
+  for (const child of children) {
+    if (movingIds.has(child.id)) continue
+    if (child.layoutPositioning !== 'ABSOLUTE') {
+      if (inFlow === flowIndex) break
+      inFlow++
     }
+    index++
   }
-
-  const insertIndex = (line?.offset ?? 0) + lineIndex
-  const realIndex = filteredToRealIndex(parent.id, insertIndex, editor, movingIds)
-  return { line, lineIndex, realIndex, isRow }
+  return index
 }
 
-/** Where layers dropped at the cursor go among an auto layout frame's children. */
-export function autoLayoutInsertIndex(
-  parent: SceneNode,
-  cx: number,
-  cy: number,
-  editor: Editor,
-  movingIds: ReadonlySet<string>
-) {
-  return autoLayoutInsertion(parent, cx, cy, editor, movingIds).realIndex
-}
-
-/** Where the indicator spans across the flow: the whole frame, or the wrapped line it joins. */
-function indicatorCrossExtent(
-  parent: SceneNode,
-  parentAbs: Vector,
-  isRow: boolean,
+interface Insertion {
+  isRow: boolean
+  /** Whether the flow runs right to left. */
+  reversed: boolean
   line: FlowLine | undefined
-) {
-  if (parent.layoutWrap === 'WRAP' && line) {
-    return { crossStart: line.crossStart, crossLength: line.crossEnd - line.crossStart }
-  }
-  if (isRow) {
-    return {
-      crossStart: parentAbs.y + parent.paddingTop,
-      crossLength: parent.height - parent.paddingTop - parent.paddingBottom
-    }
-  }
-  return {
-    crossStart: parentAbs.x + parent.paddingLeft,
-    crossLength: parent.width - parent.paddingLeft - parent.paddingRight
-  }
+  /** The place in the line, and the index among all of the frame's children. */
+  lineIndex: number
+  index: number
 }
 
+function insertionAt(
+  frame: SceneNode,
+  cx: number,
+  cy: number,
+  editor: Editor,
+  movingIds: ReadonlySet<string>
+): Insertion {
+  const isRow = frame.layoutMode === 'HORIZONTAL'
+  const reversed = isRow && layoutDirection(frame, editor) === 'RTL'
+  const [along, across] = isRow ? [cx, cy] : [cy, cx]
+  const children = editor.graph.getChildren(frame.id)
+  const boxes = children
+    .filter((child) => child.layoutPositioning !== 'ABSOLUTE' && !movingIds.has(child.id))
+    .map((child) => flowBox(canvasBox(child, editor), isRow))
+  const line = lineAt(flowLines(boxes, frame.layoutWrap === 'WRAP'), across)
+  // It goes before the first child whose middle is still ahead of the pointer.
+  const next = line?.boxes.findIndex(({ start, end }) => {
+    const middle = (start + end) / 2
+    return reversed ? along > middle : along < middle
+  })
+  const lineIndex = next === undefined || next < 0 ? (line?.boxes.length ?? 0) : next
+  const index = childIndex(children, (line?.offset ?? 0) + lineIndex, movingIds)
+  return { isRow, reversed, line, lineIndex, index }
+}
+
+/** Turns a canvas point into an index in the frame's child order. */
+export function autoLayoutInsertIndex(
+  frame: SceneNode,
+  cx: number,
+  cy: number,
+  editor: Editor,
+  movingIds: ReadonlySet<string>
+): number {
+  return insertionAt(frame, cx, cy, editor, movingIds).index
+}
+
+/** Where the indicator crosses the flow: between two children, or half a gap past the last. */
+function indicatorPosition(
+  { reversed, line, lineIndex }: Insertion,
+  frame: SceneNode,
+  content: FlowBox
+): number {
+  const before = line?.boxes.at(lineIndex - 1)
+  const after = line?.boxes.at(lineIndex)
+  const halfGap = (reversed ? -1 : 1) * (frame.itemSpacing / 2)
+  // Right to left, a child's leading edge is its right one.
+  const leading = (box: FlowBox) => (reversed ? box.end : box.start)
+  const trailing = (box: FlowBox) => (reversed ? box.start : box.end)
+  if (lineIndex > 0 && before)
+    return after ? (trailing(before) + leading(after)) / 2 : trailing(before) + halfGap
+  return after ? leading(after) - halfGap : leading(content)
+}
+
+/** The frame's box inside its padding. */
+function contentBox(frame: SceneNode, isRow: boolean, editor: Editor): FlowBox {
+  const { x, y, width, height } = canvasBox(frame, editor)
+  const { paddingLeft, paddingTop, paddingRight, paddingBottom } = frame
+  return flowBox(
+    {
+      x: x + paddingLeft,
+      y: y + paddingTop,
+      width: width - paddingLeft - paddingRight,
+      height: height - paddingTop - paddingBottom
+    },
+    isRow
+  )
+}
+
+/** Whether the only layer that moves would land where it already is. */
+function staysInPlace(
+  frame: SceneNode,
+  index: number,
+  editor: Editor,
+  movingIds: ReadonlySet<string>
+): boolean {
+  if (movingIds.size !== 1) return false
+  const [id] = movingIds
+  return editor.graph.getNode(id)?.parentId === frame.id && frame.childIds.indexOf(id) === index
+}
+
+/** Draws the line where a drop at the cursor puts the moved layers in an auto layout frame. */
 export function computeAutoLayoutIndicatorForFrame(
-  parent: SceneNode,
+  frame: SceneNode,
   cx: number,
   cy: number,
   editor: Editor,
   movingIds: ReadonlySet<string> = editor.state.selectedIds
 ) {
-  const { line, lineIndex, realIndex, isRow } = autoLayoutInsertion(
-    parent,
-    cx,
-    cy,
-    editor,
-    movingIds
-  )
-  const parentAbs = editor.graph.getAbsolutePosition(parent.id)
-  if (movingIds.size === 1) {
-    const movingId = [...movingIds][0]
-    const movingNode = editor.graph.getNode(movingId)
-    const currentIndex = parent.childIds.indexOf(movingId)
-    if (movingNode?.parentId === parent.id && realIndex === currentIndex) {
-      editor.setLayoutInsertIndicator(null)
-      return
-    }
+  const insertion = insertionAt(frame, cx, cy, editor, movingIds)
+  const { isRow, line, index } = insertion
+  if (staysInPlace(frame, index, editor, movingIds)) {
+    editor.setLayoutInsertIndicator(null)
+    return
   }
-
-  const indicatorPos = computeIndicatorPosition(
-    line?.children ?? [],
-    lineIndex,
-    parent,
-    parentAbs,
-    isRow,
-    editor
-  )
-  const { crossStart, crossLength } = indicatorCrossExtent(parent, parentAbs, isRow, line)
-
+  const content = contentBox(frame, isRow, editor)
+  const position = indicatorPosition(insertion, frame, content)
+  // It spans the whole frame, or only the wrapped line it is on.
+  const { crossStart, crossEnd } = frame.layoutWrap === 'WRAP' && line ? line : content
   editor.setLayoutInsertIndicator({
-    parentId: parent.id,
-    index: realIndex,
-    x: isRow ? indicatorPos : crossStart,
-    y: isRow ? crossStart : indicatorPos,
-    length: crossLength,
+    parentId: frame.id,
+    index,
+    x: isRow ? position : crossStart,
+    y: isRow ? crossStart : position,
+    length: crossEnd - crossStart,
     direction: isRow ? 'VERTICAL' : 'HORIZONTAL'
   })
 }
 
+/** The same line for a layer reordered inside the frame it is already in. */
 export function computeAutoLayoutIndicator(d: DragMove, cx: number, cy: number, editor: Editor) {
-  if (!d.autoLayoutParentId) return
-  const parent = editor.graph.getNode(d.autoLayoutParentId)
-  if (!parent || parent.layoutMode === 'NONE') return
-  computeAutoLayoutIndicatorForFrame(parent, cx, cy, editor, new Set(d.originals.keys()))
+  const frame = d.flowId ? editor.graph.getNode(d.flowId) : undefined
+  if (!frame || frame.layoutMode === 'NONE') return
+  computeAutoLayoutIndicatorForFrame(frame, cx, cy, editor, new Set(d.originals.keys()))
 }

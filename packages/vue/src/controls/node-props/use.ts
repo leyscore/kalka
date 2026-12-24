@@ -1,54 +1,54 @@
-import {
-  MIXED,
-  createNodePropArrayActions,
-  createNodePropScrubActions,
-  createNodePropSelectionState,
-  isNodeArrayMixed
-} from '#vue/controls/node-props/helpers'
-import { useEditor } from '#vue/editor/context'
+import { computed } from 'vue'
 
-/** Sentinel value returned when a property differs across multiple selected nodes. */
+import type { SceneNode } from '@kalka/scene-graph'
+
+import {
+  isNodeArrayMixed,
+  MIXED,
+  sharedValue,
+  type MergedNodeSelection
+} from '#vue/controls/node-props/helpers'
+import { createListItemEdits } from '#vue/controls/node-props/list-items'
+import { createFieldScrub } from '#vue/controls/node-props/scrub'
+import { useEditor } from '#vue/editor/context'
+import { useSelectedNodeState } from '#vue/editor/selection-state/nodes'
+
+/** Stands for a value that the selected layers do not share. */
 export { MIXED }
 
-/** Property value that may either be concrete or mixed across the selection. */
 export type { MergedNodeSelection, MixedValue } from '#vue/controls/node-props/helpers'
 
-/**
- * Returns shared property-panel helpers for the current selection.
- *
- * This composable centralizes mixed-value detection, multi-selection updates,
- * array-item editing, and commit semantics used by higher-level controls.
- */
+/** The selection as every property panel reads and edits it, whatever the number of layers. */
 export function useNodeProps() {
   const store = useEditor()
-  const { node, nodes, isMulti, active, activeNode, prop, merged, updateAllWithUndo } =
-    createNodePropSelectionState(store)
+  const { node, nodes } = useSelectedNodeState(store)
+  const isMulti = computed(() => nodes.value.length > 1)
+  const activeNode = computed(() => node.value ?? nodes.value.at(0) ?? null)
 
-  function isArrayMixed(key: Parameters<typeof isNodeArrayMixed>[1]): boolean {
-    return isNodeArrayMixed(nodes.value, key)
+  const merged: MergedNodeSelection['merged'] = (key) =>
+    sharedValue(nodes.value, (layer) => layer[key])
+
+  /** Every layer of a multiple selection, or the one shown. */
+  function targetNodes(): SceneNode[] {
+    if (isMulti.value) return nodes.value
+    return activeNode.value ? [activeNode.value] : []
   }
-
-  const { targetNodes, updateArrayItem, removeArrayItem, toggleArrayVisibility } =
-    createNodePropArrayActions({ store, nodes, activeNode, isMulti })
-
-  const { updateProp, commitProp } = createNodePropScrubActions(store)
 
   return {
     store,
     node,
     nodes,
     isMulti,
-    active,
+    active: computed(() => node.value !== null || isMulti.value),
     activeNode,
     targetNodes,
-    prop,
     merged,
-    updateAllWithUndo,
-    updateArrayItem,
-    removeArrayItem,
-    toggleArrayVisibility,
-    isArrayMixed,
-    updateProp,
-    commitProp
+    prop: <K extends keyof SceneNode>(key: K) => computed(() => merged(key)),
+    isArrayMixed: (key: keyof SceneNode) => isNodeArrayMixed(nodes.value, key),
+    updateAllWithUndo(patch: Partial<SceneNode>, label: string) {
+      for (const { id } of nodes.value) store.updateNodeWithUndo(id, patch, label)
+    },
+    ...createListItemEdits(store, targetNodes),
+    ...createFieldScrub(store)
   }
 }

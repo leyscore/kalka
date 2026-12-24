@@ -54,3 +54,22 @@ test('a keyword family such as system-ui is drawn by the browser and never repor
     issues: []
   })
 })
+
+test('layers loaded together count once they are on the page', () => {
+  const graph = new SceneGraph()
+  const pageId = graph.getPages()[0].id
+  const other = graph.addPage('Other')
+  const uses = new PageFontUses(graph, pageId)
+  const frame = graph.createNode('FRAME', pageId)
+  const nested = graph.createNode('FRAME', frame.id)
+  const title = graph.createNode('TEXT', nested.id, { name: 'Title', fontFamily: 'Missing Sans' })
+  const elsewhere = graph.createNode('TEXT', other.id, { name: 'Else', fontFamily: 'Missing Sans' })
+  expect(uses.load([frame.id, nested.id, elsewhere.id], [pageId, other.id])).toBe(false)
+  expect(uses.load([elsewhere.id, title.id], [other.id, nested.id])).toBe(true)
+  expect(new PageFontUses(graph, other.id).load([frame.id, nested.id, title.id], [pageId])).toBe(
+    false
+  )
+  const manager = new FontManager()
+  expect(uses.status(manager)).toEqual(documentFontStatus(graph, pageId, manager))
+  expect(uses.status(manager).faces.flatMap((face) => face.nodeIds)).toEqual([title.id])
+})

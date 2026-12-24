@@ -1,261 +1,166 @@
-import { describe, expect, test } from 'bun:test'
+import { beforeEach, describe, expect, test } from 'bun:test'
 
-import { getInstanceOverride, SceneGraph, setInstanceOverride } from '@kalka/scene-graph'
+import type { ComponentLibraryRevision } from '@kalka/core/library'
+import { getInstanceOverride, setInstanceOverride } from '@kalka/scene-graph'
 
-import type { LibraryObjectStore } from '@/app/integrations/storage'
 import { StorageLibraryCatalog } from '@/app/libraries/catalog/storage'
 
-class MemoryObjects implements LibraryObjectStore {
-  readonly values = new Map<string, Uint8Array>()
-  readonly etags = new Map<string, string>()
-  #version = 0
+import { imagePaint } from '#tests/helpers/editor/paint'
+import { LibraryFiles } from '#tests/helpers/library-files'
+import { componentsOf, publishKit } from '#tests/helpers/library-kit'
 
-  async getObject(key: string) {
-    return this.values.get(key) ?? null
-  }
+const LATEST = 'kalka/libraries/kit/manifest.json'
+const pathOf = ({ manifest }: ComponentLibraryRevision) =>
+  `kalka/libraries/kit/revisions/${manifest.revisionId}.json`
 
-  async getObjectValue(key: string) {
-    return { bytes: await this.getObject(key), etag: this.etags.get(key) ?? null }
-  }
+let files: LibraryFiles
+let catalog: StorageLibraryCatalog
+beforeEach(() => {
+  files = new LibraryFiles()
+  catalog = new StorageLibraryCatalog(files)
+})
 
-  async putObject(
-    key: string,
-    bytes: Uint8Array,
-    _contentType?: string,
-    options?: { ifMatch?: string; ifNoneMatch?: '*' }
-  ) {
-    const current = this.etags.get(key)
-    if (options?.ifNoneMatch === '*' && current) throw new Error('revision conflict')
-    if (options?.ifMatch && options.ifMatch !== current) throw new Error('revision conflict')
-    this.values.set(key, new Uint8Array(bytes))
-    this.#version += 1
-    this.etags.set(key, `etag-${this.#version}`)
-  }
-
-  async listObjects(prefix: string) {
-    return [...this.values]
-      .filter(([key]) => key.startsWith(prefix))
-      .map(([key, value]) => ({ key, size: value.byteLength, etag: null }))
-  }
-}
-
-function sourceGraph() {
-  const graph = new SceneGraph()
-  const page = graph.getPages()[0]
-  graph.createNode('COMPONENT', page.id, { name: 'Button', componentKey: 'button' })
-  return graph
-}
-
-describe('storage library catalog', () => {
-  test('publishes immutable revision objects before the latest manifest', async () => {
-    const objects = new MemoryObjects()
-    const catalog = new StorageLibraryCatalog(objects)
-    const revision = await catalog.publishRevision({
-      libraryId: 'design-system',
-      name: 'Design system',
-      graph: sourceGraph(),
-      publishedAt: '2026-01-01T00:00:00.000Z'
-    })
-
-    expect([...objects.values.keys()]).toEqual([
-      `kalka/libraries/design-system/revisions/${revision.manifest.revisionId}.json`,
-      'kalka/libraries/design-system/manifest.json'
-    ])
+describe('publishing to a shared storage', () => {
+  test('writes the revision first, then the file that names it as the latest', async () => {
+    const revision = await publishKit(catalog, componentsOf({ Button: 80 }))
+    expect(files.paths).toEqual([pathOf(revision), LATEST])
     expect(await catalog.listLibraries()).toMatchObject([
-      { libraryId: 'design-system', latestRevisionId: revision.manifest.revisionId }
+      { libraryId: 'kit', latestRevisionId: revision.manifest.revisionId, assetCount: 1 }
     ])
-    const restored = await catalog.getRevision('design-system')
-    expect(restored.manifest).toEqual(revision.manifest)
-    expect([...restored.graph.getAllNodes()].some((node) => node.componentKey === 'button')).toBe(
-      true
-    )
+    const { manifest, graph } = await catalog.getRevision('kit')
+    expect(manifest).toEqual(revision.manifest)
+    expect(graph.nodesOfType('COMPONENT')[0].componentKey).toBe('button')
   })
 
-  test('preserves instance overrides through persisted revisions', async () => {
-    const objects = new MemoryObjects()
-    const catalog = new StorageLibraryCatalog(objects)
-    const graph = sourceGraph()
-    const component = [...graph.getAllNodes()].find((node) => node.componentKey === 'button')
-    if (!component) throw new Error('Expected component')
-    const nestedComponent = graph.createNode('COMPONENT', component.id, {
-      name: 'Icon',
-      componentKey: 'icon'
-    })
-    const instance = graph.createInstance(nestedComponent.id, component.id)
-    if (!instance) throw new Error('Expected instance')
-    setInstanceOverride(instance.instanceOverrides, instance.id, instance.id, 'pluginData', {
-      $kalkaType: 'kalka/map',
-      entries: []
-    })
-
-    const published = await catalog.publishRevision({
-      libraryId: 'design-system',
-      name: 'Design system',
-      graph
-    })
-    const restored = await catalog.getRevision('design-system', published.manifest.revisionId)
-    const restoredInstance = [...restored.graph.getAllNodes()].find(
-      (node) => node.type === 'INSTANCE'
-    )
-    if (!restoredInstance) throw new Error('Expected restored instance')
-
-    expect(restoredInstance.instanceOverrides.self).toBeInstanceOf(Map)
-    expect(
-      getInstanceOverride(
-        restoredInstance.instanceOverrides,
-        restoredInstance.id,
-        restoredInstance.id,
-        'pluginData'
-      )
-    ).toEqual({ $kalkaType: 'kalka/map', entries: [] })
-  })
-
-  test('rejects corrupted revision content', async () => {
-    const objects = new MemoryObjects()
-    const catalog = new StorageLibraryCatalog(objects)
-    const revision = await catalog.publishRevision({
-      libraryId: 'design-system',
-      name: 'Design system',
-      graph: sourceGraph()
-    })
-    const key = `kalka/libraries/design-system/revisions/${revision.manifest.revisionId}.json`
-    const bytes = objects.values.get(key)
-    if (!bytes) throw new Error('Expected revision object')
-    const source = new TextDecoder().decode(bytes).replace('Button', 'Corrupted')
-    objects.values.set(key, new TextEncoder().encode(source))
-    await expect(
-      catalog.getRevision('design-system', revision.manifest.revisionId)
-    ).rejects.toThrow('hash mismatch')
-  })
-
-  test('rejects malformed revision objects before deserializing them', async () => {
-    const objects = new MemoryObjects()
-    const catalog = new StorageLibraryCatalog(objects)
-    const revision = await catalog.publishRevision({
-      libraryId: 'design-system',
-      name: 'Design system',
-      graph: sourceGraph()
-    })
-    const key = `kalka/libraries/design-system/revisions/${revision.manifest.revisionId}.json`
-    for (const source of [
-      '{not json',
-      JSON.stringify({ manifest: revision.manifest, graph: { nodes: 'none' } })
-    ]) {
-      objects.values.set(key, new TextEncoder().encode(source))
-      await expect(
-        catalog.getRevision('design-system', revision.manifest.revisionId)
-      ).rejects.toThrow('Invalid component library revision')
+  test('lists libraries by name', async () => {
+    for (const name of ['Icons', 'Buttons']) {
+      const details = { libraryId: name.toLowerCase(), name }
+      await publishKit(catalog, componentsOf({ [name]: 10 }), undefined, details)
     }
+    expect((await catalog.listLibraries()).map((library) => library.name)).toEqual([
+      'Buttons',
+      'Icons'
+    ])
   })
 
-  test('rejects image bytes with missing indexes, which hashes do not cover', async () => {
-    const objects = new MemoryObjects()
-    const catalog = new StorageLibraryCatalog(objects)
-    const graph = sourceGraph()
-    const button = [...graph.getAllNodes()].find((node) => node.componentKey === 'button')
-    if (!button) throw new Error('Expected component')
-    graph.images.set('logo', new Uint8Array([17, 34, 51]))
-    graph.updateNode(button.id, {
-      fills: [
-        {
-          type: 'IMAGE',
-          visible: true,
-          opacity: 1,
-          color: { r: 0, g: 0, b: 0, a: 1 },
-          imageHash: 'logo',
-          imageScaleMode: 'FILL'
-        }
-      ]
-    })
-    const revision = await catalog.publishRevision({
-      libraryId: 'design-system',
-      name: 'Design system',
-      graph
-    })
-    const key = `kalka/libraries/design-system/revisions/${revision.manifest.revisionId}.json`
-    const bytes = objects.values.get(key)
-    if (!bytes) throw new Error('Expected revision object')
-    const source = new TextDecoder().decode(bytes)
-    expect(source).toContain('{"$bytes":"ESIz"}')
-    objects.values.set(
-      key,
-      // The index-keyed form older revisions used, with byte 1 missing.
-      new TextEncoder().encode(source.replace('{"$bytes":"ESIz"}', '{"0":17,"2":51}'))
+  test('refuses a revision made from one that is no longer the latest', async () => {
+    await publishKit(catalog, componentsOf({ Button: 80 }))
+    for (const seen of ['stale', undefined])
+      await expect(publishKit(catalog, componentsOf({ Button: 90 }), seen)).rejects.toThrow(
+        'latest revision has changed'
+      )
+  })
+
+  test('lets one of two people publishing at once through', async () => {
+    const { manifest } = await publishKit(catalog, componentsOf({ Button: 80 }))
+    // Neither write of the latest file goes through before both people got there.
+    const put = files.putObject.bind(files)
+    const bothArrived = Promise.withResolvers<boolean>()
+    let arrived = 0
+    files.putObject = async (path, ...rest) => {
+      if (path === LATEST && ++arrived === 2) bothArrived.resolve(true)
+      if (path === LATEST) await bothArrived.promise
+      return put(path, ...rest)
+    }
+    const results = await Promise.allSettled(
+      [90, 100].map((width) =>
+        publishKit(
+          new StorageLibraryCatalog(files),
+          componentsOf({ Button: width }),
+          manifest.revisionId
+        )
+      )
     )
-
-    await expect(
-      catalog.getRevision('design-system', revision.manifest.revisionId)
-    ).rejects.toThrow('Invalid component library revision')
+    expect(results.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected'])
   })
 
-  test('rejects updates when the provider cannot return latest-manifest ETags', async () => {
-    const objects = new MemoryObjects()
-    const catalog = new StorageLibraryCatalog(objects)
-    const initial = await catalog.publishRevision({
-      libraryId: 'design-system',
-      name: 'Design system',
-      graph: sourceGraph()
-    })
-    objects.getObjectValue = async (key) => ({ bytes: await objects.getObject(key), etag: null })
+  test('needs a storage that can tell whether the latest file changed', async () => {
+    const { manifest } = await publishKit(catalog, componentsOf({ Button: 80 }))
+    files.getRevision = undefined
     await expect(
-      catalog.publishRevision({
-        libraryId: 'design-system',
-        name: 'Design system',
-        graph: sourceGraph(),
-        previousRevisionId: initial.manifest.revisionId
-      })
+      publishKit(catalog, componentsOf({ Button: 90 }), manifest.revisionId)
     ).rejects.toThrow('does not support conditional library publication')
   })
 
-  test('allows only one concurrent latest-pointer update', async () => {
-    const objects = new MemoryObjects()
-    const first = new StorageLibraryCatalog(objects)
-    const second = new StorageLibraryCatalog(objects)
-    const initial = await first.publishRevision({
-      libraryId: 'design-system',
-      name: 'Design system',
-      graph: sourceGraph()
-    })
-    const delayedWrites: Array<() => void> = []
-    const originalPut = objects.putObject.bind(objects)
-    objects.putObject = async (key, bytes, contentType, options) => {
-      if (key.endsWith('/manifest.json')) {
-        await new Promise<void>((resolve) => {
-          delayedWrites.push(resolve)
-        })
-      }
-      return originalPut(key, bytes, contentType, options)
+  test('refuses a revision that nobody could open, before anyone is pointed to it', async () => {
+    const graph = componentsOf({ Button: 80, Card: 200 })
+    const [, card] = graph.nodesOfType('COMPONENT')
+    graph.updateNode(card.id, { componentKey: 'button' })
+    await expect(publishKit(catalog, graph)).rejects.toThrow('Duplicate')
+    expect(files.paths).toEqual([])
+  })
+})
+
+describe('reading from a shared storage', () => {
+  test('gives back what an instance overrides, also when it looks like how files mark values', async () => {
+    const graph = componentsOf({ Button: 80 })
+    const [button] = graph.nodesOfType('COMPONENT')
+    const icon = graph.createNode('COMPONENT', button.id, { name: 'Icon', componentKey: 'icon' })
+    const instance = graph.createInstance(icon.id, button.id)
+    if (!instance) throw new Error('Expected an instance')
+    const lookalikes = {
+      pluginData: { $kalkaType: 'kalka/map', entries: [] },
+      sharedPluginData: { $bytes: 'ESIz' }
     }
-    const publications = [first, second].map((catalog, index) =>
-      catalog.publishRevision({
-        libraryId: 'design-system',
-        name: 'Design system',
-        graph: sourceGraph(),
-        previousRevisionId: initial.manifest.revisionId,
-        description: `publisher-${index}`
-      })
-    )
-    while (delayedWrites.length < 2) await Bun.sleep(1)
-    for (const release of delayedWrites) release()
-    const results = await Promise.allSettled(publications)
-    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
-    expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1)
+    for (const [field, value] of Object.entries(lookalikes))
+      setInstanceOverride(instance.instanceOverrides, instance.id, instance.id, field, value)
+
+    const { manifest } = await publishKit(catalog, graph)
+    const read = await catalog.getRevision('kit', manifest.revisionId)
+    const [{ id, instanceOverrides }] = read.graph.nodesOfType('INSTANCE')
+    expect(instanceOverrides.self).toBeInstanceOf(Map)
+    for (const [field, value] of Object.entries(lookalikes))
+      expect(getInstanceOverride(instanceOverrides, id, id, field)).toEqual(value)
   })
 
-  test('rejects stale publication pointers', async () => {
-    const catalog = new StorageLibraryCatalog(new MemoryObjects())
-    await catalog.publishRevision({
-      libraryId: 'design-system',
-      name: 'Design system',
-      graph: sourceGraph()
+  test('refuses files that were changed or that make no sense', async () => {
+    const revision = await publishKit(catalog, componentsOf({ Button: 80 }))
+    const path = pathOf(revision)
+    const text = files.readText(path)
+    for (const [changed, problem] of [
+      [text.replace('Button', 'Fake'), 'hash mismatch'],
+      ['{not json', 'Invalid component library revision'],
+      [
+        JSON.stringify({ manifest: revision.manifest, graph: { nodes: 'none' } }),
+        'Invalid component library revision'
+      ]
+    ]) {
+      files.writeText(path, changed)
+      await expect(catalog.getRevision('kit', revision.manifest.revisionId)).rejects.toThrow(
+        problem
+      )
+    }
+    files.writeText(LATEST, '{}')
+    await expect(catalog.listLibraries()).rejects.toThrow('Invalid component library manifest')
+  })
+
+  test('refuses a file under the name of another revision, and says when there is none', async () => {
+    const revision = await publishKit(catalog, componentsOf({ Button: 80 }))
+    files.writeText('kalka/libraries/kit/revisions/other.json', files.readText(pathOf(revision)))
+    await expect(catalog.getRevision('kit', 'other')).rejects.toThrow('identity mismatch')
+    await expect(catalog.getRevision('kit', 'none')).rejects.toThrow('not found: kit/none')
+    await expect(catalog.getRevision('none')).rejects.toThrow('Library not found: none')
+  })
+
+  test('refuses images with bytes missing, which no hash covers', async () => {
+    const graph = componentsOf({ Button: 80 })
+    graph.images.set('logo', new Uint8Array([17, 34, 51]))
+    const [{ id }] = graph.nodesOfType('COMPONENT')
+    graph.updateNode(id, {
+      fills: [imagePaint('logo', 'FILL')]
     })
-    await expect(
-      catalog.publishRevision({
-        libraryId: 'design-system',
-        name: 'Design system',
-        graph: sourceGraph(),
-        previousRevisionId: 'stale'
-      })
-    ).rejects.toThrow('latest revision has changed')
+    const revision = await publishKit(catalog, graph)
+    const text = files.readText(pathOf(revision))
+    const written = '{"$bytes":"ESIz"}'
+    expect(text).toContain(written)
+    // Older revisions have images as objects keyed by index.
+    const readWith = (image: string) => {
+      files.writeText(pathOf(revision), text.replace(written, image))
+      return catalog.getRevision('kit', revision.manifest.revisionId)
+    }
+    expect((await readWith('{"0":17,"1":34,"2":51}')).graph.images.get('logo')).toEqual(
+      new Uint8Array([17, 34, 51])
+    )
+    await expect(readWith('{"0":17,"2":51}')).rejects.toThrow('Invalid component library revision')
   })
 })

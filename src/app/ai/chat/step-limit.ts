@@ -1,17 +1,19 @@
 import * as v from 'valibot'
 
-export const DEFAULT_AGENT_STEPS = 50
-export const AGENT_STEP_LIMIT_MIN = 1
-export const AGENT_STEP_LIMIT_MAX = 1000
+/** How many steps a reply may take before the agent has to stop. */
+export const AGENT_STEPS = { fewest: 1, usual: 50, most: 1000 }
+export const DEFAULT_AGENT_STEPS = AGENT_STEPS.usual
 
 export const agentStepLimitSchema = v.pipe(
   v.number(),
   v.integer(),
-  v.minValue(AGENT_STEP_LIMIT_MIN),
-  v.maxValue(AGENT_STEP_LIMIT_MAX)
+  v.minValue(AGENT_STEPS.fewest),
+  v.maxValue(AGENT_STEPS.most)
 )
 
+const StepLimitOrDefault = v.fallback(agentStepLimitSchema, DEFAULT_AGENT_STEPS)
+
+/** A saved or typed limit, or the default when it is not one. */
 export function resolveAgentStepLimit(value: unknown): number {
-  const result = v.safeParse(agentStepLimitSchema, value)
-  return result.success ? result.output : DEFAULT_AGENT_STEPS
+  return v.parse(StepLimitOrDefault, value)
 }

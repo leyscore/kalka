@@ -13,95 +13,62 @@ import { usePropScrub } from '#vue/controls/prop-scrub/use'
 import { useEditor } from '#vue/editor/context'
 
 /**
- * Returns position-related state and actions for the current selection.
- *
- * This composable is designed for property panels that edit x/y, size,
- * rotation, alignment, flipping, and multi-node transforms.
+ * The fields that read as Figma's panel shows them, not as the layer stores them: the place of the
+ * turned layer's box in its frame, and its counterclockwise angle.
+ */
+type PlacementField = 'x' | 'y' | 'rotation'
+
+/**
+ * Where the selected layers are, how large and how turned, with MIXED where they differ, and what
+ * moves, sizes, turns, flips and aligns them together.
  */
 export function usePosition() {
   const editor = useEditor()
-
   const { nodes, node, active, isMulti, prop } = useNodeProps()
-  const ids = computed(() => nodes.value.map((n) => n.id))
+  const ids = computed(() => nodes.value.map(({ id }) => id))
+  const scrub = usePropScrub(editor)
 
-  // X, Y, and rotation read as Figma's panel shows them: the turned layer's box on the canvas and
-  // its counterclockwise angle; see `panelPosition` and `panelRotation`.
-  function shown(target: SceneNode, key: 'x' | 'y' | 'rotation'): number {
-    if (key === 'rotation') return Math.round(panelRotation(target, editor.graph))
-    return Math.round(panelPosition(target, editor.graph)[key])
+  function placement(layer: SceneNode, field: PlacementField): number {
+    return Math.round(
+      field === 'rotation'
+        ? panelRotation(layer, editor.graph)
+        : panelPosition(layer, editor.graph)[field]
+    )
   }
 
-  /** The shown value of every selected node, or MIXED when they differ. */
-  function panelProp(key: 'x' | 'y' | 'rotation') {
-    return computed<MixedValue<number>>(() => {
-      const values = nodes.value.map((target) => shown(target, key))
-      if (values.length === 0) return 0
-      const first = values[0]
-      return values.every((value) => value === first) ? first : MIXED
+  /** The value every selected layer shows, or MIXED when they differ. */
+  const panelProp = (field: PlacementField) =>
+    computed<MixedValue<number>>(() => {
+      const first = nodes.value.at(0)
+      if (!first) return 0
+      const value = placement(first, field)
+      return nodes.value.every((layer) => placement(layer, field) === value) ? value : MIXED
     })
-  }
+  const ownPlacement = (field: PlacementField) =>
+    computed(() => (node.value ? placement(node.value, field) : 0))
+  const ownSize = (side: 'width' | 'height') => computed(() => node.value?.[side] ?? 0)
 
-  const x = computed(() => (node.value ? shown(node.value, 'x') : 0))
-  const y = computed(() => (node.value ? shown(node.value, 'y') : 0))
-  const width = computed(() => node.value?.width ?? 0)
-  const height = computed(() => node.value?.height ?? 0)
-  const rotation = computed(() => (node.value ? shown(node.value, 'rotation') : 0))
-
-  const {
-    updateProp: _updateProp,
-    updateEach,
-    commitProp: _commitProp,
-    cancelProp: _cancelProp
-  } = usePropScrub(editor)
-
-  // Typed X, Y, and rotation become each node's own move or turn, as typing them in Figma does.
+  /** A typed place or angle moves or turns each layer by its own amount, about its center. */
   function updateProp(key: NumericNodeProperty, value: number) {
-    if (key === 'x' || key === 'y') {
-      updateEach(nodes.value, key, (target) =>
-        panelPositionChange(target, editor.graph, key, value)
-      )
-    } else if (key === 'rotation') {
-      updateEach(nodes.value, key, (target) => panelRotationChange(target, editor.graph, value))
-    } else {
-      _updateProp(nodes.value, key, value)
-    }
+    const { graph } = editor
+    if (key === 'rotation')
+      scrub.updateEach(nodes.value, key, (layer) => panelRotationChange(layer, graph, value))
+    else if (key === 'x' || key === 'y')
+      scrub.updateEach(nodes.value, key, (layer) => panelPositionChange(layer, graph, key, value))
+    else scrub.updateProp(nodes.value, key, value)
   }
 
-  function commitProp(key: NumericNodeProperty, value: number, previous: number) {
-    _commitProp(nodes.value, key, value, previous)
+  function inAutoLayout({ parentId }: SceneNode): boolean {
+    const parent = parentId ? editor.graph.getNode(parentId) : undefined
+    return parent !== undefined && parent.type !== 'CANVAS' && parent.layoutMode !== 'NONE'
   }
-
-  function cancelProp(key: NumericNodeProperty) {
-    _cancelProp(nodes.value, key)
-  }
-
-  function align(axis: 'horizontal' | 'vertical', pos: 'min' | 'center' | 'max') {
-    editor.alignNodes(ids.value, axis, pos)
-  }
-
-  function flip(axis: 'horizontal' | 'vertical') {
-    editor.flipNodes(ids.value, axis)
-  }
-
-  function rotate(degrees: number) {
-    editor.rotateNodes(ids.value, degrees)
-  }
+  const everyLayer = (test: (layer: SceneNode) => boolean) =>
+    computed(() => nodes.value.length > 0 && nodes.value.every(test))
 
   // Figma's Absolute position: a layer in an auto layout frame can leave its flow and be
   // placed freely, pinned by its constraints.
-  const canPositionAbsolutely = computed(
-    () =>
-      nodes.value.length > 0 &&
-      nodes.value.every((target) => {
-        const parent = target.parentId ? editor.graph.getNode(target.parentId) : undefined
-        return parent !== undefined && parent.type !== 'CANVAS' && parent.layoutMode !== 'NONE'
-      })
-  )
-  const absolute = computed(
-    () =>
-      nodes.value.length > 0 &&
-      nodes.value.every((target) => target.layoutPositioning === 'ABSOLUTE')
-  )
+  const canPositionAbsolutely = everyLayer(inAutoLayout)
+  const absolute = everyLayer((layer) => layer.layoutPositioning === 'ABSOLUTE')
 
   /**
    * Takes the layers out of their auto layout flow where they are on the canvas, or puts them
@@ -109,14 +76,15 @@ export function usePosition() {
    */
   function toggleAbsolute() {
     if (!canPositionAbsolutely.value) return
-    const layoutPositioning = absolute.value ? 'AUTO' : 'ABSOLUTE'
-    const label = layoutPositioning === 'ABSOLUTE' ? 'Absolute position' : 'Auto layout position'
+    const leaving = !absolute.value
+    const layoutPositioning: SceneNode['layoutPositioning'] = leaving ? 'ABSOLUTE' : 'AUTO'
+    const label = leaving ? 'Absolute position' : 'Auto layout position'
     editor.undo.runBatch(label, () => {
-      for (const target of nodes.value) {
-        if (target.layoutPositioning === layoutPositioning) continue
-        // Its laid-out place is where it stays once out of the flow.
-        const place = layoutPositioning === 'ABSOLUTE' ? { x: target.x, y: target.y } : {}
-        editor.updateNodeWithUndo(target.id, { layoutPositioning, ...place }, label)
+      for (const { id, x, y, layoutPositioning: current } of nodes.value) {
+        if (current === layoutPositioning) continue
+        // The place its frame gave it is where it stays once out of the flow.
+        const changes = leaving ? { layoutPositioning, x, y } : { layoutPositioning }
+        editor.updateNodeWithUndo(id, changes, label)
       }
     })
   }
@@ -130,17 +98,19 @@ export function usePosition() {
     prop,
     panelProp,
     ids,
-    x,
-    y,
-    width,
-    height,
-    rotation,
+    x: ownPlacement('x'),
+    y: ownPlacement('y'),
+    width: ownSize('width'),
+    height: ownSize('height'),
+    rotation: ownPlacement('rotation'),
     updateProp,
-    commitProp,
-    cancelProp,
-    align,
-    flip,
-    rotate,
+    commitProp: (key: NumericNodeProperty, value: number, previous: number) =>
+      scrub.commitProp(nodes.value, key, value, previous),
+    cancelProp: (key: NumericNodeProperty) => scrub.cancelProp(nodes.value, key),
+    align: (axis: 'horizontal' | 'vertical', place: 'min' | 'center' | 'max') =>
+      editor.alignNodes(ids.value, axis, place),
+    flip: (axis: 'horizontal' | 'vertical') => editor.flipNodes(ids.value, axis),
+    rotate: (degrees: number) => editor.rotateNodes(ids.value, degrees),
     canPositionAbsolutely,
     absolute,
     toggleAbsolute

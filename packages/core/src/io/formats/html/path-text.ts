@@ -1,39 +1,47 @@
-import type { DesignElement, DesignNode } from '@kalka/dom-css/export'
-import type { DerivedTextGlyph, SceneNode } from '@kalka/scene-graph'
+import type { DesignElement } from '@kalka/dom-css/export'
+import type { DerivedTextGlyph, Fill, SceneNode } from '@kalka/scene-graph'
 import { colorToCSS } from '@kalka/scene-graph/color'
 
-import { geometryBlobToSVGPath } from '#core/io/formats/svg/paths'
+import { geometryBlobToSVGPath, round } from '#core/io/formats/svg/paths'
 
-function round(value: number): number {
-  return Math.round(value * 1000) / 1000
-}
+/** Glyphs are placed to a thousandth of a pixel, which a curve of small text shows. */
+const placed = (value: number) => round(value, 3)
 
 /**
- * The glyph's outline from font units to the layer: on the path at (x, y), resized, turned
- * along the path, then scaled to the font size with font space's y axis flipped. The same chain
- * as the canvas renderer's `applyGlyphEmTransform`, so fills and the saved stroke geometry stay
- * registered.
+ * A glyph's outline from font units to the layer: at its point of the path, resized, turned with
+ * the path, then as large as its font size with the font's y axis, which points up, turned over.
+ * The canvas applies the same steps in `applyGlyphEmTransform`, so the text and its saved stroke
+ * land in the same place in both.
  */
 function glyphTransform(glyph: DerivedTextGlyph): string {
-  const parts = [`translate(${round(glyph.x)} ${round(glyph.y)})`]
-  const scaleX = glyph.scaleX ?? 1
-  const scaleY = glyph.scaleY ?? 1
-  if (scaleX !== 1 || scaleY !== 1) parts.push(`scale(${round(scaleX)} ${round(scaleY)})`)
-  const rotation = glyph.rotation ?? 0
-  if (rotation !== 0) parts.push(`rotate(${round((-rotation * 180) / Math.PI)})`)
-  parts.push(`scale(${round(glyph.fontSize)} ${round(-glyph.fontSize)})`)
-  return parts.join(' ')
-}
-
-function path(d: string, fill: string): DesignNode {
-  return { type: 'element', tagName: 'path', attrs: { d, fill }, children: [] }
+  const { x, y, scaleX = 1, scaleY = 1, rotation = 0, fontSize } = glyph
+  const steps = [`translate(${placed(x)} ${placed(y)})`]
+  if (scaleX !== 1 || scaleY !== 1) steps.push(`scale(${placed(scaleX)} ${placed(scaleY)})`)
+  if (rotation !== 0) steps.push(`rotate(${placed((-rotation * 180) / Math.PI)})`)
+  steps.push(`scale(${placed(fontSize)} ${placed(-fontSize)})`)
+  return steps.join(' ')
 }
 
 /** The first visible solid paint as CSS, or null when nothing solid shows. */
-function solidPaint(paints: SceneNode['fills']): string | null {
-  const paint = paints.find((candidate) => candidate.visible && candidate.type === 'SOLID')
-  if (!paint) return null
-  return colorToCSS({ ...paint.color, a: paint.color.a * paint.opacity })
+function solidPaint(paints: readonly Fill[] | undefined): string | null {
+  const paint = paints?.find(({ visible, type }) => visible && type === 'SOLID')
+  return paint ? colorToCSS({ ...paint.color, a: paint.color.a * paint.opacity }) : null
+}
+
+/** The fills of the style run a glyph's character is in. */
+function runFills({ styleRuns }: SceneNode, { firstCharacter: at }: DerivedTextGlyph) {
+  if (at === undefined) return undefined
+  return styleRuns.find(({ start, length }) => at >= start && at < start + length)?.style.fills
+}
+
+/** A saved outline as an element; none for an empty one, such as a space's. */
+function outline(
+  { commandsBlob }: Pick<DerivedTextGlyph, 'commandsBlob'>,
+  decimals: number,
+  attrs: Record<string, string>
+): DesignElement[] {
+  const d = geometryBlobToSVGPath(commandsBlob, decimals)
+  return d ? [{ type: 'element', tagName: 'path', attrs: { d, ...attrs }, children: [] }] : []
 }
 
 /**
@@ -42,51 +50,32 @@ function solidPaint(paints: SceneNode['fills']): string | null {
  * path text whose glyphs were not saved, which then draws as plain text.
  */
 export function pathTextElement(node: SceneNode): DesignElement | null {
-  if (node.type !== 'TEXT' || node.textPathData === null) return null
-  const glyphs = node.derivedTextGlyphs
-  if (!glyphs?.length) return null
-  const children: DesignNode[] = []
+  const { type, textPathData, derivedTextGlyphs: glyphs } = node
+  if (type !== 'TEXT' || textPathData === null || !glyphs?.length) return null
   const stroke = solidPaint(node.strokes)
-  if (stroke) {
-    for (const geometry of node.strokeGeometry) {
-      const d = geometryBlobToSVGPath(geometry.commandsBlob)
-      if (d) children.push(path(d, stroke))
-    }
-  }
   const fill = solidPaint(node.fills) ?? 'currentColor'
-  for (const glyph of glyphs) {
-    const d = geometryBlobToSVGPath(glyph.commandsBlob, 4)
-    if (!d) continue
-    const run =
-      glyph.firstCharacter === undefined
-        ? undefined
-        : node.styleRuns.find(
-            (candidate) =>
-              glyph.firstCharacter !== undefined &&
-              glyph.firstCharacter >= candidate.start &&
-              glyph.firstCharacter < candidate.start + candidate.length
-          )
-    const runFill = run?.style.fills ? solidPaint(run.style.fills) : null
-    children.push({
-      type: 'element',
-      tagName: 'path',
-      attrs: { d, fill: runFill ?? fill, transform: glyphTransform(glyph) },
-      children: []
-    })
-  }
+  const width = placed(node.width)
+  const height = placed(node.height)
   return {
     type: 'element',
     tagName: 'svg',
     attrs: {
       xmlns: 'http://www.w3.org/2000/svg',
-      width: String(round(node.width)),
-      height: String(round(node.height)),
-      viewBox: `0 0 ${round(node.width)} ${round(node.height)}`,
+      width: `${width}`,
+      height: `${height}`,
+      viewBox: `0 0 ${width} ${height}`,
       'aria-label': node.text,
       role: 'img'
     },
     // The lettering follows its curve past the text box, as it does in Figma.
     inlineStyle: { overflow: 'visible' },
-    children
+    children: [
+      ...(stroke ? node.strokeGeometry.flatMap((area) => outline(area, 2, { fill: stroke })) : []),
+      // A glyph is drawn at a unit of one em, so its outline needs more decimals than a pixel's.
+      ...glyphs.flatMap((glyph) => {
+        const own = solidPaint(runFills(node, glyph))
+        return outline(glyph, 4, { fill: own ?? fill, transform: glyphTransform(glyph) })
+      })
+    ]
   }
 }

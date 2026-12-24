@@ -27,10 +27,10 @@ test('symbols fall back to Noto Sans Symbols 2, listed after the fonts text name
   fonts.setHostFontLoader((family) =>
     Promise.resolve(family === 'Noto Sans Symbols 2' ? new Uint8Array(64).buffer : null)
   )
-  const families = await fonts.ensureFallbackPack(['symbols'], '✕')
+  const families = await fonts.ensureFallbackPack(['symbols'], { characters: '✕' })
   expect(families.symbols).toEqual(['Noto Sans Symbols 2'])
   expect(fonts.fallbackFamilies()).toEqual(['Noto Sans Symbols 2'])
-  expect(resolveParagraphFontFamilies('Plex', 'Regular', [], [], fonts.fallbackFamilies())).toEqual(
-    ['Plex', 'Inter', 'Noto Sans Symbols 2']
-  )
+  const fallbacks = { inter: 'Inter', arabic: [], cjk: [], symbols: fonts.fallbackFamilies() }
+  const listed = resolveParagraphFontFamilies('Plex', fallbacks)
+  expect(listed).toEqual(['Plex', 'Inter', 'Noto Sans Symbols 2'])
 })

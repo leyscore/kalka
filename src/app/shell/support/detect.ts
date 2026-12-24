@@ -3,146 +3,127 @@ import type { BaselineBrowser } from './baseline'
 export type BrowserFamily = 'chrome' | 'edge' | 'opera' | 'firefox' | 'safari' | 'unknown'
 export type OperatingSystem = 'macos' | 'ios' | 'windows' | 'linux' | 'android' | 'unknown'
 
-export interface SupportEnvironment {
-  /** Whether the page runs inside the Tauri desktop shell or a browser tab. */
+/** A web page cannot read these; the desktop app asks the system. */
+interface DesktopVersions {
+  readonly osVersion?: string
+  /** The system's web engine, when it reports one. */
+  readonly webviewVersion?: string
+}
+
+export interface SupportEnvironment extends DesktopVersions {
+  /** Whether the page runs inside the desktop app or a browser tab. */
   readonly host: 'desktop' | 'browser'
   readonly os: OperatingSystem
-  /** Operating system version, known only on desktop through the OS plugin. */
-  readonly osVersion?: string
   readonly browser: BrowserFamily
-  /** Major version, with the minor kept for Safari (`16.4`), when the UA names it. */
+  /** A whole number, except in Safari, where the minor version matters. */
   readonly browserVersion?: number
-  /** Native WebView engine version reported by Tauri, when available. */
-  readonly webviewVersion?: string
   readonly userAgent: string
 }
 
-/** The user-agent facts the detector reads; injectable for tests. */
-export interface NavigatorFacts {
-  readonly userAgent: string
-  readonly maxTouchPoints: number
-}
+/** What the browser says of itself. */
+export type NavigatorFacts = Pick<Navigator, 'userAgent' | 'maxTouchPoints'>
 
-/** Facts only the desktop shell can supply. */
-export interface DesktopFacts {
+export interface DesktopFacts extends DesktopVersions {
   readonly platform: string
-  readonly osVersion?: string
-  readonly webviewVersion?: string
 }
 
-interface ParsedUserAgent {
-  os: OperatingSystem
-  browser: BrowserFamily
-  browserVersion?: number
+/** The first system whose pattern the user agent matches; an iPhone's also says "Mac OS X". */
+const SYSTEMS: [RegExp, OperatingSystem][] = [
+  [/iPhone|iPad|iPod/, 'ios'],
+  [/Macintosh/, 'macos'],
+  [/Android/, 'android'],
+  [/Windows/, 'windows'],
+  [/Linux|X11|CrOS/, 'linux']
+]
+
+interface BrowserRule {
+  family: BrowserFamily
+  /** Names the browser in its user agent. */
+  token: RegExp
+  /** Captures the version its baseline is counted in. */
+  version: RegExp
 }
 
-function versionAfter(userAgent: string, token: RegExp): number | undefined {
-  const match = token.exec(userAgent)
-  if (!match) return undefined
-  const parsed = Number.parseFloat(match[1])
-  return Number.isFinite(parsed) ? parsed : undefined
-}
-
-function detectOS(userAgent: string, maxTouchPoints: number): OperatingSystem {
-  if (/iPhone|iPad|iPod/.test(userAgent)) return 'ios'
-  // iPadOS asks for desktop sites with a Macintosh UA; only touch tells it apart.
-  if (/Macintosh/.test(userAgent)) return maxTouchPoints > 1 ? 'ios' : 'macos'
-  if (/Android/.test(userAgent)) return 'android'
-  if (/Windows/.test(userAgent)) return 'windows'
-  if (/Linux|X11|CrOS/.test(userAgent)) return 'linux'
-  return 'unknown'
-}
+const CHROMIUM_VERSION = /Chrome\/(\d+)/
+const SAFARI_VERSION = /Version\/(\d+(?:\.\d+)?)/
 
 /**
- * Identify the browser family and version from a user-agent string.
- *
- * Every iOS browser is WebKit, so it reports as Safari with the engine version
- * taken from the `Version/` token or, for third-party shells, the OS version.
- * Chromium forks keep an accurate `Chrome/` major; Opera and Edge add their own
- * token, which only changes the name shown to the user.
+ * The first rule whose token the user agent carries. Chromium's forks add their own token, which
+ * only changes the name shown to the person: the `Chrome/` major stays accurate. Every one of
+ * them also claims to be Safari, which therefore comes last.
  */
-export function parseUserAgent(userAgent: string, maxTouchPoints = 0): ParsedUserAgent {
-  const os = detectOS(userAgent, maxTouchPoints)
+const BROWSERS: BrowserRule[] = [
+  { family: 'firefox', token: /Firefox\/\d/, version: /Firefox\/(\d+)/ },
+  { family: 'edge', token: /Chrome\/\d.*Edg\//, version: CHROMIUM_VERSION },
+  { family: 'opera', token: /Chrome\/\d.*OPR\//, version: CHROMIUM_VERSION },
+  { family: 'chrome', token: CHROMIUM_VERSION, version: CHROMIUM_VERSION },
+  { family: 'safari', token: /(?:Safari|AppleWebKit)\//, version: SAFARI_VERSION }
+]
 
+function versionIn(userAgent: string, pattern: RegExp): number | undefined {
+  const version = pattern.exec(userAgent)?.[1]
+  return version === undefined ? undefined : Number(version)
+}
+
+function systemOf(userAgent: string, maxTouchPoints: number): OperatingSystem {
+  const system = SYSTEMS.find(([pattern]) => pattern.test(userAgent))?.[1] ?? 'unknown'
+  // An iPad asks for desktop sites as a Mac; only its touch screen tells it apart.
+  return system === 'macos' && maxTouchPoints > 1 ? 'ios' : system
+}
+
+/** The system and browser a user agent names. */
+export function parseUserAgent(
+  userAgent: string,
+  maxTouchPoints = 0
+): Pick<SupportEnvironment, 'os' | 'browser' | 'browserVersion'> {
+  const os = systemOf(userAgent, maxTouchPoints)
   if (os === 'ios') {
-    const version =
-      versionAfter(userAgent, /Version\/(\d+(?:\.\d+)?)/) ??
-      versionAfter(userAgent.replace(/_/g, '.'), /OS (\d+(?:\.\d+)?)/)
-    return { os, browser: 'safari', browserVersion: version }
+    // Every browser there is the system's WebKit; one that is not Safari only names the system.
+    const browserVersion =
+      versionIn(userAgent, SAFARI_VERSION) ??
+      versionIn(userAgent.replace(/_/g, '.'), /OS (\d+(?:\.\d+)?)/)
+    return { os, browser: 'safari', browserVersion }
   }
-
-  const firefox = versionAfter(userAgent, /Firefox\/(\d+)/)
-  if (firefox !== undefined) return { os, browser: 'firefox', browserVersion: firefox }
-
-  const chrome = versionAfter(userAgent, /Chrome\/(\d+)/)
-  if (chrome !== undefined) {
-    if (/Edg\//.test(userAgent)) return { os, browser: 'edge', browserVersion: chrome }
-    if (/OPR\//.test(userAgent)) return { os, browser: 'opera', browserVersion: chrome }
-    return { os, browser: 'chrome', browserVersion: chrome }
-  }
-
-  if (/Safari\//.test(userAgent) || /AppleWebKit\//.test(userAgent)) {
-    return {
-      os,
-      browser: 'safari',
-      browserVersion: versionAfter(userAgent, /Version\/(\d+(?:\.\d+)?)/)
-    }
-  }
-
-  return { os, browser: 'unknown' }
+  const rule = BROWSERS.find(({ token }) => token.test(userAgent))
+  if (!rule) return { os, browser: 'unknown' }
+  return { os, browser: rule.family, browserVersion: versionIn(userAgent, rule.version) }
 }
 
-function desktopOS(platform: string, fallback: OperatingSystem): OperatingSystem {
-  switch (platform) {
-    case 'macos':
-      return 'macos'
-    case 'windows':
-      return 'windows'
-    case 'linux':
-      return 'linux'
-    case 'ios':
-      return 'ios'
-    case 'android':
-      return 'android'
-    default:
-      return fallback
-  }
-}
+/** What the desktop app calls the systems it runs on; any other name is left to the user agent. */
+const DESKTOP_SYSTEMS: ReadonlyMap<string, OperatingSystem> = new Map(
+  (['macos', 'windows', 'linux', 'ios', 'android'] as const).map((os) => [os, os])
+)
 
 export function describeEnvironment(
-  navigatorFacts: NavigatorFacts,
+  { userAgent, maxTouchPoints }: NavigatorFacts,
   desktop?: DesktopFacts
 ): SupportEnvironment {
-  const parsed = parseUserAgent(navigatorFacts.userAgent, navigatorFacts.maxTouchPoints)
-  if (!desktop) {
-    return { host: 'browser', ...parsed, userAgent: navigatorFacts.userAgent }
-  }
+  const parsed = parseUserAgent(userAgent, maxTouchPoints)
+  if (!desktop) return { host: 'browser', ...parsed, userAgent }
+  const { platform, osVersion, webviewVersion } = desktop
   return {
     host: 'desktop',
-    os: desktopOS(desktop.platform, parsed.os),
-    osVersion: desktop.osVersion,
-    // The WebView UA carries no engine version; the shell reports it natively.
-    browser: parsed.browser,
-    browserVersion: parsed.browserVersion,
-    webviewVersion: desktop.webviewVersion,
-    userAgent: navigatorFacts.userAgent
+    ...parsed,
+    os: DESKTOP_SYSTEMS.get(platform) ?? parsed.os,
+    osVersion,
+    webviewVersion,
+    userAgent
   }
 }
 
-/** Which baseline entry governs an environment, or `undefined` when none does. */
-export function baselineBrowserFor(env: SupportEnvironment): BaselineBrowser | undefined {
-  if (env.os === 'ios') return 'ios'
-  switch (env.browser) {
-    case 'chrome':
-    case 'opera':
-      return 'chrome'
-    case 'edge':
-      return 'edge'
-    case 'firefox':
-      return 'firefox'
-    case 'safari':
-      return 'safari'
-    default:
-      return undefined
-  }
+const BASELINES: Record<BrowserFamily, BaselineBrowser | undefined> = {
+  chrome: 'chrome',
+  opera: 'chrome',
+  edge: 'edge',
+  firefox: 'firefox',
+  safari: 'safari',
+  unknown: undefined
+}
+
+/** Undefined for a browser the baseline says nothing about. */
+export function baselineBrowserFor({
+  os,
+  browser
+}: SupportEnvironment): BaselineBrowser | undefined {
+  return os === 'ios' ? 'ios' : BASELINES[browser]
 }

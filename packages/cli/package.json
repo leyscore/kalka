@@ -1,16 +1,32 @@
 {
   "name": "@kalka/cli",
-  "version": "0.2.5",
+  "version": "0.3.0",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/leyscore/kalka.git",
+    "directory": "packages/cli"
+  },
+  "bin": {
+    "kalka": "./bin/kalka.js"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "src"
+  ],
   "type": "module",
   "imports": {
     "#cli/*": "./src/*",
     "#cli-tests/*": "./tests/*"
   },
-  "bin": {
-    "kalka": "./bin/kalka.js"
-  },
   "exports": {
+    "./command": {
+      "types": "./dist/command.d.mts",
+      "bun": "./src/command.ts",
+      "import": "./dist/command.mjs",
+      "default": "./dist/command.mjs"
+    },
     "./layout": {
       "types": "./dist/render/layout.d.mts",
       "bun": "./src/render/layout.ts",
@@ -24,24 +40,14 @@
       "default": "./dist/library/index.mjs"
     }
   },
-  "files": [
-    "bin",
-    "dist",
-    "src"
-  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "scripts": {
     "build": "bunx tsdown --config tsdown.config.ts",
     "build:npm": "bun scripts/build-npm.ts",
     "prepublishOnly": "bun run build"
-  },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/leyscore/kalka.git",
-    "directory": "packages/cli"
-  },
-  "publishConfig": {
-    "access": "public",
-    "provenance": true
   },
   "dependencies": {
     "@kalka/core": "workspace:*",

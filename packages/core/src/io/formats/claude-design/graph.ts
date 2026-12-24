@@ -84,7 +84,7 @@ export function createClaudeDesignGraph(project: ClaudeDesignProject): ClaudeDes
   const first = graph.getPages()[0]
   const pages = new Map<string, string>()
   const firstPage = project.pages.at(0)
-  first.name = firstPage?.name ?? project.title
+  graph.setNodeFieldsRaw(first.id, { name: firstPage?.name ?? project.title })
   if (firstPage) pages.set(firstPage.id, first.id)
   for (const page of project.pages.slice(1)) pages.set(page.id, graph.addPage(page.name).id)
   const pageOf = (pageId: string | null) => (pageId !== null && pages.get(pageId)) || first.id
@@ -95,7 +95,7 @@ export function createClaudeDesignGraph(project: ClaudeDesignProject): ClaudeDes
     const bundle = readDesignTokens(project.tokenFiles)
     if (bundle.collections.length > 0) {
       const plan = planTokenImport(graph, bundle, defaultTokenImportOptions(graph, bundle))
-      importTokensIntoGraph(graph, first.id, plan)
+      importTokensIntoGraph(graph, plan)
     }
   }
   return { graph, pageOf }

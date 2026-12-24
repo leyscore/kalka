@@ -5,6 +5,10 @@
   "imports": {
     "#bench/*": "./src/*.ts"
   },
+  "exports": {
+    "./documents": "./src/documents.ts",
+    "./stats": "./src/stats.ts"
+  },
   "scripts": {
     "test": "bun test tests"
   },

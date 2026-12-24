@@ -8,57 +8,43 @@ import type { EditorStore } from '@/app/editor/active-store'
 /** The layer whose name label, as the overlay draws it, is at a canvas point. */
 export type CanvasLabelHit = (cx: number, cy: number) => SceneNode | null
 
+/** Selects what a right-click is on, so the canvas menu acts on it. */
 export function createCanvasContextSelection(
   canvasRef: Ref<HTMLCanvasElement | null>,
   store: EditorStore,
   labelAt: CanvasLabelHit = () => null
 ) {
-  function selectAtContextPoint(event: MouseEvent) {
-    const canvas = canvasRef.value
-    if (!canvas) return
-    const rect = canvas.getBoundingClientRect()
-    const sx = event.clientX - rect.left
-    const sy = event.clientY - rect.top
-    const guide = hitTestGuides(
-      store.graph,
-      store.state.currentPageId,
-      {
-        panX: store.state.panX,
-        panY: store.state.panY,
-        zoom: store.state.zoom,
-        width: rect.width,
-        height: rect.height
-      },
-      sx,
-      sy
-    )
-    if (guide) {
-      store.setSelectedGuide({ ownerId: guide.ownerId, guideId: guide.guideId })
-      return
-    }
-    store.setSelectedGuide(null)
-    const { x: cx, y: cy } = store.screenToCanvas(sx, sy)
-    // As in Figma, a right-click on the selection keeps it, even over a layer inside it, so its
-    // menu acts on what was selected.
-    if (insideSelection(cx, cy)) return
-    // A frame's, section's or component's name above it stands for that layer, as a left click
-    // on it selects it: the menu acts on the frame, not on nothing.
-    const labelled = labelAt(cx, cy)
-    if (labelled) {
-      store.select([labelled.id])
-      return
-    }
-    store.selectAtPoint(cx, cy)
+  function isOnSelection(x: number, y: number): boolean {
+    const { graph, state } = store
+    return [...state.selectedIds].some((id) => {
+      const node = graph.getNode(id)
+      if (!node || node.type === 'CANVAS') return false
+      const box = graph.getAbsoluteBounds(id)
+      const [across, down] = [x - box.x, y - box.y]
+      return across >= 0 && across <= box.width && down >= 0 && down <= box.height
+    })
   }
 
-  function insideSelection(x: number, y: number): boolean {
-    for (const id of store.state.selectedIds) {
-      const node = store.graph.getNode(id)
-      if (!node || node.type === 'CANVAS') continue
-      const box = store.graph.getAbsoluteBounds(id)
-      if (x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height) return true
-    }
-    return false
+  function selectAtContextPoint({ clientX, clientY }: MouseEvent) {
+    const area = canvasRef.value?.getBoundingClientRect()
+    if (!area) return
+    const [sx, sy] = [clientX - area.left, clientY - area.top]
+    const { graph, state } = store
+    const { panX, panY, zoom, currentPageId: pageId } = state
+    const { width, height } = area
+    const view = { pageId, panX, panY, zoom, width, height }
+    const guide = hitTestGuides(graph, view, { x: sx, y: sy })
+    store.setSelectedGuide(guide && { ownerId: guide.ownerId, guideId: guide.guideId })
+    if (guide) return
+
+    const { x, y } = store.screenToCanvas(sx, sy)
+    // As in Figma, a right-click on the selection keeps it, even over a layer inside it.
+    if (isOnSelection(x, y)) return
+    // A frame's, section's or component's name above it stands for that layer, as it does for a
+    // left click.
+    const named = labelAt(x, y)
+    if (named) store.select([named.id])
+    else store.selectAtPoint(x, y)
   }
 
   return { selectAtContextPoint }

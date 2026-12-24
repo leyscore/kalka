@@ -1,146 +1,69 @@
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { expect, test } from '@playwright/test'
 
-const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
+import { box } from '#tests/helpers/editor/layout'
+import { solidPaint } from '#tests/helpers/editor/paint'
+import { useEditor } from '#tests/helpers/editor/session'
 
-test('editing section labels preserve dark and light label presentation', async () => {
-  const sections = [
-    { id: 'dark-section', y: 160, color: { r: 0.37, g: 0.37, b: 0.37, a: 1 } },
-    { id: 'light-section', y: 400, color: { r: 0.92, g: 0.82, b: 0.38, a: 1 } }
-  ] as const
-  await editor.page.evaluate((items) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    for (const item of items) {
-      store.graph.createNode('SECTION', store.state.currentPageId, {
-        id: item.id,
-        name: 'Components',
-        x: 120,
-        y: item.y,
-        width: 280,
-        height: 180,
-        fills: [{ type: 'SOLID', color: item.color, visible: true, opacity: 1 }]
-      })
+const editor = useEditor('/?test&no-chrome&no-rulers')
+
+const field = () => editor.page.getByRole('textbox', { name: 'Layer name' })
+/** What the field stands on, in place of the name it edits. */
+const plate = () => field().locator('xpath=../..')
+const nameOf = async (id: string) => (await editor.layer(id)).name
+
+for (const [shade, fill, ground, ink] of [
+  ['dark', solidPaint(0.37, 0.37, 0.37), 'rgb(94, 94, 94)', 'rgb(255, 255, 255)'],
+  ['light', solidPaint(0.92, 0.82, 0.38), 'rgb(235, 209, 97)', 'rgb(0, 0, 0)']
+] as const) {
+  test(`the name of a ${shade} section is edited in the look it is drawn in`, async () => {
+    const { Components } = await editor.arrange([
+      {
+        ...box('Components', 280, 180, 120, 160),
+        type: 'SECTION',
+        fills: [fill]
+      }
+    ])
+    await editor.doubleClick(128, 142)
+    await expect(field()).toHaveValue('Components')
+    await expect(plate()).toHaveCSS('height', '24px')
+    await expect(plate()).toHaveCSS('background-color', ground)
+    // The type of the name itself, so that opening it moves no letter.
+    for (const [property, value] of [
+      ['color', ink],
+      ['font-size', '11px'],
+      ['font-weight', '600']
+    ]) {
+      await expect(field()).toHaveCSS(property, value)
     }
-    store.requestRender()
-  }, sections)
-  await editor.canvas.waitForRender()
 
-  const canvas = editor.page.getByTestId('canvas-element')
-  const input = editor.page.getByRole('textbox', { name: 'Layer name' })
-  const expected = [
-    { y: 142, background: 'rgb(94, 94, 94)', foreground: 'rgb(255, 255, 255)' },
-    { y: 382, background: 'rgb(235, 209, 97)', foreground: 'rgb(0, 0, 0)' }
-  ]
+    await editor.press('Escape')
+    await expect(field()).toBeHidden()
+    expect(await nameOf(Components)).toBe('Components')
 
-  for (const item of expected) {
-    await canvas.dblclick({ position: { x: 128, y: item.y } })
-    await expect(input).toBeVisible()
-    const editorPill = input.locator('xpath=../..')
-    await expect(editorPill).toHaveCSS('height', '24px')
-    await expect(editorPill).toHaveCSS('background-color', item.background)
-    await expect(input).toHaveCSS('color', item.foreground)
-    // The canvas title's own type, so the name does not change size when the field opens.
-    await expect(input).toHaveCSS('font-size', '11px')
-    await expect(input).toHaveCSS('font-weight', '600')
-    await input.press('Escape')
-    await expect(input).toBeHidden()
-  }
-})
-
-test('double-clicking a section title renames it inline', async () => {
-  await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const pageId = store.state.currentPageId
-    store.graph.createNode('SECTION', pageId, {
-      id: 'section-inline-rename',
-      name: 'Components',
-      x: 120,
-      y: 160,
-      width: 280,
-      height: 180,
-      fills: [
-        { type: 'SOLID', color: { r: 0.37, g: 0.37, b: 0.37, a: 1 }, visible: true, opacity: 1 }
-      ]
-    })
-    store.requestRender()
+    await editor.doubleClick(128, 142)
+    await field().fill('Primitives')
+    await editor.press('Enter')
+    await expect(field()).toBeHidden()
+    await expect.poll(() => nameOf(Components)).toBe('Primitives')
   })
-  await editor.canvas.waitForRender()
+}
 
-  const canvas = editor.page.getByTestId('canvas-element')
-  await canvas.dblclick({ position: { x: 128, y: 142 } })
-  const input = editor.page.getByRole('textbox', { name: 'Layer name' })
-  await expect(input).toBeVisible()
-  await expect(input).toHaveValue('Components')
-
-  await input.fill('Primitives')
-  await input.press('Enter')
-
-  await expect(input).toBeHidden()
-  await expect
-    .poll(() =>
-      editor.page.evaluate(
-        () => window.kalka?.getStore?.().graph.getNode('section-inline-rename')?.name
-      )
-    )
-    .toBe('Primitives')
-})
-
-// Figma desktop 126: the name above a frame or component renames in place and stays selected.
-test('double-clicking a frame or component name renames it inline and keeps it selected', async () => {
-  const ids = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const pageId = store.state.currentPageId
-    const white = [
-      { type: 'SOLID' as const, color: { r: 1, g: 1, b: 1, a: 1 }, visible: true, opacity: 1 }
-    ]
-    const frame = store.graph.createNode('FRAME', pageId, {
-      name: 'Card',
-      x: 120,
-      y: 160,
-      width: 200,
-      height: 150,
-      fills: white
-    })
-    const component = store.graph.createNode('COMPONENT', pageId, {
-      name: 'Button',
-      x: 120,
-      y: 400,
-      width: 160,
-      height: 100,
-      fills: white
-    })
-    store.clearSelection()
-    store.requestRender()
-    return { frame: frame.id, component: component.id }
+for (const { type, name, renamed, at } of [
+  { type: 'FRAME', name: 'Card', renamed: 'Pricing card', at: { x: 126, y: 147 } },
+  // A component's name comes after its icon.
+  { type: 'COMPONENT', name: 'Button', renamed: 'Primary button', at: { x: 144, y: 148 } }
+] as const) {
+  test(`the name over a ${type.toLowerCase()} is renamed in place, and the layer stays selected`, async () => {
+    const { [name]: id } = await editor.arrange([
+      { ...box(name, 200, 150, 120, 160), type, fills: [solidPaint(1, 1, 1)] }
+    ])
+    await editor.doubleClick(at.x, at.y)
+    await expect(field()).toHaveValue(name)
+    await expect(plate()).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+    await field().fill(renamed)
+    await editor.press('Enter')
+    await expect(field()).toBeHidden()
+    await expect.poll(() => nameOf(id)).toBe(renamed)
+    expect(await editor.selection()).toEqual([id])
   })
-  await editor.canvas.waitForRender()
-
-  const canvas = editor.page.getByTestId('canvas-element')
-  const input = editor.page.getByRole('textbox', { name: 'Layer name' })
-  for (const [id, point, from, to] of [
-    [ids.frame, { x: 126, y: 147 }, 'Card', 'Pricing card'],
-    [ids.component, { x: 144, y: 388 }, 'Button', 'Primary button']
-  ] as const) {
-    await canvas.dblclick({ position: point })
-    await expect(input).toBeVisible()
-    await expect(input).toHaveValue(from)
-    await expect(input.locator('xpath=../..')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
-    await input.fill(to)
-    await input.press('Enter')
-    await expect(input).toBeHidden()
-    await expect
-      .poll(() =>
-        editor.page.evaluate((nodeId) => {
-          const store = window.kalka?.getStore?.()
-          return {
-            name: store?.graph.getNode(nodeId)?.name,
-            selected: [...(store?.state.selectedIds ?? [])]
-          }
-        }, id)
-      )
-      .toEqual({ name: to, selected: [id] })
-  }
-  editor.canvas.assertNoErrors()
-})
+}

@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import { paintOf, strokeOf } from '#core-tests/helpers/sketch'
+
 import { createEditor, layerTypeOptions } from '@kalka/core/editor'
 import { getAxisAlignedWorldBounds } from '@kalka/scene-graph/coordinate'
 
@@ -13,17 +15,8 @@ function setup() {
     y: 100,
     width: 200,
     height: 150,
-    fills: [{ type: 'SOLID', color: { r: 0.9, g: 0.9, b: 1, a: 1 }, opacity: 1, visible: true }],
-    strokes: [
-      {
-        type: 'SOLID',
-        color: { r: 0, g: 0, b: 0, a: 1 },
-        opacity: 1,
-        visible: true,
-        weight: 1,
-        align: 'INSIDE'
-      }
-    ],
+    fills: [paintOf({ r: 0.9, g: 0.9, b: 1, a: 1 })],
+    strokes: [strokeOf({ r: 0, g: 0, b: 0, a: 1 }, 1, { align: 'INSIDE' })],
     cornerRadius: 8,
     clipsContent: true,
     opacity: 0.8,
@@ -233,5 +226,18 @@ describe('layer type menu', () => {
     expect(layerTypeOptions(editor.graph, node).FRAME).toBe(false)
     editor.convertLayerType(outer.id, 'FRAME')
     expect(editor.graph.getNode(outer.id)?.type).toBe('SECTION')
+  })
+
+  test('only frames, groups and sections switch type', () => {
+    const editor = createEditor()
+    const page = editor.state.currentPageId
+    const component = editor.graph.createNode('COMPONENT', page)
+    const text = editor.graph.createNode('TEXT', component.id)
+    for (const type of ['FRAME', 'GROUP', 'SECTION'] as const) {
+      editor.convertLayerType(text.id, type)
+      editor.convertLayerType(component.id, type)
+    }
+    expect(editor.graph.getNode(text.id)?.type).toBe('TEXT')
+    expect(editor.graph.getNode(component.id)?.type).toBe('COMPONENT')
   })
 })

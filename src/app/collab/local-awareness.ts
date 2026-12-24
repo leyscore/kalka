@@ -6,20 +6,13 @@ import type { Color } from '@kalka/scene-graph/primitives'
 import type { EditorStore } from '@/app/editor/active-store'
 import { presenceOf, setOwnerColor } from '@/app/presence/registry'
 
-/** Publish our agents to the room while connected; they take our collaborator color. */
-export function publishLocalAgents(
-  store: EditorStore,
-  getAwareness: () => Awareness | null,
-  color: Color
-): () => void {
+/** Shows our agents to the room, in our color there, until the returned stop runs. */
+export function publishLocalAgents(store: EditorStore, awareness: Awareness, color: Color) {
   setOwnerColor(store, color)
-  const stop = watch(
-    presenceOf(store).agents,
-    (agents) => getAwareness()?.setLocalStateField('agents', agents),
-    { immediate: true }
-  )
-  return () => {
-    stop()
+  const publish = (agents: unknown) => awareness.setLocalStateField('agents', agents)
+  const stopWatching = watch(presenceOf(store).agents, publish, { immediate: true })
+  return (): void => {
+    stopWatching()
     setOwnerColor(store, null)
   }
 }

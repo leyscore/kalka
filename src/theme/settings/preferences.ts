@@ -1,7 +1,7 @@
 import { tv } from 'tailwind-variants'
 
 /**
- * The theme picker in Settings › Preferences: three small windows, light, dark and one split
+ * The theme picker in Settings › Appearance: three small windows, light, dark and one split
  * between them for Auto, each a choice with its name under it.
  */
 export const themePicker = tv({
@@ -23,25 +23,25 @@ export const themePicker = tv({
   variants: {
     tone: {
       light: {
-        half: 'bg-[#EEF0F4]',
-        bar: 'bg-white',
-        side: 'bg-white',
-        canvas: 'bg-[#E3E6EC]',
-        frame: 'bg-white shadow-[0_1px_2px_rgb(0_0_0/0.12)]'
+        half: 'bg-[#ebebe9]',
+        bar: 'bg-[#ebebe9]',
+        side: 'bg-[#f5f5f3]',
+        canvas: 'bg-[#fdfdfc]',
+        frame: 'bg-[#e7e7e4] shadow-[0_1px_2px_rgb(0_0_0/0.12)]'
       },
       dark: {
-        half: 'bg-[#141518]',
-        bar: 'bg-[#1E1F23]',
-        side: 'bg-[#1E1F23]',
-        canvas: 'bg-[#0C0D0F]',
-        frame: 'bg-[#2A2C31]'
+        half: 'bg-[#1b1b1d]',
+        bar: 'bg-[#1b1b1d]',
+        side: 'bg-[#212123]',
+        canvas: 'bg-[#29292b]',
+        frame: 'bg-[#3a3a3d]'
       }
     }
   }
 })
 
 /**
- * The workflow rule in Settings › Preferences: a track with three notches, no AI on the left and
+ * The workflow rule in Settings › Agent: a track with three notches, no AI on the left and
  * AI first on the right, and under each notch its name with an icon. The thumb snaps to a notch.
  */
 export const workflowRule = tv({

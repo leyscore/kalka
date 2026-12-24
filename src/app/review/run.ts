@@ -23,15 +23,16 @@ import {
   isChatWorking,
   joinTeam,
   leaveTeam,
-  MAX_TEAM,
+  maxTeam,
   teamOf,
   type TeamAgent
 } from '@/app/ai/chat/team'
-import type { AgentToolset } from '@/app/ai/chat/transports'
+import type { AgentToolset } from '@/app/ai/chat/tool-loop'
 import { BUILT_IN_AGENT_MENTION, currentPersonName } from '@/app/comments/service'
 import type { EditorStore } from '@/app/editor/active-store'
 import { layerActivity } from '@/app/presence/activity'
 import { recordDecision, removeDecision } from '@/app/project/decisions'
+import type { WebAccess } from '@/app/settings/preferences/choices'
 
 import REVIEWER_INSTRUCTIONS from './reviewer.md?raw'
 
@@ -118,12 +119,25 @@ export async function startReview(
   store: EditorStore,
   frames: readonly string[],
   reviewer: string,
-  { onError }: { onError: (error: unknown) => void }
+  {
+    onError,
+    task,
+    modelId,
+    web
+  }: {
+    onError: (error: unknown) => void
+    /** What the person asked this reviewer to look for, beside its usual job. */
+    task?: string
+    /** The model picked for it, before the Review one. */
+    modelId?: string
+    /** Whether it goes online, when that was chosen for it. */
+    web?: WebAccess
+  }
 ): Promise<StartReviewResult> {
   if (frames.length === 0) return { error: 'nothing' }
   const known = findTeamAgent(store, reviewer)
   if (known && isChatWorking(known.chat.status)) return { error: 'busy' }
-  if (!known && teamOf(store).value.length >= MAX_TEAM) {
+  if (!known && teamOf(store).value.length >= maxTeam()) {
     // An idle named agent leaves its place to the reviewer; with none idle, all places are taken.
     const idle = idleTeamAgent(store)
     if (!idle) return { error: 'busy' }
@@ -132,6 +146,8 @@ export async function startReview(
   const joined = await joinTeam(store, reviewer, {
     onError,
     role: 'review',
+    modelId,
+    web,
     instructions: REVIEWER_INSTRUCTIONS,
     toolset: REVIEWER_TOOLSET
   })
@@ -141,7 +157,8 @@ export async function startReview(
   const review = startDesignReview(graph, frames, joined.agent.name)
   if (!review) return { error: 'nothing' }
   store.requestRefresh()
-  void runReviewer(store, review, joined.agent.chat, onError)
+  const prompt = await reviewerPrompt(store, review, task)
+  void runReviewer(store, review, joined.agent.chat, prompt, onError)
   return { review }
 }
 
@@ -150,12 +167,13 @@ async function runReviewer(
   store: EditorStore,
   review: ReviewVerdictThread,
   chat: TeamAgent['chat'],
+  prompt: string,
   onError: (error: unknown) => void
 ): Promise<void> {
   const graph = toRaw(store.graph)
   const round = review.review.round
   try {
-    await chat.sendMessage({ text: await reviewerPrompt(store, review) })
+    await chat.sendMessage({ text: prompt })
   } catch (error) {
     onError(error)
   }
@@ -163,7 +181,11 @@ async function runReviewer(
   store.requestRefresh()
 }
 
-async function reviewerPrompt(store: EditorStore, review: ReviewVerdictThread): Promise<string> {
+async function reviewerPrompt(
+  store: EditorStore,
+  review: ReviewVerdictThread,
+  task: string | undefined
+): Promise<string> {
   const frames = review.review.frames
     .map((id) => store.graph.getNode(id))
     .filter((node) => node !== undefined)
@@ -172,6 +194,7 @@ async function reviewerPrompt(store: EditorStore, review: ReviewVerdictThread): 
   return [
     `Review these frames (review id ${review.review.round}):`,
     frames.join('\n'),
+    task ? `The person asked you to look for this, and only this: ${task.trim()}` : '',
     'Pin each problem with add_review_note, then end with finish_review.',
     instructions
   ]
@@ -193,7 +216,7 @@ export function fixPrompt(store: EditorStore, findings: readonly ReviewFindingTh
     return `${finding.review.number}. ${finding.review.severity}${on} (thread ${finding.id}): ${problem} Fix: ${finding.review.fix}`
   })
   return [
-    'A design review found these problems. Fix each on the canvas as its note says, keeping what works. Then answer each thread with reply_to_comment { thread_id, text } in one sentence saying what you changed.',
+    'A design review found these problems. Fix each on the canvas as its note says, keeping what works. The reviewer can be wrong: when a note does not match what you see, or goes against what the person asked, leave the layer as it is. Then answer each thread with reply_to_comment { thread_id, text } in one sentence saying what you changed, or why you left it.',
     lines.join('\n')
   ].join('\n\n')
 }

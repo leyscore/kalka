@@ -1,20 +1,25 @@
 import { expect, test } from '@playwright/test'
 
-test('virtualized rename commits and selection persists outside the tree', async ({ page }) => {
-  await page.goto(
-    '/iframe.html?id=app-editor-layer-tree--virtualized&viewMode=story&globals=theme:light'
-  )
-  const row = page.getByRole('treeitem').first()
-  await row.focus()
-  await row.locator('[data-slot="label"]').dblclick()
-  const input = row.getByRole('textbox')
-  await expect(input).toBeFocused()
-  await input.fill('Renamed layer')
-  await input.press('Enter')
-  await expect(row.locator('[data-slot="label"]')).toHaveText('Renamed layer')
-  await row.focus()
-  await expect(row).toHaveAttribute('aria-selected', 'true')
-  await page.getByRole('button', { name: 'Outside tree' }).click()
-  await expect(page.getByRole('button', { name: 'Outside tree' })).toBeFocused()
-  await expect(row).toHaveAttribute('aria-selected', 'true')
+import { openStory } from '#tests/helpers/storybook'
+
+test('a layer is renamed in its row, and stays selected when focus leaves the list', async ({
+  page
+}) => {
+  await openStory(page, 'app-editor-layer-tree--virtualized', 'light')
+  const layer = page.getByRole('treeitem').first()
+  const name = layer.locator('[data-slot="label"]')
+  await layer.focus()
+  await name.dblclick()
+  const field = layer.getByRole('textbox')
+  await expect(field).toBeFocused()
+  await field.fill('Renamed layer')
+  await field.press('Enter')
+  await expect(name).toHaveText('Renamed layer')
+
+  await layer.focus()
+  await expect(layer).toHaveAttribute('aria-selected', 'true')
+  const outside = page.getByRole('button', { name: 'Outside tree' })
+  await outside.click()
+  await expect(outside).toBeFocused()
+  await expect(layer).toHaveAttribute('aria-selected', 'true')
 })

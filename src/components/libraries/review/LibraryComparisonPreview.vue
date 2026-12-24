@@ -7,37 +7,50 @@ import type { SceneGraph } from '@kalka/scene-graph'
 
 import { useEditorStore } from '@/app/editor/active-store'
 
+/** A picture of one layer of a document that is not open. */
 const { graph, nodeId, alt } = defineProps<{ graph: SceneGraph; nodeId: string; alt: string }>()
 const editor = useEditorStore()
-const blob = shallowRef<Blob | null>(null)
-const url = useObjectUrl(blob)
-let requestId = 0
 
+/** The longer side of the picture, in pixels. */
+const PICTURE_SIZE = 320
+
+async function draw(source: SceneGraph, id: string): Promise<Blob | null> {
+  // Layers are drawn with Skia here, which loads the first time something needs it.
+  const renderer = await editor.loadCanvasKit()
+  const layer = source.getNode(id)
+  const [page] = source.getPages()
+  if (!renderer || !layer) return null
+  const scale = PICTURE_SIZE / Math.max(layer.width, layer.height, 1)
+  const drawn = { graph: source, pageId: page.id, nodeIds: [id] }
+  const bytes = renderNodesToImage(renderer, drawn, { format: 'PNG', scale })
+  return bytes && new Blob([bytes], { type: 'image/png' })
+}
+
+const picture = shallowRef<Blob | null>(null)
+const pictureURL = useObjectUrl(picture)
 watch(
-  () => [graph, nodeId] as const,
-  async () => {
-    const request = ++requestId
-    // The comparison is drawn with Skia, loaded the first time a preview needs it.
-    const renderer = await editor.loadCanvasKit()
-    if (request !== requestId) return
-    const node = graph.getNode(nodeId)
-    const page = graph.getPages()[0]
-    if (!renderer || !node || !page) return
-    const maxDimension = Math.max(node.width, node.height, 1)
-    const data = await renderNodesToImage(renderer.ck, renderer, graph, page.id, [nodeId], {
-      scale: 320 / maxDimension,
-      format: 'PNG'
+  [() => graph, () => nodeId],
+  async ([source, id], _previous, onCleanup) => {
+    let isCurrent = true
+    onCleanup(() => {
+      isCurrent = false
     })
-    if (request === requestId) blob.value = data ? new Blob([data], { type: 'image/png' }) : null
+    const drawn = await draw(source, id)
+    if (isCurrent) picture.value = drawn
   },
   { immediate: true }
 )
 </script>
 
 <template>
-  <img v-if="url" :src="url" :alt="alt" class="max-h-[60vh] max-w-[80%] object-contain" />
+  <img
+    v-if="pictureURL"
+    :alt="alt"
+    :src="pictureURL"
+    class="max-h-[60vh] max-w-[80%] object-contain"
+  />
   <icon-hugeicons-loading-03
     v-else
-    class="size-5 animate-spin motion-reduce:animate-none text-muted"
+    class="size-5 animate-spin text-muted motion-reduce:animate-none"
   />
 </template>

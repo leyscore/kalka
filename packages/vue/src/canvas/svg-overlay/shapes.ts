@@ -11,7 +11,7 @@ export interface Paint {
   stroke?: string
   /** Screen pixels. */
   strokeWidth?: number
-  /** Dash and gap, in screen pixels. */
+  /** Lengths of the drawn and the empty part, unaffected by zoom. */
   dash?: readonly [number, number]
   fill?: string
   opacity?: number
@@ -44,6 +44,8 @@ export type OverlayShape =
 export function css(color: Color, alpha = color.a): string {
   return colorToCSS({ ...color, a: alpha })
 }
+
+export const WHITE = css({ r: 1, g: 1, b: 1, a: 1 })
 
 /** A row-major 3×3 matrix as an SVG transform. */
 export function svgMatrix(m: Mat3): string {

@@ -1,59 +1,38 @@
 ---
 title: Collaboration
-description: Real-time collaborative editing via P2P WebRTC — no server, no account.
+description: Work on one design together, from browser to browser, without an account.
 ---
 
 # Collaboration
 
-Edit designs together in real time. Peers connect directly — no server relays your data, no account required.
+Several people, and their agents, can edit the same document at once. Their computers connect to each other directly, so there is no account to make and no server that holds the design.
 
-## Sharing a Room
+## Start a room {#sharing-a-room}
 
-1. Click the share button in the top-right corner
-2. Click **Share this file**: the link is copied, `kalka://join?room=<room-id>` from the desktop app or `<app address>/share/<room-id>` from the web app
-3. Send it to your collaborators
+Open the share panel at the top right and click **Share this file**. That copies a link to send. Whoever has it can join and edit, so treat it like the file. The tab becomes the room and stays tied to its file; your other tabs are not shared.
 
-Only Share puts a document into a room: the tab you share from becomes the room's tab and stays tied to its file. Anyone with the link can join.
+## Join one {#joining-a-room}
 
-## Joining a Room
+Open the link, or paste it in the share panel or in **Join room…** on Home. The room gets its own tab. From a browser, **Continue in the desktop app** moves it there. You appear under a made-up name, such as _Teal Fox_, until you choose one in the share panel or in Settings.
 
-Open the link, or paste it (or just the room ID) into **Join** in the share panel or **Join room…** on Home. The room opens in a tab of its own, so the documents you already have open are never changed. On a computer, a browser also offers **Open in desktop app**, which opens the room in Kalka through an `kalka://join` link.
+The design lives with the people in the room. The first time you join, someone who has it must be online; until then the tab waits and says so. After that this device has a copy, which opens right away and catches up when others return.
 
-You join right away under a generated name such as *Teal Fox*; set your own in the share panel or in Settings, and it is used in every room.
+**Leave room** disconnects you. The tab you shared goes back to being your file, and one you joined stays as an unsaved copy. You can be in several rooms, each in its tab.
 
-Rooms are not stored on a server: the file lives on the devices of the people who have been in the room, so a room tab opens its document only while one of them is online. Until then it says it is waiting, explains why, and opens the file as soon as someone who has it joins. A room you have been in before opens from this device's copy right away and syncs your changes when others return.
+## See the others {#what-syncs}
 
-**Leave room** in the share panel ends your part in the room. A tab that shared its document goes back to being that document; a tab that joined keeps the room's file as a local unsaved copy you can save. Each room tab keeps its own connection, so you can be in several rooms at once.
+Edits arrive as they are made. You also see each person's pointer and selection in their color, and their agents, each with a name such as _Fern_, on the layers it works on. Others see an agent's name, model, what it is doing and where, never what you ask it or what it answers.
 
-## What Syncs
+## Follow someone {#follow-mode}
 
-- **Document changes** — every edit (shapes, text, properties, layout) syncs instantly
-- **Cursors** — see where each collaborator is pointing, with their name and color
-- **Selections** — highlighted selections are visible to everyone
-- **Agents** — the built-in AI chat, ACP and Pi harness chats, and every connected MCP client appear as cursors at the layers they read or edit, each outlined label showing a sparkle and a callsign such as *Fern*. While the chat streams JSX, its cursor moves through the elements as they appear and outlines them. The cursor and outline have the color of the person running the agent, so you can tell whose agent it is. Only its name, kind, model, status, page, position, and edited layers are shared, never prompts or replies.
+Click an avatar to see what that person sees. A frame in their color shows that you follow them. Click it again, press <kbd>Esc</kbd>, or just scroll or click to stop.
 
-## Follow Mode
+A number on an avatar counts that person's agents. Hover it to see them and follow one from layer to layer. The list next to the avatars does the same from the keyboard.
 
-Click a collaborator's avatar in the top bar to follow their viewport. Your canvas pans and zooms to match their view, and a frame in their color with a “Following …” bar shows whom you follow. Click the avatar again, press <kbd>Esc</kbd>, or click, scroll, zoom, or switch pages yourself to stop.
+Your own agents are followed while they work. The crosshair at the top of the AI panel turns that off. If you look away during a reply, the view leaves that agent alone until its next one.
 
-Your own agents, the AI chat and MCP clients such as Claude Code or Cursor, are followed automatically while they work, so what they edit stays in view. Turn this off with the crosshair button at the top of the AI panel. If you stop following an agent while it works, it is left alone until it finishes and followed again on its next run.
+## When two people change the same thing
 
-An avatar counts the agents that person runs. Hover over it to see each agent, what it is doing, and on which page, and click **Follow** next to an agent to keep the page and layers it is editing in view; following continues between its replies and stops when it leaves. The button after the avatars lists everyone in the room with their agents, and works from the keyboard. Your own avatar lists your agents — click one to rename it — and has **Leave room**.
+Edits are merged by a [CRDT](https://crdt.tech), a kind of data that gives everyone the same result in whatever order changes arrive. Two people changing different properties of a layer both get their way. For the same property, or a layer moved to two places, one change wins, the same one for everyone. A layer can never end up inside itself, and one whose new parent was deleted goes back where it was.
 
-The share panel lists everyone in the room with the agents they run, what each agent is doing, and on which page. Follow an agent the same way to keep the page and layers it is editing in view; following continues between its replies and stops when it leaves. Double-click one of your own agents to rename it.
-
-## How It Works
-
-Peers connect directly via WebRTC — your design data goes straight from browser to browser, never through a central server. The document state uses a CRDT (conflict-free replicated data type), so concurrent edits merge automatically without conflicts.
-
-Moving and reordering layers merges too. Each layer remembers every parent it has been moved into and its position among its siblings, and every peer works out the same layer tree from that history ([Evan Wallace's tree CRDT](https://madebyevan.com/algos/crdt-mutable-tree-hierarchy/)). Moves, reorders, and new layers from different people all apply; if two people move the same layer at once, one move wins on every peer. When moves made at the same time would put two layers inside each other, the later move is undone, and a layer whose new parent was deleted meanwhile returns to where it was.
-
-Everyone in a room needs a version of Kalka that records the layer tree the same way; versions that record it differently do not see each other's rooms.
-
-The room persists locally — if you refresh the page, you rejoin it automatically with the same state.
-
-## Tips
-
-- Works in the browser and the desktop app
-- Room IDs are cryptographically random — only people with the link can join
-- Stale cursors are cleaned up automatically when someone disconnects
+People in a room need versions of Kalka that store the layer tree the same way. Others do not see each other, so if someone seems missing, update both.

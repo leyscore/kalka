@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, reactive, watch } from 'vue'
+import { computed, ref, watch, type Component } from 'vue'
+import IconDown from '~icons/hugeicons/arrow-down-02'
+import IconLeft from '~icons/hugeicons/arrow-left-02'
+import IconRight from '~icons/hugeicons/arrow-right-02'
+import IconUp from '~icons/hugeicons/arrow-up-02'
 
 import {
-  animationPresetKeyframes,
   animationSettings,
-  CASCADE_STEP_MS,
   defaultLayerAnimation,
   hasCustomAnimation,
   LAYER_ANIMATION_PRESETS,
@@ -28,6 +30,7 @@ import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
 import { animationSection } from '@/theme/prototype/animation'
 
 import AnimationSlider from './AnimationSlider.vue'
+import AnimationTile from './AnimationTile.vue'
 
 /**
  * The Prototype tab's Animation section: a layer appears, slides in, cascades its items, scrolls
@@ -40,269 +43,204 @@ const store = useEditorStore()
 const m = usePrototypeMessages()
 const ui = animationSection()
 
-const PRESET_LABELS = {
-  appear: 'animationAppear',
-  slide: 'animationSlide',
-  zoom: 'animationZoom',
-  blur: 'animationBlur',
-  rotate: 'animationRotate',
-  cascade: 'animationCascade',
-  marquee: 'animationMarquee',
-  parallax: 'animationParallax'
-} as const satisfies Record<LayerAnimationPreset, string>
-
+/** The layer's animation as saved, or whether it has one written by hand instead. */
 const saved = useSceneComputed(() => {
-  const node = store.graph.getNode(nodeId)
-  return node ? layerAnimationOf(store.graph, node) : null
+  const layer = store.graph.getNode(nodeId)
+  return layer ? layerAnimationOf(store.graph, layer) : null
 })
-const custom = useSceneComputed(() => {
-  const node = store.graph.getNode(nodeId)
-  return !!node && !saved.value && hasCustomAnimation(node)
+const byHand = useSceneComputed(() => {
+  const layer = store.graph.getNode(nodeId)
+  return !!layer && !saved.value && hasCustomAnimation(layer)
 })
 
-/** What a slider shows while it is dragged, before the change is committed. */
-type SliderSetting = 'duration' | 'delay' | 'smoothness' | 'bounce' | 'distance'
-const draft = reactive<Partial<Pick<LayerAnimation, SliderSetting>>>({})
-/** Empties the draft; a key left as undefined would still hide the saved value. */
-function clearDraft() {
-  delete draft.duration
-  delete draft.delay
-  delete draft.smoothness
-  delete draft.bounce
-  delete draft.distance
-}
-watch(() => nodeId, clearDraft)
-const shown = computed(() => (saved.value ? { ...saved.value, ...draft } : null))
-const settings = computed(() => (shown.value ? animationSettings(shown.value.preset) : null))
+type Setting = 'duration' | 'delay' | 'distance' | 'bounce' | 'smoothness'
+/** What sliders show while they are dragged, ahead of the document. */
+const dragged = ref<Partial<Pick<LayerAnimation, Setting>>>({})
+watch(
+  () => nodeId,
+  () => (dragged.value = {})
+)
+const shown = computed(() => (saved.value ? { ...saved.value, ...dragged.value } : null))
 
 function replay(animation: LayerAnimation) {
-  const node = store.graph.getNode(nodeId)
-  if (!node || !animationsEnabled.value) return
-  animateOnCanvas(store, layerAnimationReplay(store.graph, node, animation))
+  const layer = store.graph.getNode(nodeId)
+  if (layer && animationsEnabled.value)
+    animateOnCanvas(store, layerAnimationReplay(store.graph, layer, animation))
 }
 
-function apply(next: LayerAnimation | null, label: string) {
-  const node = store.graph.getNode(nodeId)
-  if (!node) return
-  const styles = layerAnimationStyles(store.graph, node, next)
+/** Writes the animation on the layer, and on the items a cascade moves, as one undo step. */
+function save(animation: LayerAnimation | null, label: string) {
+  const layer = store.graph.getNode(nodeId)
+  if (!layer) return
+  const styles = layerAnimationStyles(store.graph, layer, animation)
   store.undo.runBatch(label, () => {
     for (const [id, style] of styles) store.updateNodeWithUndo(id, { style }, label)
   })
-  clearDraft()
-  if (next) replay(next)
+  dragged.value = {}
+  if (animation) replay(animation)
 }
 
+function change(changes: Partial<LayerAnimation>) {
+  if (saved.value) save({ ...saved.value, ...changes }, 'Change animation')
+}
+
+/** Another preset keeps the feel already set; its duration is its own. */
 function choose(preset: LayerAnimationPreset) {
   const current = saved.value
   if (current?.preset === preset) return replay(current)
-  // Another preset keeps the feel already set; the duration is the preset's own.
   const fresh = defaultLayerAnimation(preset)
-  apply(
-    current
-      ? {
-          ...fresh,
-          delay: current.delay,
-          smoothness: current.smoothness || fresh.smoothness,
-          bounce: current.bounce,
-          direction: current.direction,
-          distance: current.distance
-        }
-      : fresh,
-    'Animate layer'
-  )
+  const { duration } = fresh
+  const smoothness = current?.smoothness || fresh.smoothness
+  save({ ...fresh, ...current, preset, duration, smoothness }, 'Animate layer')
 }
 
-const DIRECTION_LABELS = {
-  up: 'directionUp',
-  down: 'directionDown',
-  left: 'directionLeft',
-  right: 'directionRight'
-} as const satisfies Record<SlideDirection, string>
+const presets = computed(() => {
+  const labels: Record<LayerAnimationPreset, string> = {
+    appear: m.value.animationAppear,
+    slide: m.value.animationSlide,
+    zoom: m.value.animationZoom,
+    blur: m.value.animationBlur,
+    rotate: m.value.animationRotate,
+    cascade: m.value.animationCascade,
+    marquee: m.value.animationMarquee,
+    parallax: m.value.animationParallax
+  }
+  return LAYER_ANIMATION_PRESETS.map((preset) => ({ preset, label: labels[preset] }))
+})
 
-const directionOptions = computed(() =>
-  SLIDE_DIRECTIONS.map((direction) => ({
-    value: direction,
-    label: m.value[DIRECTION_LABELS[direction]]
-  }))
-)
-
-function isDirection(value: string): value is SlideDirection {
-  return SLIDE_DIRECTIONS.some((direction) => direction === value)
-}
+const DIRECTION_ICONS = new Map<string, Component>([
+  ['up', IconUp],
+  ['down', IconDown],
+  ['left', IconLeft],
+  ['right', IconRight]
+])
+const directions = computed(() => {
+  const labels: Record<SlideDirection, string> = {
+    up: m.value.directionUp,
+    down: m.value.directionDown,
+    left: m.value.directionLeft,
+    right: m.value.directionRight
+  }
+  return SLIDE_DIRECTIONS.map((value) => ({ value, label: labels[value] }))
+})
 
 function chooseDirection(value: string) {
-  if (saved.value && isDirection(value) && value !== saved.value.direction)
-    apply({ ...saved.value, direction: value }, 'Change animation')
+  const direction = SLIDE_DIRECTIONS.find((candidate) => candidate === value)
+  if (direction && direction !== saved.value?.direction) change({ direction })
 }
 
+function seconds(ms: number): string {
+  if (ms < 1000) return `${ms} ms`
+  return `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0)} s`
+}
 const pixels = (value: number) => `${Math.round(value)} px`
+const percent = (share: number) => `${Math.round(share * 100)} %`
+const SHARE = { min: 0, max: 1, step: 0.05, format: percent }
 
-function commit(field: SliderSetting, value: number) {
-  if (saved.value) apply({ ...saved.value, [field]: value }, 'Change animation')
-}
+/** The sliders the preset has, those of its timing apart from those of its movement. */
+const sliders = computed(() => {
+  if (!shown.value) return null
+  const { preset, bounce } = shown.value
+  const has = animationSettings(preset)
+  const { duration, distance, smoothness } = defaultLayerAnimation(preset)
+  const durations =
+    preset === 'marquee'
+      ? { min: 2000, max: 60_000, step: 1000 }
+      : { min: 100, max: 3000, step: 50 }
+  const all = {
+    duration: { label: m.value.duration, ...durations, format: seconds, resetTo: duration },
+    delay: {
+      label: m.value.animationDelay,
+      min: 0,
+      max: 2000,
+      step: 50,
+      format: seconds,
+      resetTo: 0
+    },
+    distance: {
+      label: m.value.animationDistance,
+      min: 4,
+      max: 200,
+      step: 4,
+      format: pixels,
+      resetTo: distance
+    },
+    bounce: { label: m.value.animationBounce, ...SHARE, resetTo: 0 },
+    smoothness: { label: m.value.animationSmoothness, ...SHARE, resetTo: smoothness }
+  }
+  const pick = (setting: Setting, shows: boolean) => (shows ? [{ setting, ...all[setting] }] : [])
+  return {
+    timing: [...pick('duration', has.duration), ...pick('delay', has.delay)],
+    directed: has.direction,
+    movement: [
+      ...pick('distance', has.direction),
+      ...pick('bounce', has.bounce),
+      // A bounce has a curve of its own.
+      ...pick('smoothness', has.smoothness && bounce === 0)
+    ]
+  }
+})
 
-/** A tile plays its preset on hover, as the layer would. */
-function preview(event: PointerEvent | FocusEvent, preset: LayerAnimationPreset) {
-  if (!animationsEnabled.value || !(event.currentTarget instanceof HTMLElement)) return
-  const parts = event.currentTarget.querySelectorAll('[data-animation-part]')
-  const keyframes = animationPresetKeyframes(preset)
-  parts.forEach((part, index) =>
-    part.animate(keyframes, {
-      duration: preset === 'marquee' ? 1600 : 600,
-      delay: preset === 'cascade' ? index * CASCADE_STEP_MS * 1.5 : 0,
-      easing:
-        preset === 'marquee' || preset === 'parallax' ? 'linear' : 'cubic-bezier(0.16, 1, 0.3, 1)',
-      fill: 'backwards',
-      direction: preset === 'parallax' ? 'alternate' : 'normal',
-      iterations: preset === 'parallax' ? 2 : 1
-    })
-  )
-}
-
-function seconds(value: number): string {
-  if (value >= 10_000) return `${Math.round(value / 1000)} s`
-  return value >= 1000 ? `${(value / 1000).toFixed(1)} s` : `${value} ms`
-}
-const percent = (value: number) => `${Math.round(value * 100)} %`
-const durationRange = computed(() =>
-  shown.value?.preset === 'marquee'
-    ? { min: 2000, max: 60_000, step: 1000 }
-    : { min: 100, max: 3000, step: 50 }
-)
+const hint = computed(() => {
+  if (shown.value?.preset === 'parallax') return m.value.animationScrollHint
+  return shown.value?.preset === 'marquee' ? m.value.animationLoopHint : m.value.animationHint
+})
 </script>
 
 <template>
-  <PanelSection :label="m.layerAnimation" :empty="!shown" data-test-id="prototype-animation">
-    <div :class="ui.grid()" role="radiogroup" :aria-label="m.layerAnimation">
-      <button
-        v-for="preset in LAYER_ANIMATION_PRESETS"
+  <PanelSection :label="m.layerAnimation" data-test-id="prototype-animation">
+    <div role="radiogroup" :class="ui.grid()" :aria-label="m.layerAnimation">
+      <AnimationTile
+        v-for="{ preset, label } in presets"
         :key="preset"
-        type="button"
-        role="radio"
-        :aria-checked="shown?.preset === preset"
-        :data-state="shown?.preset === preset ? 'on' : 'off'"
-        :data-preset="preset"
-        :class="ui.tile()"
-        @pointerenter="preview($event, preset)"
-        @focus="preview($event, preset)"
+        :preset="preset"
+        :label="label"
+        :chosen="shown?.preset === preset"
         @click="choose(preset)"
-      >
-        <span :class="ui.stage()" :data-preset="preset" aria-hidden="true">
-          <template v-if="preset === 'cascade'">
-            <span v-for="part in 3" :key="part" data-animation-part :class="ui.item()" />
-          </template>
-          <span v-else-if="preset === 'marquee'" data-animation-part :class="ui.strip()">
-            <span v-for="part in 6" :key="part" :class="ui.chip()" />
-          </span>
-          <template v-else-if="preset === 'parallax'">
-            <span :class="ui.backdrop()" />
-            <span data-animation-part :class="ui.shape()" />
-          </template>
-          <template v-else>
-            <span :class="ui.ghost()" />
-            <span data-animation-part :class="ui.shape()" />
-          </template>
-        </span>
-        <span :class="ui.label()">{{ m[PRESET_LABELS[preset]] }}</span>
-      </button>
+      />
     </div>
-    <p v-if="custom" :class="ui.hint()">{{ m.animationCustom }}</p>
-    <template v-if="shown && settings">
-      <div class="mt-2 flex flex-col gap-1">
+    <p v-if="byHand" :class="ui.hint()">{{ m.animationCustom }}</p>
+    <template v-if="shown && sliders">
+      <div :class="ui.settings()">
         <AnimationSlider
-          v-if="settings.duration"
-          :label="m.duration"
-          :model-value="shown.duration"
-          v-bind="durationRange"
-          :format="seconds"
-          :reset-to="defaultLayerAnimation(shown.preset).duration"
-          data-property="animation-duration"
-          @update:model-value="draft.duration = $event"
-          @commit="commit('duration', $event)"
+          v-for="{ setting, ...slider } in sliders.timing"
+          :key="setting"
+          v-bind="slider"
+          :data-property="`animation-${setting}`"
+          :model-value="shown[setting]"
+          @update:model-value="dragged[setting] = $event"
+          @commit="change({ [setting]: $event })"
         />
+        <div v-if="sliders.directed" :class="ui.row()">
+          <span :class="ui.rowLabel()">{{ m.animationDirection }}</span>
+          <SegmentedControl
+            class="min-w-0 flex-1"
+            data-property="animation-direction"
+            :label="m.animationDirection"
+            :options="directions"
+            :model-value="shown.direction"
+            @update:model-value="chooseDirection"
+          >
+            <template #option="{ option }">
+              <Tip :label="option.label">
+                <span class="flex items-center justify-center">
+                  <component :is="DIRECTION_ICONS.get(option.value)" class="size-3.5" />
+                </span>
+              </Tip>
+            </template>
+          </SegmentedControl>
+        </div>
         <AnimationSlider
-          v-if="settings.delay"
-          :label="m.animationDelay"
-          :model-value="shown.delay"
-          :min="0"
-          :max="2000"
-          :step="50"
-          :format="seconds"
-          :reset-to="0"
-          data-property="animation-delay"
-          @update:model-value="draft.delay = $event"
-          @commit="commit('delay', $event)"
-        />
-        <template v-if="settings.direction">
-          <div :class="ui.row()">
-            <span :class="ui.rowLabel()">{{ m.animationDirection }}</span>
-            <SegmentedControl
-              :model-value="shown.direction"
-              :options="directionOptions"
-              :label="m.animationDirection"
-              class="min-w-0 flex-1"
-              data-property="animation-direction"
-              @update:model-value="chooseDirection"
-            >
-              <template #option="{ option }">
-                <Tip :label="option.label">
-                  <span class="flex items-center justify-center">
-                    <icon-hugeicons-arrow-up-02 v-if="option.value === 'up'" class="size-3.5" />
-                    <icon-hugeicons-arrow-down-02
-                      v-else-if="option.value === 'down'"
-                      class="size-3.5"
-                    />
-                    <icon-hugeicons-arrow-left-02
-                      v-else-if="option.value === 'left'"
-                      class="size-3.5"
-                    />
-                    <icon-hugeicons-arrow-right-02 v-else class="size-3.5" />
-                  </span>
-                </Tip>
-              </template>
-            </SegmentedControl>
-          </div>
-          <AnimationSlider
-            :label="m.animationDistance"
-            :model-value="shown.distance"
-            :min="4"
-            :max="200"
-            :step="4"
-            :format="pixels"
-            :reset-to="defaultLayerAnimation(shown.preset).distance"
-            data-property="animation-distance"
-            @update:model-value="draft.distance = $event"
-            @commit="commit('distance', $event)"
-          />
-        </template>
-        <AnimationSlider
-          v-if="settings.bounce"
-          :label="m.animationBounce"
-          :model-value="shown.bounce"
-          :min="0"
-          :max="1"
-          :step="0.05"
-          :format="percent"
-          :reset-to="0"
-          data-property="animation-bounce"
-          @update:model-value="draft.bounce = $event"
-          @commit="commit('bounce', $event)"
-        />
-        <AnimationSlider
-          v-if="settings.smoothness && shown.bounce === 0"
-          :label="m.animationSmoothness"
-          :model-value="shown.smoothness"
-          :min="0"
-          :max="1"
-          :step="0.05"
-          :format="percent"
-          :reset-to="defaultLayerAnimation(shown.preset).smoothness"
-          data-property="animation-smoothness"
-          @update:model-value="draft.smoothness = $event"
-          @commit="commit('smoothness', $event)"
+          v-for="{ setting, ...slider } in sliders.movement"
+          :key="setting"
+          v-bind="slider"
+          :data-property="`animation-${setting}`"
+          :model-value="shown[setting]"
+          @update:model-value="dragged[setting] = $event"
+          @commit="change({ [setting]: $event })"
         />
       </div>
-      <div class="mt-2 flex items-center gap-2">
+      <div :class="ui.commands()">
         <AppButton
           size="xs"
           variant="soft"
@@ -317,21 +255,13 @@ const durationRange = computed(() =>
           variant="soft"
           class="ml-auto"
           data-test-id="prototype-animation-remove"
-          @click="apply(null, 'Remove animation')"
+          @click="save(null, 'Remove animation')"
         >
           <icon-hugeicons-delete-02 class="size-3" />
           {{ m.removeAnimation }}
         </AppButton>
       </div>
-      <p :class="ui.hint()">
-        {{
-          shown.preset === 'parallax'
-            ? m.animationScrollHint
-            : shown.preset === 'marquee'
-              ? m.animationLoopHint
-              : m.animationHint
-        }}
-      </p>
+      <p :class="ui.hint()">{{ hint }}</p>
     </template>
   </PanelSection>
 </template>

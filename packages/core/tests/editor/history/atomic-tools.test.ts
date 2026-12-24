@@ -1,308 +1,256 @@
 import { describe, expect, test } from 'bun:test'
 
+import { expectDefined, getNodeOrThrow } from '#core-tests/helpers/assert'
+import { addVariables } from '#core-tests/helpers/variables'
+
 import { createEditor, executeAtomicTool } from '@kalka/core/editor'
 import { FigmaAPI } from '@kalka/core/figma-api'
-import { ALL_TOOLS, type ToolDef } from '@kalka/core/tools'
+import { ALL_TOOLS } from '@kalka/core/tools'
 import { SceneGraph } from '@kalka/scene-graph'
-import { UndoManager } from '@kalka/scene-graph/undo'
 
-function setup() {
-  const graph = new SceneGraph()
-  const undo = new UndoManager()
+const toolNamed = (name: string) =>
+  expectDefined(
+    ALL_TOOLS.find((tool) => tool.name === name),
+    `the ${name} tool`
+  )
+
+/** A document with a layer, a component and its instance, and a colour, all apart from the page. */
+function bench() {
+  const editor = createEditor()
+  const { graph, undo } = editor
   const figma = new FigmaAPI(graph)
-  const editor = {
+  const shape = figma.createRectangle()
+  const button = figma.createComponent()
+  const placed = button.createInstance()
+  addVariables(editor, 'Theme', ['light'], { Brand: [{ r: 1, g: 0, b: 0, a: 1 }], Gap: [8] })
+
+  const all = () =>
+    structuredClone({
+      layers: graph.copyNodeMap(),
+      variables: graph.variables,
+      collections: graph.variableCollections,
+      instances: graph.instanceIndex,
+      modes: graph.activeMode
+    })
+  return {
+    editor,
     graph,
-    runLayoutForNode: () => undefined,
-    requestRender: () => undefined,
-    pushUndoStep: undo.pushStep.bind(undo)
+    figma,
+    undo,
+    shape,
+    button,
+    placed,
+    all,
+    fade: (value: number, options?: Parameters<typeof executeAtomicTool>[4]) =>
+      executeAtomicTool(editor, figma, toolNamed('set_opacity'), { id: shape.id, value }, options),
+    /** Runs a tool that does this. */
+    run: (execute: () => unknown) =>
+      executeAtomicTool(editor, figma, { ...toolNamed('set_opacity'), execute }, {})
   }
-  const rectangle = figma.createRectangle()
-  const tool = (name: string): ToolDef => {
-    const def = ALL_TOOLS.find((candidate) => candidate.name === name)
-    if (!def) throw new Error(`Missing ${name}`)
-    return def
-  }
-  return { graph, figma, editor, undo, rectangle, tool }
 }
 
-describe('atomic agent tools', () => {
-  test('component edits and undo propagate through the editor synchronizer', async () => {
-    const editor = createEditor()
-    const figma = new FigmaAPI(editor.graph)
-    const component = figma.createComponent()
-    const instance = component.createInstance()
-    await Promise.resolve()
-    const def = ALL_TOOLS.find((tool) => tool.name === 'set_opacity')
-    if (!def) throw new Error('Missing set_opacity')
-    executeAtomicTool(editor, figma, def, { id: component.id, value: 0.5 })
-    await Promise.resolve()
-    expect(instance.opacity).toBe(0.5)
-    editor.undo.undo()
-    await Promise.resolve()
-    expect(component.opacity).toBe(1)
-    expect(instance.opacity).toBe(1)
-    editor.undo.redo()
-    await Promise.resolve()
-    expect(instance.opacity).toBe(0.5)
+describe('a tool an agent runs is one step', () => {
+  test('named after who ran it', () => {
+    const { undo, fade } = bench()
+    fade(0.5)
+    expect(undo.undoLabel).toBe('Agent: set_opacity')
+    fade(0.25, { label: 'Claude' })
+    expect(undo.undoLabel).toBe('Claude: set_opacity')
   })
 
-  test('undo targets the original page and keeps unrelated later changes', () => {
-    const { figma, editor, undo, rectangle, tool } = setup()
-    const pageId = figma.currentPage.id
-    executeAtomicTool(editor, figma, tool('set_opacity'), { id: rectangle.id, value: 0.5 })
-    const another = figma.createPage()
-    figma.currentPage = another
-    rectangle.name = 'Later name'
-    undo.undo()
-    expect(rectangle.opacity).toBe(1)
-    expect(rectangle.name).toBe('Later name')
-    expect(rectangle.parent?.id).toBe(pageId)
-    expect(figma.currentPage.id).toBe(another.id)
-    undo.redo()
-    expect(rectangle.opacity).toBe(0.5)
-  })
-
-  test('variable values and bound nodes are undoable across pages', () => {
-    const { figma, editor, undo, rectangle, tool } = setup()
-    const collection = figma.createVariableCollection('Colors')
-    const variable = figma.createVariable('Brand', 'COLOR', collection.id, {
-      r: 1,
-      g: 0,
-      b: 0,
-      a: 1
-    })
-    tool('set_fill').execute(figma, { id: rectangle.id, color: '#ff0000' })
-    figma.bindVariable(rectangle.id, 'fills/0/color', variable.id)
-    const page = figma.createPage()
-    figma.currentPage = page
-    executeAtomicTool(editor, figma, tool('set_variable'), {
-      id: variable.id,
-      mode: collection.defaultModeId,
-      value: '#00ff00'
-    })
-    expect(
-      figma.getVariableById(variable.id)?.valuesByMode[collection.defaultModeId]
-    ).toMatchObject({ g: 1 })
-    undo.undo()
-    expect(
-      figma.getVariableById(variable.id)?.valuesByMode[collection.defaultModeId]
-    ).toMatchObject({ r: 1, g: 0 })
-    undo.redo()
-    expect(
-      figma.getVariableById(variable.id)?.valuesByMode[collection.defaultModeId]
-    ).toMatchObject({ r: 0, g: 1 })
-  })
-
-  test.each(['node', 'variable'] as const)('replays %s property presence exactly', (kind) => {
-    for (const before of ['absent', 'undefined', 'value'] as const) {
-      for (const after of ['absent', 'undefined', 'value'] as const) {
-        if (before === after) continue
-        const { graph, figma, editor, undo, rectangle, tool } = setup()
-        const collection = graph.createCollection('Test')
-        const variable = graph.createVariable('Test', 'STRING', collection.id, '')
-        const target = kind === 'node' ? graph.getNode(rectangle.id) : variable
-        if (!target) throw new Error('Missing target')
-        const key = kind === 'node' ? 'booleanOperation' : 'key'
-        const value = kind === 'node' ? 'UNION' : 'variable-key'
-        const set = (state: typeof before) => {
-          if (state === 'absent') Reflect.deleteProperty(target, key)
-          else Reflect.set(target, key, state === 'undefined' ? undefined : value)
-        }
-        const assertState = (state: typeof before) => {
-          expect(Object.hasOwn(target, key)).toBe(state !== 'absent')
-          expect(Reflect.get(target, key)).toBe(state === 'value' ? value : undefined)
-        }
-        set(before)
-        executeAtomicTool(
-          editor,
-          figma,
-          {
-            ...tool('set_opacity'),
-            execute: () => {
-              set(after)
-            }
-          },
-          {}
-        )
-        assertState(after)
-        expect(undo.canUndo).toBe(true)
-        undo.undo()
-        assertState(before)
-        undo.redo()
-        assertState(after)
-      }
+  test('for each run, even of several at once', async () => {
+    const { undo, shape, fade } = bench()
+    await Promise.all([0.5, 0.25].map(async (value) => fade(value)))
+    const seen = [shape.opacity]
+    while (undo.canUndo) {
+      undo.undo()
+      seen.push(shape.opacity)
     }
+    expect(seen).toEqual([0.25, 0.5, 1])
   })
 
-  test.each(['node', 'variable'] as const)('rejects replacement of a captured %s', (kind) => {
-    const { graph, figma, editor, undo, rectangle, tool } = setup()
-    const collection = graph.createCollection('Test')
-    const variable = graph.createVariable('Test', 'STRING', collection.id, '')
-    const node = graph.getNode(rectangle.id)
-    if (!node) throw new Error('Missing node')
-    expect(() =>
-      executeAtomicTool(
-        editor,
-        figma,
-        {
-          ...tool('set_opacity'),
-          execute: () => {
-            if (kind === 'node') graph.nodes.set(node.id, structuredClone(node))
-            else graph.variables.set(variable.id, structuredClone(variable))
+  test('that instances follow, both ways', async () => {
+    const { editor, figma, undo, button, placed } = bench()
+    const settled = async (go: () => unknown) => {
+      go()
+      await Promise.resolve()
+      return [button.opacity, placed.opacity]
+    }
+    await settled(() => undefined)
+    const tool = toolNamed('set_opacity')
+    const fadeButton = () => executeAtomicTool(editor, figma, tool, { id: button.id, value: 0.5 })
+    expect(await settled(fadeButton)).toEqual([0.5, 0.5])
+    expect(await settled(() => undo.undo())).toEqual([1, 1])
+    expect(await settled(() => undo.redo())).toEqual([0.5, 0.5])
+  })
+
+  test('undone where it ran, whatever page is open and whatever was edited since', () => {
+    const { figma, undo, shape, fade } = bench()
+    const home = figma.currentPage.id
+    fade(0.5)
+    figma.currentPage = figma.createPage()
+    const elsewhere = figma.currentPage.id
+    shape.name = 'Renamed since'
+    const read = () => [shape.opacity, shape.name, shape.parent?.id, figma.currentPage.id]
+    undo.undo()
+    expect(read()).toEqual([1, 'Renamed since', home, elsewhere])
+    undo.redo()
+    expect(read()).toEqual([0.5, 'Renamed since', home, elsewhere])
+  })
+
+  test('that covers a variable and the layers it colours on another page', () => {
+    const { editor, figma, undo, shape, graph } = bench()
+    executeAtomicTool(editor, figma, toolNamed('set_fill'), { id: shape.id, color: '#ff0000' })
+    figma.bindVariable(shape.id, 'fills/0/color', 'Brand')
+    figma.currentPage = figma.createPage()
+    const green = { id: 'Brand', mode: 'light', value: '#00ff00' }
+    executeAtomicTool(editor, figma, toolNamed('set_variable'), green)
+    const brand = () => graph.variables.get('Brand')?.valuesByMode.light
+    expect(brand()).toMatchObject({ r: 0, g: 1 })
+    undo.undo()
+    expect(brand()).toMatchObject({ r: 1, g: 0 })
+    undo.redo()
+    expect(brand()).toMatchObject({ r: 0, g: 1 })
+  })
+
+  test('unless it changes nothing', () => {
+    const { undo, fade } = bench()
+    fade(1)
+    expect(undo.canUndo).toBe(false)
+  })
+})
+
+describe('a field that is missing, or there and undefined, comes back the same', () => {
+  type State = 'missing' | 'undefined' | 'set'
+  const states: State[] = ['missing', 'undefined', 'set']
+  const turns = states.flatMap((from) =>
+    states.filter((to) => to !== from).map((to) => [from, to] as const)
+  )
+
+  /** The states of `booleanOperation` on a layer, and of `key` on a variable. */
+  function switches() {
+    const { graph, undo, shape, run } = bench()
+    const layer = getNodeOrThrow(graph, shape.id)
+    const variable = expectDefined(graph.variables.get('Gap'), 'the variable')
+    const stateOf = (record: object, field: string): State => {
+      if (!Object.hasOwn(record, field)) return 'missing'
+      return Reflect.get(record, field) === undefined ? 'undefined' : 'set'
+    }
+    return {
+      undo,
+      run,
+      of: {
+        layer: {
+          read: () => stateOf(layer, 'booleanOperation'),
+          put: (state: State) => {
+            const fields = { booleanOperation: state === 'set' ? ('UNION' as const) : undefined }
+            if (state === 'missing') graph.setNodeFieldsRaw(layer.id, {}, ['booleanOperation'])
+            else graph.setNodeFieldsRaw(layer.id, fields)
           }
         },
-        {}
-      )
-    ).toThrow('Atomic tools must not change')
-    expect(graph.getNode(node.id)).toBe(node)
-    expect(graph.variables.get(variable.id)).toBe(variable)
-    expect(undo.canUndo).toBe(false)
-  })
-
-  test('rejects and restores instance index corruption even on reported success', () => {
-    const { graph, figma, editor, undo, tool } = setup()
-    const component = figma.createComponent()
-    const instance = component.createInstance()
-    const before = structuredClone(graph.instanceIndex)
-    expect(() =>
-      executeAtomicTool(
-        editor,
-        figma,
-        {
-          ...tool('set_opacity'),
-          execute: () => {
-            graph.instanceIndex.get(component.id)?.delete(instance.id)
+        variable: {
+          read: () => stateOf(variable, 'key'),
+          put: (state: State) => {
+            if (state === 'missing') Reflect.deleteProperty(variable, 'key')
+            else Reflect.set(variable, 'key', state === 'set' ? 'a-key' : undefined)
           }
-        },
-        {}
-      )
-    ).toThrow('Atomic tools must not change')
-    expect(graph.instanceIndex).toEqual(before)
-    expect(undo.canUndo).toBe(false)
-  })
-
-  test('partial failures roll back without adding history', () => {
-    const { figma, editor, undo, rectangle, tool } = setup()
-    const def: ToolDef = {
-      ...tool('set_opacity'),
-      description: 'failure seam',
-      execute: () => {
-        rectangle.opacity = 0.25
-        throw new Error('Failed')
-      }
-    }
-    expect(() => executeAtomicTool(editor, figma, def, {})).toThrow('Failed')
-    expect(rectangle.opacity).toBe(1)
-    expect(undo.canUndo).toBe(false)
-  })
-
-  test.each([
-    'create node',
-    'delete node',
-    'create variable',
-    'delete variable',
-    'reparent',
-    'delete collection'
-  ])('rolls back forbidden %s and preserves graph bookkeeping', (operation) => {
-    const { graph, figma, editor, undo, rectangle, tool } = setup()
-    const collection = graph.createCollection('Values')
-    const variable = graph.createVariable('Spacing', 'FLOAT', collection.id, 8)
-    const component = figma.createComponent()
-    const instance = component.createInstance()
-    const nodes = structuredClone(graph.nodes)
-    const variables = structuredClone(graph.variables)
-    const collections = structuredClone(graph.variableCollections)
-    const index = structuredClone(graph.instanceIndex)
-    const modes = structuredClone(graph.activeMode)
-    const original = graph.getNode(instance.id)
-    const def: ToolDef = {
-      ...tool('set_opacity'),
-      execute: () => {
-        rectangle.opacity = 0.25
-        switch (operation) {
-          case 'create node':
-            component.createInstance()
-            break
-          case 'delete node':
-            graph.deleteNode(instance.id)
-            break
-          case 'create variable':
-            graph.createVariable('New', 'FLOAT', collection.id, 4)
-            break
-          case 'delete variable':
-            graph.removeVariable(variable.id)
-            break
-          case 'reparent':
-            graph.reparentNode(rectangle.id, component.id)
-            break
-          case 'delete collection':
-            graph.removeCollection(collection.id)
-            break
         }
-        throw new Error('Original failure')
       }
     }
-    expect(() => executeAtomicTool(editor, figma, def, {})).toThrow('Original failure')
-    expect(graph.nodes).toEqual(nodes)
-    expect(graph.variables).toEqual(variables)
-    expect(graph.variableCollections).toEqual(collections)
-    expect(graph.instanceIndex).toEqual(index)
-    expect(graph.activeMode).toEqual(modes)
-    expect(graph.getNode(instance.id)).toBe(original)
-    expect(undo.canUndo).toBe(false)
+  }
+
+  for (const kind of ['layer', 'variable'] as const)
+    test.each(turns)(`on a ${kind}, from %s to %s`, (from, to) => {
+      const { undo, run, of } = switches()
+      const { read, put } = of[kind]
+      put(from)
+      run(() => put(to))
+      expect(read()).toBe(to)
+      undo.undo()
+      expect(read()).toBe(from)
+      undo.redo()
+      expect(read()).toBe(to)
+    })
+})
+
+describe('a tool that goes wrong leaves no trace', () => {
+  type Bench = ReturnType<typeof bench>
+  const structural: [string, (on: Bench) => unknown][] = [
+    ['creates a layer', ({ button }) => button.createInstance()],
+    ['deletes a layer', ({ placed }) => placed.remove()],
+    ['moves a layer', ({ graph, shape, button }) => graph.reparentNode(shape.id, button.id)],
+    ['creates a variable', ({ graph }) => graph.createVariable('New', 'FLOAT', 'Theme', 4)],
+    ['deletes a variable', ({ graph }) => graph.removeVariable('Gap')],
+    ['deletes a collection', ({ graph }) => graph.removeCollection('Theme')]
+  ]
+  const hidden: [string, (on: Bench) => unknown][] = [
+    [
+      'swaps a layer for a copy',
+      ({ graph, shape }) => graph.setNodeRaw(structuredClone(getNodeOrThrow(graph, shape.id)))
+    ],
+    [
+      'swaps a variable for a copy',
+      ({ graph }) =>
+        graph.variables.set('Gap', structuredClone(graph.variables.get('Gap')) as never)
+    ],
+    [
+      'loses track of an instance',
+      ({ graph, button, placed }) => graph.instanceIndex.get(button.id)?.delete(placed.id)
+    ]
+  ]
+
+  test.each([...structural, ...hidden])('when it %s and calls it a success', (_, act) => {
+    const on = bench()
+    const before = on.all()
+    const [layer, variable] = [on.graph.getNode(on.shape.id), on.graph.variables.get('Gap')]
+    expect(() => on.run(() => act(on))).toThrow('Atomic tools must not')
+    expect(on.all()).toEqual(before)
+    expect(on.graph.getNode(on.shape.id)).toBe(layer)
+    expect(on.graph.variables.get('Gap')).toBe(variable)
+    expect(on.undo.canUndo).toBe(false)
   })
 
-  test('rejects a structural edit even when the callback reports success', () => {
-    const { graph, figma, editor, undo, tool } = setup()
-    const nodes = structuredClone(graph.nodes)
-    const def: ToolDef = {
-      ...tool('set_opacity'),
-      execute: () => {
-        figma.createRectangle()
-        return { ok: true }
+  test.each([['edits a layer', () => undefined], ...structural] as typeof structural)(
+    'when it %s, then fails',
+    (_, act) => {
+      const on = bench()
+      const before = on.all()
+      const placed = on.graph.getNode(on.placed.id)
+      const fail = () => {
+        on.shape.opacity = 0.25
+        act(on)
+        throw new Error('out of paint')
       }
+      expect(() => on.run(fail)).toThrow('out of paint')
+      expect(on.all()).toEqual(before)
+      expect(on.graph.getNode(on.placed.id)).toBe(placed)
+      expect(on.undo.canUndo).toBe(false)
     }
-    expect(() => executeAtomicTool(editor, figma, def, {})).toThrow('must not create or remove')
-    expect(graph.nodes).toEqual(nodes)
+  )
+
+  test('when it answers with an error', () => {
+    const { editor, figma, undo } = bench()
+    const missing = { id: 'missing', value: 0 }
+    expect(() => executeAtomicTool(editor, figma, toolNamed('set_opacity'), missing)).toThrow()
     expect(undo.canUndo).toBe(false)
   })
+})
 
-  test('error results roll back; no-op operations do not create history', () => {
-    const { figma, editor, undo, rectangle, tool } = setup()
-    executeAtomicTool(editor, figma, tool('set_opacity'), { id: rectangle.id, value: 1 })
-    expect(undo.canUndo).toBe(false)
-    expect(() =>
-      executeAtomicTool(editor, figma, tool('set_opacity'), { id: 'missing', value: 0 })
-    ).toThrow()
-    expect(undo.canUndo).toBe(false)
+describe('a tool does not start', () => {
+  test('once it is called off', () => {
+    const { shape, fade } = bench()
+    expect(() => fade(0.5, { signal: AbortSignal.abort() })).toThrow()
+    expect(shape.opacity).toBe(1)
   })
 
-  test('aborted and closed/replaced targets are rejected before mutation', () => {
-    const { figma, editor, rectangle, tool } = setup()
-    const signal = AbortSignal.abort()
-    const args = { id: rectangle.id, value: 0.5 }
-    expect(() => executeAtomicTool(editor, figma, tool('set_opacity'), args, { signal })).toThrow()
-    expect(() =>
-      executeAtomicTool(editor, figma, tool('set_opacity'), args, { isLive: () => false })
-    ).toThrow('no longer open')
-    editor.graph = new SceneGraph()
-    expect(() => executeAtomicTool(editor, figma, tool('set_opacity'), args)).toThrow(
+  test('on a document that was closed or replaced', () => {
+    const { editor, figma, shape, fade } = bench()
+    expect(() => fade(0.5, { isLive: () => false })).toThrow('no longer open')
+    const replaced = { ...editor, graph: new SceneGraph() }
+    const args = { id: shape.id, value: 0.5 }
+    expect(() => executeAtomicTool(replaced, figma, toolNamed('set_opacity'), args)).toThrow(
       'no longer open'
     )
-    expect(rectangle.opacity).toBe(1)
-  })
-
-  test('back-to-back calls produce separate undo entries', async () => {
-    const { figma, editor, undo, rectangle, tool } = setup()
-    await Promise.all(
-      [0.5, 0.25].map(async (value) =>
-        executeAtomicTool(editor, figma, tool('set_opacity'), { id: rectangle.id, value })
-      )
-    )
-    expect(rectangle.opacity).toBe(0.25)
-    undo.undo()
-    expect(rectangle.opacity).toBe(0.5)
-    undo.undo()
-    expect(rectangle.opacity).toBe(1)
+    expect(shape.opacity).toBe(1)
   })
 })

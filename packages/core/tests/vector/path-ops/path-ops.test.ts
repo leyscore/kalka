@@ -11,7 +11,8 @@ import {
   reversePathDirection,
   simplifyVectorNetwork
 } from '#core/vector'
-import { evalCubic, nearestPointOnNetwork } from '#core/vector/bezier'
+import { pointOnCubic } from '#core/vector/curve'
+import { nearestPointOnNetwork } from '#core/vector/segment'
 
 const zero = { x: 0, y: 0 }
 
@@ -42,7 +43,7 @@ function densePolygon(count: number, radius: number): VectorNetwork {
 
 function maxDistanceFrom(network: VectorNetwork, points: Vector[]): number {
   return Math.max(
-    ...points.map((p) => nearestPointOnNetwork(p.x, p.y, network, 1000)?.distance ?? Infinity)
+    ...points.map((p) => nearestPointOnNetwork(p, network, 1000)?.distance ?? Infinity)
   )
 }
 
@@ -57,18 +58,7 @@ describe('fitCubics', () => {
     for (const p of points) {
       let best = Infinity
       for (let s = 0; s <= 200; s++) {
-        const c = curves[0]
-        const q = evalCubic(
-          c.p0.x,
-          c.p0.y,
-          c.cp1.x,
-          c.cp1.y,
-          c.cp2.x,
-          c.cp2.y,
-          c.p3.x,
-          c.p3.y,
-          s / 200
-        )
+        const q = pointOnCubic(curves[0], s / 200)
         best = Math.min(best, Math.hypot(q.x - p.x, q.y - p.y))
       }
       expect(best).toBeLessThan(0.6)

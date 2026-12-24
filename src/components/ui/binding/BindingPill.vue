@@ -1,58 +1,60 @@
 <script lang="ts">
-import { compact } from 'es-toolkit/array'
-import type { HTMLAttributes } from 'vue'
+import type { ClassValue } from 'tailwind-variants'
 
-import type { BindingFieldUI } from './ui'
+import type { BindingFieldState, BindingFieldUI } from './ui'
 
-export interface BindingPillProps {
+export interface BindingPillProps extends Pick<BindingFieldState, 'disabled' | 'derived'> {
+  /** The variable's name, shown in place of the value. */
   label: string
   tooltip?: string
+  /** The variable is missing, such as from a library no longer linked: the pill is marked. */
   unresolved?: boolean
-  disabled?: boolean
-  derived?: boolean
-  class?: HTMLAttributes['class']
+  class?: ClassValue
   ui?: BindingFieldUI
 }
 </script>
 
 <script setup lang="ts">
-import { computed, normalizeClass } from 'vue'
+import { compact } from 'es-toolkit/array'
+import { computed } from 'vue'
 
-import { useBindingFieldUI } from '@/components/ui/binding/ui'
 import Tip from '@/components/ui/overlay/Tip.vue'
+import { useSlotClasses } from '@/components/ui/styles'
 
+import { bindingField } from './ui'
+
+/** Stands in a field for a value taken from a variable. */
+defineOptions({ inheritAttrs: false })
 const {
+  class: className,
+  derived = false,
+  disabled = false,
   label,
   tooltip,
-  unresolved = false,
-  disabled = false,
-  derived = false,
-  class: className,
-  ui
+  ui,
+  unresolved = false
 } = defineProps<BindingPillProps>()
-
-const styles = computed(() =>
-  useBindingFieldUI(
-    { state: unresolved ? 'unresolved' : 'bound', disabled, derived },
-    { ...ui, pill: compact([ui?.pill, normalizeClass(className)]).join(' ') }
-  )
+const classes = useSlotClasses(
+  () => bindingField({ state: unresolved ? 'unresolved' : 'bound', disabled, derived }),
+  () => ui,
+  () => ({ slot: 'pill', class: className })
 )
-
-defineOptions({ inheritAttrs: false })
+/** A missing variable says why in its name, since the tooltip alone is not announced. */
+const missing = computed(() => (unresolved ? compact([label, tooltip]).join(': ') : undefined))
 </script>
 
 <template>
   <Tip :label="tooltip" :disabled="!tooltip">
     <span
       v-bind="$attrs"
-      :class="styles.pill"
+      data-slot="pill"
+      :class="classes.pill"
+      :aria-label="missing"
       :data-unresolved="unresolved ? '' : undefined"
-      :aria-label="unresolved ? (tooltip ? `${label}: ${tooltip}` : label) : undefined"
       :data-disabled="disabled ? '' : undefined"
       :data-derived="derived ? '' : undefined"
-      data-slot="pill"
     >
-      <span :class="styles.pillLabel">{{ label }}</span>
+      <span :class="classes.pillLabel">{{ label }}</span>
     </span>
   </Tip>
 </template>

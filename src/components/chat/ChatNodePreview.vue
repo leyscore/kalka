@@ -6,58 +6,46 @@ import type { Editor } from '@kalka/core/editor'
 import { renderNodesToImage } from '@kalka/core/io'
 import { loadCanvasKit } from '@kalka/vue'
 
-import type { ReferencedNode } from '@/app/ai/chat/context'
+import { slotClasses } from '@/components/ui/styles'
+import { chatLayerThumbnailTheme } from '@/theme/chat/attachment'
 
-const {
-  editor,
-  node,
-  size = 'md'
-} = defineProps<{ editor: Editor; node: ReferencedNode; size?: 'sm' | 'md' }>()
-const blob = shallowRef<Blob | null>(null)
-const previewURL = useObjectUrl(blob)
-let requestId = 0
+/** A layer the message is about, drawn small beside its name. */
+const { editor, layerId } = defineProps<{ editor: Editor; layerId: string }>()
+
+/** The longest side it is drawn at, for sharp edges on dense screens. */
+const DRAWN_SIZE = 40
+const classes = slotClasses(chatLayerThumbnailTheme())
+const drawing = shallowRef<Blob>()
+const url = useObjectUrl(drawing)
+
+async function draw(id: string, isStale: () => boolean) {
+  // The thumbnail is drawn with Skia, loaded the first time a preview needs it.
+  const renderer = await loadCanvasKit(editor)
+  const layer = editor.graph.getNode(id)
+  if (isStale() || !renderer || !layer) return
+  const { graph, state } = editor
+  const png = renderNodesToImage(
+    renderer,
+    { graph, pageId: state.currentPageId, nodeIds: [id] },
+    { format: 'PNG', scale: DRAWN_SIZE / Math.max(layer.width, layer.height, 1) }
+  )
+  drawing.value = png ? new Blob([png], { type: 'image/png' }) : undefined
+}
 
 watch(
-  () => node.id,
-  async () => {
-    const request = ++requestId
-    // The thumbnail is drawn with Skia, loaded the first time a preview needs it.
-    const renderer = await loadCanvasKit(editor)
-    if (request !== requestId) return
-    const liveNode = editor.graph.getNode(node.id)
-    if (!renderer || !liveNode) return
-    const maxDimension = Math.max(liveNode.width, liveNode.height, 1)
-    const data = await renderNodesToImage(
-      renderer.ck,
-      renderer,
-      editor.graph,
-      editor.state.currentPageId,
-      [node.id],
-      { scale: 40 / maxDimension, format: 'PNG' }
-    )
-    if (request === requestId) blob.value = data ? new Blob([data], { type: 'image/png' }) : null
+  () => layerId,
+  (id, _, onCleanup) => {
+    let stale = false
+    onCleanup(() => (stale = true))
+    void draw(id, () => stale)
   },
   { immediate: true }
 )
 </script>
 
 <template>
-  <img
-    v-if="previewURL"
-    :src="previewURL"
-    alt=""
-    class="shrink-0 border border-hairline bg-panel-field object-contain"
-    :class="size === 'sm' ? 'size-4 rounded-sm' : 'size-10 rounded-md'"
-  />
-  <div
-    v-else
-    class="flex shrink-0 items-center justify-center border border-hairline bg-panel-field"
-    :class="size === 'sm' ? 'size-4 rounded-sm' : 'size-10 rounded-md'"
-  >
-    <icon-hugeicons-box
-      class="text-muted"
-      :class="size === 'sm' ? 'size-2.5' : 'size-4'"
-      aria-hidden="true"
-    />
+  <img v-if="url" alt="" :src="url" :class="[classes.root, classes.picture]" />
+  <div v-else :class="[classes.root, classes.pending]">
+    <icon-hugeicons-box :class="classes.pendingIcon" aria-hidden="true" />
   </div>
 </template>

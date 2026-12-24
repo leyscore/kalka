@@ -1,104 +1,104 @@
 import type { ChatTransport, UIMessage } from 'ai'
 
 import type { CollabReturn } from '@/app/collab/context'
-import type { RoomStatus } from '@/app/collab/room/status'
+import { useCollabIdentity } from '@/app/collab/identity'
 import type { EditorStore } from '@/app/editor/session/create'
-import { createNavigationBenchmarkHooks } from '@/app/performance/navigation/hooks'
-import type { NavigationBenchmarkHooks } from '@/app/performance/navigation/hooks'
+import {
+  createNavigationBenchmarkHooks,
+  type NavigationBenchmarkHooks
+} from '@/app/performance/navigation/hooks'
 import { appRuntimeConfig } from '@/app/runtime/config'
 import { IS_BROWSER } from '@/constants'
 
-export interface KalkaTestHooks {
-  writeCount?: () => number
-  mockHandle?: FileSystemFileHandle
-  savedOpen?: Window['open']
-  navigation?: NavigationBenchmarkHooks
-  collab?: Pick<
-    CollabReturn,
-    'disconnect' | 'updateCursor' | 'updateSelection' | 'setLocalName'
-  > & {
-    /** Joins a room in a tab of its own, as pasting its link does. */
-    connect: (roomId: string) => boolean
-    /** Puts the active tab's document into the room, as Share does. */
-    share: (roomId: string) => void
-    peerCount: () => number
-    peerSelections: () => Array<string[] | undefined>
-    status: () => RoomStatus | null
+/** Collaboration as end-to-end tests drive it, without the Share panel. */
+function collabHooks(collab: CollabReturn, joinRoom: (roomId: string) => boolean) {
+  const { disconnect, updateCursor, updateSelection, room } = collab
+  return {
+    disconnect,
+    updateCursor,
+    updateSelection,
+    setLocalName: useCollabIdentity().setName,
+    connect: joinRoom,
+    share(roomId: string) {
+      collab.shareCurrentDoc(roomId)
+    },
+    status: () => room.value.status,
+    peerCount: () => room.value.peers.length,
+    peerSelections: () => room.value.peers.map(({ selection }) => selection)
   }
-  /** Sends a request through the MCP bridge's command handler, as an MCP client's call arrives. */
+}
+
+type AutomationHandler = (store: EditorStore, command: string, args: unknown) => Promise<unknown>
+
+/** What only tests and the benchmark use. The first three are set from the test's own side. */
+interface KalkaTestHooks {
+  savedOpen?: Window['open']
+  mockHandle?: FileSystemFileHandle
+  writeCount?: () => number
+  navigation?: NavigationBenchmarkHooks
+  collab?: ReturnType<typeof collabHooks>
+  /** Set once the MCP bridge has loaded. It runs a command as if a client had sent it. */
   automation?: (command: string, args: unknown) => Promise<unknown>
 }
 
+type ChatTransportFactory = () => ChatTransport<UIMessage>
+
+/** `window.kalka`: the running app, for tests and for scripts in the browser's console. */
 export interface KalkaWindowAPI {
+  /** The document in the active tab. */
   getStore?: () => EditorStore
-  setChatTransport?: (factory: () => ChatTransport<UIMessage>) => void
   openFile?: (path: string) => Promise<void>
+  setChatTransport?: (factory: ChatTransportFactory) => void
   test?: KalkaTestHooks
 }
 
-let activeStore: EditorStore | null = null
+let activeStore: EditorStore | undefined
 
-function windowAPI(): KalkaWindowAPI {
-  window.kalka ??= {}
-  window.kalka.getStore ??= () => {
-    if (!activeStore) throw new Error('Kalka store not initialized')
-    return activeStore
-  }
-  return window.kalka
+function getActiveStore(): EditorStore {
+  if (activeStore) return activeStore
+  throw new Error('Kalka store not initialized')
 }
 
-export function setKalkaStore(store: EditorStore) {
+/** Adds to `window.kalka`, keeping what a test put there before the app started. */
+function expose(added: KalkaWindowAPI): void {
+  window.kalka = Object.assign(window.kalka ?? {}, added)
+}
+
+function exposeForTests(added: KalkaTestHooks): void {
+  expose({ test: Object.assign(window.kalka?.test ?? {}, added) })
+}
+
+/** Whether this page was opened by a test, whose hooks never ship in a build. */
+const isTestPage = () => IS_BROWSER && import.meta.env.DEV && appRuntimeConfig.test
+
+/** Points `window.kalka` at the document of the tab that became active. */
+export function setKalkaStore(store: EditorStore): void {
   activeStore = store
   if (!IS_BROWSER) return
-  const api = windowAPI()
-  if (appRuntimeConfig.navigationBenchmark) {
-    const testHooks = (api.test ??= {})
-    testHooks.navigation = createNavigationBenchmarkHooks(store)
-  }
+  expose({ getStore: window.kalka?.getStore ?? getActiveStore })
+  if (!appRuntimeConfig.navigationBenchmark) return
+  exposeForTests({ navigation: createNavigationBenchmarkHooks(store) })
 }
 
 export function exposeCollaborationActions(
   collab: CollabReturn,
   joinRoom: (roomId: string) => boolean
-) {
-  if (!IS_BROWSER || !import.meta.env.DEV) return
-  if (!appRuntimeConfig.test) return
-  const testHooks = (windowAPI().test ??= {})
-  testHooks.collab = {
-    connect: joinRoom,
-    disconnect: collab.disconnect,
-    updateCursor: collab.updateCursor,
-    updateSelection: collab.updateSelection,
-    setLocalName: collab.setLocalName,
-    peerCount: () => collab.remotePeers.value.length,
-    peerSelections: () => collab.remotePeers.value.map((peer) => peer.selection),
-    share: (roomId: string) => {
-      collab.shareCurrentDoc(roomId)
-    },
-    status: () => collab.state.value.status
-  }
+): void {
+  if (isTestPage()) exposeForTests({ collab: collabHooks(collab, joinRoom) })
 }
 
-/** Test runs send MCP requests the way the bridge delivers them, without a separate server. */
-export function exposeAutomationRequests(
-  handleRequest: (store: EditorStore, command: string, args: unknown) => Promise<unknown>
-) {
-  if (!IS_BROWSER || !import.meta.env.DEV) return
-  if (!appRuntimeConfig.test) return
-  const testHooks = (windowAPI().test ??= {})
-  testHooks.automation = async (command, args) => {
-    const store = windowAPI().getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return handleRequest(store, command, args)
-  }
+/** Test pages have no MCP server, so commands are handed over directly, for the active tab. */
+export function exposeAutomationRequests(handle: AutomationHandler): void {
+  if (!isTestPage()) return
+  exposeForTests({ automation: async (command, args) => handle(getActiveStore(), command, args) })
 }
 
 export function exposeChatTransportOverride(
-  setChatTransport: (factory: () => ChatTransport<UIMessage>) => void
-) {
-  windowAPI().setChatTransport = setChatTransport
+  setChatTransport: (factory: ChatTransportFactory) => void
+): void {
+  expose({ setChatTransport })
 }
 
-export function setKalkaOpenFileHandler(openFile: (path: string) => Promise<void>) {
-  windowAPI().openFile = openFile
+export function setKalkaOpenFileHandler(openFile: (path: string) => Promise<void>): void {
+  expose({ openFile })
 }

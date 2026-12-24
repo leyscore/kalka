@@ -1,260 +1,150 @@
-import { shallowReactive } from 'vue'
+import { tryOnScopeDispose } from '@vueuse/core'
+import { computed, onScopeDispose, shallowReactive } from 'vue'
 
-import { createEditor } from '@kalka/core/editor'
+import { createEditor, type Editor } from '@kalka/core/editor'
 import { BUILTIN_IO_FORMATS, IORegistry } from '@kalka/core/io'
 import { SceneGraph } from '@kalka/scene-graph'
+import { createSelectedNodeState } from '@kalka/vue'
 
-import { recordPreparationOutcome } from '@/app/diagnostics'
-import {
-  getActiveEditorStore,
-  setActiveEditorStore,
-  useEditorStore
-} from '@/app/editor/active-store'
+import { createDocumentExportActions } from '@/app/document/export'
+import { createDocumentIOActions } from '@/app/document/io'
+import { createLayerFlash } from '@/app/editor/canvas/flash'
+import { viewportCanvasCenter, viewportScreenCenter } from '@/app/editor/canvas/middle'
 import { resolveFigmaClipboardImages } from '@/app/editor/clipboard/figma-images'
+import { createInAppClipboard } from '@/app/editor/clipboard/in-app'
 import { bindClipboardNotifications } from '@/app/editor/clipboard/notifications'
+import { createDesignCheck } from '@/app/editor/design-check/create'
 import { loadFont } from '@/app/editor/fonts'
-import { createRecentPages } from '@/app/editor/pages/recent'
-import { createCanvasPaneRegistry } from '@/app/editor/panes/registry'
+import { useRecentPages } from '@/app/editor/pages/recent'
+import { createPageSwitch } from '@/app/editor/pages/switch'
+import { createCanvasPanes } from '@/app/editor/panes'
+import { createPenActions } from '@/app/editor/pen'
 import { createEditorPreparationController } from '@/app/editor/preparation/controller'
-import {
-  createEditorPreparationEvents,
-  type EditorPreparationEventName,
-  type EditorPreparationEvents
-} from '@/app/editor/preparation/events'
-import type { EditorPreparationHandle } from '@/app/editor/preparation/types'
-import { createStoreCanvasKit } from '@/app/editor/session/canvaskit'
-import {
-  createEditorComputedRefs,
-  createEditorStoreModules,
-  defineEditorStoreAccessors
-} from '@/app/editor/session/modules'
-import { scopedStoreFactory } from '@/app/editor/session/scope'
-import { createInitialAppEditorState, type AppEditorState } from '@/app/editor/session/types'
-import { viewportSizeReader } from '@/app/editor/session/viewport'
-import { notificationMessages } from '@/app/i18n/notifications'
+import { createVectorEditActions } from '@/app/editor/vector'
 import { createDeferred } from '@/app/runtime/deferred'
-import { toast } from '@/app/shell/ui'
-import { IS_TAURI } from '@/constants'
+import { IS_BROWSER, IS_TAURI } from '@/constants'
 
-export { EDITOR_TOOLS as TOOLS, TOOL_SHORTCUTS } from '@kalka/core/editor'
-export type { EditorToolDef as ToolDef, Tool } from '@kalka/core/editor'
+import { createStoreCanvasKit } from './canvaskit'
+import { startPackingIdleNodes } from './idle-nodes'
+import { inScopeOfItsOwn } from './scope'
+import { createAppEditorState, type AppEditorState } from './state'
 
-function buildEditorStore(initialGraph?: SceneGraph) {
-  const graph = initialGraph ?? new SceneGraph()
+/** Keeps the document's color space in the state, which the interface can follow. */
+function followColorSpace(editor: Editor, state: AppEditorState): void {
+  const read = () => {
+    state.documentColorSpace = editor.graph.documentColorSpace
+  }
+  read()
+  tryOnScopeDispose(editor.onEditorEvent('document:color-space-changed', read))
+  tryOnScopeDispose(editor.onEditorEvent('graph:replaced', read))
+}
 
-  const state = shallowReactive<AppEditorState>(createInitialAppEditorState(graph.getPages()[0].id))
+/** The selected layers and the tree of all of them, for the panels to follow. */
+function followLayers(editor: Editor, state: AppEditorState) {
+  const { nodes: selectedNodes, dispose } = createSelectedNodeState(editor)
+  onScopeDispose(dispose)
+  return {
+    selectedNodes,
+    /** The selected layer, when it is the only one. */
+    selectedNode: computed(() => {
+      const [first, ...others] = selectedNodes.value
+      return others.length === 0 ? first : undefined
+    }),
+    layerTree: computed(() => {
+      void state.sceneVersion
+      return editor.getLayerTree()
+    })
+  }
+}
 
-  const viewportSize = { width: 0, height: 0 }
+/** What the editor replaces while it runs, so a store looks it up each time. */
+const REPLACED = ['graph', 'renderer', 'canvasRenderers', 'textEditor', 'textCaret'] as const
+
+function lookUpReplaced<Store extends object>(store: Store, editor: Editor): Store {
+  for (const member of REPLACED)
+    Object.defineProperty(store, member, { enumerable: true, get: () => editor[member] })
+  return store
+}
+
+/**
+ * An open document: the editor that changes it, and all that the app does with it. A new document
+ * is empty unless it is given its layers.
+ */
+function buildEditorStore(layers?: SceneGraph) {
+  const graph = layers ?? new SceneGraph()
+  const state = shallowReactive(createAppEditorState(graph.getPages()[0].id))
+  /** The size of the canvas, once it is there to be measured. */
+  const canvasSize = { width: 0, height: 0 }
+  const windowSize = () =>
+    IS_BROWSER
+      ? { width: window.innerWidth, height: window.innerHeight }
+      : { width: 1920, height: 1080 }
   const editor = createEditor({
     graph,
     state,
     loadFont,
+    // The web app is not allowed to fetch from Figma.
     resolveFigmaClipboardImages: IS_TAURI ? resolveFigmaClipboardImages : undefined,
-    skipInitialGraphSetup: !!initialGraph,
-    getViewportSize: viewportSizeReader(viewportSize)
+    skipInitialGraphSetup: layers !== undefined,
+    getViewportSize: () =>
+      canvasSize.width > 0 && canvasSize.height > 0 ? canvasSize : windowSize()
   })
-  const canvasReadiness = createDeferred<undefined>()
-  const io = new IORegistry(BUILTIN_IO_FORMATS)
+  if (layers) editor.subscribeToGraph()
   bindClipboardNotifications(editor)
+  followColorSpace(editor, state)
 
-  if (initialGraph) {
-    editor.subscribeToGraph()
-  }
-
-  const { selectedNodes, selectedNode, layerTree, disposeSelection } = createEditorComputedRefs(
-    editor,
-    state
-  )
-  // Mirror the document color space into app state so UI can react to it.
-  const syncDocumentColorSpace = () => {
-    state.documentColorSpace = editor.graph.documentColorSpace
-  }
-  syncDocumentColorSpace()
-  const stopColorSpaceSync = editor.onEditorEvent(
-    'document:color-space-changed',
-    syncDocumentColorSpace
-  )
-  editor.onEditorEvent('graph:replaced', syncDocumentColorSpace)
-  const recentPages = createRecentPages(editor)
-
-  const preparationEvents = createEditorPreparationEvents()
-  const preparationLifecycle = new Map<
-    number,
-    {
-      kind: NonNullable<AppEditorState['preparation']>['kind']
-      phase: NonNullable<AppEditorState['preparation']>['phase']
-      startedAt: number
-    }
-  >()
-  preparationEvents.on('preparation:started', (preparation) => {
-    preparationLifecycle.set(preparation.id, {
-      kind: preparation.kind,
-      phase: preparation.phase,
-      startedAt: preparation.startedAt
-    })
-  })
-  preparationEvents.on('preparation:updated', (preparation) => {
-    const lifecycle = preparationLifecycle.get(preparation.id)
-    if (lifecycle) lifecycle.phase = preparation.phase
-  })
-  preparationEvents.on('preparation:finished', (result) => {
-    const lifecycle = preparationLifecycle.get(result.id)
-    if (!lifecycle) return
-    recordPreparationOutcome({
-      kind: result.kind,
-      outcome: result.status,
-      cancellationReason: result.status === 'cancelled' ? result.reason : null,
-      failureCode: null,
-      terminalPhase: lifecycle.phase,
-      durationMs: performance.now() - lifecycle.startedAt
-    })
-    preparationLifecycle.delete(result.id)
-  })
-  preparationEvents.on('preparation:failed', (failure) => {
-    const lifecycle = preparationLifecycle.get(failure.id)
-    if (!lifecycle) return
-    recordPreparationOutcome({
-      kind: failure.kind,
-      outcome: 'failed',
-      cancellationReason: null,
-      failureCode: failure.code,
-      terminalPhase: lifecycle.phase,
-      durationMs: performance.now() - lifecycle.startedAt
-    })
-    preparationLifecycle.delete(failure.id)
-  })
-  const preparationController = createEditorPreparationController(state, preparationEvents)
-  const modules = createEditorStoreModules(editor, state, io, viewportSize, preparationController)
-
-  // ─── Public API ───────────────────────────────────────────────
-  // Spread all core Editor methods, then override getters and add app-specific.
-
-  const panes = createCanvasPaneRegistry(state)
-
-  function progressUnit(phase: string): 'fonts' | 'pages' | undefined {
-    if (phase === 'resolving-fonts') return 'fonts'
-    if (phase === 'populating-page') return 'pages'
-    return undefined
-  }
-
-  async function switchPage(
-    pageId: string,
-    options: {
-      preparation?: EditorPreparationHandle
-      onProgress?: Parameters<typeof editor.switchPage>[1] extends infer Options
-        ? Options extends { onProgress?: infer Progress }
-          ? Progress
-          : never
-        : never
-    } = {}
-  ) {
-    const page = editor.graph.getNode(pageId)
-    const preparation =
-      options.preparation ??
-      preparationController.begin({
-        kind: 'page-switch',
-        phase: 'populating-page',
-        subject: page?.name ?? null
-      })
-    const ownsPreparation = options.preparation === undefined
-    let succeeded = false
-    try {
-      const prepared = await editor.preparePage(pageId, {
-        signal: preparation.signal,
-        onProgress: (progress) => {
-          options.onProgress?.(progress)
-          preparation.update({
-            ...progress,
-            unit: progressUnit(progress.phase)
-          })
-        }
-      })
-      preparation.signal.throwIfAborted()
-      if (prepared) {
-        editor.commitPageSwitch(prepared)
-        preparation.update({ phase: 'preparing-render', detail: page?.name ?? null })
-        await preparationController.waitForPresentation(preparation.id, editor.state.sceneVersion)
-        preparation.signal.throwIfAborted()
-      }
-      succeeded = true
-    } catch (error) {
-      if (preparation.signal.aborted) {
-        // Another switch took over; its page is the one to show, so this one ends quietly.
-        // A caller's own preparation reports its cancellation itself.
-        if (ownsPreparation) return
-        throw error
-      }
-      if (ownsPreparation) {
-        const presentationTimedOut =
-          error instanceof Error && error.message === 'The operation was timed out'
-        preparation.fail({
-          code: presentationTimedOut ? 'render-failed' : 'layout-failed',
-          message: error instanceof Error ? error.message : String(error),
-          retryable: true
-        })
-        if (presentationTimedOut) {
-          toast.error(
-            notificationMessages.get().operationFailed({
-              error: error instanceof Error ? error.message : String(error)
-            })
-          )
-        }
-      }
-      throw error
-    } finally {
-      if (ownsPreparation && succeeded) preparation.complete()
-    }
-  }
-
+  const canvasReady = createDeferred<undefined>()
   const canvasKit = createStoreCanvasKit()
-  const store = {
-    ...editor,
+  const preparationController = createEditorPreparationController(state)
+  const { disposeDocumentIO, ...documentIO } = createDocumentIOActions({
+    editor,
     state,
-    preparationController,
-    ...canvasKit.methods,
-    canvasReady: canvasReadiness.promise,
-    markCanvasReady: () => canvasReadiness.resolve(undefined),
-    onPreparationEvent<Event extends EditorPreparationEventName>(
-      event: Event,
-      handler: EditorPreparationEvents[Event]
-    ) {
-      return preparationEvents.on(event, handler)
+    viewportSize: canvasSize,
+    preparationController
+  })
+  const designCheck = createDesignCheck(editor, state)
+  const stopPackingIdleNodes = startPackingIdleNodes(() => editor.graph)
+
+  const store = lookUpReplaced(
+    {
+      ...editor,
+      state,
+      ...followLayers(editor, state),
+      recentPages: useRecentPages(editor),
+      preparationController,
+      switchPage: createPageSwitch(editor, preparationController),
+      ...createCanvasPanes(state),
+
+      ...canvasKit.methods,
+      canvasReady: canvasReady.promise,
+      markCanvasReady: () => canvasReady.resolve(undefined),
+      viewportCanvasCenter,
+      viewportScreenCenter,
+      flashNodes: createLayerFlash(editor),
+
+      ...createPenActions(editor, state),
+      ...createVectorEditActions(editor, state),
+      ...createInAppClipboard(editor),
+      designCheck,
+
+      ...documentIO,
+      ...createDocumentExportActions(editor, { io: new IORegistry(BUILTIN_IO_FORMATS) })
     },
-    panes,
-    selectedNodes,
-    selectedNode,
-    layerTree,
-    splitTree: panes.splitTree,
-    activePaneId: panes.activePaneId,
-    visiblePaneCount: panes.visiblePaneCount,
-    getPaneRenderState: panes.getPaneRenderState,
-    setActivePane: panes.setActivePane,
-    switchPage,
-    recentPages: recentPages.ids,
-    splitPane: panes.splitPane,
-    closePane: panes.closePane,
-    resizePane: panes.resizePane,
-    setSplitSizes: panes.setSplitSizes,
-
-    // App-specific overrides and additions
-    ...modules,
-    dispose() {
-      canvasKit.dispose()
-      stopColorSpaceSync()
-      recentPages.dispose()
-      disposeSelection()
-      modules.dispose()
-    }
-  }
-
-  defineEditorStoreAccessors(store, editor)
+    editor
+  )
   canvasKit.attach(store, editor)
 
+  onScopeDispose(() => {
+    stopPackingIdleNodes()
+    editor.releaseGraphResources()
+    for (const part of [canvasKit, designCheck, editor]) part.dispose()
+    editor.clearPageViewports()
+    disposeDocumentIO()
+    preparationController.dispose()
+  })
   return store
 }
 
-export const createEditorStore = scopedStoreFactory(buildEditorStore)
+export const createEditorStore = inScopeOfItsOwn(buildEditorStore)
 
 export type EditorStore = ReturnType<typeof createEditorStore>
-
-export { getActiveEditorStore, setActiveEditorStore, useEditorStore }

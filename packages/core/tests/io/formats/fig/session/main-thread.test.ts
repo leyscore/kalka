@@ -1,154 +1,144 @@
-import { expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 
+import { bufferOf, draw } from '#core-tests/helpers/fig/file'
 import {
   expectSaveLoadedOnlyInternalPages,
   snapshotNodes
 } from '#core-tests/helpers/fig/save-contract'
+import { add } from '#core-tests/helpers/sketch'
 
 import { exportFigFile } from '@kalka/core/io'
-import {
-  parseFigFile,
-  populateFigPage,
-  populateAllFigPages
-} from '@kalka/core/io/formats/fig'
-import { initCodec } from '@kalka/core/kiwi'
+import { parseFigFile, populateAllFigPages, populateFigPage } from '@kalka/core/io/formats/fig'
 import { SceneGraph } from '@kalka/scene-graph'
 
 import { releaseFigPopulationWorker } from '#core/kiwi/fig/population/client'
 import { hasReaderSession } from '#core/kiwi/fig/session/document-state'
 
-async function fixture(missingInternalDefault = false) {
-  await initCodec()
-  const graph = new SceneGraph()
-  graph.createNode('TEXT', graph.getPages()[0].id, { text: 'First' })
-  graph.createNode('TEXT', graph.addPage('Second').id, { text: 'Second' })
-  const internal = graph.addPage('Internal resources')
-  graph.updateNode(internal.id, { internalOnly: true })
-  graph.createNode('RECTANGLE', internal.id, { name: 'Retained internal content', width: 37 })
-  if (missingInternalDefault) {
-    graph.createNode('COMPONENT', internal.id, {
-      name: 'Invalid internal component',
-      componentPropertyDefinitions: [
-        {
-          id: '10:1',
-          name: 'Choice',
-          type: 'INSTANCE_SWAP',
-          defaultValue: '999:999'
-        }
-      ]
-    })
-  }
-  const bytes = await exportFigFile(graph)
-  return bytes.slice().buffer as ArrayBuffer
+const opened: SceneGraph[] = []
+afterEach(() => opened.splice(0).forEach(releaseFigPopulationWorker))
+
+/** A text on each of two pages, and a page Figma keeps to itself. */
+const texts = ({ danglingDefault = false } = {}) =>
+  draw((graph) => {
+    add(graph, 'TEXT', 'Title', { text: 'Hello' })
+    add(graph, 'TEXT', 'Appendix', { text: 'More' }, graph.addPage('Annex'))
+    const hidden = graph.addPage('Hidden')
+    graph.updateNode(hidden.id, { internalOnly: true })
+    add(graph, 'RECTANGLE', 'Resource', { width: 37 }, hidden)
+    if (!danglingDefault) return
+    const swap = { id: '10:1', name: 'Icon', type: 'INSTANCE_SWAP' as const }
+    add(
+      graph,
+      'COMPONENT',
+      'Orphan',
+      { componentPropertyDefinitions: [{ ...swap, defaultValue: '999:999' }] },
+      hidden
+    )
+  })
+
+type Options = Parameters<typeof parseFigFile>[1]
+
+async function open(file: Uint8Array, options: Options = { populate: 'first-page' }) {
+  const graph = await parseFigFile(bufferOf(file), options)
+  opened.push(graph)
+  const [first, second] = graph.getPages()
+  const hidden = graph.getPages(true).find(({ internalOnly }) => internalOnly)
+  if (!hidden) throw new Error('The hidden page is gone')
+  const shown = () => [first, second].map(({ id }) => graph.getChildren(id).map(({ text }) => text))
+  const resources = () => graph.getChildren(hidden.id).map(({ name, width }) => [name, width])
+  return { graph, first, second, hidden, shown, resources }
 }
 
-for (const populate of ['all', 'first-page', 'none'] as const) {
-  test(`main-thread reader retains a live session for ${populate}`, async () => {
-    const manifests: string[][] = []
-    const graph = await parseFigFile(await fixture(), {
+describe('opening a file', () => {
+  test.each([
+    ['all' as const, [['Hello'], ['More']]],
+    ['first-page' as const, [['Hello'], []]],
+    ['none' as const, [[], []]]
+  ])('reads %s of its pages, and the others when asked', async (populate, atFirst) => {
+    const listed: string[][] = []
+    const { graph, first, second, hidden, shown } = await open(await texts(), {
       populate,
-      onPages: (pages) => manifests.push(pages.map((page) => page.name))
+      onPages: (pages) => listed.push(pages.map(({ name }) => name))
     })
-    const pages = graph.getPages()
-    expect(pages).toHaveLength(2)
+    expect(shown()).toEqual(atFirst)
+    expect(graph.getPages()).toEqual([first, second])
     expect(graph.getPages(true)).toHaveLength(3)
-    expect(
-      graph.getPages(true).find((page) => page.name === 'Internal resources')?.internalOnly
-    ).toBe(true)
-    expect(manifests).toHaveLength(1)
-    expect(manifests[0]).toContain('Second')
-    expect(hasReaderSession(graph)).toBe(true)
+    expect(hidden.name).toBe('Hidden')
+    expect(listed).toEqual([expect.arrayContaining(['Annex'])])
     expect(graph.figSchemaDeflated).not.toBeNull()
-    expect(graph.getChildren(pages[0].id)).toHaveLength(populate === 'none' ? 0 : 1)
-    expect(graph.getChildren(pages[1].id)).toHaveLength(populate === 'all' ? 1 : 0)
+    expect(hasReaderSession(graph)).toBe(true)
+
     expect(populateAllFigPages(graph)).toBe(populate !== 'all')
-    const first = graph.getChildren(pages[0].id)[0]
-    graph.updateNode(first.id, { text: 'Edited' })
-    expect(populateFigPage(graph, pages[0].id)).toBe(false)
-    expect(graph.getNode(first.id)).toBe(first)
-    expect(first.text).toBe('Edited')
+    const [title] = graph.getChildren(first.id)
+    graph.updateNode(title.id, { text: 'Edited' })
+
+    // Nothing is left to read, so the edited layer stays.
+    expect(populateFigPage(graph, first.id)).toBe(false)
     expect(populateAllFigPages(graph)).toBe(false)
-    expect(graph.getChildren(pages[1].id)[0].text).toBe('Second')
-    expect(populateFigPage(graph, 'missing')).toBe(false)
+    expect(populateFigPage(graph, 'nowhere')).toBe(false)
+    expect(graph.getNode(title.id)).toBe(title)
+    expect(shown()).toEqual([['Edited'], ['More']])
+
     releaseFigPopulationWorker(graph)
     expect(hasReaderSession(graph)).toBe(false)
   })
-}
 
-test('edited export loads missing visible pages on an isolated graph', async () => {
-  const graph = await parseFigFile(await fixture(), { populate: 'first-page' })
-  const pages = graph.getPages()
-  const first = graph.getChildren(pages[0].id)[0]
-  graph.updateNode(first.id, { text: 'Edited' })
-  const before = snapshotNodes(graph)
-  const bytes = await exportFigFile(graph)
-  expectSaveLoadedOnlyInternalPages(graph, before)
-  expect(graph.getChildren(pages[1].id)).toHaveLength(0)
-  // The edit is written into the archive, whose internal content is copied as it is saved.
-  const internalPage = graph.getPages(true).find((page) => page.internalOnly)
-  expect(graph.getChildren(internalPage?.id ?? '')).toEqual([])
-  // A second save leaves the document as it was.
-  const loaded = snapshotNodes(graph)
-  await exportFigFile(graph)
-  expect(new Map(graph.nodes)).toEqual(loaded)
-  const reopened = await parseFigFile(bytes.slice().buffer as ArrayBuffer)
-  const reopenedPages = reopened.getPages()
-  expect(reopened.getChildren(reopenedPages[0].id)[0].text).toBe('Edited')
-  expect(reopened.getChildren(reopenedPages[1].id)[0].text).toBe('Second')
-  const internal = reopened.getPages(true).find((page) => page.internalOnly)
-  if (!internal) throw new Error('Missing internal page')
-  expect(populateFigPage(reopened, internal.id)).toBe(true)
-  expect(reopened.getChildren(internal.id).map((node) => [node.name, node.width])).toEqual([
-    ['Retained internal content', 37]
-  ])
-  expect(populateFigPage(graph, pages[1].id)).toBe(true)
-  releaseFigPopulationWorker(graph)
-  releaseFigPopulationWorker(reopened)
+  test('is refused when it was given up beforehand', async () => {
+    await expect(open(await texts(), { signal: AbortSignal.abort() })).rejects.toThrow()
+  })
+
+  test('a new document has no pages to read', () => {
+    const graph = new SceneGraph()
+    expect(populateFigPage(graph, graph.getPages()[0].id)).toBe(false)
+    expect(populateAllFigPages(graph)).toBe(false)
+  })
 })
 
-test('later saves keep internal content they never load', async () => {
-  const graph = await parseFigFile(await fixture(), { populate: 'first-page' })
-  populateAllFigPages(graph)
-  // An edited save writes the edit into the archive and copies the internal content from it.
-  graph.updateNode(graph.getPages()[0].id, { name: 'Edited page' })
-  await exportFigFile(graph)
-  const second = graph.getPages()[1]
-  graph.updateNode(graph.getChildren(second.id)[0].id, { text: 'Edited after loading' })
+describe('saving an edited file whose pages are not all read', () => {
+  test('writes them all, and reads none into the document', async () => {
+    const { graph, first, second, shown, resources } = await open(await texts())
+    graph.updateNode(graph.getChildren(first.id)[0].id, { text: 'Edited' })
+    const before = snapshotNodes(graph)
 
-  const reopened = await parseFigFile((await exportFigFile(graph)).slice().buffer as ArrayBuffer)
+    const saved = await exportFigFile(graph)
 
-  const pages = reopened.getPages()
-  expect(reopened.getChildren(pages[1].id)[0].text).toBe('Edited after loading')
-  const reopenedInternal = reopened.getPages(true).find((page) => page.internalOnly)
-  if (!reopenedInternal) throw new Error('Missing internal page')
-  populateFigPage(reopened, reopenedInternal.id)
-  expect(reopened.getChildren(reopenedInternal.id).map((node) => node.name)).toEqual([
-    'Retained internal content'
-  ])
-  releaseFigPopulationWorker(graph)
-  releaseFigPopulationWorker(reopened)
-})
+    expectSaveLoadedOnlyInternalPages(graph, before)
+    expect(shown()).toEqual([['Edited'], []])
+    // The hidden page goes from one archive to the other without being read.
+    expect(resources()).toEqual([])
+    const after = snapshotNodes(graph)
+    await exportFigFile(graph)
+    expect(graph.copyNodeMap()).toEqual(after)
 
-// Figma keeps property defaults that name a deleted component; so does an edited export.
-test('export tolerates a deleted internal default without changing what the document held', async () => {
-  const graph = await parseFigFile(await fixture(true), { populate: 'first-page' })
-  const page = graph.getPages()[0]
-  graph.updateNode(page.id, { name: 'Edited' })
-  const before = snapshotNodes(graph)
-  const bytes = await exportFigFile(graph)
-  expect(bytes.byteLength).toBeGreaterThan(0)
-  expectSaveLoadedOnlyInternalPages(graph, before)
-  releaseFigPopulationWorker(graph)
-})
+    const again = await open(saved, { populate: 'all' })
+    expect(again.shown()).toEqual([['Edited'], ['More']])
+    expect(populateFigPage(again.graph, again.hidden.id)).toBe(true)
+    expect(again.resources()).toEqual([['Resource', 37]])
+    expect(populateFigPage(graph, second.id)).toBe(true)
+  })
 
-test('page population is a no-op for non-FIG documents', () => {
-  const graph = new SceneGraph()
-  expect(populateFigPage(graph, graph.getPages()[0].id)).toBe(false)
-  expect(populateAllFigPages(graph)).toBe(false)
-})
+  test('keeps the hidden page through several saves', async () => {
+    const { graph, first, second } = await open(await texts())
+    populateAllFigPages(graph)
+    graph.updateNode(first.id, { name: 'Cover' })
+    await exportFigFile(graph)
+    graph.updateNode(graph.getChildren(second.id)[0].id, { text: 'Edited' })
 
-test('main-thread parse honors pre-aborted requests', async () => {
-  const controller = new AbortController()
-  controller.abort()
-  await expect(parseFigFile(await fixture(), { signal: controller.signal })).rejects.toThrow()
+    const again = await open(await exportFigFile(graph), { populate: 'all' })
+
+    expect(again.shown()).toEqual([['Hello'], ['Edited']])
+    populateFigPage(again.graph, again.hidden.id)
+    expect(again.resources()).toEqual([['Resource', 37]])
+  })
+
+  // Figma keeps such a default too.
+  test('takes a property whose default is a component that was deleted', async () => {
+    const { graph, first } = await open(await texts({ danglingDefault: true }))
+    graph.updateNode(first.id, { name: 'Cover' })
+    const before = snapshotNodes(graph)
+
+    expect((await exportFigFile(graph)).byteLength).toBeGreaterThan(0)
+
+    expectSaveLoadedOnlyInternalPages(graph, before)
+  })
 })

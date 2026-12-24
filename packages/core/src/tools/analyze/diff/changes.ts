@@ -4,70 +4,56 @@ import { sceneNodeToJSX } from '@kalka/design-jsx'
 import type { SceneGraph } from '@kalka/scene-graph'
 
 import { findPageId } from '#core/io/subgraph'
-import { defineTool } from '#core/tools/schema'
+import { text } from '#core/tools/input'
+import { RUN, defineTool } from '#core/tools/schema'
 
-import { formatOperations } from './format'
-import { deltaOperations, type DiffOperation } from './operations'
-import { diffProjections, projectTree } from './projection'
+import { treeEdits, type TreeEdit } from './edits'
+import { patchResult } from './result'
 
-/** Edits between two states of one tree, matching nodes by ID. */
-function treeChanges(baseline: SceneGraph, graph: SceneGraph, rootId: string): DiffOperation[] {
-  const before = projectTree(baseline, rootId, { match: 'id' })
-  const after = projectTree(graph, rootId, { match: 'id' })
-  if (!before || !after) return []
-  return deltaOperations(diffProjections(before, after), before, after, (id) =>
-    sceneNodeToJSX(id, graph)
-  )
+/** The two states of the document a run's changes lie between. */
+interface RunStates {
+  start: SceneGraph
+  now: SceneGraph
+}
+
+function editsUnder({ start, now }: RunStates, id: string): TreeEdit[] {
+  return treeEdits({ graph: start, id }, { graph: now, id }, { match: 'id' })
 }
 
 /**
- * Edits to one node. A node the run added or removed exists on one side only, so its
- * parent is compared instead, keeping the edits that add or remove it.
+ * Edits to one layer. One the run added or removed is in one state only, so the edits come from
+ * its parent, or the page when the parent is in one state only too, and only its own are kept.
  */
-function nodeChanges(
-  baseline: SceneGraph,
-  graph: SceneGraph,
-  id: string,
-  pageId: string
-): DiffOperation[] {
-  if (baseline.getNode(id) && graph.getNode(id)) return treeChanges(baseline, graph, id)
-  const parentId = (graph.getNode(id) ?? baseline.getNode(id))?.parentId
-  const rootId =
-    parentId && baseline.getNode(parentId) && graph.getNode(parentId) ? parentId : pageId
-  const added = graph.getNode(id) ? sceneNodeToJSX(id, graph) : null
-  return treeChanges(baseline, graph, rootId).filter((operation) =>
-    operation.kind === 'add' ? added !== null && operation.jsx.includes(added) : operation.id === id
+function editsToLayer(states: RunStates, id: string, pageId: string): TreeEdit[] {
+  const { start, now } = states
+  if (start.hasNode(id) && now.hasNode(id)) return editsUnder(states, id)
+  const parentId = (now.getNode(id) ?? start.getNode(id))?.parentId
+  const shared = parentId && start.hasNode(parentId) && now.hasNode(parentId)
+  const jsx = now.hasNode(id) ? sceneNodeToJSX(id, now) : undefined
+  return editsUnder(states, shared ? parentId : pageId).filter((edit) =>
+    edit.kind === 'add' ? jsx !== undefined && edit.jsx.includes(jsx) : edit.id === id
   )
 }
 
 export const diffChanges = defineTool({
   name: 'diff_changes',
   description:
-    'Patch of what this run changed: a node, or the whole current page, compared with its page before the run first edited it. Same format as diff_create, matching nodes by ID, so diff_apply can replay it on the starting state. Use it before reporting to confirm that only the intended layers changed.',
-  execution: { kind: 'sync', mutation: 'none' },
-  // Only an AI chat run records the state it started from.
+    'Show what you have changed since this run began, on the current page or in one layer. Check it before you report, to be sure that nothing else moved. The answer is a patch like the one from diff_create, with layers matched by ID; diff_apply replays it on the state the run started from.',
+  execution: RUN.read,
+  // Elsewhere there is no starting point to compare with.
   exposure: { mcp: false, webmcp: false },
   input: v.strictObject({
-    id: v.optional(v.pipe(v.string(), v.description('Node to compare (default: the current page)')))
+    id: v.optional(text('Look at this layer only (default: the current page)'))
   }),
-  execute: (figma, args) => {
-    if (!figma.changeBaseline) return { error: 'diff_changes is available only in an AI chat run' }
-    const targetId = args.id ?? figma.currentPage.id
-    // A node is compared with its own page's baseline; a removed one is looked up on this page.
-    const pageId = args.id
-      ? (findPageId(figma.graph, args.id) ?? figma.currentPage.id)
-      : figma.currentPage.id
-    const baseline = figma.changeBaseline(pageId)
-    if (!baseline) return { diff: null, message: 'This run has not changed that page' }
-    if (!baseline.getNode(targetId) && !figma.graph.getNode(targetId)) {
-      return { error: `Node "${targetId}" not found` }
-    }
-    const operations =
-      targetId === pageId
-        ? treeChanges(baseline, figma.graph, pageId)
-        : nodeChanges(baseline, figma.graph, targetId, pageId)
-    return operations.length === 0
-      ? { diff: null, message: 'No differences found' }
-      : { diff: formatOperations(operations) }
+  execute: ({ changeBaseline, currentPage, graph }, { id }) => {
+    if (!changeBaseline) return { error: 'diff_changes is available only in an AI chat run' }
+    // Its page as it was tells what changed. A layer that is gone is searched on the current page.
+    const pageId = (id ? findPageId(graph, id) : undefined) ?? currentPage.id
+    const start = changeBaseline(pageId)
+    if (!start) return { diff: null, message: 'This run has not changed that page' }
+    const states = { start, now: graph }
+    if (!id || id === pageId) return patchResult(editsUnder(states, pageId))
+    if (!start.hasNode(id) && !graph.hasNode(id)) return { error: `Node "${id}" not found` }
+    return patchResult(editsToLayer(states, id, pageId))
   }
 })

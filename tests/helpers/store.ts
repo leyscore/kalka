@@ -1,163 +1,88 @@
 import type { Page } from '@playwright/test'
 
-export function getSelectedIds(page: Page) {
-  return page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return store.state.selectedIds.size
-  })
+import type { SceneNode } from '@kalka/scene-graph'
+
+import { editorStore } from './editor/store'
+
+/** What specs look at in a layer. The rest stays in the page, where some of it cannot leave. */
+const FIELDS = [
+  ...(['id', 'type', 'name', 'text', 'visible', 'childIds', 'vectorNetwork'] as const),
+  ...(['x', 'y', 'width', 'height', 'rotation', 'flipX', 'clipsContent'] as const),
+  ...(['minWidth', 'maxWidth', 'minHeight', 'maxHeight'] as const),
+  ...(['layoutMode', 'layoutWrap', 'layoutGrow', 'layoutAlignSelf', 'layoutPositioning'] as const),
+  ...(['primaryAxisSizing', 'counterAxisSizing'] as const),
+  ...(['primaryAxisAlign', 'counterAxisAlign', 'itemSpacing', 'counterAxisSpacing'] as const),
+  ...(['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'] as const),
+  ...(['fills', 'strokes', 'independentStrokeWeights'] as const),
+  ...(['cornerRadius', 'independentCorners'] as const),
+  ...(['fontFamily', 'fontSize', 'fontWeight', 'italic', 'textAutoResize', 'styleRuns'] as const)
+] satisfies (keyof SceneNode)[]
+
+export type LayerFields = Pick<SceneNode, (typeof FIELDS)[number]>
+
+/** The fields of the layers with these ids, null for one that is gone. */
+async function readLayers(page: Page, ids: string[]): Promise<(LayerFields | null)[]> {
+  const store = await editorStore(page)
+  const read = await store.evaluate(
+    ({ graph }, { wanted, fields }) =>
+      wanted.map((id) => {
+        const layer = graph.getNode(id)
+        return layer && Object.fromEntries(fields.map((field) => [field, layer[field]]))
+      }),
+    { wanted: ids, fields: FIELDS }
+  )
+  return read.map((layer) => (layer as LayerFields | undefined) ?? null)
 }
 
-export function getPageChildren(page: Page) {
-  return page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return store.graph.getChildren(store.state.currentPageId).map((n) => ({
-      id: n.id,
-      type: n.type,
-      x: n.x,
-      y: n.y,
-      width: n.width,
-      height: n.height,
-      layoutMode: n.layoutMode,
-      childIds: n.childIds,
-      vectorNetwork: n.vectorNetwork
-    }))
-  })
+async function selection(page: Page): Promise<string[]> {
+  return (await editorStore(page)).evaluate(({ state }) => [...state.selectedIds])
 }
 
-/** The current page's top-level layers with the words and image fills inside each. */
-export function getArtboardContents(page: Page) {
-  return page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return store.graph.getChildren(store.state.currentPageId).map((artboard) => {
-      const texts: string[] = []
-      let images = 0
-      const visit = (id: string) => {
-        const node = store.graph.getNode(id)
-        if (!node) return
-        if (node.type === 'TEXT') texts.push(node.text)
-        images += node.fills.filter((fill) => fill.type === 'IMAGE').length
-        node.childIds.forEach(visit)
-      }
-      visit(artboard.id)
+const existing = (layers: (LayerFields | null)[]) => layers.filter((layer) => layer !== null)
+
+/** How many layers are selected. */
+export const getSelectedIds = async (page: Page) => (await selection(page)).length
+
+export async function getSelectedNode(page: Page): Promise<LayerFields | null> {
+  const [first] = await readLayers(page, (await selection(page)).slice(0, 1))
+  return first ?? null
+}
+
+export const getSelectedNodes = async (page: Page) =>
+  existing(await readLayers(page, await selection(page)))
+
+export async function getNodeById(page: Page, id: string): Promise<LayerFields | null> {
+  const [layer] = await readLayers(page, [id])
+  return layer
+}
+
+/** The layers directly on the current page. */
+export async function getPageChildren(page: Page): Promise<LayerFields[]> {
+  const store = await editorStore(page)
+  const ids = await store.evaluate(
+    ({ graph, state }) => graph.getNode(state.currentPageId)?.childIds.slice() ?? []
+  )
+  return existing(await readLayers(page, ids))
+}
+
+/** The current page's artboards, each with its texts in order and how many images it shows. */
+export async function getArtboardContents(page: Page) {
+  const store = await editorStore(page)
+  return store.evaluate(({ graph, state }) => {
+    const inside = (id: string): string[] => [
+      id,
+      ...(graph.getNode(id)?.childIds ?? []).flatMap(inside)
+    ]
+    return graph.getChildren(state.currentPageId).map((artboard) => {
+      const layers = inside(artboard.id).flatMap((id) => graph.getNode(id) ?? [])
       const { name, type, x, y, width, height } = artboard
-      return { name, type, x, y, width, height, texts, images }
+      const texts = layers.filter((layer) => layer.type === 'TEXT').map(({ text }) => text)
+      const images = layers.flatMap(({ fills }) => fills.filter(({ type: of }) => of === 'IMAGE'))
+      return { name, type, x, y, width, height, texts, images: images.length }
     })
   })
 }
 
-export function getSelectedNode(page: Page) {
-  return page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const id = [...store.state.selectedIds][0]
-    if (!id) return null
-    const n = store.graph.getNode(id)
-    if (!n) return null
-    return {
-      id: n.id,
-      type: n.type,
-      name: n.name,
-      text: n.text,
-      x: n.x,
-      y: n.y,
-      width: n.width,
-      height: n.height,
-      rotation: n.rotation,
-      visible: n.visible,
-      layoutMode: n.layoutMode,
-      primaryAxisAlign: n.primaryAxisAlign,
-      counterAxisAlign: n.counterAxisAlign,
-      itemSpacing: n.itemSpacing,
-      childIds: n.childIds,
-      cornerRadius: n.cornerRadius,
-      independentCorners: n.independentCorners,
-      independentStrokeWeights: n.independentStrokeWeights,
-      flipX: n.flipX,
-      clipsContent: n.clipsContent,
-      fills: n.fills,
-      strokes: n.strokes,
-      fontSize: n.fontSize,
-      fontFamily: n.fontFamily,
-      fontWeight: n.fontWeight,
-      italic: n.italic,
-      textAutoResize: n.textAutoResize
-    }
-  })
-}
-
-export function getSelectedNodes(page: Page) {
-  return page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return [...store.state.selectedIds].map((id) => {
-      const n = store.graph.getNode(id)
-      if (!n) throw new Error(`Selected node ${id} not found`)
-      return {
-        id: n.id,
-        name: n.name,
-        type: n.type,
-        x: n.x,
-        y: n.y,
-        width: n.width,
-        height: n.height,
-        fills: n.fills
-      }
-    })
-  })
-}
-
-export function getNodeById(page: Page, id: string) {
-  return page.evaluate((nodeId: string) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const n = store.graph.getNode(nodeId)
-    if (!n) return null
-    return {
-      id: n.id,
-      type: n.type,
-      x: n.x,
-      y: n.y,
-      width: n.width,
-      height: n.height,
-      rotation: n.rotation,
-      layoutMode: n.layoutMode,
-      primaryAxisSizing: n.primaryAxisSizing,
-      counterAxisSizing: n.counterAxisSizing,
-      layoutGrow: n.layoutGrow,
-      layoutAlignSelf: n.layoutAlignSelf,
-      layoutPositioning: n.layoutPositioning,
-      primaryAxisAlign: n.primaryAxisAlign,
-      counterAxisAlign: n.counterAxisAlign,
-      itemSpacing: n.itemSpacing,
-      counterAxisSpacing: n.counterAxisSpacing,
-      layoutWrap: n.layoutWrap,
-      paddingTop: n.paddingTop,
-      paddingRight: n.paddingRight,
-      paddingBottom: n.paddingBottom,
-      paddingLeft: n.paddingLeft,
-      minWidth: n.minWidth,
-      maxWidth: n.maxWidth,
-      minHeight: n.minHeight,
-      maxHeight: n.maxHeight,
-      childIds: n.childIds,
-      cornerRadius: n.cornerRadius,
-      flipX: n.flipX,
-      clipsContent: n.clipsContent,
-      fills: n.fills,
-      fontWeight: n.fontWeight,
-      italic: n.italic,
-      styleRuns: n.styleRuns
-    }
-  }, id)
-}
-
-export function getEditingTextId(page: Page) {
-  return page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return store.state.editingTextId
-  })
-}
+/** The text layer being typed in, or null. */
+export const getEditingTextId = async (page: Page) =>
+  (await editorStore(page)).evaluate(({ state }) => state.editingTextId)

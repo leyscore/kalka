@@ -1,38 +1,43 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { ref } from 'vue'
 
 import AppButton from '@/components/ui/button/AppButton.vue'
-import AppSwitch from '@/components/ui/toggle/AppSwitch.vue'
 
 import SettingsGroup from './SettingsGroup.vue'
 import SettingsRow from './SettingsRow.vue'
 import SettingsSection from './SettingsSection.vue'
+import SettingsSwitch from './SettingsSwitch.vue'
 
 interface Args {
-  heading: string
+  title: string
   description?: string
-  actionLabel?: string
+  action?: string
 }
 
+/** A titled part of a page: a card of settings, sometimes explained, sometimes with a button. */
 const meta = {
   title: 'App/Settings/Layout/Section',
-  component: SettingsSection,
-  args: { heading: 'Recovery' },
+  args: { title: 'Recovery' },
   render: (args) => ({
-    components: { SettingsSection, SettingsGroup, SettingsRow, AppSwitch, AppButton },
-    setup: () => ({ args }),
+    components: { AppButton, SettingsGroup, SettingsRow, SettingsSection, SettingsSwitch },
+    setup: () => ({ args, keep: ref(true) }),
     template: `
-      <div class="max-w-xl">
-        <SettingsSection>
-          <template #title>{{ args.heading }}</template>
-          <template v-if="args.description" #description>{{ args.description }}</template>
-          <template v-if="args.actionLabel" #actions><AppButton variant="outline">{{ args.actionLabel }}</AppButton></template>
-          <SettingsGroup>
-            <SettingsRow label="Preserve unsaved work" description="Keep local recovery copies of your documents.">
-              <AppSwitch :model-value="true" label="Preserve unsaved work" />
-            </SettingsRow>
-          </SettingsGroup>
-        </SettingsSection>
-      </div>`
+      <SettingsSection class="max-w-xl" :heading="args.title">
+        <template v-if="args.description" #description>{{ args.description }}</template>
+        <template v-if="args.action" #actions>
+          <AppButton variant="outline">{{ args.action }}</AppButton>
+        </template>
+        <SettingsGroup>
+          <SettingsSwitch
+            v-model="keep"
+            label="Preserve unsaved work"
+            description="Keep local recovery copies of your documents."
+          />
+          <SettingsRow label="Copies kept" description="The oldest one makes room for the next.">
+            20
+          </SettingsRow>
+        </SettingsGroup>
+      </SettingsSection>`
   })
 } satisfies Meta<Args>
 
@@ -40,7 +45,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const Default: Story = {}
-export const WithAction: Story = { args: { actionLabel: 'Configure' } }
 export const WithDescription: Story = {
   args: { description: 'Restore your documents after an unexpected shutdown.' }
 }
+export const WithAction: Story = { args: { action: 'Configure' } }

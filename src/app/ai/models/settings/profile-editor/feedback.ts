@@ -1,4 +1,4 @@
-import { computed, ref, type Ref } from 'vue'
+import { computed, type Ref } from 'vue'
 
 import { aiModelSettings } from '@/app/ai/models'
 import { useSettingsValidation } from '@/app/settings/validation/use'
@@ -6,46 +6,30 @@ import { useSettingsValidation } from '@/app/settings/validation/use'
 import { modelProfileSchema, type ModelProfileValidationMessages } from './schema'
 import type { useModelProfileEditor } from './use'
 
+/** What the model editor says is wrong, field by field. */
 export function useModelProfileFeedback(
-  profile: ReturnType<typeof useModelProfileEditor>,
-  keyInput: Readonly<Ref<string>>,
+  { draft, model, connection }: ReturnType<typeof useModelProfileEditor>,
+  typedKey: Readonly<Ref<string>>,
   messages: Readonly<Ref<ModelProfileValidationMessages>>
 ) {
-  const testing = ref(false)
-  const providerKind = computed(() => {
-    if (profile.isACP.value) return 'acp'
-    return profile.isHarness.value ? 'harness' : 'api'
-  })
   const values = computed(() => ({
-    name: profile.draft.name,
-    modelID: profile.draft.modelID,
-    customModelID: profile.draft.customModelID,
-    baseURL: profile.draft.customBaseURL,
-    credential: Boolean(keyInput.value.trim() || profile.hasExistingKey.value),
-    tools: (profile.knownModel.value
-      ? profile.knownCapabilities.value
-      : profile.draft.capabilities
-    ).includes('tools')
+    name: draft.name,
+    modelID: draft.modelID,
+    customModelID: draft.customModelID,
+    baseURL: draft.customBaseURL,
+    credential: connection.hasSavedKey.value || typedKey.value.trim() !== '',
+    tools: (model.knownCapabilities.value ?? draft.capabilities).includes('tools')
   }))
-  const schema = computed(() =>
-    modelProfileSchema(
+  return useSettingsValidation(values, (intent) => {
+    return modelProfileSchema(
       {
-        customModel: profile.customModelSelected.value,
-        intent: testing.value ? 'test' : 'save',
-        providerKind: providerKind.value,
-        supportsCustomBaseURL: Boolean(profile.providerDef.value.supportsCustomBaseURL),
-        optionalAPIKey: Boolean(profile.providerDef.value.optionalAPIKey),
-        design: profile.draft.profileId === aiModelSettings.value.assignments.design
+        intent,
+        provider: model.providerDef.value,
+        providerKind: model.kind.value,
+        customModel: model.isCustom.value,
+        design: aiModelSettings.value.assignments.design === draft.profileId
       },
       messages.value
     )
-  )
-  const validation = useSettingsValidation(values, schema)
-  return {
-    ...validation,
-    async validate(intent: 'save' | 'test') {
-      testing.value = intent === 'test'
-      return validation.validate()
-    }
-  }
+  })
 }

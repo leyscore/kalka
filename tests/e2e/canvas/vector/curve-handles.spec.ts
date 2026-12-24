@@ -1,47 +1,13 @@
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { addPeak } from '#tests/helpers/canvas/peak'
 
 // Figma's vector edit mode: double-clicking a point toggles it between sharp and smooth, the
 // smooth point's handles mirror each other, and Option breaks the mirroring.
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 
-/** A path with a sharp top: (200, 400) → (300, 200) → (400, 400) on the canvas. */
-async function addPeak() {
-  await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const straight = { tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }
-    const node = store.graph.createNode('VECTOR', store.state.currentPageId, {
-      name: 'Peak',
-      x: 200,
-      y: 200,
-      width: 200,
-      height: 200,
-      strokes: [
-        {
-          type: 'SOLID',
-          color: { r: 0, g: 0, b: 0, a: 1 },
-          opacity: 1,
-          visible: true,
-          weight: 2,
-          align: 'CENTER'
-        }
-      ],
-      vectorNetwork: {
-        vertices: [
-          { x: 0, y: 200 },
-          { x: 100, y: 0 },
-          { x: 200, y: 200 }
-        ],
-        segments: [
-          { start: 0, end: 1, ...straight },
-          { start: 1, end: 2, ...straight }
-        ],
-        regions: []
-      }
-    })
-    store.select([node.id])
-  })
+async function drawPeak() {
+  await addPeak(editor.page)
   await editor.canvas.waitForRender()
 }
 
@@ -63,7 +29,7 @@ function peakTangents() {
 
 test('double-clicking a point makes it smooth with mirrored handles; Option breaks them', async () => {
   const { canvas } = editor
-  await addPeak()
+  await drawPeak()
   await canvas.dblclick(250, 300)
   expect(await editor.page.evaluate(() => !!window.kalka?.getStore?.().state.nodeEditState)).toBe(
     true

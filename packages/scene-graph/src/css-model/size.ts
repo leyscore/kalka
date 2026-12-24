@@ -1,4 +1,5 @@
-import { layoutSizingInParent } from '../layout-sizing'
+import { SIZE_FIELDS } from '../fields/geometry'
+import { LayerSizing } from '../layout-sizing'
 import type { SceneNode } from '../types'
 import { pickStyle } from './from-css'
 import { constrainedSize } from './position'
@@ -13,25 +14,24 @@ import {
 
 type Axis = 'width' | 'height'
 
-/** Whether a layer sizes itself to its content along an axis, so CSS should too. */
+/** Whether a layer is as large as its content along an axis, which CSS then leaves unsaid. */
 export function hugs(node: SceneNode, axis: Axis): boolean {
-  if (node.type === 'TEXT')
-    return (
-      node.textAutoResize === 'WIDTH_AND_HEIGHT' ||
-      (axis === 'height' && node.textAutoResize === 'HEIGHT')
-    )
+  if (node.type === 'TEXT') {
+    const grows = node.textAutoResize
+    return grows === 'WIDTH_AND_HEIGHT' || (grows === 'HEIGHT' && axis === 'height')
+  }
   if (node.layoutMode === 'NONE') return false
-  // A grid sizes like a row: its columns along the primary axis (`layoutSizing`).
-  const primary = (node.layoutMode !== 'VERTICAL') === (axis === 'width')
-  return (primary ? node.primaryAxisSizing : node.counterAxisSizing) === 'HUG'
+  // A grid sizes like a row: its columns along the primary axis (see `LayerSizing`).
+  const mainAxis = node.layoutMode === 'VERTICAL' ? 'height' : 'width'
+  return node[axis === mainAxis ? 'primaryAxisSizing' : 'counterAxisSizing'] === 'HUG'
 }
 
 /**
- * Whether a layer fills an axis, which a fixed CSS size would prevent: across a flex parent by
- * stretching, along it by growing from a zero basis, or either axis of a grid cell.
+ * Whether the layout decides the layer's size on an axis, so that a width or height in CSS would
+ * get in its way: it is stretched, it grows, or it fills a grid cell.
  */
 function stretches(node: SceneNode, parent: SceneNode | undefined, axis: Axis): boolean {
-  const sizing = layoutSizingInParent(parent, node, axis === 'width' ? 'HORIZONTAL' : 'VERTICAL')
+  const sizing = new LayerSizing(node, parent).on(axis === 'width' ? 'HORIZONTAL' : 'VERTICAL')
   if (sizing !== 'FILL' || parent === undefined) return false
   const along = (parent.layoutMode === 'HORIZONTAL') === (axis === 'width')
   return !(along && hugsAlongItsAxis(parent))
@@ -45,15 +45,13 @@ function fillsAxis(node: SceneNode, parent: SceneNode | undefined, axis: Axis) {
   return along ? node.layoutGrow > 0 : node.layoutAlignSelf === 'STRETCH'
 }
 
-function aspectRatioFromCSS(value: string | undefined): number | null {
-  if (!value || value === 'auto') return null
-  const parts = value
+/** Width over height, from `16 / 9` or `1.5`. Null for `auto`, and for what has no such ratio. */
+function aspectRatioFromCSS(value = ''): number | null {
+  const [width, height = 1, ...more] = value
     .split('/')
-    .map((part) => Number.parseFloat(part.trim()))
+    .map((side) => Number.parseFloat(side))
     .filter(Number.isFinite)
-  if (parts.length === 1 && parts[0] > 0) return parts[0]
-  if (parts.length === 2 && parts[0] > 0 && parts[1] > 0) return parts[0] / parts[1]
-  return null
+  return width > 0 && height > 0 && more.length === 0 ? width / height : null
 }
 
 /**
@@ -77,25 +75,29 @@ function readContentSizing(
   if (unsized(row ? 'height' : 'width')) node.counterAxisSizing = 'HUG'
 }
 
+/** What tells whether a layer hugs its content, stretches in its parent or keeps its size. */
+const CONTENT_SIZING_FIELDS = [
+  'type',
+  'layoutMode',
+  'layoutGrow',
+  'layoutAlignSelf',
+  'primaryAxisSizing',
+  'counterAxisSizing',
+  'textAutoResize',
+  ...SIZE_FIELDS
+] as const
+
 /**
- * A layer's size: fixed on the axes the design fixes, and left to the content where the layer
- * hugs it (an auto layout frame set to Hug, or auto-sizing text), so the page grows with it.
- * Reading it back waits for the layout (see `readContentSizing`), which comes later in the table.
+ * The width and height of a layer. An axis that hugs its content gets none, so that the page can
+ * grow with the words in it. The way back is in `readContentSizing`, further down the table, since
+ * it has to know the layout first.
  */
 export const size: PropertyFamily = {
   name: 'size',
   dependsOnParent: true,
   fields: [
-    'width',
-    'height',
-    'type',
-    'textAutoResize',
-    'layoutMode',
-    'primaryAxisSizing',
-    'counterAxisSizing',
+    ...CONTENT_SIZING_FIELDS,
     'layoutPositioning',
-    'layoutGrow',
-    'layoutAlignSelf',
     'horizontalConstraint',
     'verticalConstraint'
   ],
@@ -114,11 +116,12 @@ export const size: PropertyFamily = {
   read(style, node) {
     const width = firstCSSNumber(style, 'width')
     const height = firstCSSNumber(style, 'height')
-    const aspectRatio = aspectRatioFromCSS(pickStyle(style, 'aspect-ratio'))
+    const ratio = aspectRatioFromCSS(pickStyle(style, 'aspect-ratio'))
+    // A side that isn't set follows from the other one.
     if (width !== null) node.width = width
+    else if (height !== null && ratio !== null) node.width = height * ratio
     if (height !== null) node.height = height
-    if (height === null && width !== null && aspectRatio !== null) node.height = width / aspectRatio
-    if (width === null && height !== null && aspectRatio !== null) node.width = height * aspectRatio
+    else if (width !== null && ratio !== null) node.height = width / ratio
   }
 }
 
@@ -126,17 +129,7 @@ export const size: PropertyFamily = {
 export const contentSizing: PropertyFamily = {
   name: 'content sizing',
   dependsOnParent: true,
-  fields: [
-    'width',
-    'height',
-    'type',
-    'textAutoResize',
-    'layoutMode',
-    'primaryAxisSizing',
-    'counterAxisSizing',
-    'layoutGrow',
-    'layoutAlignSelf'
-  ],
+  fields: CONTENT_SIZING_FIELDS,
   properties: [],
   read(style, node, { projected }) {
     if (projected) readContentSizing(node, style, projected.parent)

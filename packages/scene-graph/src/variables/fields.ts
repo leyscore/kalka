@@ -1,45 +1,40 @@
-export const NUMERIC_FIELDS = new Set([
-  'opacity',
-  'width',
-  'height',
-  'minWidth',
-  'maxWidth',
-  'minHeight',
-  'maxHeight',
+import { BORDER_WEIGHTS, CORNER_RADII, GAPS, GRID_GAPS, PADDINGS } from '../fields/families'
+import { SIZE_CONSTRAINT_FIELDS, SIZE_FIELDS } from '../fields/geometry'
+import type { SceneNode } from '../types'
+
+/** What a layer measures in pixels that a variable can set, but for its place. */
+export const LENGTH_FIELDS = [
+  ...SIZE_FIELDS,
+  ...SIZE_CONSTRAINT_FIELDS,
+  ...PADDINGS,
+  ...GAPS,
+  ...GRID_GAPS,
+  'cornerRadius',
+  ...CORNER_RADII,
+  'strokeWeight',
+  ...BORDER_WEIGHTS,
+  'fontSize',
+  'lineHeight',
+  'letterSpacing'
+] as const satisfies readonly (keyof SceneNode)[]
+
+const NUMERIC_FIELDS: ReadonlySet<string> = new Set([
+  ...LENGTH_FIELDS,
   'x',
   'y',
   'rotation',
-  'cornerRadius',
-  'topLeftRadius',
-  'topRightRadius',
-  'bottomLeftRadius',
-  'bottomRightRadius',
-  'strokeWeight',
-  'borderTopWeight',
-  'borderBottomWeight',
-  'borderLeftWeight',
-  'borderRightWeight',
-  'fontSize',
-  'letterSpacing',
-  'lineHeight',
-  'paddingLeft',
-  'paddingRight',
-  'paddingTop',
-  'paddingBottom',
-  'itemSpacing',
-  'counterAxisSpacing',
-  'gridRowGap',
-  'gridColumnGap'
+  'opacity'
 ])
 
-export function isNumericVariableBindingField(field: string): boolean {
-  return NUMERIC_FIELDS.has(field)
+/** Whether a number variable can set the field. */
+export function isNumericVariableBindingField(name: string): boolean {
+  return NUMERIC_FIELDS.has(name)
 }
 
-/** Text content and font family are the string-valued bindings a node accepts. */
+/** What a text variable can be bound to. */
 export const STRING_BINDING_FIELDS: ReadonlySet<string> = new Set(['text', 'fontFamily'])
 
-/** Visibility is the only boolean-valued binding a node accepts. */
+/** What a true/false variable can be bound to. */
 export const BOOLEAN_BINDING_FIELDS: ReadonlySet<string> = new Set(['visible'])
 
 /** The parts of an effect a variable can be bound to, as Figma's `setBoundVariableForEffect`. */

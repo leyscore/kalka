@@ -49,7 +49,7 @@ function anchorAt(clientX: number, clientY: number): CommentAnchor | null {
   const x = (clientX - rect.left - panX) / zoom
   const y = (clientY - rect.top - panY) / zoom
   const pageId = view.currentPageId
-  const node = store.graph.hitTestDeep(x, y, pageId)
+  const node = store.graph.hitTestDeep({ x, y }, { scopeId: pageId })
   if (!node || node.id === pageId) return { pageId, nodeId: null, x, y }
   const origin = store.graph.getAbsolutePosition(node.id)
   return { pageId, nodeId: node.id, x: x - origin.x, y: y - origin.y }
@@ -97,7 +97,7 @@ function stateOf(thread: CommentThread): string {
 }
 
 function initial(thread: CommentThread): string {
-  return thread.messages[0]?.author.name.trim().charAt(0).toUpperCase() || '·'
+  return thread.messages[0]?.author.name.trim().charAt(0).toUpperCase() || '?'
 }
 
 // Dragging a pin pins its thread where it is dropped; a click without moving opens it.

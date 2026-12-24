@@ -1,9 +1,10 @@
 import { beforeAll, expect, test } from 'bun:test'
 
 import { expectDefined } from '#core-tests/helpers/assert'
+import { paintOf } from '#core-tests/helpers/sketch'
 
 import { exportFigFile, initCodec, parseFigFile, SceneGraph } from '@kalka/core'
-import { hasInstanceOverride, recordInstanceOverride } from '@kalka/scene-graph'
+import { hasInstanceOverride, recordInstanceOverride, type Stroke } from '@kalka/scene-graph'
 
 beforeAll(async () => {
   await initCodec()
@@ -65,12 +66,7 @@ test('an instance that clears its component’s fill style keeps it cleared afte
   // Figma desktop 126 claims the cleared style as the unset GUID, with the paints it keeps.
   const graph = new SceneGraph()
   const page = graph.getPages()[0].id
-  const red = {
-    type: 'SOLID' as const,
-    color: { r: 1, g: 0, b: 0, a: 1 },
-    opacity: 1,
-    visible: true
-  }
+  const red = paintOf({ r: 1, g: 0, b: 0, a: 1 })
   const style = graph.createNode('RECTANGLE', page, {
     name: 'Red',
     sharedStyleType: 'FILL',
@@ -97,4 +93,46 @@ test('an instance that clears its component’s fill style keeps it cleared afte
   expect(reopenedBox.fills).toEqual([
     expect.objectContaining({ color: expect.objectContaining({ r: 1 }) })
   ])
+})
+
+test('a stroke and a clip changed in an instance keep their weight, alignment and dashes', async () => {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  const stroke = (color: number, changes: Partial<Stroke> = {}): Stroke => ({
+    type: 'SOLID',
+    color: { r: color, g: 0, b: 0, a: 1 },
+    opacity: 1,
+    visible: true,
+    weight: 2,
+    align: 'INSIDE',
+    ...changes
+  })
+  const card = graph.createNode('COMPONENT', page, { name: 'Card', width: 100, height: 100 })
+  graph.createNode('FRAME', card.id, { name: 'Plain' })
+  graph.createNode('FRAME', card.id, { name: 'Outlined', strokes: [stroke(0)] })
+  graph.createNode('FRAME', card.id, { name: 'Recolored', strokes: [stroke(0)] })
+  const instance = expectDefined(graph.createInstance(card.id, page))
+  const [plain, outlined, recolored] = graph.getChildren(instance.id)
+  const thick = stroke(1, { weight: 5, align: 'CENTER', dashPattern: [4, 2] })
+  graph.updateNode(plain.id, { strokes: [thick], clipsContent: true })
+  recordInstanceOverride(graph, plain.id, ['strokes', 'clipsContent'])
+  graph.updateNode(outlined.id, { strokes: [thick] })
+  recordInstanceOverride(graph, outlined.id, ['strokes'])
+  graph.updateNode(recolored.id, { strokes: [stroke(1)] })
+  recordInstanceOverride(graph, recolored.id, ['strokes'])
+
+  const reopened = await parseFigFile((await exportFigFile(graph)).slice().buffer)
+  const copy = expectDefined([...reopened.getAllNodes()].find((node) => node.type === 'INSTANCE'))
+  const [newPlain, newOutlined, newRecolored] = reopened.getChildren(copy.id)
+  for (const layer of [newPlain, newOutlined])
+    expect(layer.strokes).toEqual([
+      expect.objectContaining({ weight: 5, align: 'CENTER', dashPattern: [4, 2] })
+    ])
+  expect(newPlain.clipsContent).toBe(true)
+  // Only the color was changed here, so the file claims no weight for it.
+  expect(newRecolored.strokes).toEqual([
+    expect.objectContaining({ color: expect.objectContaining({ r: 1 }), weight: 2 })
+  ])
+  expect(hasInstanceOverride(reopened, newRecolored.id, 'strokeWeight')).toBe(false)
+  expect(hasInstanceOverride(reopened, newPlain.id, 'clipsContent')).toBe(true)
 })

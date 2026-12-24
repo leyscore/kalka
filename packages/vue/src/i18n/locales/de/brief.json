@@ -1,12 +1,11 @@
 {
-  "recordBrief": "Briefing",
+  "recordBrief": "Briefing aufnehmen",
   "recordBriefHint": "Briefing aufnehmen: sprechen und dabei die gemeinten Ebenen anklicken",
   "starting": "Mikrofon wird gestartet…",
   "preparing": "Sprachmodell wird vorbereitet…",
   "recording": "Aufnahme",
   "recordingHint": "Klicken Sie auf eine Ebene, um sie zu zeigen, und sprechen Sie darüber",
   "showing": "Zeigt {names}",
-  "showingPage": "Zeigt die ganze Seite",
   "moments": {
     "one": "{count} Moment",
     "many": "{count} Momente"
@@ -25,7 +24,7 @@
   "failedDenied": "Kalka kann das Mikrofon nicht verwenden. Erlauben Sie es in den Systemeinstellungen und versuchen Sie es erneut.",
   "failedNoSpeech": "Es wurde nichts gehört. Versuchen Sie es etwas näher am Mikrofon.",
   "failedModel": "Das Sprachmodell konnte nicht geladen werden. Versuchen Sie es erneut.",
-  "failedUnavailable": "Hier kann noch nichts Sprache in Text umwandeln. Nutzen Sie die Desktop-App oder verbinden Sie OpenAI unter Einstellungen › KI und Agenten.",
+  "failedUnavailable": "Hier kann noch nichts Sprache in Text umwandeln. Nutzen Sie die Desktop-App oder verbinden Sie OpenAI unter Einstellungen › Modelle.",
   "failed": "Die Aufnahme wurde beendet. Versuchen Sie es erneut.",
   "automations": "Automatisierungen",
   "automationsHint": "Wenn ein Frame als bereit markiert wird, erledigt der Agent das für Sie. Was er erstellt, landet als Entwurf neben dem Frame, nie im Frame selbst.",

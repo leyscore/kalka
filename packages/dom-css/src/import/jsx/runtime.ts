@@ -1,13 +1,12 @@
-import type { CSSComputeOptions, CSSRuntime, DesignDocument } from '#dom-css/types'
+import type { DesignDocument } from '#dom-css/types'
 
-import type { SceneGraph } from '@kalka/scene-graph'
-
-import { designDocumentToSceneGraph, type ToSceneGraphOptions } from '../scene-graph'
-import { compileTailwindCSS, type CompileTailwindCSSOptions } from '../tailwind'
-import { jsxToDesignDocumentCore, type JSXChild } from './core'
+import { addedCSS, layersOf, type StylingOptions } from '../pipeline'
+import type { ToSceneGraphOptions } from '../scene-graph'
+import { jsxDocument, type JSXChild } from './core'
 
 export { Fragment, jsx, jsxs } from './core'
 export type {
+  JSX,
   JSXChild,
   JSXElementProps,
   JSXStyleInput,
@@ -16,61 +15,20 @@ export type {
   JSXTag
 } from './core'
 
-export interface JSXToDesignDocumentOptions {
-  cssText?: string
-  runtime?: CSSRuntime
-  compute?: CSSComputeOptions
-}
-
-export interface JSXToSceneGraphOptions extends JSXToDesignDocumentOptions, ToSceneGraphOptions {}
-
-export interface TailwindJSXToDesignDocumentOptions
-  extends Omit<JSXToDesignDocumentOptions, 'cssText'>, CompileTailwindCSSOptions {}
-
-export interface TailwindJSXToSceneGraphOptions
-  extends TailwindJSXToDesignDocumentOptions, ToSceneGraphOptions {}
-
-async function runtimeForOptions(runtime: CSSRuntime | undefined) {
-  if (runtime) return runtime
-  const { createCSSRuntime } = await import('#dom-css/runtime')
-  return createCSSRuntime()
-}
-
+/** JSX as a design document, with computed styles if any option has to do with them. */
 export async function jsxToDesignDocument(
   input: JSXChild,
-  options: JSXToDesignDocumentOptions = {}
+  { runtime, ...styles }: StylingOptions = {}
 ): Promise<DesignDocument> {
-  const document = jsxToDesignDocumentCore(input)
-
-  if (!options.cssText && !options.runtime && !options.compute) return document
-  const runtime = await runtimeForOptions(options.runtime)
-  return runtime.computeStyles(document, options.cssText, options.compute)
+  const written = jsxDocument(input)
+  const css = await addedCSS(styles)
+  if (!css && !runtime && !styles.compute) return written
+  // Compiled JSX imports this file, and mostly has no use for a runtime.
+  const styler = runtime ?? (await import('#dom-css/runtime')).createCSSRuntime()
+  return styler.computeStyles(written, css, styles.compute)
 }
 
-export async function jsxToSceneGraph(
+export const jsxToSceneGraph = (
   input: JSXChild,
-  options: JSXToSceneGraphOptions = {}
-): Promise<SceneGraph> {
-  const document = await jsxToDesignDocument(input, options)
-  return designDocumentToSceneGraph(document, options)
-}
-
-export async function tailwindJSXToDesignDocument(
-  input: JSXChild,
-  candidates: string | Iterable<string>,
-  options: TailwindJSXToDesignDocumentOptions = {}
-): Promise<DesignDocument> {
-  const cssText = await compileTailwindCSS(candidates, options)
-  return jsxToDesignDocument(input, { ...options, cssText })
-}
-
-export async function tailwindJSXToSceneGraph(
-  input: JSXChild,
-  candidates: string | Iterable<string>,
-  options: TailwindJSXToSceneGraphOptions = {}
-): Promise<SceneGraph> {
-  const document = await tailwindJSXToDesignDocument(input, candidates, options)
-  return designDocumentToSceneGraph(document, options)
-}
-
-export type { JSX } from './core'
+  options: StylingOptions & ToSceneGraphOptions = {}
+) => layersOf(jsxToDesignDocument(input, options), options)

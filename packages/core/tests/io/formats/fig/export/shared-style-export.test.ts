@@ -1,5 +1,7 @@
 import { beforeAll, expect, test } from 'bun:test'
 
+import { uniqBy } from 'es-toolkit/array'
+
 import { exportFigFile, parseFigFile } from '@kalka/core/io'
 import { initCodec } from '@kalka/core/kiwi'
 import { parseFigBuffer } from '@kalka/fig'
@@ -9,21 +11,14 @@ beforeAll(async () => {
   await initCodec()
 })
 
-test('exports shared styles once even when present in a normal page subtree', async () => {
-  await initCodec()
+test('a style drawn among the layers of a page is written once, under a GUID of its own', async () => {
   const graph = new SceneGraph()
-  const frame = graph.createNode('FRAME', graph.getPages()[0].id)
-  graph.createNode('TEXT', frame.id, {
-    name: 'Shared typography',
-    sharedStyleType: 'TEXT',
-    text: 'Ag'
-  })
-  const bytes = await exportFigFile(graph)
-  const { nodeChanges } = parseFigBuffer(bytes.buffer as ArrayBuffer)
-  const styles = nodeChanges.filter((node) => node.name === 'Shared typography')
-  expect(styles).toHaveLength(1)
-  const ids = nodeChanges.map((node) => JSON.stringify(node.guid))
-  expect(new Set(ids).size).toBe(ids.length)
+  const guide = graph.createNode('FRAME', graph.getPages()[0].id, { name: 'Style guide' })
+  graph.createNode('TEXT', guide.id, { name: 'Body', sharedStyleType: 'TEXT', text: 'Aa' })
+
+  const { nodeChanges } = parseFigBuffer((await exportFigFile(graph)).slice().buffer as ArrayBuffer)
+  expect(nodeChanges.filter(({ name }) => name === 'Body')).toHaveLength(1)
+  expect(uniqBy(nodeChanges, ({ guid }) => JSON.stringify(guid))).toEqual(nodeChanges)
 })
 
 test('names local styles by the records it writes for them, whatever their ids', async () => {
@@ -39,7 +34,10 @@ test('names local styles by the records it writes for them, whatever their ids',
       sharedStyleType: type,
       internalOnly: true
     })
-    style.source.id = id
+    graph.editNodeRaw(style.id, (draft) => {
+      draft.source = structuredClone(draft.source)
+      draft.source.id = id
+    })
     graph.createNode(type === 'TEXT' ? 'TEXT' : 'RECTANGLE', page.id, {
       name: `${name} target`,
       ...(type === 'TEXT' ? { textStyleId: id } : { fillStyleId: id })
@@ -64,14 +62,20 @@ test('reopen layers with the styles made in Kalka they use', async () => {
     sharedStyleType: 'FILL',
     internalOnly: true
   })
-  fill.source.id = 'style:a1b2c3d4e5f6'
+  graph.editNodeRaw(fill.id, (draft) => {
+    draft.source = structuredClone(draft.source)
+    draft.source.id = 'style:a1b2c3d4e5f6'
+  })
   const heading = graph.createNode('TEXT', page.id, {
     name: 'Heading',
     sharedStyleType: 'TEXT',
     internalOnly: true,
     fontSize: 28
   })
-  heading.source.id = 'style:0f9e8d7c6b5a'
+  graph.editNodeRaw(heading.id, (draft) => {
+    draft.source = structuredClone(draft.source)
+    draft.source.id = 'style:0f9e8d7c6b5a'
+  })
   graph.createNode('TEXT', page.id, {
     name: 'Styled',
     text: 'Title body',
@@ -96,8 +100,11 @@ test('names a library style by its key, as Figma does', async () => {
     sharedStyleType: 'TEXT',
     internalOnly: true
   })
-  style.source.id = '1:42'
-  style.source.fig.rawNodeFields = { key: 'c98daa82', version: '4169:25' }
+  graph.editNodeRaw(style.id, (draft) => {
+    draft.source = structuredClone(draft.source)
+    draft.source.id = '1:42'
+    draft.source.fig.rawNodeFields = { key: 'c98daa82', version: '4169:25' }
+  })
   graph.createNode('TEXT', page.id, {
     name: 'Styled',
     text: 'Title body',
@@ -122,7 +129,10 @@ test('gives styles whose ids spell one GUID records of their own', async () => {
       sharedStyleType: 'FILL',
       internalOnly: true
     })
-    style.source.id = id
+    graph.editNodeRaw(style.id, (draft) => {
+      draft.source = structuredClone(draft.source)
+      draft.source.id = id
+    })
   }
 
   const parsed = parseFigBuffer((await exportFigFile(graph)).slice().buffer as ArrayBuffer)
@@ -142,7 +152,10 @@ test("writes a style's description where Figma keeps it and reads it back", asyn
     internalOnly: true,
     symbolDescription: 'Buttons and links'
   })
-  style.source.id = 'style:a1b2c3d4e5f6'
+  graph.editNodeRaw(style.id, (draft) => {
+    draft.source = structuredClone(draft.source)
+    draft.source.id = 'style:a1b2c3d4e5f6'
+  })
   graph.createNode('RECTANGLE', graph.getPages()[0].id, {
     name: 'Styled',
     fillStyleId: style.source.id

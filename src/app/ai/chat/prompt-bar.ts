@@ -4,10 +4,17 @@ import { askAboutSelection } from '@/app/ai/chat/ask-selection'
 import { appendReferencedNodeContext, type ReferencedNode } from '@/app/ai/chat/context'
 import { queueChatPrompt } from '@/app/ai/chat/queued-prompt'
 import { isConfigured } from '@/app/ai/chat/storage'
+import type { ChatSubmission } from '@/app/ai/chat/submission/types'
+import { leadingMention, shownAgent } from '@/app/ai/chat/team'
 import { useAIChat } from '@/app/ai/chat/use'
+import { runAgentId } from '@/app/ai/tools/run'
+import { versionCount } from '@/app/ai/versions/requests'
+import type { VersionCount } from '@/app/ai/versions/themes'
 import { getActiveEditorStore, type EditorStore } from '@/app/editor/active-store'
 import { flyToNextCreation } from '@/app/presence/fly-to-work'
+import { presenceOf } from '@/app/presence/registry'
 import { aiHidden } from '@/app/settings/preferences/store'
+import { islandsOn } from '@/app/shell/workspace/layout'
 
 /**
  * The agent asked on the spot: a field that opens just under the selection, with the model to
@@ -19,6 +26,8 @@ export interface SelectionPrompt {
   store: EditorStore
   /** The layers the request is about, as they were selected when the field opened. */
   nodeIds: string[]
+  /** Opened from the microphone: the field listens at once. */
+  dictate?: boolean
 }
 
 const open = shallowRef<SelectionPrompt | null>(null)
@@ -28,18 +37,53 @@ export function selectionPrompt() {
   return open
 }
 
+/** The document whose toolbar has given its place to the field that asks for a design. */
+const asking = shallowRef<EditorStore | null>(null)
+
+/** The field in the toolbar's place over the full-screen canvas, while it is open. */
+export function canvasPrompt() {
+  return asking
+}
+
+export function closeCanvasPrompt(): void {
+  asking.value = null
+}
+
+/** What was typed there and not sent, by document. */
+const canvasDrafts = new WeakMap<EditorStore, string>()
+
+export function canvasPromptDraft(store: EditorStore): string {
+  return canvasDrafts.get(store) ?? ''
+}
+
+export function keepCanvasPromptDraft(store: EditorStore, text: string): void {
+  if (text.trim()) canvasDrafts.set(store, text)
+  else canvasDrafts.delete(store)
+}
+
 /**
- * Opens the field under the selection; with nothing selected, or no agent to ask, the chat opens
- * instead, as before.
+ * Opens the field under the selection. With nothing selected, the full-screen canvas opens the
+ * one in the toolbar's place, and the docked editor its chat, as it does without an agent to ask.
+ * From the microphone, the field listens as soon as it opens.
  */
-export function promptAtSelection(): void {
+export function promptAtSelection({ dictate = false } = {}): void {
   const store = getActiveEditorStore()
   const nodeIds = [...store.state.selectedIds]
+  if (nodeIds.length === 0 && islandsOn.value && !aiHidden.value && !store.state.viewOnly) {
+    asking.value = store
+    return
+  }
   if (nodeIds.length === 0 || aiHidden.value) {
     askAboutSelection()
     return
   }
-  open.value = { store, nodeIds }
+  open.value = { store, nodeIds, dictate }
+}
+
+/** Versions of the selection: the chat opens with it attached and that many versions asked for. */
+export function askForVersions(count: VersionCount): void {
+  versionCount.value = count
+  askAboutSelection()
 }
 
 export function closeSelectionPrompt(): void {
@@ -73,6 +117,24 @@ export function sendSelectionPrompt(text: string): void {
     displayText: trimmed,
     nodes
   })
+}
+
+/**
+ * Sends what was written in the toolbar's place to the document's main agent, or to the one it
+ * names. The conversation opens only when the request has to wait there: no model answers yet, or
+ * the main agent is still at work.
+ */
+export function sendCanvasPrompt(message: ChatSubmission): void {
+  const store = asking.value
+  if (!store) return
+  asking.value = null
+  const { displayText, images, modelText, nodes } = message
+  const lead = presenceOf(store).agents.value.find(({ id }) => id === runAgentId(store))
+  const busy = !leadingMention(displayText) && lead !== undefined && lead.status !== 'idle'
+  const waits = !isConfigured.value || busy
+  shownAgent(store).value = null
+  queueChatPrompt(store, modelText, { displayText, images, nodes, draft: waits })
+  if (waits) useAIChat().activeTab.value = 'ai'
 }
 
 /** Carries the field's draft to the chat, for a longer conversation about the same layers. */

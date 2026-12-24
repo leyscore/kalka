@@ -2,74 +2,74 @@ import { createGuideOverlayState } from '#core/canvas/guides/types'
 import { CANVAS_BG_COLOR } from '#core/constants'
 import type { EditorState, EditorViewState } from '#core/editor/types'
 
-export function createDefaultEditorViewState(pageId: string): EditorViewState {
-  return {
-    currentPageId: pageId,
-    selectedIds: new Set<string>(),
-    marquee: null,
-    snapGuides: [],
-    guides: createGuideOverlayState(),
-    rotationPreview: null,
-    dropTargetId: null,
-    layoutInsertIndicator: null,
-    hoveredNodeId: null,
-    transforming: false,
-    measurementMode: 'off',
-    editingTextId: null,
-    penState: null,
-    penCursorX: null,
-    penCursorY: null,
-    pencilStroke: null,
-    shapeBuilder: null,
-    widthEdit: null,
-    autoLayoutHover: null,
-    cornerRadiusHandle: null,
-    gradientEdit: null,
-    blurEdit: null,
-    smartSelectionHandle: null,
-    panX: 0,
-    pageColor: { ...CANVAS_BG_COLOR },
-    panY: 0,
-    zoom: 1,
-    navigation: { phase: 'idle', generation: 0, lastInputAt: 0 },
-    renderVersion: 0,
-    enteredContainerId: null,
-    nodeEditState: null,
-    cursorCanvasX: null,
-    cursorCanvasY: null,
-    play: null
-  }
-}
+/** What a view shows of a drag while there is none. */
+export const noDrag = () => ({
+  transforming: false,
+  carried: null,
+  hoveredNodeId: null,
+  dropTargetId: null,
+  layoutInsertIndicator: null,
+  measurementMode: 'off' as const,
+  guides: createGuideOverlayState(),
+  snapGuides: []
+})
 
+/** What the tools and the handles draw over the layers. */
+const OVERLAYS = [
+  'marquee',
+  'penState',
+  'penCursorX',
+  'penCursorY',
+  'pencilStroke',
+  'nodeEditState',
+  'shapeBuilder',
+  'widthEdit',
+  'rotationPreview',
+  'cornerRadiusHandle',
+  'smartSelectionHandle',
+  'gradientEdit',
+  'blurEdit',
+  'autoLayoutHover'
+] as const
+type Overlay = (typeof OVERLAYS)[number]
+
+/** None of them drawing. */
+const noOverlays = () =>
+  Object.fromEntries(OVERLAYS.map((overlay) => [overlay, null])) as Record<Overlay, null>
+
+/** A view of a page as it opens: at full size, with nothing selected. */
+export const createDefaultEditorViewState = (pageId: string): EditorViewState => ({
+  ...noDrag(),
+  ...noOverlays(),
+  currentPageId: pageId,
+  pageColor: { ...CANVAS_BG_COLOR },
+  play: null,
+  selectedIds: new Set(),
+  enteredContainerId: null,
+  editingTextId: null,
+  zoom: 1,
+  panX: 0,
+  panY: 0,
+  cursorCanvasX: null,
+  cursorCanvasY: null,
+  navigation: { phase: 'idle', generation: 0, lastInputAt: 0 },
+  renderVersion: 0
+})
+
+/** View fields a copy keeps as they are: a running preview belongs to the canvas that plays it. */
+const KEPT_FIELDS: ReadonlySet<string> = new Set<keyof EditorViewState>(['play', 'prototypeLink'])
+
+/** A view of its own, which changes without the one it was copied from. */
 export function copyEditorViewState(source: EditorViewState): EditorViewState {
-  return {
-    ...source,
-    selectedIds: new Set(source.selectedIds),
-    marquee: structuredClone(source.marquee),
-    snapGuides: structuredClone(source.snapGuides),
-    guides: structuredClone(source.guides),
-    rotationPreview: structuredClone(source.rotationPreview),
-    layoutInsertIndicator: structuredClone(source.layoutInsertIndicator),
-    penState: structuredClone(source.penState),
-    pencilStroke: structuredClone(source.pencilStroke),
-    shapeBuilder: structuredClone(source.shapeBuilder),
-    widthEdit: structuredClone(source.widthEdit),
-    autoLayoutHover: structuredClone(source.autoLayoutHover),
-    cornerRadiusHandle: structuredClone(source.cornerRadiusHandle),
-    gradientEdit: structuredClone(source.gradientEdit),
-    blurEdit: structuredClone(source.blurEdit),
-    smartSelectionHandle: structuredClone(source.smartSelectionHandle),
-    pageColor: { ...source.pageColor },
-    navigation: { ...source.navigation },
-    nodeEditState: structuredClone(source.nodeEditState)
-  }
+  const copy = { ...source }
+  for (const [field, value] of Object.entries(source))
+    if (!KEPT_FIELDS.has(field)) Reflect.set(copy, field, structuredClone(value))
+  return copy
 }
 
+/** The view's part of an editor's state, copied. */
 export function pickEditorViewState(state: EditorState): EditorViewState {
-  const defaults = createDefaultEditorViewState(state.currentPageId)
-  const view = {} as EditorViewState
-  for (const key of Object.keys(defaults) as Array<keyof EditorViewState>) {
-    Reflect.set(view, key, state[key])
-  }
+  const view = createDefaultEditorViewState(state.currentPageId)
+  for (const field of Object.keys(view)) Reflect.set(view, field, Reflect.get(state, field))
   return copyEditorViewState(view)
 }

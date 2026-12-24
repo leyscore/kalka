@@ -1,89 +1,58 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
-import { expect, fn, userEvent, within } from 'storybook/test'
+import { expect, fn, screen } from 'storybook/test'
 
-import { roomPicture } from '@/app/collab/avatar'
-import type { FollowTarget } from '@/app/presence/types'
-import { colors, room } from '@/components/presence/examples/room'
+import { colors, on, person, room, whileFollowing } from '@/components/presence/examples/room'
 import type { PresencePersonRow } from '@/components/presence/rows'
 
 import PresenceAvatars from './PresenceAvatars.vue'
 
-const crowd: PresencePersonRow[] = [
-  ...room,
-  {
-    clientId: 4,
-    name: 'Cleo',
-    color: colors.cleo,
-    picture: roomPicture({ name: 'Cleo', color: colors.cleo }),
-    agents: []
-  },
-  {
-    clientId: 5,
-    name: 'Eli',
-    color: colors.ben,
-    picture: roomPicture({ name: 'Eli', color: colors.ben }),
-    agents: []
-  },
-  {
-    clientId: 6,
-    name: 'Fay',
-    color: colors.ana,
-    picture: roomPicture({ name: 'Fay', color: colors.ana }),
-    agents: []
-  }
-]
-
-type Args = {
+interface Args {
   rows: PresencePersonRow[]
-  following: FollowTarget | null
   connected: boolean
   inRoom: boolean
+  onLeave: () => void
 }
 
-const meta = {
+const meta: Meta<Args> = {
   title: 'App/Collaboration/Presence Avatars',
-  component: PresenceAvatars,
   tags: ['autodocs'],
+  component: PresenceAvatars,
+  // What the avatars open needs room under them.
+  decorators: [on('flex justify-end bg-panel p-3 pb-48'), whileFollowing(null)],
   args: {
     rows: room,
-    following: null,
-    connected: true,
     inRoom: true,
-    onFollow: fn(),
-    onRename: fn(),
+    connected: true,
     onLeave: fn()
-  },
-  render: (args) => ({
-    components: { PresenceAvatars },
-    setup: () => ({ args }),
-    template:
-      '<div class="flex justify-end bg-panel p-3 pb-48"><PresenceAvatars v-bind="args" /></div>'
-  })
-} satisfies Meta<Args & { onFollow: () => void; onRename: () => void; onLeave: () => void }>
-
+  }
+}
 export default meta
-type Story = StoryObj<typeof meta>
 
-export const Room: Story = {}
+export const Room: StoryObj<Args> = {}
 
-export const FollowingSomeone: Story = {
-  args: { following: { kind: 'person', clientId: 2 } }
+export const FollowingSomeone: StoryObj<Args> = {
+  decorators: [whileFollowing({ kind: 'person', clientId: 2 })]
 }
 
-export const YourMenu: Story = {
-  play: async ({ canvasElement, args }) => {
-    const canvas = within(canvasElement)
+export const YourMenu: StoryObj<Args> = {
+  async play({ args, canvas, userEvent }) {
     await userEvent.click(canvas.getByRole('button', { name: 'Dana (you)' }))
-    const menu = within(document.body)
-    await userEvent.click(await menu.findByRole('button', { name: 'Leave room' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Leave room' }))
     await expect(args.onLeave).toHaveBeenCalledOnce()
   }
 }
 
-export const ManyPeople: Story = {
-  args: { rows: crowd }
+export const ManyPeople: StoryObj<Args> = {
+  args: {
+    rows: [
+      ...room,
+      person('Cleo', colors.cleo, { clientId: 4 }),
+      person('Eli', colors.ben, { clientId: 5 }),
+      person('Fay', colors.ana, { clientId: 6 })
+    ]
+  }
 }
 
-export const Alone: Story = {
+export const Alone: StoryObj<Args> = {
   args: { rows: room.slice(0, 1), connected: false, inRoom: false }
 }

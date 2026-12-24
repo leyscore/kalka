@@ -61,7 +61,7 @@ function setup() {
     sharedStyleType: 'FILL',
     fills: [colorToFill('#336699')]
   })
-  style.source.id = 'S:fill'
+  graph.setNodeFieldsRaw(style.id, { source: { ...style.source, id: 'S:fill' } })
   return { graph, figma }
 }
 

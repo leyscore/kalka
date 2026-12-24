@@ -1,65 +1,48 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import type { GridChildAlign, LayoutAlign, LayoutCounterAlign } from '@kalka/scene-graph'
 import { useI18n, useLayoutControlsContext } from '@kalka/vue'
 
+import { alignmentLabels } from '../alignment/labels'
 import LayoutAlignmentControl from '../alignment/LayoutAlignmentControl.vue'
 
 const ctx = useLayoutControlsContext()
 const { panels } = useI18n()
 
 const PLACES = ['MIN', 'CENTER', 'MAX'] as const
+type Place = (typeof PLACES)[number]
 
 /** Unset alignment sits at the cell's start, as an explicitly sized child does in CSS grid. */
-function place(value: string): (typeof PLACES)[number] {
-  return value === 'CENTER' || value === 'MAX' ? value : 'MIN'
-}
+const placeOf = (align: string): Place => PLACES.find((place) => place === align) ?? 'MIN'
 
-// Each cell's primary is the place across the cell, its counter the place down it.
+/** The places in the cell: `primary` runs across it, `counter` down it. */
 const cells = computed(() => {
-  const horizontal = [
-    panels.value.alignLeft,
-    panels.value.alignCenterHorizontally,
-    panels.value.alignRight
-  ]
-  const vertical = [
-    panels.value.alignTop,
-    panels.value.alignCenterVertically,
-    panels.value.alignBottom
-  ]
-  const across = place(ctx.node.gridChildHorizontalAlign)
-  const down = place(ctx.node.layoutAlignSelf)
-  return PLACES.flatMap((row, rowIndex) =>
-    PLACES.map((column, columnIndex) => ({
-      primary: column satisfies LayoutAlign,
-      counter: row satisfies LayoutCounterAlign,
-      label: `${vertical[rowIndex]}, ${horizontal[columnIndex]}`,
-      active: across === column && down === row
-    }))
-  )
+  const across = placeOf(ctx.node.gridChildHorizontalAlign)
+  const down = placeOf(ctx.node.layoutAlignSelf)
+  return alignmentLabels(panels.value).map((label, index) => {
+    const primary = PLACES[index % PLACES.length]
+    const counter = PLACES[Math.floor(index / PLACES.length)]
+    return { primary, counter, label, active: primary === across && counter === down }
+  })
 })
 
-function select(across: LayoutAlign, down: LayoutCounterAlign) {
-  ctx.editor.updateNodeWithUndo(
-    ctx.node.id,
-    {
-      gridChildHorizontalAlign: place(across) satisfies GridChildAlign,
-      layoutAlignSelf: place(down)
-    },
-    'Change alignment in cell'
-  )
+function place(across: string, down: string) {
+  const changes = {
+    gridChildHorizontalAlign: placeOf(across),
+    layoutAlignSelf: placeOf(down)
+  }
+  ctx.editor.updateNodeWithUndo(ctx.node.id, changes, 'Change alignment in cell')
 }
 </script>
 
 <template>
   <div class="mt-2">
-    <label class="mb-1 block text-[11px] text-muted">{{ panels.alignmentInCell }}</label>
+    <label class="mb-1 block text-2xs text-muted">{{ panels.alignmentInCell }}</label>
     <LayoutAlignmentControl
       data-test-id="grid-cell-alignment"
-      :label="panels.alignmentInCell"
       :cells="cells"
-      @select="select"
+      :label="panels.alignmentInCell"
+      @select="place"
     />
   </div>
 </template>

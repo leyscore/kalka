@@ -1,58 +1,50 @@
 import * as v from 'valibot'
 
-import { defineTool } from '#core/tools/schema'
+import { text } from '#core/tools/input'
+import { notFound } from '#core/tools/layers'
+import { defineTool, RUN } from '#core/tools/schema'
+
+const byId = v.strictObject({ id: text('ID of the collection') })
 
 export const listCollections = defineTool({
   name: 'list_collections',
-  description: 'List all variable collections.',
-  execution: { kind: 'sync', mutation: 'none' },
+  description: 'List the variable collections of the document, with their modes.',
+  execution: RUN.read,
   input: v.strictObject({}),
-  execute: (figma) => {
-    const collections = figma.getLocalVariableCollections()
-    return { count: collections.length, collections }
+  execute(figma) {
+    const all = figma.getLocalVariableCollections()
+    return { collections: all, count: all.length }
   }
 })
 
 export const getCollection = defineTool({
   name: 'get_collection',
-  description: 'Get a variable collection by ID.',
-  execution: { kind: 'sync', mutation: 'none' },
+  description: 'Look up one variable collection, with the mode it is in now.',
+  execution: RUN.read,
   exposure: { webmcp: false },
-  input: v.strictObject({
-    id: v.pipe(v.string(), v.description('Collection ID'))
-  }),
-  execute: (figma, { id }) => {
-    const collection = figma.getVariableCollectionById(id)
-    if (!collection) return { error: `Collection "${id}" not found` }
-    return {
-      ...collection,
-      activeModeId: figma.graph.getActiveModeId(id)
-    }
+  input: byId,
+  execute(figma, { id }) {
+    const found = figma.getVariableCollectionById(id)
+    return found
+      ? { ...found, activeModeId: figma.graph.getActiveModeId(id) }
+      : notFound(id, 'Collection')
   }
 })
 
 export const createCollection = defineTool({
   name: 'create_collection',
-
-  description: 'Create a new variable collection.',
-  execution: { kind: 'sync', mutation: 'document' },
-  input: v.strictObject({
-    name: v.pipe(v.string(), v.description('Collection name'))
-  }),
-  execute: (figma, { name }) => {
-    return figma.createVariableCollection(name)
-  }
+  description: 'Add an empty variable collection to the document.',
+  execution: RUN.edit,
+  input: v.strictObject({ name: text('Name for the collection') }),
+  execute: (figma, { name }) => figma.createVariableCollection(name)
 })
 
 export const deleteCollection = defineTool({
   name: 'delete_collection',
-
-  description: 'Delete a variable collection and all its variables.',
-  execution: { kind: 'sync', mutation: 'document' },
-  input: v.strictObject({
-    id: v.pipe(v.string(), v.description('Collection ID'))
-  }),
-  execute: (figma, { id }) => {
+  description: 'Remove a variable collection from the document, along with every variable in it.',
+  execution: RUN.edit,
+  input: byId,
+  execute(figma, { id }) {
     figma.deleteVariableCollection(id)
     return { deleted: id }
   }

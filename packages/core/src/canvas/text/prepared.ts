@@ -4,60 +4,54 @@ import type { SceneNode } from '@kalka/scene-graph'
 
 import { fontManager } from '#core/text/fonts'
 
-import type { ParagraphBuildOptions } from './paint'
-import type { PreparedText, TextPreparationCache } from './preparation-cache'
+import type { ParagraphBuildOptions } from './paragraph'
+import type { FontSnapshot, PreparedText, TextPreparationCache } from './preparation-cache'
 
-interface PreparationRenderer {
+interface PreparationFonts {
   textPreparationCache?: TextPreparationCache
   fontProvider?: TypefaceFontProvider | null
 }
 
-export function withPreparedText<T>(
-  r: PreparationRenderer,
-  node: SceneNode,
-  variant: string,
-  build: () => Paragraph,
-  consume: (prepared: PreparedText) => T,
-  cacheAllowed = true
-): T {
-  if (cacheAllowed && r.textPreparationCache && r.fontProvider) {
-    return r.textPreparationCache.use(
-      node,
-      variant,
-      fontManager.generation(),
-      r.fontProvider,
-      build,
-      consume
-    )
-  }
-  const paragraph = build()
+/** A renderer's fonts as they are now. */
+export function fontSnapshot(provider: TypefaceFontProvider): FontSnapshot {
+  return { provider, generation: fontManager.generation() }
+}
+
+function lendOnce<T>(paragraph: Paragraph, use: (prepared: PreparedText) => T): T {
   try {
-    return consume({ paragraph })
+    return use({ paragraph })
   } finally {
     paragraph.delete()
   }
 }
 
-/** Borrow native text without caching mutable foreground shaders or transferring resource ownership. */
+/** Lends `use` the paragraph `build` makes, kept for the next time when there is a cache. */
+export function withPreparedText<T>(
+  { textPreparationCache: cache, fontProvider }: PreparationFonts,
+  node: SceneNode,
+  variant: string,
+  build: () => Paragraph,
+  use: (prepared: PreparedText) => T
+): T {
+  if (!cache || !fontProvider) return lendOnce(build(), use)
+  return cache.use(node, variant, fontSnapshot(fontProvider), build, use)
+}
+
+interface DrawingFonts extends PreparationFonts {
+  buildParagraph(node: SceneNode, color: Float32Array, options: ParagraphBuildOptions): Paragraph
+}
+
+/** Lends `draw` a layer's text in `color`. One in a paint of its own is never kept: paints change. */
 export function withTextParagraph<T>(
-  r: PreparationRenderer & {
-    buildParagraph: (
-      node: SceneNode,
-      color: Float32Array,
-      options: ParagraphBuildOptions
-    ) => Paragraph
-  },
+  fonts: DrawingFonts,
   node: SceneNode,
   color: Float32Array,
   options: ParagraphBuildOptions,
   draw: (paragraph: Paragraph) => T
 ): T {
-  return withPreparedText(
-    r,
-    node,
-    `draw:${Boolean(options.halfLeading)}:${color.join(',')}`,
-    () => r.buildParagraph(node, color, options),
-    (prepared) => draw(prepared.paragraph),
-    !options.foregroundPaint
-  )
+  const build = () => fonts.buildParagraph(node, color, options)
+  const lend = ({ paragraph }: PreparedText) => draw(paragraph)
+  if (options.foregroundPaint) return lendOnce(build(), lend)
+  const variant = ['draw', options.halfLeading ? 'half' : 'full', ...color].join(' ')
+  return withPreparedText(fonts, node, variant, build, lend)
 }

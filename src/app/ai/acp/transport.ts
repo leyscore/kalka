@@ -1,140 +1,77 @@
-import { ClientSideConnection, ndJsonStream, PROTOCOL_VERSION } from '@agentclientprotocol/sdk'
 import type {
-  Client,
+  ClientSideConnection,
   ContentBlock,
-  InitializeResponse,
-  SessionNotification,
+  PromptResponse,
   RequestPermissionRequest,
-  RequestPermissionResponse,
+  SessionNotification,
   SessionUpdate
 } from '@agentclientprotocol/sdk'
-import type { ChatTransport, FileUIPart, UIMessage, UIMessageChunk } from 'ai'
-import { compact } from 'es-toolkit'
+import type { ChatTransport, UIMessage, UIMessageChunk } from 'ai'
+import { compact, noop } from 'es-toolkit'
 import { isValid } from 'js-base64'
 
 import type { ACPAgentDef } from '@kalka/core/constants'
 
+import { AgentExitedError } from '@/app/ai/agents/exited'
+import { agentAccess, agentOwnSkills, webAccess } from '@/app/ai/chat/preferences'
 import { runMetadata, stampRunTimes, usageTokens } from '@/app/ai/chat/progress/stats'
 import { CONNECTED_AGENT_PROMPT } from '@/app/ai/chat/system-prompt'
-import { describeDiagnosticError, recordACPTransportFailure } from '@/app/diagnostics'
+import type { AgentRights } from '@/app/ai/rights/tools'
+import { recordFailure } from '@/app/diagnostics'
 import { buildACPMCPServers } from '@/app/integrations/mcp'
-import { errorSummary } from '@/app/runtime/error'
+import { unlessAborted } from '@/app/runtime/abort'
+import type { TauriChild } from '@/app/tauri/process'
+import type { UsageCount } from '@/app/usage/ledger'
 
-import { agentLaunch } from './launch'
+import {
+  formatConnectionError,
+  openACPConnection,
+  startStep,
+  startupError,
+  whileRunning
+} from './connection'
+import { agentLaunch, CODEX_SERVER_NOTE } from './launch'
 import { createUpdateMapper } from './map-update'
-import { spawnACPProcess } from './process'
+import { sessionOffer, type AgentChoice } from './offer'
+import { otherKalkaServers, ownProgram, refuseOwnProgram } from './own-program'
+import { requestPermissionFromUser } from './permission'
 import { clearReplyHTML, createReplyHTMLReader, type ReplyHTMLPreview } from './reply-html'
 import REPLY_HTML_GUIDE from './reply-html.md?raw'
+import { sessionModeFor, standingAnswer } from './rights'
+import { createAgentSettings, type AgentSettings, type AgentSettingsOptions } from './settings'
 
-type TauriChild = Awaited<ReturnType<typeof spawnACPProcess>>['child']
+/** How much of an earlier conversation a new agent session is given, from its end. */
+const TRANSCRIPT_MAX_CHARS = 16_000
 
-interface ACPSession {
-  connection: ClientSideConnection
-  sessionId: string
-  child: TauriChild
-  onUpdate: ((params: SessionNotification) => void) | null
-  dead: boolean
-  /** Whether the agent said it reads images in a prompt. */
-  readsImages: boolean
-}
-
-function isMissingCommandError(message: string): boolean {
-  const normalized = message.toLowerCase()
-  return normalized.includes('enoent') || normalized.includes('program not found')
-}
-
-function missingCommandMessage(agentDef?: ACPAgentDef): string {
-  if (!agentDef) return 'ACP agent CLI is not installed.'
-  if (!agentDef.installCommand) {
-    return `"${agentDef.command}" is not installed. Install it and restart Kalka.`
-  }
-  return `"${agentDef.command}" is not installed. Install it with: ${agentDef.installCommand}`
-}
-
-/**
- * A readable message for a failure to reach or run the agent. Agents reject with JSON-RPC
- * error objects, so the message is read from the object, never `String()` of it.
- */
-export function formatConnectionError(e: unknown, agentDef?: ACPAgentDef): string {
-  const msg = errorSummary(e)
-  if (
-    msg.includes('ECONNREFUSED') ||
-    msg.includes('fetch failed') ||
-    msg.includes('Failed to fetch')
-  ) {
-    return 'MCP server is not running. Make sure the editor is open.'
-  }
-  if (msg.includes('timeout') || msg.includes('Timeout') || msg.includes('ETIMEDOUT')) {
-    return 'MCP server did not respond in time.'
-  }
-  if (isMissingCommandError(msg)) {
-    return missingCommandMessage(agentDef)
-  }
-  return msg
-}
-
-/** Keeps the agent's own error as the cause, so its code still classifies the failure. */
-function startupError(error: unknown, agentDef: ACPAgentDef): Error {
-  recordACPTransportFailure({ operation: 'start', ...describeDiagnosticError(error) })
-  return new Error(formatConnectionError(error, agentDef), { cause: error })
-}
-
-/** An agent process that answered `initialize`. */
-export interface ACPConnection {
-  connection: ClientSideConnection
-  child: TauriChild
-  initialized: InitializeResponse
-}
-
-interface ACPConnectionOptions {
-  agentDef: ACPAgentDef
-  /** Variables the agent starts with, on top of the app's own environment. */
-  env?: Record<string, string>
-  client: Client
-  destroying: () => boolean
-  onUnexpectedClose: () => void
-}
-
-/** Starts the agent and initializes it; a failure stops the process and records why. */
-export async function openACPConnection({
-  agentDef,
-  env,
-  client,
-  destroying,
-  onUnexpectedClose
-}: ACPConnectionOptions): Promise<ACPConnection> {
-  let process: Awaited<ReturnType<typeof spawnACPProcess>>
-  try {
-    process = await spawnACPProcess({
-      command: agentDef.command,
-      args: agentDef.args,
-      env,
-      logId: agentDef.id,
-      destroying,
-      onUnexpectedClose
-    })
-  } catch (e) {
-    throw startupError(e, agentDef)
-  }
-  const { child, input, output } = process
-  const connection = new ClientSideConnection(() => client, ndJsonStream(input, output))
-  try {
-    const initialized = await connection.initialize({
-      protocolVersion: PROTOCOL_VERSION,
-      clientCapabilities: {}
-    })
-    return { connection, child, initialized }
-  } catch (e) {
-    await child.kill().catch(() => undefined)
-    throw startupError(e, agentDef)
-  }
-}
+const IMAGE_DATA_URL = /^data:(image\/[\w.+-]+);base64,(.+)$/
 
 /** What a prompt needs from a session: the connection to the agent and where its updates go. */
 export interface ACPPromptSession {
-  connection: Pick<ClientSideConnection, 'prompt' | 'cancel'>
+  connection: Pick<ClientSideConnection, 'prompt' | 'cancel' | 'closed'>
   sessionId: string
-  onUpdate: ACPSession['onUpdate']
+  onUpdate: ((params: SessionNotification) => void) | null
+  /** Aborts when the reply ends, so nothing the agent asked during it stays open. */
+  reply?: AbortController
+  /** The app is stopping the agent, so its exit ends the reply without a failure. */
+  stopping?: boolean
+  /** Receives what each reply used, from the agents that say it. */
+  onUsage?: (used: ACPReplyUsage) => void
+  /** What the session had cost at the last reply, in US dollars: agents give the running total. */
+  spent?: number
+}
+
+/** What one reply used, as `src/app/usage` counts it. */
+export type ACPReplyUsage = Omit<UsageCount, 'provider' | 'model' | 'conversation'>
+
+/** An agent at work in a session of its own, which remembers the conversation. */
+interface ACPSession extends ACPPromptSession {
+  child: TauriChild
+  /** Whether the agent said it reads images in a prompt. */
+  readsImages: boolean
+  /** The model and effort it works with. */
+  settings: AgentSettings
+  /** The agent was told how to work and what was said before it joined. */
+  briefed: boolean
 }
 
 /**
@@ -150,77 +87,173 @@ export function promptStream(
   replyHTML?: ReplyHTMLPreview
 ): ReadableStream<UIMessageChunk> {
   const { connection, sessionId } = session
-  return new ReadableStream<UIMessageChunk>({
-    start: (controller) => {
-      const mapper = createUpdateMapper(String(Date.now()))
-      const reader = replyHTML ? createReplyHTMLReader(replyHTML) : null
-      let closed = false
+  const mapper = createUpdateMapper(String(Date.now()))
+  const reader = replyHTML ? createReplyHTMLReader(replyHTML) : null
 
-      /** The update as the chat shows it: a reply's HTML blocks go to the canvas instead. */
-      function shown(update: SessionUpdate): SessionUpdate | null {
-        if (!reader || update.sessionUpdate !== 'agent_message_chunk') return update
-        if (update.content.type !== 'text') return update
-        const text = reader.read(update.content.text)
-        return text ? { ...update, content: { ...update.content, text } } : null
-      }
+  /** The update as the chat shows it: a reply's HTML blocks go to the canvas instead. */
+  function shown(update: SessionUpdate): SessionUpdate | null {
+    if (!reader || update.sessionUpdate !== 'agent_message_chunk') return update
+    if (update.content.type !== 'text') return update
+    const text = reader.read(update.content.text)
+    return text ? { ...update, content: { ...update.content, text } } : null
+  }
 
-      function finish(reason: 'stop' | 'other' | 'error', errorText?: string, tokens?: number) {
-        if (closed) return
-        closed = true
-        if (errorText) controller.enqueue({ type: 'error', errorText })
-        const rest = reader?.close()
-        if (rest)
-          for (const chunk of mapper.map({
-            sessionUpdate: 'agent_message_chunk',
-            content: { type: 'text', text: rest }
-          }))
-            controller.enqueue(chunk)
-        // A block no call wrote leaves the canvas with the reply.
-        if (reader) clearReplyHTML()
-        for (const chunk of mapper.close()) controller.enqueue(chunk)
-        controller.enqueue({ type: 'finish-step' })
-        controller.enqueue({
-          type: 'finish',
-          finishReason: reason,
-          // Agents that report the turn's usage do so only as it ends.
-          ...(tokens === undefined ? {} : { messageMetadata: runMetadata({ tokens }) })
-        })
-        session.onUpdate = null
-        controller.close()
-      }
+  /** Text the reader still held when the reply ended. A block no call wrote leaves the canvas. */
+  function heldBack(): UIMessageChunk[] {
+    if (!reader) return []
+    const text = reader.close()
+    clearReplyHTML()
+    if (!text) return []
+    return mapper.map({
+      sessionUpdate: 'agent_message_chunk',
+      content: { type: 'text', text }
+    })
+  }
 
-      session.onUpdate = (params) => {
-        if (closed) return
-        const update = shown(params.update)
-        if (update) for (const chunk of mapper.map(update)) controller.enqueue(chunk)
-      }
+  function start(controller: ReadableStreamDefaultController<UIMessageChunk>): void {
+    let ended = false
+    /** The session's cost so far, once the agent gives it. */
+    let spent: number | null = null
 
-      abortSignal?.addEventListener('abort', () => {
-        void connection.cancel({ sessionId })
-        finish('stop')
-      })
-
-      controller.enqueue({ type: 'start' })
-      controller.enqueue({ type: 'start-step' })
-
-      connection
-        .prompt({
-          sessionId,
-          prompt: typeof prompt === 'string' ? [{ type: 'text', text: prompt }] : prompt
-        })
-        .then((result) =>
-          finish(
-            result.stopReason === 'end_turn' ? 'stop' : 'other',
-            undefined,
-            result.usage ? usageTokens(result.usage) : undefined
-          )
-        )
-        .catch((e: unknown) => {
-          recordACPTransportFailure({ operation: 'message', ...describeDiagnosticError(e) })
-          finish('error', describeFailure(e))
-        })
+    function write(chunks: UIMessageChunk[]): void {
+      if (!ended) for (const chunk of chunks) controller.enqueue(chunk)
     }
+
+    function end(finish: Omit<Extract<UIMessageChunk, { type: 'finish' }>, 'type'>): void {
+      if (ended) return
+      write([
+        ...heldBack(),
+        ...mapper.close(),
+        { type: 'finish-step' },
+        { type: 'finish', ...finish }
+      ])
+      ended = true
+      session.onUpdate = null
+      session.reply?.abort()
+      controller.close()
+    }
+
+    function count(usage: PromptResponse['usage']): void {
+      const cost = spent === null ? null : Math.max(0, spent - (session.spent ?? 0))
+      session.spent = spent ?? session.spent
+      session.onUsage?.({
+        replies: 1,
+        cost,
+        ...(usage && {
+          input: Math.max(0, usage.totalTokens - usage.outputTokens),
+          output: usage.outputTokens,
+          cacheRead: usage.cachedReadTokens ?? 0,
+          cacheWrite: usage.cachedWriteTokens ?? 0
+        })
+      })
+    }
+
+    function answered({ stopReason, usage }: PromptResponse): void {
+      count(usage)
+      end({
+        finishReason: stopReason === 'end_turn' ? 'stop' : 'other',
+        // Agents that report the turn's usage do so only as it ends.
+        ...(usage && { messageMetadata: runMetadata({ tokens: usageTokens(usage) }) })
+      })
+    }
+
+    function failed(error: unknown): void {
+      if (ended) return
+      if (session.stopping) {
+        end({ finishReason: 'stop' })
+        return
+      }
+      recordFailure('acp.transport.failed', { operation: 'message' }, error)
+      const errorText = describeFailure(error)
+      if (errorText) write([{ type: 'error', errorText }])
+      end({ finishReason: 'error' })
+    }
+
+    write([{ type: 'start' }, { type: 'start-step' }])
+    // Stopped while the agent was still starting: it is never asked.
+    if (abortSignal?.aborted) {
+      end({ finishReason: 'stop' })
+      return
+    }
+    session.onUpdate = (params) => {
+      if (
+        params.update.sessionUpdate === 'usage_update' &&
+        params.update.cost?.currency === 'USD'
+      ) {
+        spent = params.update.cost.amount
+      }
+      const update = shown(params.update)
+      if (update) write(mapper.map(update))
+    }
+    abortSignal?.addEventListener('abort', () => {
+      if (ended) return
+      void connection.cancel({ sessionId })
+      end({ finishReason: 'stop' })
+    })
+    const answer = connection.prompt({
+      sessionId,
+      prompt: typeof prompt === 'string' ? [{ type: 'text', text: prompt }] : prompt
+    })
+    whileRunning(connection, answer).then(answered).catch(failed)
+  }
+
+  return new ReadableStream({ start })
+}
+
+function messageText({ parts }: UIMessage): string {
+  return parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n')
+}
+
+/**
+ * The conversation before the last user message, as text, for an agent session that starts in
+ * a conversation it did not take part in: one reopened from history, or after a restart. Null
+ * when there is none. A long one keeps its end, where the work in progress is.
+ */
+export function earlierConversation(messages: readonly UIMessage[]): string | null {
+  const last = messages.findLastIndex(({ role }) => role === 'user')
+  const said = messages.slice(0, Math.max(last, 0)).flatMap((message) => {
+    const text = message.role === 'system' ? '' : messageText(message).trim()
+    return text ? [`${message.role === 'user' ? 'User' : 'Assistant'}: ${text}`] : []
   })
+  if (said.length === 0) return null
+  const transcript = said.join('\n\n')
+  const kept =
+    transcript.length > TRANSCRIPT_MAX_CHARS
+      ? `[…]\n${transcript.slice(-TRANSCRIPT_MAX_CHARS)}`
+      : transcript
+  return `Earlier in this conversation, in a session that has ended (the document may have changed since; inspect it before editing):
+<conversation>
+${kept}
+</conversation>`
+}
+
+/** A message's images as prompt blocks, from the data URLs the chat stores them as. */
+export function imageBlocks(message: UIMessage | undefined): ContentBlock[] {
+  return (message?.parts ?? []).flatMap((part) => {
+    const [, mimeType, data] = (part.type === 'file' && IMAGE_DATA_URL.exec(part.url)) || []
+    return mimeType && data && isValid(data) ? [{ type: 'image' as const, mimeType, data }] : []
+  })
+}
+
+/** What the person allows now; a reply that is running answers to a change at once. */
+function currentRights(): AgentRights {
+  return { access: agentAccess.value, web: webAccess.value }
+}
+
+async function requestPermission(request: RequestPermissionRequest, reply?: AbortSignal) {
+  const optionId = standingAnswer(request, currentRights())
+  if (optionId !== null) return { outcome: { outcome: 'selected' as const, optionId } }
+  return requestPermissionFromUser(request, reply)
+}
+
+/** The token agents reach the canvas with, through the MCP server, started if it was not. */
+async function canvasAccess(): Promise<string | null> {
+  const [{ getAutomationAuthToken }, { ensureMCPRuntime }] = await Promise.all([
+    import('@/app/automation/mcp/spawn'),
+    import('@/app/automation/mcp/runtime')
+  ])
+  await ensureMCPRuntime()
+  return getAutomationAuthToken()
 }
 
 export interface ACPChatTransportOptions {
@@ -231,6 +264,7 @@ export interface ACPChatTransportOptions {
    * text, so this is how the JSON-RPC code reaches classification and diagnostics.
    */
   onError?: (error: unknown) => void
+  onUsage?: ACPPromptSession['onUsage']
   /**
    * Draws the HTML the agent writes in its reply as it streams. With it, the agent is told to
    * write its HTML there and name it in write_html, which is how its pages grow on the canvas.
@@ -238,76 +272,38 @@ export interface ACPChatTransportOptions {
   replyHTML?: ReplyHTMLPreview
   /** What the document holds as a session starts, so the agent does not spend turns reading it. */
   documentState?: () => string
+  /** The model and effort the person chose for this conversation. */
+  choice?: () => AgentChoice
+  onOffer?: AgentSettingsOptions['onOffer']
+  onRefused?: AgentSettingsOptions['onRefused']
 }
 
-/** How much of an earlier conversation a new agent session is given, from its end. */
-const TRANSCRIPT_MAX_CHARS = 16_000
-
-function messageText(message: UIMessage): string {
-  return message.parts
-    .filter((part): part is { type: 'text'; text: string } => part.type === 'text')
-    .map((part) => part.text)
-    .join('\n')
-    .trim()
-}
-
-/**
- * The conversation before the last user message, as text, for an agent session that starts in
- * a conversation it did not take part in: one reopened from history, or after a restart. Null
- * when there is none. A long one keeps its end, where the work in progress is.
- */
-export function earlierConversation(messages: readonly UIMessage[]): string | null {
-  const lastUser = messages.findLastIndex((message) => message.role === 'user')
-  const lines = messages.slice(0, Math.max(lastUser, 0)).flatMap((message) => {
-    const text = messageText(message)
-    if (!text || message.role === 'system') return []
-    return [`${message.role === 'user' ? 'User' : 'Assistant'}: ${text}`]
-  })
-  if (lines.length === 0) return null
-  let transcript = lines.join('\n\n')
-  if (transcript.length > TRANSCRIPT_MAX_CHARS)
-    transcript = `[…]\n${transcript.slice(-TRANSCRIPT_MAX_CHARS)}`
-  return [
-    'Earlier in this conversation, in a session that has ended (the document may have changed since; inspect it before editing):',
-    '<conversation>',
-    transcript,
-    '</conversation>'
-  ].join('\n')
-}
-
-const IMAGE_DATA_URL = /^data:(image\/[\w.+-]+);base64,(.+)$/
-
-/** A message's images as prompt blocks, from the data URLs the chat stores them as. */
-export function imageBlocks(message: UIMessage | undefined): ContentBlock[] {
-  if (!message) return []
-  return message.parts
-    .filter((part): part is FileUIPart => part.type === 'file')
-    .flatMap((part) => {
-      const match = IMAGE_DATA_URL.exec(part.url)
-      if (!match?.[1] || !match[2] || !isValid(match[2])) return []
-      return [{ type: 'image' as const, mimeType: match[1], data: match[2] }]
-    })
-}
-
+/** Runs a chat through a coding agent: one process and one session, started before or by its first message. */
 export class ACPChatTransport implements ChatTransport<UIMessage> {
+  private readonly agentDef: ACPAgentDef
+  private readonly cwd: string
+  private readonly onError?: (error: unknown) => void
+  private readonly onUsage?: ACPPromptSession['onUsage']
+  private readonly replyHTML?: ReplyHTMLPreview
+  private readonly documentState?: () => string
+  private readonly chosen: Pick<AgentSettingsOptions, 'wanted' | 'onOffer' | 'onRefused'>
   private session: ACPSession | null = null
-  private agentDef: ACPAgentDef
-  private cwd: string
-  private onError: ((error: unknown) => void) | undefined
-  private sentContext = false
+  /** The session on its way up, whether a message waits for it or not. */
+  private starting: Promise<ACPSession> | null = null
+  /** The agent's process, from the moment it runs. */
+  private child: TauriChild | null = null
   private destroying = false
-  /** A session started before the first message, so that message does not wait for it. */
-  private warming: Promise<ACPSession> | null = null
-
-  private replyHTML: ReplyHTMLPreview | undefined
-  private documentState: (() => string) | undefined
 
   constructor(options: ACPChatTransportOptions) {
-    this.replyHTML = options.replyHTML
-    this.documentState = options.documentState
-    this.agentDef = options.agentDef
-    this.cwd = options.cwd ?? '.'
-    this.onError = options.onError
+    const { agentDef, cwd = '.', onError, onUsage, replyHTML, documentState } = options
+    const { choice = () => ({}), onOffer, onRefused } = options
+    this.chosen = { wanted: choice, onOffer, onRefused }
+    this.agentDef = agentDef
+    this.cwd = cwd
+    this.onError = onError
+    this.onUsage = onUsage
+    this.replyHTML = replyHTML
+    this.documentState = documentState
   }
 
   async sendMessages({
@@ -316,52 +312,48 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
   }: Parameters<ChatTransport<UIMessage>['sendMessages']>[0]): Promise<
     ReadableStream<UIMessageChunk>
   > {
-    const lastUserMessage = [...messages].reverse().find((m) => m.role === 'user')
-    const text =
-      lastUserMessage?.parts
-        .filter((p): p is { type: 'text'; text: string } => p.type === 'text')
-        .map((p) => p.text)
-        .join('\n') ?? ''
-
-    if (this.session?.dead) {
-      this.session = null
+    const session = this.session ?? (await unlessAborted(this.firstSession(), abortSignal))
+    if (!abortSignal?.aborted) {
+      const ready = whileRunning(session.connection, session.settings.apply())
+      await unlessAborted(ready, abortSignal)
     }
-
-    if (!this.session) {
-      const warming = this.warming
-      this.warming = null
-      // A warm-up that failed is tried once more here, where its error reaches the chat.
-      this.session = (warming && (await warming.catch(() => null))) || (await this.spawnAgent())
-      this.sentContext = false
-    }
-
+    const request = messages.findLast(({ role }) => role === 'user')
+    const text = request ? messageText(request) : ''
     // A new session hears the conversation so far, so a reopened one continues where it was.
-    const promptText = this.sentContext
-      ? text
-      : compact([
-          CONNECTED_AGENT_PROMPT,
-          this.replyHTML ? REPLY_HTML_GUIDE : null,
-          this.documentState ? `# The document now\n\n${this.documentState()}` : null,
-          earlierConversation(messages),
-          text
-        ]).join('\n\n')
-    this.sentContext = true
-    // An agent that reads images gets them as they are; one that does not still gets the text.
-    const images = this.session.readsImages ? imageBlocks(lastUserMessage) : []
-    const prompt: ContentBlock[] = [{ type: 'text', text: promptText }, ...images]
-
+    const prompt: ContentBlock[] = [
+      { type: 'text', text: session.briefed ? text : this.briefing(messages, text) },
+      // An agent that reads images gets them as they are; one that does not still gets the text.
+      ...(session.readsImages ? imageBlocks(request) : [])
+    ]
+    // A message stopped before the agent was asked leaves it still to be told.
+    session.briefed ||= !abortSignal?.aborted
+    session.reply = new AbortController()
     return stampRunTimes(
       promptStream(
-        this.session,
+        session,
         prompt,
         abortSignal,
-        (e) => {
-          this.onError?.(e)
-          return formatConnectionError(e, this.agentDef)
+        (error) => {
+          // The next message starts another agent.
+          if (error instanceof AgentExitedError && this.session === session) this.session = null
+          this.onError?.(error)
+          return formatConnectionError(error, this.agentDef)
         },
         this.replyHTML
       )
     )
+  }
+
+  /** The first message of a session: how to work here, what the document holds, and the talk so far. */
+  private briefing(messages: readonly UIMessage[], text: string): string {
+    return compact([
+      CONNECTED_AGENT_PROMPT,
+      this.agentDef.id === 'codex' && CODEX_SERVER_NOTE,
+      this.replyHTML && REPLY_HTML_GUIDE,
+      this.documentState && `# The document now\n\n${this.documentState()}`,
+      earlierConversation(messages),
+      text
+    ]).join('\n\n')
   }
 
   /**
@@ -369,113 +361,124 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
    * connecting its servers takes about half a minute before the model sees a prompt.
    */
   warm(): void {
-    if (this.session || this.warming || this.destroying) return
-    const warming = this.spawnAgent()
-    this.warming = warming
-    void this.settleWarming(warming)
+    if (this.session || this.destroying) return
+    // The first message tries again, and its error reaches the chat.
+    this.start().catch(noop)
   }
 
-  /** Hands a warmed session to the transport, unless a message or a teardown claimed it. */
-  private async settleWarming(warming: Promise<ACPSession>): Promise<void> {
-    let session: ACPSession
-    try {
-      session = await warming
-    } catch {
-      if (this.warming === warming) this.warming = null
-      return
-    }
-    // A message that arrived meanwhile took the session itself.
-    if (this.warming !== warming) return
-    this.warming = null
-    if (this.destroying || this.session) {
-      await session.child.kill().catch(() => undefined)
-      return
-    }
-    this.session = session
-    this.sentContext = false
+  /**
+   * The person chose another model or effort. The agent changes at once, so what the new model
+   * offers shows; one that is replying changes before the next message.
+   */
+  choiceChanged(): void {
+    if (this.session && !this.session.onUpdate) void this.session.settings.apply()
   }
 
-  async reconnectToStream(): Promise<ReadableStream<UIMessageChunk> | null> {
+  async reconnectToStream(): Promise<null> {
     return null
   }
 
+  /** Stops the agent at once, also one that is still starting. */
   async destroy(): Promise<void> {
     this.destroying = true
-    const warming = this.warming
-    this.warming = null
-    if (warming) await warming.then((session) => session.child.kill()).catch(() => undefined)
-    if (this.session) {
-      await this.session.child.kill()
-      this.session = null
-    }
+    if (this.session) this.session.stopping = true
+    this.session = null
+    await this.child?.kill()
   }
 
-  private async spawnAgent(): Promise<ACPSession> {
-    const { getAutomationAuthToken } = await import('@/app/automation/mcp/spawn')
-    const { ensureMCPRuntime } = await import('@/app/automation/mcp/runtime')
-    let automationAuthToken: string | null
-    try {
-      // The agent reaches the canvas through the MCP server, which may not have started yet.
-      await ensureMCPRuntime()
-      automationAuthToken = await getAutomationAuthToken()
-    } catch (e) {
-      throw startupError(e, this.agentDef)
-    }
+  /** The session the first message takes: the one started ahead, or another when that failed. */
+  private firstSession(): Promise<ACPSession> {
+    return this.starting ? this.starting.catch(() => this.start()) : this.start()
+  }
 
-    let onUpdate: ACPSession['onUpdate'] = null
-    const client: Client = {
-      async requestPermission(
-        params: RequestPermissionRequest
-      ): Promise<RequestPermissionResponse> {
-        const { requestPermissionFromUser } = await import('@/app/ai/acp/permission')
-        return requestPermissionFromUser(params)
-      },
+  private start(): Promise<ACPSession> {
+    this.starting ??= this.startWithLatest()
+      .then((session) => (this.session = session))
+      .finally(() => {
+        this.starting = null
+      })
+    return this.starting
+  }
 
-      async sessionUpdate(params: SessionNotification): Promise<void> {
-        onUpdate?.(params)
-      }
-    }
+  /** Starts on the person's own agent when it is newer than the adapter's copy, else on that. */
+  private async startWithLatest(): Promise<ACPSession> {
+    const own = await ownProgram(this.agentDef.id)
+    if (Object.keys(own).length === 0) return this.startSession()
+    return this.startSession(own).catch((error: unknown) => {
+      if (this.destroying) throw error
+      refuseOwnProgram(this.agentDef.id)
+      return this.startSession()
+    })
+  }
 
-    const servers = await buildACPMCPServers({ authorizationToken: automationAuthToken })
-    const launch = agentLaunch(this.agentDef.id, servers)
+  private async startSession(program: Record<string, string> = {}): Promise<ACPSession> {
+    const { agentDef, cwd } = this
+    const authorizationToken = await canvasAccess().catch((error: unknown) => {
+      throw startupError(error, agentDef)
+    })
+    const rights = currentRights()
+    const servers = await buildACPMCPServers({
+      authorizationToken,
+      readOnly: rights.access === 'read'
+    })
+    const { env, mcpServers, meta } = agentLaunch(agentDef.id, servers, rights, {
+      ownSkills: agentOwnSkills.value,
+      otherKalka: await otherKalkaServers(agentDef.id)
+    })
+    let session: ACPSession | null = null
     const { connection, child, initialized } = await openACPConnection({
-      agentDef: this.agentDef,
-      env: launch.env,
-      client,
+      agentDef,
+      env: { ...env, ...program },
+      client: {
+        requestPermission: (request) => requestPermission(request, session?.reply?.signal),
+        async sessionUpdate(params) {
+          const { update } = params
+          if (update.sessionUpdate === 'config_option_update') {
+            session?.settings.update(sessionOffer(update))
+          }
+          session?.onUpdate?.(params)
+        }
+      },
       destroying: () => this.destroying,
+      onSpawn: (child) => {
+        this.child = child
+      },
+      // The next message starts another one.
       onUnexpectedClose: () => {
-        if (!this.session) return
-        this.session.dead = true
         this.session = null
+        this.child = null
       }
     })
-
-    let sessionResult
-    try {
-      sessionResult = await connection.newSession({
-        cwd: this.cwd,
-        mcpServers: launch.mcpServers,
-        ...(launch.meta && { _meta: launch.meta })
-      })
-    } catch (e) {
-      await child.kill().catch(() => undefined)
-      throw startupError(e, this.agentDef)
+    const starting = { agentDef, child, destroying: () => this.destroying }
+    const { sessionId, modes, models, configOptions } = await startStep(starting, () =>
+      whileRunning(
+        connection,
+        connection.newSession({ cwd, mcpServers, ...(meta && { _meta: meta }) })
+      )
+    )
+    const modeId = sessionModeFor(agentDef.id, rights.access, modes?.availableModes ?? [])
+    if (modeId && modeId !== modes?.currentModeId) {
+      await startStep(starting, () =>
+        whileRunning(connection, connection.setSessionMode({ sessionId, modeId }))
+      )
     }
-
-    const session: ACPSession = {
+    const settings = createAgentSettings({
+      ...this.chosen,
       connection,
-      sessionId: sessionResult.sessionId,
+      sessionId,
+      offer: sessionOffer({ configOptions, models })
+    })
+    await startStep(starting, () => whileRunning(connection, settings.apply()))
+    session = {
+      connection,
+      sessionId,
       child,
-      dead: false,
+      onUpdate: null,
+      onUsage: this.onUsage,
+      settings,
       readsImages: initialized.agentCapabilities?.promptCapabilities?.image === true,
-      get onUpdate() {
-        return onUpdate
-      },
-      set onUpdate(fn) {
-        onUpdate = fn
-      }
+      briefed: false
     }
-
     return session
   }
 }

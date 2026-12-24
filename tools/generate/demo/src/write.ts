@@ -1,24 +1,18 @@
-import { mkdir, rename, writeFile } from 'node:fs/promises'
-import { dirname } from 'node:path'
-
 import { browserLayoutPage } from '@kalka/cli/layout'
 import { BrowserLayoutEngine, installLayoutEngine } from '@kalka/core/layout'
 
-import { buildDemoDocument } from './build'
+import { buildFixture } from './build.ts'
 
 /**
- * Bun entry that `ensureDemoDocument` runs: build the demo and write it to the given path, laid
- * out by Chromium in the desktop app's render host, as the canvas lays it out. Without the host
- * the CLI says so and the layers keep the geometry they were built with.
+ * Writes the fixture where its argument says, laid out by Chromium in the render host of the
+ * desktop app, as the canvas lays it out. Without that host the CLI says so, and layers keep the
+ * geometry that they were drawn with.
  *
- * The engine is installed in the Core the demo is built with: the CLI's own `useBrowserLayout`
- * would install it in the Core build the CLI resolves, which this build never asks.
+ * The CLI could install the engine by itself, but in the Core that it was built with; this
+ * document is drawn with another one, from the sources.
  */
 const [output] = process.argv.slice(2)
 if (!output) throw new Error('Usage: bun write.ts <output.fig>')
 const page = browserLayoutPage()
-if (page) installLayoutEngine(new BrowserLayoutEngine(page))
-const bytes = await buildDemoDocument()
-await mkdir(dirname(output), { recursive: true })
-await writeFile(`${output}.tmp`, bytes)
-await rename(`${output}.tmp`, output)
+if (page) installLayoutEngine(new BrowserLayoutEngine(page, { laysOutCode: true }))
+await Bun.write(output, await buildFixture())

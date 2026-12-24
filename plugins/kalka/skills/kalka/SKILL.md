@@ -1,26 +1,20 @@
 ---
 name: kalka
-description: Work with Figma .fig design files and the running Kalka editor — inspect structure, query nodes, analyze design tokens, export PNG/SVG/PDF/JSX, and modify designs programmatically. Use when asked to open, inspect, export, analyze, or edit .fig files, or to control the running Kalka app.
+description: Read, change and export designs in the Kalka editor or in .fig files. Lists and searches layers, reads design tokens, edits designs, and exports PNG, SVG, PDF or JSX. Use it when someone wants to open, inspect, analyze, edit or export a .fig file, or to control the Kalka app that is running.
 ---
 
 # Kalka
 
-Kalka provides a CLI and MCP server for `.fig` design files and the running Kalka editor.
+Kalka is a design editor. You reach it in two ways: its MCP server, whose tools act in the open app, and the `kalka` command, which acts in the app too or on a file by itself.
 
-Use two modes:
-
-- **App mode** — connect to the running Kalka editor by omitting the file argument.
-- **Headless mode** — work with `.fig` files directly by passing a file path.
+A command that is given a file reads that file, and the app need not run. Without a file, it asks the app for the document in front:
 
 ```bash
-# App mode — operates on the document open in the editor
-kalka tree
-
-# Headless mode — operates on a .fig file
-kalka tree design.fig
+kalka tree design.fig   # the file
+kalka tree              # the open document
 ```
 
-Use `kalka --help`, per-command help, and the connected MCP server’s tool schemas to check the installed version’s capabilities. See the [CLI reference](https://github.com/leyscore/kalka/blob/main/packages/docs/reference/cli.md) and [MCP guide](https://github.com/leyscore/kalka/blob/main/packages/docs/programmable/mcp-server.md) for current documentation.
+`kalka --help`, the help of each command and the schemas of the MCP tools say what the installed version can do. The current documentation is in the [CLI reference](https://github.com/leyscore/kalka/blob/main/packages/docs/reference/cli.md) and the [MCP guide](https://github.com/leyscore/kalka/blob/main/packages/docs/programmable/mcp-server.md).
 
 ## Requirements
 
@@ -30,37 +24,23 @@ Use `kalka --help`, per-command help, and the connected MCP server’s tool sche
 
 While it runs, the desktop app serves automation on this computer only:
 
-- HTTP/RPC: `http://127.0.0.1:7600`
-- WebSocket bridge: `ws://127.0.0.1:7601`
-- MCP Streamable HTTP: `http://127.0.0.1:7600/mcp`
+- MCP over Streamable HTTP: `http://127.0.0.1:7600/mcp`
+- The commands of `kalka`: a socket file, or port 7600 on Windows
 
 ## CLI Commands
 
-```bash
-kalka --help
-```
+| To                          | Use                                                                                                                                                                                                 |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Learn what is in a document | `info`, `pages`, `tree`, `fonts`, `variables`                                                                                                                                                       |
+| Find and read layers        | `find` by name or type, `query` with XPath, `node` by ID, `selection` in the app                                                                                                                    |
+| Judge a design              | `lint` for mistakes, `analyze` for the colors, type, spacing and groups that repeat                                                                                                                 |
+| Take a design out           | `export` to an image, PDF, slides or code, `convert` to another document, `tokens` for the variables as CSS, Tailwind or W3C files (`--format dtcg --out <folder>`), `formats` for what is possible |
+| Bring one in                | `import`, from HTML, CSS or Tailwind                                                                                                                                                                |
+| Change it                   | `eval` runs a script, `tool` calls any MCP tool, `diff` compares and applies patches                                                                                                                |
+| Drive the app               | `documents` for its tabs, `settings`, `undo` and `redo` for what automation did                                                                                                                     |
+| Share components            | `libraries`, the catalogs of component libraries                                                                                                                                                    |
 
-Common commands:
-
-- `info` — document overview: pages, node counts, fonts
-- `tree` — print hierarchy with types and sizes
-- `pages` — list pages
-- `node` — detailed node properties by ID
-- `selection` — current selection from the running app
-- `find` — find nodes by name/type
-- `query` — XPath selectors for node search
-- `variables` — list variables and collections
-- `tokens` — variables as a CSS custom-property stylesheet, a Tailwind v4 theme, or W3C design token files (`--format dtcg --out <folder>`)
-- `export` — export PNG/JPG/WEBP/SVG/PDF/JSX/.fig
-- `convert` — convert between supported document formats
-- `analyze` — colors, typography, spacing, repeated clusters
-- `lint` — consistency, structure, and accessibility checks
-- `formats` — supported document/export formats
-- `eval` — execute JavaScript with the Figma Plugin API
-- `tool` — list, describe, and call any MCP tool from the shell, in app or headless mode
-- `documents` — list, open, create, save, close, and activate documents in the running app
-- `undo` / `redo` — step back through your own (automation) changes in the running app
-- `settings` — list, read, and change app settings (theme, snapping, Follow agents, AI model, thinking level, …) live in the running app
+`--json` gives a result that a script can read.
 
 ### Inspect
 
@@ -94,7 +74,7 @@ kalka query design.fig "//COMPONENT//FRAME//TEXT"
 kalka query "//FRAME[@width > 1000]"             # app mode
 ```
 
-Common node types: `FRAME`, `TEXT`, `RECTANGLE`, `ELLIPSE`, `VECTOR`, `GROUP`, `COMPONENT`, `COMPONENT_SET`, `INSTANCE`, `SECTION`, `LINE`, `STAR`, `POLYGON`, `SLICE`, `BOOLEAN_OPERATION`.
+The types of layers have Figma's names, such as `FRAME`, `TEXT`, `VECTOR`, `COMPONENT_SET` or `INSTANCE`.
 
 ### Export and convert
 
@@ -133,26 +113,26 @@ kalka lint design.fig --json
 kalka lint design.fig --fix -o fixed.fig     # bind matching color variables, round to whole pixels
 ```
 
-In MCP and AI chat, `lint` lists findings with their `fix` and `suggestions`; `lint_fix` applies the safe fixes, and the first suggestion of each finding with `suggestions: true`.
+The `lint` tool gives each finding with a `fix`, when there is a safe one, and `suggestions`. `lint_fix` applies the safe ones; with `suggestions: true` it also takes the first suggestion of each.
 
 ### Eval (Figma Plugin API)
 
-Execute JavaScript against the document using a Figma Plugin API-compatible runtime:
+A script runs on a design file, and gets `figma`, which works like Figma's Plugin API on it. The installed app refuses scripts on its open document; change that one with its tools:
 
 ```bash
+# How many texts a file has
 kalka eval design.fig -c 'figma.currentPage.findAll(n => n.type === "TEXT").length'
 
-# App mode — modifies the live document in the editor
-kalka eval -c '
-  const buttons = figma.currentPage.findAll(n => n.name === "Button");
-  buttons.forEach(b => { b.cornerRadius = 8 });
-  buttons.length + " buttons updated"
+# Round the cards of a file and save it
+kalka eval design.fig -w -c '
+  const cards = figma.currentPage.findAll(({ name }) => name === "Card");
+  for (const card of cards) card.cornerRadius = 12;
+  `${cards.length} cards`
 '
 
-# Modify and save to the same file
+# Change a file and save it
 kalka eval design.fig -w -c '
-  const texts = figma.currentPage.findAll(n => n.type === "TEXT");
-  texts.forEach(t => { t.fontSize = 16 });
+  for (const text of figma.currentPage.findAllWithCriteria({ types: ["TEXT"] })) text.fontSize = 16;
 '
 
 # Save to a different file
@@ -162,21 +142,20 @@ kalka eval design.fig -o modified.fig -c '...'
 echo 'figma.currentPage.children.map(n => n.name)' | kalka eval design.fig --stdin
 ```
 
-Next to `figma`, scripts get `kalka`: what Kalka adds to the Figma API, in its style. A main component can behave as a Reka UI control, by its own property and slot names:
+The script also gets `kalka`, for what Figma's API has no word for. For example, it makes a main component work as a Reka UI control, and you name the component's own properties and slots:
 
 ```bash
 kalka eval design.fig -w -c '
-  const set = figma.currentPage.findOne(n => n.type === "COMPONENT_SET" && n.name === "Switch");
-  const thumb = set.findOne(n => n.name === "Thumb");
-  const behaviour = kalka.setBehaviour(set, "switch")
-    .bindValue("value", "State")      // On/Off guessed from the variant values
-    .bindPart("thumb", thumb);        // the frame becomes a slot
-  behaviour.states = "Interaction";
-  behaviour.missing                    // [] when the control is complete
+  const toggle = figma.currentPage.findOne(({ type, name }) => type === "COMPONENT_SET" && name === "Switch");
+  const control = kalka.setBehaviour(toggle, "switch");
+  control.bindValue("value", "State");   // which variants mean on and off is guessed from their names
+  control.bindPart("thumb", toggle.findOne(({ name }) => name === "Thumb"));   // makes it a slot
+  control.states = "Interaction";
+  control.missing                        // what the control still lacks
 '
 ```
 
-`kalka.behaviourKinds` lists every kind with its values and parts; `kalka.getBehaviour(node)` reads one (a variant reads its set's); `kalka.createSlot(frame)` makes a frame a slot. The `set_behaviour`, `get_behaviour`, and `create_slot` tools do the same over MCP, and design JSX writes controls with Reka's element names (`Switch.Root`, `Switch.Thumb`).
+`kalka.behaviourKinds` has every kind of control, with its values and parts. `kalka.getBehaviour(node)` reads the behaviour of a component; for a variant, that of its set. `kalka.createSlot(frame)` turns a frame into a slot. Over MCP these are `set_behaviour`, `get_behaviour` and `create_slot`, and in design JSX a control is written with Reka's names, such as `Switch.Root` and `Switch.Thumb`.
 
 When you pick a typeface, keep it with the document: `kalka.searchFonts("grotesk")` lists open-licence families of the free catalogue (Google Fonts and Fontsource), and `await kalka.addFont("Space Grotesk")` downloads one with its licence into the document, so it draws the same offline, for teammates and in exported HTML. Over MCP, `search_fonts` and `add_font` do the same.
 
@@ -186,7 +165,7 @@ A vector's or line's stroke can taper along its path or be drawn with a brush: `
 
 ### Diff
 
-Compare nodes and documents, and apply patches:
+Compare two layers or two files, or carry a change from one to the other as a patch:
 
 ```bash
 kalka diff create design.fig --from 1:23 --to 1:87       # JSX attribute patch
@@ -215,7 +194,7 @@ kalka settings set chat.followAgents false
 kalka settings set ai.thinkingLevel high
 ```
 
-`tool` exposes every MCP tool, so the CLI is never limited to its dedicated commands:
+What has no command of its own is a tool, and `tool` calls them all:
 
 ```bash
 kalka tool list
@@ -223,8 +202,6 @@ kalka tool describe set_fill                      # JSON Schema for the argument
 kalka tool call set_fill --document-id tab-123 --args '{"id":"0:5","color":"#2563eb"}'
 kalka tool call create_page design.fig --args '{"name":"Icons"}' --write   # headless
 ```
-
-Every command that reports structured data supports `--json` when appropriate.
 
 ## MCP Server
 
@@ -236,50 +213,51 @@ The server reads and writes files only inside its filesystem root. The guide exp
 
 ### MCP workflow
 
-1. **Find or open a document** — `list_documents` for open tabs and their IDs; `open_file { path }` within the effective filesystem root, or `new_document {}`. Pass `document_id` and `page_id` explicitly instead of relying on the active tab; `activate_document { document_id }` brings a tab to the front when the user should see it.
+1. **Choose the document.** `list_documents` gives the open tabs and their ids, `open_file { path }` opens a file under the folder the server may use, `new_document {}` starts one. Then name `document_id` and `page_id` in each call: the person may change tabs while you work. `activate_document { document_id }` shows a tab to them.
 2. **Query** — `get_page_tree`, `find_nodes`, `query_nodes`, `get_node`, `list_pages`, `get_current_page`. Figma's Dev Mode tool names work too: `get_metadata { nodeId }` for an XML outline, `get_variable_defs { nodeId }` for the variables and styles a layer uses, and `search_design_system { query }` for components, variables, and styles; without `nodeId` they read the selection. Before a bulk restyle or token migration, `find_nodes` finds layers by CSS value or variable: `{ style: { property: 'background-color', value: '#2F5BEA' } }` matches that color in any notation, `{ variable: 'color/primary' }` lists the layers bound to it (aliases included), and `variable_match: 'unbound'` lists layers holding its value without the binding, each with the `field` to pass to `bind_variable`. Add `within: 'document'` to search every page.
-3. **Inspect** — `get_jsx`, `diff_jsx`, `diff_create`, `diff_visual`, `describe`, `export_image`, `export_svg`, `export_pdf`.
-4. **Modify** — `render`, `batch_update`, `update_node`, `set_fill`, `set_layout`, `create_shape`, `import_svg`, etc. Every call is a round trip the user waits for, so make independent calls together. A new page takes four turns. First `get_design_guide`, which also returns the state of the document, so nothing else needs reading. Then the whole page in one turn: a `write_html` with its frame, the shared classes in `<style>` and an empty placeholder per section named with `data-kalka-name`, and with it one `write_html` per section whose `replace_id` is its placeholder's name, so the person watches the page fill in. Then one `get_screenshot` of the frame, which comes with the lint's errors and warnings and the layers with their ids. Last, every fix in one `batch_update` (it takes CSS `styles` for many layers) with `finish_working_on_nodes` beside it; look again only when a fix moved the layout. Names, statuses, selection, zoom and plans are never calls of their own, and tablet or phone versions (`add_breakpoint`) are made only on request. Ask with `ask_user { questions }` only what the request leaves open: it shows each question in Kalka with suggested answers as buttons. When the look is open, `get_design_guide { topic: "styles" }` returns the colour procedure, palettes by domain and the style index, `read_style { name }` one style in full, and `find_references { query }` photos to offer as the `images` of a question, with screenshots from a design-reference MCP the person connected (Inspo, Mobbin, Refero) first. For a design system, `topic: "process"` says how to set up variables and components; screens then use instances: `<kalka-instance component="Button"></kalka-instance>` in `write_html`, or `create_instance { component_id, parent_id }`. Open the first HTML of a page with `<!-- style: … | reason: … | palette: ground / ink / accent -->`, which Kalka keeps and `read_style` without a name reads back. Classes from a `<style>` block stay document classes for later calls; `write_html` and `update_css_class` report under `class_css_not_kept` / `not_kept` the CSS a class cannot hold (sizes on a box class, type on a box class), which belongs on the layers. Small changes go through `edit_html { id, find, replace }`. Kalka Fresh, the built-in library of design-forward pieces (live shader grounds, headline effects, glass and paper cards, buttons, hero devices, separators), is an optional toolbox: once the direction is set, `search_library_components { query }` finds pieces by intent, `insert_library_component { library_id: "kalka-fresh", asset_key, parent_id, properties }` places one with its variant and text values, and its colours follow the variables `ground`, `ink`, `accent`, `muted` and `line`. Use one or two for the page's strong moment and adapt them (properties, variables, or your own HTML from `include_html: true`); never compose a page from them. People pin comments on layers; read them with `get_comments` (requests that wait for an agent also arrive under `comments_for_you` in your results), answer with `reply_to_comment`, and `resolve_comment` when done. `get_frame_reviews` says which frames are ready for development; mark one with `set_frame_review` only when the person asks. When Kalka gives you a review id and asks you to review frames, change nothing: pin each problem on its layer with `add_review_note { review_id, layer_id, severity, problem, fix }`, worst first, then end with `finish_review { review_id, score, summary }`. Before you design in a document you did not start, read `get_project_memory`: the brief, the rules every design there respects, the latest decisions and how each component is meant to be used; respect every rule. When the person tells you something that should last (a rule, a decision and why, how a component is used), write it with `update_project_memory`, never a rule they did not give. A Plugin API script written for Figma's `use_figma` runs unchanged as `use_figma { code }`: it returns `result`, `createdNodeIds`, `changedNodeIds`, `removedNodeIds`, and `logs`, and names any Plugin API member Kalka lacks, such as style creation or `createNodeFromJSXAsync`.
-5. **Save/export** — `save_file`, `export_image`, `export_svg`, `export_pdf`, or CLI `export`.
+3. **Look closer.** `describe` and `get_jsx` for one layer, `get_screenshot` or `export_image` for a picture, the `diff_…` tools for two versions.
+4. **Modify** — `render`, `batch_update`, `update_node`, `set_fill`, `set_layout`, `create_shape`, `import_svg`, etc. Every call is a round trip the user waits for, so make independent calls together. A new page takes three turns. First `get_design_guide`, which also returns the state of the document, so nothing else needs reading. Then the whole page in one turn: a `write_html` with its frame, the shared classes in `<style>` and an empty placeholder per section named with `data-kalka-name`, and with it one `write_html` per section whose `replace_id` is its placeholder's name, so the person watches the page fill in. The last of them takes `done: true`: its result shows the finished screen, with the lint's errors and warnings and the layers with their ids, and ends your work on it, so neither `get_screenshot` nor `finish_working_on_nodes` is needed. Last, only if something is wrong, every fix in one `batch_update` (it takes CSS `styles` for many layers); look again with `get_screenshot` only when a fix moved the layout. Names, statuses, selection, zoom and plans are never calls of their own, and tablet or phone versions (`add_breakpoint`) are made only on request. Ask with `ask_user { questions }` only what the request leaves open: it shows each question in Kalka with suggested answers as buttons. When the look is open, `get_design_guide { topic: "styles" }` returns the colour procedure, palettes by domain and the style index, `read_style { name }` one style in full, and `find_references { query }` photos to offer as the `images` of a question, with screenshots from a design-reference MCP the person connected (Inspo, Mobbin, Refero) first. For a design system, `topic: "process"` says how to set up variables and components; screens then use instances: `<kalka-instance component="Button"></kalka-instance>` in `write_html`, or `create_instance { component_id, parent_id }`. Open the first HTML of a page with `<!-- style: … | reason: … | palette: ground / ink / accent -->`, which Kalka keeps and `read_style` without a name reads back. Classes from a `<style>` block stay document classes for later calls; `write_html` and `update_css_class` report under `class_css_not_kept` / `not_kept` the CSS a class cannot hold (sizes on a box class, type on a box class), which belongs on the layers. Small changes go through `edit_html { id, find, replace }`. Kalka Fresh, the built-in library of design-forward pieces (live shader grounds, headline effects, glass and paper cards, buttons, hero devices, separators), is an optional toolbox: once the direction is set, `search_library_components { query }` finds pieces by intent, `insert_library_component { library_id: "kalka-fresh", asset_key, parent_id, properties }` places one with its variant and text values, and its colours follow the variables `ground`, `ink`, `accent`, `muted` and `line`. Use one or two for the page's strong moment and adapt them (properties, variables, or your own HTML from `include_html: true`); never compose a page from them. People pin comments on layers; read them with `get_comments` (requests that wait for an agent also arrive under `comments_for_you` in your results), answer with `reply_to_comment`, and `resolve_comment` when done. `get_frame_reviews` says which frames are ready for development; mark one with `set_frame_review` only when the person asks. When Kalka gives you a review id and asks you to review frames, change nothing: pin each problem on its layer with `add_review_note { review_id, layer_id, severity, problem, fix }`, worst first, then end with `finish_review { review_id, score, summary }`. The state that `get_design_guide` returns holds the project memory; when you change a document you did not start without that guide, read `get_project_memory`: the brief, the rules every design there respects, the latest decisions and how each component is meant to be used; respect every rule. When the person tells you something that should last (a rule, a decision and why, how a component is used), write it with `update_project_memory`, never a rule they did not give. A Plugin API script written for Figma's `use_figma` runs unchanged as `use_figma { code }`: it returns `result`, `createdNodeIds`, `changedNodeIds`, `removedNodeIds`, and `logs`, and names any Plugin API member Kalka lacks, such as style creation or `createNodeFromJSXAsync`.
+5. **Keep the result.** `save_file` saves the document; the `export_…` tools and `kalka export` write other files.
 6. **Close** — `close_file { document_id, unsaved }` closes a document tab after the workflow. With unsaved changes and no `unsaved`, a client that supports MCP elicitation asks its user; otherwise the call fails unless `unsaved` is `"save"` or `"discard"`. Automation never prompts in the app. Omit `unsaved` when the user should decide; `list_documents` shows which documents have unsaved changes.
 
 Each result that ran on a document ends with a `{"target": {...}}` block: its `documentId`, `documentName`, page, and `tokensHash`, a fingerprint of the variables. Check that it names the document you meant, and read the tokens again when `tokensHash` differs from the one you saw last. `get_screenshot`, `export_image`, `export_pdf`, and `diff_visual` return the file inline plus a short-lived `http://127.0.0.1:<port>/assets/...` link; pass `delivery: "url"` to get only the link, which keeps the response small and can be fetched with `curl` without a token. `get_html` names images `kalka-image:<hash>` instead of embedding them and lists their type and size under `images`; `export_image` on the element's `data-kalka-node-id` shows one, and `write_html` accepts the reference back as the same image.
 
 Use `undo` / `redo { document_id }` to step back your own changes. They refuse when the newest step was made by the user in the editor; never work around that. `list_settings`, `get_settings`, and `update_settings { settings }` list, read, and change app preferences live, such as theme, language, snapping, Follow agents, the chat's model profile (`ai.designModel`) and thinking level (`ai.thinkingLevel`); they never expose credentials, model connections, or tool access.
 
-### Browser-native WebMCP (experimental)
+### Tools inside a browser page (WebMCP)
 
-WebMCP is off by default. In **Settings → MCP → WebMCP**, choose **Inspect** for read-only tools or **Edit** for scoped changes. These controls are independent of local MCP settings. Supporting browsers expose inspection and undoable existing-layer/property and variable edits directly from the Kalka workspace through `document.modelContext`, without an MCP server connection. Discover this browser surface separately: it excludes structural creation/deletion, arbitrary JS/JSX execution, external assets, filesystem operations, and credentials.
+A browser that supports WebMCP can give these tools to its own agent, straight from the page through `document.modelContext`, with no MCP server. It is off until the person turns it on in **Settings → MCP → WebMCP**: **Inspect** only reads, **Edit** also changes layers, their properties and variables that already exist, and each change can be undone. The settings of the local MCP server do not affect it. Look for these tools apart from the server's: none creates or deletes layers, runs JavaScript or JSX, loads files from elsewhere, or reaches the disk or credentials.
 
-Calls capture the active document/page. Cancellation prevents an edit from starting but does not reverse an already committed edit; use editor undo instead. Atomic edits require at most 10,000 nodes and variables combined, including when these same tools run through app AI/MCP. See the [WebMCP guide](https://github.com/leyscore/kalka/blob/main/packages/docs/programmable/mcp-server.md#webmcp) for scope and browser requirements.
+A call works on the document and page in front when it is made. Cancelling stops an edit that has not begun; one already made is taken back with the editor's undo. An atomic edit fails above 10,000 layers and variables together, and the limit is the same when the app's AI or MCP runs these tools. The [WebMCP guide](https://github.com/leyscore/kalka/blob/main/packages/docs/programmable/mcp-server.md#webmcp) gives the browsers and the scope.
 
 ## Tool discovery
 
-Users configure local server tools in **Settings → Tool access** → **Local MCP**, independently from **Built-in AI** tool preferences. Local MCP changes require a server restart and stdio client reconnection; built-in AI changes apply to the next message. ACP and Pi agents use the MCP surface, not the direct-model AI tool selection. Tool switches are not a sandbox: enabled scripting tools can still perform operations whose dedicated tools are disabled.
+The person chooses which tools exist, separately for the local server (**Settings → MCP → Tool access → Local MCP**) and for the AI built into Kalka (**Built-in AI**). The first takes effect once the server restarts and stdio clients connect again, the second at the next message. ACP agents and Pi go by the local server's choice. Turning a tool off is not a sandbox: a scripting tool that is on can still do what the tool would have done.
 
-Discover available tools and their arguments from the connected server or browser; availability varies by version and mode. Each tool's schema and execution/exposure metadata are authoritative. Numeric inputs accept numbers or numeric strings consistently, but reject non-finite values. Do not rely on a fixed tool count or a copied inventory.
+A local client lists the few tools most designs need. `find_tools { query }` searches all the others and returns their arguments, and `run_tool { name, arguments }` runs one: a tool this skill names is there even when it is not listed. `KALKA_MCP_TOOL_LIST=full` on the server lists them all.
 
-> Tool availability can depend on server mode. `open_file`, `save_file`, and disk-writing export paths are scoped to the effective filesystem root; set it explicitly with `KALKA_MCP_ROOT`.
+What the server offers depends on its version and settings, so trust the list and the schemas it gives over any list you remember. Numbers may come as numbers or as text.
+
+> Some tools depend on how the server runs. `open_file`, `save_file` and the exports that write to disk stay inside the server's root folder; set it with `KALKA_MCP_ROOT`.
 
 ## Key tools for agents
 
-- **`query_nodes`** — XPath selectors to find specific nodes without fetching the full tree.
-- **`get_jsx`** — inspect any node as JSX in the same format accepted by `render`.
-- **`diff_jsx` / `diff_create`** — compare two nodes as a JSX line diff or as an appliable patch of JSX attributes; `diff_show` previews setting attributes and `diff_apply` applies a patch only if the nodes still match it.
-- **`diff_visual`** — pixel diff between two rendered nodes; use it to confirm an edit changed only the intended region.
-- **`describe`** — semantic analysis of role, visual style, layout, and design issues.
-- **`batch_update`** — apply multiple node updates efficiently.
-- **`export_image` / `export_svg` / `export_pdf`** — visual verification and deliverables.
-- **`viewport_zoom_to_fit` / `viewport_set` / `viewport_get`** — move the user's view only when they ask to be shown something.
-- **`get_codegen_prompt`** — retrieve Kalka's current JSX/codegen guidance.
-- **`undo` / `redo`** — revert or reapply your newest change; they refuse to touch the user's edits.
-- **`list_documents` / `activate_document`** — discover open tabs and show the one you worked on.
+- **`query_nodes`** finds layers with XPath. On a large page it costs far less than the whole tree.
+- **`get_jsx`** writes a layer as the JSX that `render` reads, a good start for a variation.
+- **`diff_jsx`** shows how two layers differ, line by line. **`diff_create`** gives the difference as a patch, **`diff_show`** the patch some attributes would make, and **`diff_apply`** applies one, unless the layer changed since.
+- **`diff_visual`** compares two layers as pictures. Use it to see that nothing else moved.
+- **`describe`** says what a layer seems to be, how it looks and is laid out, and what may be wrong.
+- **`batch_update`** makes many changes in one call.
+- **`export_image`**, **`export_svg`** and **`export_pdf`** give a picture to check, or a file to hand over.
+- **`viewport_get`**, **`viewport_set`** and **`viewport_zoom_to_fit`** read and move what the person sees. Move it only when they ask to see something.
+- **`get_codegen_prompt`** gives the guide to Kalka's JSX, as the installed version has it.
+- **`undo`** and **`redo`** act on your last change, never on one the person made.
 
 ## JSX Rendering
 
-Read [Design authoring](references/design-authoring.md) before creating or modifying JSX designs. This bundled reference is generated from Core's authoring guidance, tested examples, and renderer metadata—the same reference used by chat and codegen prompts.
+Before writing JSX, read [Design authoring](references/design-authoring.md): the elements, the props, and what each takes. It comes from the code that draws, and the chat in Kalka is given the same.
 
-Use the `render` tool for JSX strings. Use only the APIs exposed by the installed `eval` environment; native library exports are not automatically scripting globals. The connected server's `get_codegen_prompt` provides its version's codegen and authoring guidance.
+`render` takes the JSX as text. A script in `eval` only has `figma` and `kalka`, not the elements. If the app is newer or older than this skill, `get_codegen_prompt` has the guide of its version.
 
 ## Design taste
 
@@ -287,14 +265,13 @@ Use the `render` tool for JSX strings. Use only the APIs exposed by the installe
 
 ## Tips
 
-- Omit the file path to work with the document open in the running Kalka editor.
-- Start with `info` or `get_page_tree` to understand the document.
-- Use `tree --depth 2` or `query_nodes` to avoid overwhelming output on large files.
-- Export specific nodes with `--node` for faster visual checks.
-- Use `export_image` after changes to verify visual quality.
-- The running editor shows each MCP session as an agent at the layers its tools touch, and follows it while it works when the user has Follow agents on. Leave the user's selection and view alone unless they ask to be shown something.
+- With no file in the command, you work on the document open in the app.
+- Before changing a document, look at it with `info` or `get_page_tree`.
+- A large file has too many layers to list. Stop early with `tree --depth 2`, or ask for what you need with `query_nodes`.
+- `--node` exports one layer, which is quicker than the page.
+- After changes, look at the result with `export_image`.
+- People see your agent in the app, at the layers you work on, and their view follows you if they turned Follow agents on. Do not touch their selection or their view unless they ask.
 - Layers you write stay marked with your agent's name until you call `finish_working_on_nodes { node_ids }` (or with no IDs for everything), you stay quiet for a minute, or the session ends.
-- Use `analyze colors --similar` to find near-duplicate colors.
-- Use `kalka tool call` for MCP tools without a dedicated CLI command, and `eval` for Figma Plugin API operations not covered by any tool.
-- Use `--json` when piping CLI output to scripts.
-- In app mode, `eval` and MCP modifications are reflected live in the editor.
+- `analyze colors --similar` finds colors that are almost the same.
+- An MCP tool that has no command is run by `kalka tool call`. For what no tool does, write a script for `eval` with Figma's Plugin API and run it on a file.
+- Always give `eval` a file: without one it needs the open app to run the script, which the installed app refuses for security.

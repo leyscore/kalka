@@ -1,6 +1,7 @@
 import { beforeAll, expect, test } from 'bun:test'
 
 import { expectDefined } from '#core-tests/helpers/assert'
+import { solid } from '#core-tests/helpers/sketch'
 
 import { buildFigmaClipboardHTML, parseFigmaClipboard } from '@kalka/core'
 import { initCodec } from '@kalka/core/kiwi'
@@ -16,15 +17,7 @@ function boundRectangle() {
   const red = graph.createVariable('Brand/Red', 'COLOR', collection.id, { r: 1, g: 0, b: 0, a: 1 })
   const rect = graph.createNode('RECTANGLE', graph.getPages()[0].id, {
     name: 'Swatch',
-    fills: [
-      {
-        type: 'SOLID',
-        color: { r: 1, g: 0, b: 0, a: 1 },
-        opacity: 1,
-        visible: true,
-        blendMode: 'NORMAL'
-      }
-    ],
+    fills: [solid(1, 0, 0)],
     boundVariables: { 'fills/0/color': red.id }
   })
   return { graph, rect }
@@ -41,7 +34,7 @@ async function copied(graph: SceneGraph, rect: ReturnType<typeof boundRectangle>
   }
 }
 
-test('copies a variable made in OpenPencil by key, as Figma copies its own', async () => {
+test('copies a variable made in Kalka by key, as Figma copies its own', async () => {
   const { graph, rect } = boundRectangle()
   const { swatch, variable, collection } = await copied(graph, rect)
 

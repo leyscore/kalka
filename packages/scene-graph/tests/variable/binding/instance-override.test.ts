@@ -1,262 +1,68 @@
 import { describe, expect, test } from 'bun:test'
 
-import { SceneGraph, getInstanceOverride } from '@kalka/scene-graph'
-function pageId(graph: SceneGraph): string {
-  return graph.getPages()[0].id
-}
+import { box, component, stage } from '#scene-graph-tests/helpers/stage'
+import { addTokens, BLUE, RED } from '#scene-graph-tests/helpers/tokens'
 
-function setupColorVars(graph: SceneGraph, ...ids: string[]): void {
-  graph.addCollection({
-    id: 'col1',
-    name: 'Colors',
-    modes: [{ modeId: 'm1', name: 'Light' }],
-    defaultModeId: 'm1',
-    variableIds: []
-  })
-  for (const id of ids) {
-    graph.addVariable({
-      id,
-      name: `Var ${id}`,
-      type: 'COLOR',
-      collectionId: 'col1',
-      valuesByMode: { m1: { r: 0.5, g: 0.5, b: 0.5, a: 1 } },
-      description: '',
-      hiddenFromPublishing: false
-    })
+import { getInstanceOverride, type SceneNode } from '@kalka/scene-graph'
+
+const FILL = 'fills/0/color'
+const fills: SceneNode['fills'] = [{ type: 'SOLID', color: RED, visible: true, opacity: 1 }]
+
+/** A button whose fill and opacity follow variables, and an instance of it. */
+function boundButton() {
+  const s = stage(component('Button', {}, box('Fill', { fills })))
+  const { graph, id } = s
+  addTokens(graph, { faint: [0.5], solid: [1], red: [RED], blue: [BLUE] })
+  graph.bindVariable(id('Fill'), FILL, 'red')
+  graph.bindVariable(id('Button'), 'opacity', 'faint')
+  const instance = s.instance('Button')
+  return {
+    graph,
+    id,
+    instance,
+    fill: s.within(instance, 'Fill'),
+    overridden: (layer: SceneNode) =>
+      getInstanceOverride(instance.instanceOverrides, instance.id, layer.id, 'boundVariables'),
+    sync: () => graph.syncInstances(id('Button'))
   }
 }
 
-function setupFloatVars(graph: SceneGraph, ...ids: string[]): void {
-  graph.addCollection({
-    id: 'col-f',
-    name: 'Floats',
-    modes: [{ modeId: 'm1', name: 'Light' }],
-    defaultModeId: 'm1',
-    variableIds: []
-  })
-  for (const id of ids) {
-    graph.addVariable({
-      id,
-      name: `Var ${id}`,
-      type: 'FLOAT',
-      collectionId: 'col-f',
-      valuesByMode: { m1: 1 },
-      description: '',
-      hiddenFromPublishing: false
-    })
-  }
-}
+describe('a variable bound in an instance', () => {
+  test('counts as a change of its own, on it or in it, which a sync leaves', () => {
+    const { graph, instance, fill, overridden, sync } = boundButton()
+    expect([instance, fill].map(overridden)).toEqual([undefined, undefined])
+    graph.bindVariable(instance.id, 'opacity', 'solid')
+    graph.bindVariable(fill.id, FILL, 'blue')
+    expect([instance, fill].map(overridden)).toEqual([true, true])
 
-// ─── bindVariable on instance child sets override flag ──────────────────
-
-describe('bindVariable on instance child sets override flag', () => {
-  test('binding on instance child sets boundVariables override on parent instance', () => {
-    const graph = new SceneGraph()
-    setupColorVars(graph, 'v1', 'v2')
-    const page = pageId(graph)
-
-    const component = graph.createNode('COMPONENT', page, {
-      name: 'Button',
-      width: 100,
-      height: 40
-    })
-    const child = graph.createNode('RECTANGLE', component.id, {
-      name: 'Bg',
-      width: 100,
-      height: 40,
-      fills: [{ type: 'SOLID', color: { r: 0.1, g: 0.1, b: 0.1, a: 1 }, visible: true, opacity: 1 }]
-    })
-    graph.bindVariable(child.id, 'fills/0/color', 'v1')
-
-    const instance =
-      graph.createInstance(component.id, page) ??
-      (() => {
-        throw new Error('instance failed')
-      })()
-    const instanceChild = graph.getChildren(instance.id)[0]
-
-    graph.bindVariable(instanceChild.id, 'fills/0/color', 'v2')
-
-    expect(
-      getInstanceOverride(
-        instance.instanceOverrides,
-        instance.id,
-        instanceChild.id,
-        'boundVariables'
-      )
-    ).toBe(true)
-  })
-
-  test('binding on instance child survives syncInstances', () => {
-    const graph = new SceneGraph()
-    setupColorVars(graph, 'v1', 'v2')
-    const page = pageId(graph)
-
-    const component = graph.createNode('COMPONENT', page, {
-      name: 'Button',
-      width: 100,
-      height: 40
-    })
-    const child = graph.createNode('RECTANGLE', component.id, {
-      name: 'Bg',
-      width: 100,
-      height: 40,
-      fills: [{ type: 'SOLID', color: { r: 0.1, g: 0.1, b: 0.1, a: 1 }, visible: true, opacity: 1 }]
-    })
-    graph.bindVariable(child.id, 'fills/0/color', 'v1')
-
-    const instance =
-      graph.createInstance(component.id, page) ??
-      (() => {
-        throw new Error('instance failed')
-      })()
-    const instanceChild = graph.getChildren(instance.id)[0]
-
-    graph.bindVariable(instanceChild.id, 'fills/0/color', 'v2')
-
-    graph.syncInstances(component.id)
-
-    expect(instanceChild.boundVariables['fills/0/color']).toBe('v2')
+    sync()
+    expect(instance.boundVariables.opacity).toBe('solid')
+    expect(fill.boundVariables[FILL]).toBe('blue')
   })
 })
 
-// ─── bindVariable on INSTANCE node itself sets override ──────────────────
-
-describe('bindVariable on INSTANCE node itself sets override', () => {
-  test('binding on INSTANCE node sets bare boundVariables override key', () => {
-    const graph = new SceneGraph()
-    setupFloatVars(graph, 'v1', 'v2')
-    const page = pageId(graph)
-
-    const component = graph.createNode('COMPONENT', page, {
-      name: 'Button',
-      width: 100,
-      height: 40,
-      opacity: 1
-    })
-    graph.bindVariable(component.id, 'opacity', 'v1')
-
-    const instance =
-      graph.createInstance(component.id, page) ??
-      (() => {
-        throw new Error('instance failed')
-      })()
-
-    graph.bindVariable(instance.id, 'opacity', 'v2')
-
-    expect(
-      getInstanceOverride(instance.instanceOverrides, instance.id, instance.id, 'boundVariables')
-    ).toBe(true)
-  })
-
-  test('binding on INSTANCE node survives syncInstances', () => {
-    const graph = new SceneGraph()
-    setupFloatVars(graph, 'v1', 'v2')
-    const page = pageId(graph)
-
-    const component = graph.createNode('COMPONENT', page, {
-      name: 'Button',
-      width: 100,
-      height: 40,
-      opacity: 1
-    })
-    graph.bindVariable(component.id, 'opacity', 'v1')
-
-    const instance =
-      graph.createInstance(component.id, page) ??
-      (() => {
-        throw new Error('instance failed')
-      })()
-
-    graph.bindVariable(instance.id, 'opacity', 'v2')
-
-    graph.bindVariable(component.id, 'opacity', 'v1')
-    graph.syncInstances(component.id)
-
-    expect(instance.boundVariables['opacity']).toBe('v2')
-  })
-})
-
-// ─── removeVariable emits events and sets overrides ────────────────────
-
-describe('removeVariable emits events and sets overrides', () => {
-  test('removeVariable emits node:updated for affected nodes', () => {
-    const graph = new SceneGraph()
-    setupColorVars(graph, 'v1')
-    const page = pageId(graph)
-    const node = graph.createNode('RECTANGLE', page, {
-      name: 'Rect',
-      fills: [{ type: 'SOLID', color: { r: 0.5, g: 0.5, b: 0.5, a: 1 }, visible: true, opacity: 1 }]
-    })
-    graph.bindVariable(node.id, 'fills/0/color', 'v1')
-
-    const events: Array<{ nodeId: string; changes: Record<string, unknown> }> = []
+describe('removing a variable', () => {
+  test('tells of the layers that were bound to it, and no others', () => {
+    const { graph, id } = stage(box('Bound'), box('Other'))
+    addTokens(graph, { faint: [0.5] })
+    graph.bindVariable(id('Bound'), 'opacity', 'faint')
+    const told: [string, string[]][] = []
     graph.onNodeEvents({
-      updated: (nodeId, changes) => events.push({ nodeId, changes })
+      updated: (changed, changes) => told.push([changed, Object.keys(changes)])
     })
 
-    graph.removeVariable('v1')
-
-    const updateEvent = events.find((e) => e.nodeId === node.id)
-    expect(updateEvent).toBeDefined()
-    if (updateEvent) {
-      expect('boundVariables' in updateEvent.changes).toBe(true)
-    }
+    graph.removeVariable('faint')
+    expect(new Set(told.map(([changed]) => changed))).toEqual(new Set([id('Bound')]))
+    expect(told.flatMap(([, fields]) => fields)).toContain('boundVariables')
   })
 
-  test('removeVariable sets instance override on affected instance child', () => {
-    const graph = new SceneGraph()
-    setupColorVars(graph, 'v1')
-    const page = pageId(graph)
+  test('does not keep an instance from following what its component is bound to next', () => {
+    const { graph, id, fill, overridden, sync } = boundButton()
+    graph.removeVariable('red')
+    expect(overridden(fill)).toBeUndefined()
 
-    const component = graph.createNode('COMPONENT', page, {
-      name: 'Button',
-      width: 100,
-      height: 40
-    })
-    const compChild = graph.createNode('RECTANGLE', component.id, {
-      name: 'Bg',
-      width: 100,
-      height: 40,
-      fills: [{ type: 'SOLID', color: { r: 0.1, g: 0.1, b: 0.1, a: 1 }, visible: true, opacity: 1 }]
-    })
-    graph.bindVariable(compChild.id, 'fills/0/color', 'v1')
-
-    const instance =
-      graph.createInstance(component.id, page) ??
-      (() => {
-        throw new Error('instance failed')
-      })()
-    const instanceChild = graph.getChildren(instance.id)[0]
-
-    graph.removeVariable('v1')
-
-    expect(
-      getInstanceOverride(
-        instance.instanceOverrides,
-        instance.id,
-        instanceChild.id,
-        'boundVariables'
-      )
-    ).toBe(true)
-  })
-
-  test('removeVariable does not emit for unaffected nodes', () => {
-    const graph = new SceneGraph()
-    setupFloatVars(graph, 'v1')
-    const page = pageId(graph)
-    const nodeA = graph.createNode('RECTANGLE', page, { name: 'A' })
-    const nodeB = graph.createNode('RECTANGLE', page, { name: 'B' })
-    graph.bindVariable(nodeA.id, 'opacity', 'v1')
-
-    const events: Array<{ nodeId: string }> = []
-    graph.onNodeEvents({
-      updated: (nodeId) => events.push({ nodeId })
-    })
-
-    graph.removeVariable('v1')
-
-    expect(events.some((e) => e.nodeId === nodeA.id)).toBe(true)
-    expect(events.some((e) => e.nodeId === nodeB.id)).toBe(false)
+    graph.bindVariable(id('Fill'), FILL, 'blue')
+    sync()
+    expect(graph.getNode(fill.id)?.boundVariables).toEqual({ [FILL]: 'blue' })
   })
 })

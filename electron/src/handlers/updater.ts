@@ -5,6 +5,7 @@ import { promisify } from 'node:util'
 import { app } from 'electron'
 import electronUpdater, { type ProgressInfo, type UpdateInfo } from 'electron-updater'
 
+import { EXPERIMENTAL } from '../edition'
 import { emit, registerAll, type CallContext } from '../ipc'
 import { canSelfUpdateSignature } from './signature'
 import { canReplaceInPlace } from './update-location'
@@ -79,6 +80,8 @@ export function registerUpdaterHandlers(): void {
       async check() {
         // A development build has no feed and no signature to check an update against.
         if (!app.isPackaged) return null
+        // Kalka Experimental is built by hand from `next` and has no feed; Kalka's would replace it.
+        if (EXPERIMENTAL) return null
         const result = await autoUpdater.checkForUpdates()
         if (!result?.isUpdateAvailable) return null
         return {

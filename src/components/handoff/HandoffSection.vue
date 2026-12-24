@@ -19,11 +19,12 @@ import {
 import { editHandoff } from '@/app/comments/handoff-undo'
 import { currentPersonName, useComments } from '@/app/comments/service'
 import { useEditorStore } from '@/app/editor/active-store'
-import { runFrameAutomations } from '@/app/frame-automations/run'
+import { frameBecameReady } from '@/app/frame-automations/run'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
+import { namedChoices } from '@/components/ui/select/choices'
 
 import AnnotationEditor from './AnnotationEditor.vue'
 import DevResourcesList from './DevResourcesList.vue'
@@ -67,11 +68,13 @@ const status = computed<Status>(() => {
   if (!review.value) return 'none'
   return review.value.status === 'completed' ? 'completed' : 'ready'
 })
-const statusOptions = computed(() => [
-  { value: 'none' as const, label: messages.value.statusNone },
-  { value: 'ready' as const, label: messages.value.statusReady },
-  { value: 'completed' as const, label: messages.value.statusCompleted }
-])
+const statusOptions = computed(() =>
+  namedChoices(messages.value, {
+    none: 'statusNone',
+    ready: 'statusReady',
+    completed: 'statusCompleted'
+  })
+)
 
 function setStatus(next: Status) {
   const target = node.value
@@ -82,7 +85,7 @@ function setStatus(next: Status) {
       description: review.value?.description
     })
   )
-  if (next === 'ready' && !wasReady) runFrameAutomations(store, target.id)
+  if (next === 'ready' && !wasReady) frameBecameReady(store, target.id)
 }
 
 function measurementText(thread: CommentThread): string {
@@ -104,7 +107,7 @@ function measurementText(thread: CommentThread): string {
     <header class="flex items-center gap-1 px-3 py-1.5">
       <button
         type="button"
-        class="flex min-w-0 flex-1 items-center gap-1 text-left text-[11px] font-semibold text-muted hover:text-surface"
+        class="flex min-w-0 flex-1 items-center gap-1 text-left text-2xs font-semibold text-muted hover:text-surface"
         :aria-expanded="open"
         @click="open = !open"
       >
@@ -128,19 +131,19 @@ function measurementText(thread: CommentThread): string {
     </header>
     <div v-if="open" class="flex min-h-0 flex-col gap-3 overflow-y-auto px-3 pb-3">
       <div v-if="canTakeStatus" class="flex flex-col gap-1" data-slot="dev-status">
-        <span class="text-[10px] text-muted">{{ messages.devStatus }}</span>
+        <span class="text-3xs text-muted">{{ messages.devStatus }}</span>
         <div class="flex items-center gap-1">
           <AppSelect
             :model-value="status"
             :options="statusOptions"
             :label="messages.devStatus"
             data-test-id="handoff-dev-status"
-            :ui="{ trigger: 'h-6 min-w-0 flex-1 text-[11px]' }"
+            :ui="{ trigger: 'h-6 min-w-0 flex-1 text-2xs' }"
             @update:model-value="setStatus"
           />
           <span
             v-if="review?.status === 'review'"
-            class="rounded-full bg-warning-action px-1.5 text-[10px] text-white"
+            class="rounded-full bg-warning-action px-1.5 text-3xs text-white"
             data-slot="dev-status-changed"
           >
             {{ messages.statusChanged }}
@@ -151,7 +154,7 @@ function measurementText(thread: CommentThread): string {
 
       <div v-if="node" class="flex flex-col gap-1">
         <div class="flex items-center gap-1">
-          <span class="flex-1 text-[10px] text-muted">{{ messages.annotations }}</span>
+          <span class="flex-1 text-3xs text-muted">{{ messages.annotations }}</span>
           <AppButton
             size="xs"
             variant="ghost"
@@ -175,7 +178,7 @@ function measurementText(thread: CommentThread): string {
 
       <div v-if="node || selectionSize === 2" class="flex flex-col gap-1" data-slot="measurements">
         <div class="flex items-center gap-1">
-          <span class="flex-1 text-[10px] text-muted">{{ messages.measurements }}</span>
+          <span class="flex-1 text-3xs text-muted">{{ messages.measurements }}</span>
           <Tip :label="messages.measureHint">
             <AppButton
               size="xs"
@@ -192,7 +195,7 @@ function measurementText(thread: CommentThread): string {
           <li
             v-for="thread in measurements"
             :key="thread.id"
-            class="group flex items-center gap-1 text-[11px]"
+            class="group flex items-center gap-1 text-2xs"
             data-slot="measurement"
           >
             <span class="min-w-0 flex-1 truncate">{{ measurementText(thread) }}</span>
@@ -208,7 +211,7 @@ function measurementText(thread: CommentThread): string {
       </div>
 
       <div v-if="node" class="flex flex-col gap-1">
-        <span class="text-[10px] text-muted">{{ messages.devResources }}</span>
+        <span class="text-3xs text-muted">{{ messages.devResources }}</span>
         <DevResourcesList :node="node" />
       </div>
     </div>

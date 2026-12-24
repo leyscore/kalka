@@ -1,46 +1,44 @@
 import { expect, test } from 'bun:test'
 
 import { guid } from '#fig-tests/helpers/guid'
+import { RED, solidPaint } from '#fig-tests/helpers/records'
 
 import { nodeChangeToProps } from '@kalka/fig/node-change'
 import type { NodeChange } from '@kalka/kiwi/fig/codec'
 
-test('instances do not duplicate component-owned property definitions', () => {
-  const source = {
-    type: 'INSTANCE',
-    componentPropDefs: [
-      { id: guid(90), name: 'Label', type: 'TEXT', initialValue: { textValue: 'Default' } }
-    ],
-    componentPropAssignments: [{ defID: guid(90), value: { textValue: 'Assigned' } }]
-  } as NodeChange
-  const props = nodeChangeToProps(source, [], 'occurrence')
-  expect(props.componentPropertyDefinitions).toEqual([])
-  expect(props.componentPropertyAssignments).toEqual({ '1:90': 'Assigned' })
-  expect(
-    nodeChangeToProps({ ...source, type: 'SYMBOL' }, []).componentPropertyDefinitions
-  ).toHaveLength(1)
-})
+// A layer inside an instance is read from the record of the layer that it shows.
 
-test('occurrence conversion preserves editable properties without constructing discarded raw metadata', () => {
-  const source: NodeChange = {
+test('a layer read for an instance has all but what ties it to the record', () => {
+  const record: NodeChange = {
     guid: guid(1),
     type: 'FRAME',
-    name: 'Content',
     size: { x: 120, y: 40 },
     stackMode: 'HORIZONTAL',
     stackCounterSizing: 'RESIZE_TO_FIT_WITH_IMPLICIT_SIZE',
-    fillPaints: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }]
+    fillPaints: [solidPaint({ ...RED })]
   }
-  const full = nodeChangeToProps(source, [])
-  const occurrence = nodeChangeToProps(source, [], 'occurrence')
-  const { source: fullMetadata, ...fullProps } = full
-  const { source: occurrenceMetadata, ...occurrenceProps } = occurrence
-  expect(occurrenceProps).toEqual(fullProps)
-  expect(occurrenceMetadata?.fig.layout).toEqual(fullMetadata?.fig.layout)
-  expect(occurrenceMetadata?.id).toBeNull()
-  expect(occurrenceMetadata?.fig.rawNodeFields).toEqual({})
-  if (!occurrence.fills?.[0]?.color) throw new Error('Missing fill')
-  occurrence.fills[0].color.r = 0
-  expect(full.fills?.[0]?.color?.r).toBe(1)
-  expect(source.fillPaints?.[0]?.color?.r).toBe(1)
+  const { source: ownSource, ...own } = nodeChangeToProps(record, [])
+  const { source, ...shown } = nodeChangeToProps(record, [], 'occurrence')
+  expect(shown).toEqual(own)
+  expect(source).toMatchObject({ id: null, fig: { layout: ownSource?.fig.layout } })
+  expect(source?.fig.rawNodeFields).toEqual({})
+
+  const [fill] = shown.fills ?? []
+  fill.color.r = 0
+  expect(own.fills?.[0].color).toEqual(RED)
+  expect(record.fillPaints?.[0].color).toEqual(RED)
+})
+
+test('an instance has values for the properties of its component, but none of its own', () => {
+  const id = guid(90)
+  const properties = {
+    componentPropDefs: [{ id, name: 'Label', type: 'TEXT', initialValue: { textValue: 'Save' } }],
+    componentPropAssignments: [{ defID: id, value: { textValue: 'Send' } }]
+  }
+  expect(nodeChangeToProps({ type: 'INSTANCE', ...properties }, [], 'occurrence')).toMatchObject({
+    componentPropertyDefinitions: [],
+    componentPropertyAssignments: { '1:90': 'Send' }
+  })
+  const component = nodeChangeToProps({ type: 'SYMBOL', ...properties }, [])
+  expect(component.componentPropertyDefinitions).toMatchObject([{ name: 'Label' }])
 })

@@ -1,41 +1,24 @@
 import type { CanvasKit } from 'canvaskit-wasm'
 
-import type { Color, SceneGraph } from '@kalka/scene-graph'
-import type { VisualBounds } from '@kalka/scene-graph/geometry'
+import type { Color } from '@kalka/scene-graph'
 
-import { SkiaRenderer } from '#core/canvas'
+import { withSpareRenderer } from '#core/canvas/renderer/spare'
 
-import { drawRegionToImage } from './render'
-
-export interface RegionRenderOptions {
-  /** Background behind the page content; the live canvas's page colour by default. */
-  pageColor?: Color
-}
+import { drawRegionToImage, type PageRegion } from './render'
 
 /**
- * Renders everything on a page inside `bounds`, over the page colour, as a PNG. Two states of
- * one region rendered with the same bounds and scale align pixel for pixel.
- *
- * Each call uses a renderer of its own. Renderer caches are keyed by node ID, so drawing a past
- * state of live nodes with the editor's renderer would leave that geometry on the live canvas.
+ * A PNG of everything a page draws inside `bounds`, over `pageColor`, or white. Two states of one
+ * region drawn with the same bounds and scale line up pixel for pixel.
  */
-export async function renderRegionToImage(
+export const renderRegionToImage = (
   ck: CanvasKit,
-  graph: SceneGraph,
-  pageId: string,
-  bounds: VisualBounds,
-  scale: number,
-  options: RegionRenderOptions = {}
-): Promise<Uint8Array | null> {
-  const surface = ck.MakeSurface(1, 1)
-  if (!surface) return null
-  const renderer = new SkiaRenderer(ck, surface)
-  try {
-    if (options.pageColor) renderer.pageColor = options.pageColor
+  region: PageRegion,
+  pageColor?: Color
+): Promise<Uint8Array | null> =>
+  withSpareRenderer(ck, async (renderer) => {
+    if (pageColor) renderer.pageColor = pageColor
     await renderer.loadFonts()
+    const { graph, pageId } = region
     await renderer.prepareForExport(graph, pageId, graph.getNode(pageId)?.childIds ?? [])
-    return drawRegionToImage(ck, renderer, graph, pageId, bounds, scale)
-  } finally {
-    renderer.destroy()
-  }
-}
+    return drawRegionToImage(renderer, region)
+  })

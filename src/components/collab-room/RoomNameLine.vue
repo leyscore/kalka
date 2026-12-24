@@ -1,64 +1,57 @@
 <script setup lang="ts">
-import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
-import { ref, watch } from 'vue'
+import { ref } from 'vue'
 
 import { useCollaborationMessages, useCommonMessages } from '@kalka/vue'
 
-import AppButton from '@/components/ui/button/AppButton.vue'
-import AppInput from '@/components/ui/input/AppInput.vue'
+import SubmitField from '@/components/ui/input/SubmitField.vue'
+import AppPopover from '@/components/ui/overlay/AppPopover.vue'
 import { usePopoverUI } from '@/components/ui/overlay/popover'
-import { roomScreen } from '@/theme/collaboration/room-screen'
+import { slotClasses } from '@/components/ui/styles'
+import { roomLinks } from '@/theme/collaboration/room'
 
-/** "You'll appear as Teal Fox · Change": the name others will see, renamed in a small popover. */
+/** "You'll appear as Teal Fox" and Change: the name others will see, and a small form to set it. */
 const { name } = defineProps<{ name: string }>()
 const emit = defineEmits<{ rename: [name: string] }>()
 
 const messages = useCollaborationMessages()
 const common = useCommonMessages()
-const ui = roomScreen()
-const cls = usePopoverUI({ content: 'z-50 flex w-64 flex-col gap-2 p-3' })
+const classes = slotClasses(roomLinks({ place: 'screen' }))
+const form = usePopoverUI({ content: 'z-50 flex w-64 flex-col gap-2 p-3' })
+
 const open = ref(false)
 const draft = ref('')
 
-watch(open, (isOpen) => {
-  if (isOpen) draft.value = name
-})
+/** The form starts from the current name, and keeps what was typed while it fades out. */
+function toggle(show: boolean): void {
+  if (show) draft.value = name
+  open.value = show
+}
 
-function save() {
-  const next = draft.value.trim()
-  if (next && next !== name) emit('rename', next)
-  open.value = false
+function save(): void {
+  const typed = draft.value.trim()
+  if (typed && typed !== name) emit('rename', typed)
+  toggle(false)
 }
 </script>
 
 <template>
-  <p :class="ui.footnote()" data-test-id="room-name-line">
+  <p data-test-id="room-name-line" :class="classes.root">
     <span>{{ messages.appearsAs({ name }) }}</span>
-    <span aria-hidden="true">·</span>
-    <PopoverRoot v-model:open="open">
-      <PopoverTrigger as-child>
-        <button type="button" :class="ui.link()" data-test-id="room-name-change">
+    <AppPopover :open="open" :offset="6" :surface="form.content" @update:open="toggle">
+      <template #trigger>
+        <button type="button" data-test-id="room-name-change" :class="classes.link">
           {{ messages.changeName }}
         </button>
-      </PopoverTrigger>
-      <PopoverPortal>
-        <PopoverContent :class="cls.content" :side-offset="6" align="center">
-          <label for="room-name-input" class="text-xs text-muted">{{ messages.yourName }}</label>
-          <div class="flex items-center gap-1.5">
-            <AppInput
-              id="room-name-input"
-              v-model="draft"
-              autofocus
-              class="min-w-0 flex-1"
-              data-test-id="room-name-input"
-              @enter="save"
-            />
-            <AppButton color="primary" variant="solid" :disabled="!draft.trim()" @click="save">
-              {{ common.save }}
-            </AppButton>
-          </div>
-        </PopoverContent>
-      </PopoverPortal>
-    </PopoverRoot>
+      </template>
+      <label for="room-name-input" class="text-xs text-muted">{{ messages.yourName }}</label>
+      <SubmitField
+        id="room-name-input"
+        v-model="draft"
+        autofocus
+        data-test-id="room-name-input"
+        :action="common.save"
+        @submit="save"
+      />
+    </AppPopover>
   </p>
 </template>

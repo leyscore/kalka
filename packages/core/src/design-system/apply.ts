@@ -1,9 +1,10 @@
-import type {
-  SceneGraph,
-  SceneNode,
-  VariableScope,
-  VariableType,
-  VariableValue
+import {
+  stylesPageId,
+  type SceneGraph,
+  type SceneNode,
+  type VariableScope,
+  type VariableType,
+  type VariableValue
 } from '@kalka/scene-graph'
 import { copyEffects } from '@kalka/scene-graph/copy'
 
@@ -117,17 +118,16 @@ export function applyDesignSystem(
     addVariable(corner.name, 'FLOAT', corner.value, ['CORNER_RADIUS'], corner.uses)
 
   const page = graph.addPage(uniquePageName(graph, options.pageName ?? 'System'))
-  const styleHost = graph.getPages(true).find((candidate) => candidate.internalOnly) ?? page
   const effectStyles = new Map<string, string>()
   for (const shadow of plan.shadows) {
-    const style = graph.createNode('RECTANGLE', styleHost.id, {
+    const style = graph.createNode('RECTANGLE', stylesPageId(graph), {
       name: shadow.name,
       effects: copyEffects(shadow.effects),
       sharedStyleType: 'EFFECT',
       internalOnly: true
     })
     const styleId = crypto.randomUUID()
-    style.source.id = styleId
+    graph.setNodeFieldsRaw(style.id, { source: { ...style.source, id: styleId } })
     effectStyles.set(shadow.name, styleId)
     for (const nodeId of shadow.nodeIds) {
       if (!graph.getNode(nodeId)) continue

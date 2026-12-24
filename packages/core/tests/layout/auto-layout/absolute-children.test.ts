@@ -1,55 +1,35 @@
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { getNodeOrThrow } from '#core-tests/helpers/assert'
-import { autoFrame, rect } from '#core-tests/helpers/layout'
+import { layOut } from '#core-tests/helpers/laid-out'
 
-import { computeLayout, SceneGraph } from '@kalka/core'
+test('a row lays its layers out as if those out of it were not there', () => {
+  const hug = { primaryAxisSizing: 'HUG', counterAxisSizing: 'HUG' } as const
+  const { size, places } = layOut(
+    [400, 200, hug],
+    [
+      [50, 40],
+      [100, 100, { layoutPositioning: 'ABSOLUTE', x: 300, y: 150 }],
+      [60, 30]
+    ]
+  )
+  expect(size).toEqual([110, 40])
+  expect(places).toEqual([
+    [0, 0, 50, 40],
+    [300, 150, 100, 100],
+    [50, 0, 60, 30]
+  ])
+})
 
-const pageId = (graph: SceneGraph) => graph.getPages()[0].id
-
-describe('absolute children in auto layout', () => {
-  test('absolute children do not affect auto-layout flow', () => {
-    const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
-      width: 400,
-      height: 200,
-      primaryAxisSizing: 'HUG',
-      counterAxisSizing: 'HUG'
-    })
-    rect(graph, frame.id, 50, 50)
-    rect(graph, frame.id, 100, 100, { layoutPositioning: 'ABSOLUTE', x: 300, y: 150 })
-    rect(graph, frame.id, 50, 50)
-
-    computeLayout(graph, frame.id)
-
-    const f = getNodeOrThrow(graph, frame.id)
-    expect(f.width).toBe(100)
-
-    const children = graph.getChildren(frame.id)
-    expect(children[0].x).toBe(0)
-    expect(children[2].x).toBe(50)
-
-    expect(children[1].x).toBe(300)
-    expect(children[1].y).toBe(150)
-  })
-
-  test('absolute children preserve position when parent resizes', () => {
-    const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
-      width: 400,
-      height: 200,
-      itemSpacing: 10
-    })
-    rect(graph, frame.id, 50, 50)
-    rect(graph, frame.id, 80, 40, { layoutPositioning: 'ABSOLUTE', x: 200, y: 100 })
-
-    computeLayout(graph, frame.id)
-
-    const children = graph.getChildren(frame.id)
-    expect(children[0].x).toBe(0)
-    expect(children[1].x).toBe(200)
-    expect(children[1].y).toBe(100)
-    expect(children[1].width).toBe(80)
-    expect(children[1].height).toBe(40)
-  })
+test('a layer out of a row that has a size and a gap stays where it is', () => {
+  const { places } = layOut(
+    [400, 200, { itemSpacing: 10 }],
+    [
+      [50, 50],
+      [80, 40, { layoutPositioning: 'ABSOLUTE', x: 200, y: 100 }]
+    ]
+  )
+  expect(places).toEqual([
+    [0, 0, 50, 50],
+    [200, 100, 80, 40]
+  ])
 })

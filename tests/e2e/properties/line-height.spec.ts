@@ -1,55 +1,41 @@
 import { expect, test } from '@playwright/test'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { PanelBench } from '#tests/helpers/panel'
+import { propertyField } from '#tests/helpers/properties'
+
+test.use({ viewport: { width: 1280, height: 1200 } })
 
 test('automatic line height survives focus and can be restored with undo', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 1200 })
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
-  const id = await page.evaluate(() => {
-    const e = window.kalka?.getStore?.()
-    if (!e) throw new Error('No editor')
-    const id = e.createShape('TEXT', 100, 100, 240, 80)
-    e.updateNode(id, { text: 'Line height', fontSize: 24, lineHeight: null })
-    e.select([id])
-    return id
-  })
-  const field = page.locator('[data-property="lineHeight"]')
+  const bench = await new PanelBench(page).open()
+  const look = { text: 'Line height', fontSize: 24, lineHeight: null }
+  const text = await bench.shape('TEXT', [100, 100, 240, 80], look)
+  const field = propertyField(page, 'lineHeight')
+  const input = page.getByRole('spinbutton', { name: 'Line height', exact: true })
+  const mode = page.getByRole('combobox', { name: 'Line height mode' })
+  const lineHeight = async () => (await bench.read(text, 'lineHeight')).lineHeight
   await expect(field).toContainText('Auto')
 
-  await page.evaluate((id) => window.kalka?.getStore?.().updateNode(id, { fontSize: 30 }), id)
-  const input = page.getByRole('spinbutton', { name: 'Line height', exact: true })
+  // The input offers the height the font size makes, and leaving it there keeps it automatic.
+  await bench.set(text, { fontSize: 30 })
   await input.focus()
   await expect(input).toHaveValue('36')
   await input.press('Escape')
-  await expect
-    .poll(() => page.evaluate((id) => window.kalka?.getStore?.().graph.getNode(id)?.lineHeight, id))
-    .toBeNull()
-  await input.focus()
-  await input.fill('32')
-  await input.press('Enter')
-  await expect
-    .poll(() => page.evaluate((id) => window.kalka?.getStore?.().graph.getNode(id)?.lineHeight, id))
-    .toBe(32)
-  await page.getByRole('combobox', { name: 'Line height mode' }).click()
-  await page.getByRole('option', { name: 'Auto', exact: true }).click()
-  await expect(field).toContainText('Auto')
-  await page.getByRole('heading', { name: 'Typography', exact: true }).click()
-  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z')
-  await expect
-    .poll(() => page.evaluate((id) => window.kalka?.getStore?.().graph.getNode(id)?.lineHeight, id))
-    .toBe(32)
-  await field.getByRole('button', { name: 'Apply variable' }).click()
-  await page.getByRole('button', { name: 'Create number variable from 32', exact: true }).click()
-  await page.getByPlaceholder('Variable name').fill('Typography/Line height/Body')
-  await page.getByRole('button', { name: 'Create', exact: true }).click()
-  await expect(field).toHaveAttribute('data-bound')
+  await expect.poll(lineHeight).toBeNull()
 
-  await page.getByRole('combobox', { name: 'Line height mode' }).click()
-  await page.getByRole('option', { name: 'Auto', exact: true }).click()
+  await bench.type(input, '32')
+  await expect.poll(lineHeight).toBe(32)
+  await bench.choose(mode, 'Auto')
+  await expect(field).toContainText('Auto')
+  await bench.undoAfter('Typography')
+  await expect.poll(lineHeight).toBe(32)
+
+  // Automatic also takes the text off a variable, until undone.
+  const offer = 'Make 32 a number variable'
+  await bench.extractVariable(field, offer, 'Typography/Line height/Body')
+  await expect(field).toHaveAttribute('data-bound')
+  await bench.choose(mode, 'Auto')
   await expect(field).not.toHaveAttribute('data-bound')
   await expect(field).toContainText('Auto')
-  await page.getByRole('heading', { name: 'Typography', exact: true }).click()
-  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z')
+  await bench.undoAfter('Typography')
   await expect(field).toHaveAttribute('data-bound')
 })

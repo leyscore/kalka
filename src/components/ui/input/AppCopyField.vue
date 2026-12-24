@@ -1,41 +1,38 @@
 <script setup lang="ts">
 import { useClipboard } from '@vueuse/core'
-import { tv, type VariantProps } from 'tailwind-variants'
-import { computed } from 'vue'
+import { tv } from 'tailwind-variants'
+
+import { useCommonMessages } from '@kalka/vue'
 
 import IconButton from '@/components/ui/button/IconButton.vue'
-import type { ComponentUI } from '@/components/ui/types'
+import { useSlotClasses, type ThemeUI } from '@/components/ui/styles'
 import theme from '@/theme/input/copy-field'
 
-const copyField = tv(theme)
-type CopyFieldVariants = VariantProps<typeof copyField>
-
-/** Read-only text with a copy icon in its corner that copies it and briefly confirms. */
-const {
-  value,
-  copyLabel,
-  copiedLabel,
-  look = 'command',
-  ui
-} = defineProps<{
+/** Text to copy, such as a command or an address, with a copy button that briefly confirms. */
+const { look = 'command', ui } = defineProps<{
   value: string
-  copyLabel: string
-  copiedLabel: string
-  look?: NonNullable<CopyFieldVariants['look']>
-  ui?: ComponentUI<typeof theme>
+  /** Other words for the button than Copy, and than what it says for a moment afterwards. */
+  copyLabel?: string
+  copiedLabel?: string
+  look?: keyof (typeof theme)['variants']['look']
+  ui?: ThemeUI<typeof theme>
 }>()
-
+const common = useCommonMessages()
+const copyField = tv(theme)
+const classes = useSlotClasses(
+  () => copyField({ look: look }),
+  () => ui
+)
 const { copy, copied } = useClipboard({ copiedDuring: 1500 })
-const cls = computed(() => copyField({ look }))
 </script>
 
 <template>
-  <div data-slot="copy-field" :data-look="look" :class="cls.root({ class: ui?.root })">
-    <code :class="cls.value({ class: ui?.value })">{{ value }}</code>
+  <div data-slot="copy-field" :data-look="look" :class="classes.root">
+    <code :class="classes.value">{{ value }}</code>
     <IconButton
-      :label="copied ? copiedLabel : copyLabel"
-      :class="cls.copy({ class: ui?.copy })"
       data-slot="copy-field-button"
+      :label="copied ? (copiedLabel ?? common.copied) : (copyLabel ?? common.copy)"
+      :class="classes.copy"
       @click="copy(value)"
     >
       <icon-hugeicons-tick-02 v-if="copied" class="size-3.5 text-success" />

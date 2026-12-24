@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
 import type { DefaultLayerProperties } from '@kalka/core/editor'
-import type { Fill, Stroke } from '@kalka/scene-graph'
 
 import {
   defaultPropertiesToCSS,
@@ -9,15 +8,10 @@ import {
 } from '@/app/editor/selection/default-properties'
 import { parseAppPreferences } from '@/app/settings/preferences/store'
 
-const BLUE: Fill = { type: 'SOLID', color: { r: 0, g: 0, b: 1, a: 1 }, opacity: 1, visible: true }
-const RED: Stroke = {
-  type: 'SOLID',
-  color: { r: 1, g: 0, b: 0, a: 1 },
-  weight: 4,
-  opacity: 1,
-  visible: true,
-  align: 'INSIDE'
-}
+import { solidPaint, strokeWith } from '#tests/helpers/editor/paint'
+
+const BLUE = solidPaint(0, 0, 1)
+const RED = strokeWith(solidPaint(1, 0, 0), 4, { align: 'INSIDE' })
 
 describe('default properties kept with the preferences', () => {
   test('a shape look comes back from the CSS it is kept as', () => {

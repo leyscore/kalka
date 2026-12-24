@@ -1,18 +1,21 @@
-import { useI18n } from '@kalka/vue'
+import { computed } from 'vue'
+
+import { useAIMessages } from '@kalka/vue'
 
 import type { AIModelRole } from '@/app/ai/models/types'
 
-/** The name and explanation of each model role, shared by model settings and guided setup. */
+/** What each task of the AI is called and what it covers, in Settings and in the guided setup. */
 export function useModelRoleLabels() {
-  const { ai } = useI18n()
-  return (role: AIModelRole): { label: string; description: string } => {
-    const roles = {
-      design: [ai.value.modelRoleDesign, ai.value.modelRoleDesignDescription],
-      review: [ai.value.modelRoleReview, ai.value.modelRoleReviewDescription],
-      fast: [ai.value.modelRoleFast, ai.value.modelRoleFastDescription],
-      vision: [ai.value.modelRoleVision, ai.value.modelRoleVisionDescription]
-    } as const
-    const [label, description] = roles[role]
-    return { label, description }
-  }
+  const ai = useAIMessages()
+  const words = computed((): Record<AIModelRole, { label: string; description: string }> => {
+    const say = ai.value
+    return {
+      design: { label: say.modelRoleDesign, description: say.modelRoleDesignDescription },
+      team: { label: say.modelRoleTeam, description: say.modelRoleTeamDescription },
+      review: { label: say.modelRoleReview, description: say.modelRoleReviewDescription },
+      fast: { label: say.modelRoleFast, description: say.modelRoleFastDescription },
+      vision: { label: say.modelRoleVision, description: say.modelRoleVisionDescription }
+    }
+  })
+  return (role: AIModelRole) => words.value[role]
 }

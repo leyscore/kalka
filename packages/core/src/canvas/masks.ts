@@ -1,108 +1,72 @@
-import type { Canvas } from 'canvaskit-wasm'
+import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
-import type { MaskType } from '@kalka/scene-graph'
-import type { Rect } from '@kalka/scene-graph/primitives'
-
+import type { Drawing } from './drawing'
 import type { SkiaRenderer } from './renderer'
 
-function resetMaskPaint(r: SkiaRenderer): void {
-  r.effectLayerPaint.setImageFilter(null)
-  r.effectLayerPaint.setColorFilter(null)
-  r.effectLayerPaint.setBlendMode(r.ck.BlendMode.SrcOver)
+/** Neighbouring masks and the layers above them, up to the next mask, which they show parts of. */
+interface MaskedRun {
+  masks: SceneNode[]
+  layers: SceneNode[]
 }
 
-function unionBounds(bounds: Array<Rect | null>): Rect | null {
-  let result: Rect | null = null
-  for (const bound of bounds) {
-    if (!bound) continue
-    if (!result) {
-      result = { ...bound }
-      continue
-    }
-    const minX = Math.min(result.x, bound.x)
-    const minY = Math.min(result.y, bound.y)
-    const maxX = Math.max(result.x + result.width, bound.x + bound.width)
-    const maxY = Math.max(result.y + result.height, bound.y + bound.height)
-    result = { x: minX, y: minY, width: maxX - minX, height: maxY - minY }
+/** Splits siblings, bottom first, wherever masks begin; the first run may have none. */
+function maskedRuns(graph: SceneGraph, ids: readonly string[]): MaskedRun[] {
+  const runs: MaskedRun[] = [{ masks: [], layers: [] }]
+  for (const id of ids) {
+    const node = graph.getNode(id)
+    if (!node) continue
+    const isMask = node.visible && node.isMask
+    let run = runs[runs.length - 1]
+    if (isMask && run.layers.length > 0) runs.push((run = { masks: [], layers: [] }))
+    ;(isMask ? run.masks : run.layers).push(node)
   }
-  return result
+  return runs
 }
 
-export function renderMaskedChildIds(
-  r: SkiaRenderer,
-  canvas: Canvas,
-  childIds: string[],
-  getVisibleMaskType: (childId: string) => MaskType | null,
-  renderChild: (childId: string) => void,
-  renderMask: (childId: string) => void,
-  getChildBounds?: (childId: string) => Rect | null
+/** The box around every layer of a run, in their parent's coordinates. */
+function runBounds(r: SkiaRenderer, { masks, layers }: MaskedRun): Float32Array {
+  let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity]
+  for (const { x, y, width, height } of [...masks, ...layers]) {
+    left = Math.min(left, x)
+    top = Math.min(top, y)
+    right = Math.max(right, x + width)
+    bottom = Math.max(bottom, y + height)
+  }
+  return r.ck.LTRBRect(left, top, right, bottom)
+}
+
+/**
+ * Draws siblings with their masks: the layers over a mask go on a canvas layer that is then cut
+ * to what the masks under them cover, or to how bright a luminance mask is.
+ */
+export function drawMasked(
+  { r, canvas, graph }: Drawing,
+  ids: readonly string[],
+  draw: Record<'layer' | 'mask', (node: SceneNode) => void>
 ): void {
-  for (let index = 0; index < childIds.length; index++) {
-    const childId = childIds[index]
-    const firstMaskType = getVisibleMaskType(childId)
-    if (!firstMaskType) {
-      renderChild(childId)
+  const { ck, brushes } = r
+  for (const run of maskedRuns(graph, ids)) {
+    if (run.masks.length === 0) {
+      run.layers.forEach(draw.layer)
       continue
     }
-
-    const masks: Array<{ id: string; type: MaskType }> = []
-    let maskIndex = index
-    while (maskIndex < childIds.length) {
-      const maskType = getVisibleMaskType(childIds[maskIndex])
-      if (!maskType) break
-      masks.push({ id: childIds[maskIndex], type: maskType })
-      maskIndex++
-    }
-
-    const start = maskIndex
-    let end = start
-    while (end < childIds.length && !getVisibleMaskType(childIds[end])) end++
-    if (start === end) {
-      index = maskIndex - 1
-      continue
-    }
-
-    const lumaFilter = masks.some((mask) => mask.type === 'LUMINANCE')
-      ? r.ck.ColorFilter.MakeLuma()
-      : null
-    const bounds = getChildBounds
-      ? unionBounds([
-          ...masks.map((mask) => getChildBounds(mask.id)),
-          ...childIds.slice(start, end).map((id) => getChildBounds(id))
-        ])
-      : null
-    const layerBounds = bounds
-      ? r.ck.LTRBRect(bounds.x, bounds.y, bounds.x + bounds.width, bounds.y + bounds.height)
-      : undefined
-    try {
-      resetMaskPaint(r)
-      canvas.save()
-      canvas.saveLayer(r.effectLayerPaint, layerBounds)
-      for (let maskedIndex = start; maskedIndex < end; maskedIndex++)
-        renderChild(childIds[maskedIndex])
-
-      resetMaskPaint(r)
-      r.effectLayerPaint.setBlendMode(r.ck.BlendMode.DstIn)
-      canvas.saveLayer(r.effectLayerPaint, layerBounds)
-      for (const mask of masks) {
-        if (mask.type === 'LUMINANCE' && lumaFilter) {
-          resetMaskPaint(r)
-          r.effectLayerPaint.setColorFilter(lumaFilter)
-          canvas.saveLayer(r.effectLayerPaint, layerBounds)
-          renderMask(mask.id)
-          canvas.restore()
-          continue
-        }
-        renderMask(mask.id)
+    if (run.layers.length === 0) continue
+    const bounds = runBounds(r, run)
+    canvas.saveLayer(brushes.layerWith(), bounds)
+    run.layers.forEach(draw.layer)
+    canvas.saveLayer(brushes.layerWith({ blend: ck.BlendMode.DstIn }), bounds)
+    for (const mask of run.masks) {
+      if (mask.maskType !== 'LUMINANCE') {
+        draw.mask(mask)
+        continue
       }
+      const brightness = ck.ColorFilter.MakeLuma()
+      canvas.saveLayer(brushes.layerWith({ tint: brightness }), bounds)
+      draw.mask(mask)
       canvas.restore()
-
-      canvas.restore()
-      canvas.restore()
-    } finally {
-      resetMaskPaint(r)
-      lumaFilter?.delete()
+      brightness.delete()
     }
-    index = end - 1
+    canvas.restore()
+    canvas.restore()
   }
 }

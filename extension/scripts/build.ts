@@ -34,4 +34,16 @@ await cp(join(root, 'manifest.json'), join(dist, 'manifest.json'))
 await cp(join(root, 'src/popup.html'), join(dist, 'popup.html'))
 await cp(join(root, 'src/popup.css'), join(dist, 'popup.css'))
 await cp(join(root, 'icons'), join(dist, 'icons'), { recursive: true })
+// The app's own typefaces, for the inspector and the popup.
+const fontsource = join(root, '../node_modules/@fontsource-variable')
+await cp(
+  join(fontsource, 'geist/files/geist-latin-wght-normal.woff2'),
+  join(dist, 'fonts/geist.woff2')
+)
+await cp(
+  join(fontsource, 'geist-mono/files/geist-mono-latin-wght-normal.woff2'),
+  join(dist, 'fonts/geist-mono.woff2')
+)
+// Their license travels with them.
+await cp(join(fontsource, 'geist/LICENSE'), join(dist, 'fonts/LICENSE'))
 console.log(`Kalka Snapshot built into ${dist}`)

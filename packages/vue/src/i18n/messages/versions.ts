@@ -1,15 +1,10 @@
 import { params } from '@nanostores/i18n'
 
-import { i18n } from '#vue/i18n/create'
-
-export const versionsMessageDefaults = {
+export const versions = {
   count: params('{count} versions'),
-  countOne: '1 version',
   countLabel: 'How many versions the agent writes',
   countHint: 'Written side by side, each in a different direction. You keep the one you like.',
-  statesItem: 'States: empty, loading, error, long text',
-  statesHint: 'Select a screen first',
-  placeholder: params('Describe what you want: {count} versions are written side by side'),
+  placeholder: params('Describe what you want in {count} versions'),
   makeThree: 'Make 3 versions of this',
   makeStates: 'Make its states: empty, loading, error, long text',
   versionName: params('Version {letter} ({look})'),
@@ -22,6 +17,13 @@ export const versionsMessageDefaults = {
   stateLoading: 'Loading',
   stateError: 'Error',
   stateLongText: 'Long text',
+  states: 'States',
+  statesBeside: 'Made beside the screen',
+  statesAll: 'All four',
+  stateEmptyHint: 'Nothing to show yet',
+  stateLoadingHint: 'The content is on its way',
+  stateErrorHint: 'Something went wrong',
+  stateLongTextHint: 'Very long names and titles',
   writing: params('Writing {count} versions…'),
   writingStates: 'Writing the states…',
   choose: 'Pick one',
@@ -45,5 +47,3 @@ export const versionsMessageDefaults = {
   decisionKeptAll: 'Kept every version, to work on them further.',
   handedBack: params('Next: {names}')
 } as const
-
-export const versionsMessages = i18n('versions', versionsMessageDefaults)

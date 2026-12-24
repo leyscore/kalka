@@ -1,168 +1,201 @@
-import { tryOnScopeDispose, watchImmediate } from '@vueuse/core'
+import { tryOnScopeDispose } from '@vueuse/core'
 import { isEqual } from 'es-toolkit'
-import { computed, effectScope, shallowReactive, shallowRef, toRaw, watch } from 'vue'
-import type { ComputedRef, Ref } from 'vue'
+import {
+  computed,
+  effectScope,
+  shallowReactive,
+  shallowRef,
+  toRaw,
+  watch,
+  type ComputedRef,
+  type EffectScope,
+  type Ref
+} from 'vue'
 
 import type { Editor } from '@kalka/core/editor'
 import type { SceneNode } from '@kalka/scene-graph'
 
 import { useEditor } from '#vue/editor/context'
+import { selectedLayers } from '#vue/internal/selected-layers'
 import { useRetainedActivity } from '#vue/lifecycle/retention/context'
 
+/** Copies of the selected layers, updated field by field as the layers change. */
 export interface SelectedNodeState {
   nodes: ComputedRef<SceneNode[]>
+  /** The selected layer when it is the only one. */
   node: ComputedRef<SceneNode | null>
   dispose: () => void
 }
 
-/** Selected-node copies with property-level preview tracking; never proxies the graph. */
-export function createSelectedNodeState(
-  editor: Editor,
-  active?: Readonly<Ref<boolean>>
-): SelectedNodeState {
-  const revision = shallowRef(0)
-  const refresh = () => {
-    revision.value++
-  }
-  // Copies are made again only when the selection or the tree changes. An edit to a layer is
-  // copied into its copy field by field, where the value differs, so a keystroke or an agent's
-  // edit elsewhere re-renders only what reads the fields that changed, not every property field.
-  const nodes = computed<SceneNode[]>((previous) => {
-    if (active?.value === false && previous) return previous
-    void revision.value
-    void editor.state.currentPageId
-    return editor.getSelectedNodes().map((node) => shallowReactive(structuredClone(node)))
-  })
-  const byId = computed(() => new Map(nodes.value.map((node) => [node.id, node])))
-  const node = computed(() => (nodes.value.length === 1 ? nodes.value[0] : null))
+type Activity = Readonly<Ref<boolean>> | undefined
 
-  /** Copies the given fields of a layer into its copy where they differ. */
-  function syncFields(copy: SceneNode, live: SceneNode, keys: Iterable<string>) {
-    for (const key of keys) {
-      if (!Object.hasOwn(live, key)) {
-        Reflect.deleteProperty(copy, key)
-        continue
-      }
-      const value: unknown = Reflect.get(live, key)
-      if (!isEqual(Reflect.get(copy, key), value)) Reflect.set(copy, key, structuredClone(value))
-    }
-  }
+/** What makes the selection other layers, or the same ones somewhere else. */
+const SELECTION_EVENTS = [
+  'selection:changed',
+  'graph:replaced',
+  'page:changed',
+  'node:created',
+  'nodes:loaded',
+  'node:deleted',
+  'node:reparented',
+  'node:reordered'
+] as const
 
-  /** Brings each copy up to its layer; a selection whose layers changed is copied again. */
-  function syncSelected() {
-    const copies = nodes.value
-    const ids = editor.state.selectedIds
-    if (copies.length !== editor.getSelectedNodes().length) return refresh()
-    for (const copy of copies) {
-      const live = ids.has(copy.id) ? editor.graph.getNode(copy.id) : undefined
-      if (!live) return refresh()
-      syncFields(copy, live, Object.keys(live))
-      for (const key of Object.keys(copy))
-        if (!Object.hasOwn(live, key)) Reflect.deleteProperty(copy, key)
-    }
-  }
+const isPlain = (value: object) => Object.getPrototypeOf(value) === Object.prototype
 
-  // An edit to a selected layer names the fields it changed, so only those are compared. Every
-  // layout pass also moves the scene version once per layer it updates; comparing every field of
-  // every copy each time cost about a quarter of a keystroke, so those catch-ups run once per task.
-  const refreshSelected = (id: string, changes: Partial<SceneNode>) => {
-    if (!editor.state.selectedIds.has(id)) return
-    const copy = byId.value.get(id)
-    const live = editor.graph.getNode(id)
-    if (!copy || !live) return refresh()
-    syncFields(copy, live, Object.keys(changes))
-  }
-  let syncQueued = false
-  let syncEnabled = false
-  function queueSync() {
-    if (syncQueued) return
-    syncQueued = true
-    queueMicrotask(() => {
-      syncQueued = false
-      if (syncEnabled) syncSelected()
-    })
-  }
-
-  function updatePreview(id: string, changes: Partial<SceneNode>) {
-    if (!editor.state.selectedIds.has(id)) return
-    const selected = byId.value.get(id)
-    if (selected) Object.assign(selected, structuredClone(changes))
-  }
-
-  const dispose = watchImmediate(
-    () => active?.value ?? true,
-    (enabled, _previous, onCleanup) => {
-      if (!enabled) return
-      syncEnabled = true
-      onCleanup(() => {
-        syncEnabled = false
-      })
-      refresh()
-      onCleanup(editor.onEditorEvent('node:previewUpdated', updatePreview))
-      onCleanup(editor.onEditorEvent('node:updated', refreshSelected))
-      // Anything else that moves the scene, such as a variable's value, reaches the copies too.
-      onCleanup(watch(() => editor.state.sceneVersion, queueSync, { flush: 'sync' }))
-      onCleanup(editor.onEditorEvent('selection:changed', refresh))
-      onCleanup(editor.onEditorEvent('graph:replaced', refresh))
-      onCleanup(editor.onEditorEvent('page:changed', refresh))
-      onCleanup(editor.onEditorEvent('node:created', refresh))
-      onCleanup(editor.onEditorEvent('node:deleted', refresh))
-      onCleanup(editor.onEditorEvent('node:reparented', refresh))
-      onCleanup(editor.onEditorEvent('node:reordered', refresh))
-    },
-    { flush: 'sync' }
+/**
+ * Whether two values of a field read the same. Fields hold plain values, lists and records, gone
+ * through here: `isEqual` looks for every other kind first, which took most of the time of
+ * comparing thousands of selected layers.
+ */
+function isSameValue(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false
+  if (Array.isArray(a) && Array.isArray(b))
+    return a.length === b.length && a.every((item, index) => isSameValue(item, b[index]))
+  if (!isPlain(a) || !isPlain(b)) return isEqual(a, b)
+  const keys = Object.keys(a)
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every(
+      (key) => Object.hasOwn(b, key) && isSameValue(Reflect.get(a, key), Reflect.get(b, key))
+    )
   )
+}
+
+/** Brings fields of a copy up to its layer, touching only those that differ. */
+function syncFields(copy: SceneNode, layer: SceneNode, fields: Iterable<string>) {
+  // Compared off the raw copy: only a field that changes has to reach what renders it.
+  const held = toRaw(copy)
+  for (const field of fields) {
+    const value: unknown = Reflect.get(layer, field)
+    if (!Object.hasOwn(layer, field)) Reflect.deleteProperty(copy, field)
+    else if (!isSameValue(Reflect.get(held, field), value))
+      Reflect.set(copy, field, structuredClone(value))
+  }
+}
+
+/** The fields a copy still has and its layer no longer does. */
+const goneFields = (copy: SceneNode, layer: SceneNode) =>
+  Object.keys(toRaw(copy)).filter((field) => !Object.hasOwn(layer, field))
+
+/**
+ * Copies of the selected layers for components to render: the graph itself never becomes
+ * reactive. They are made again only when the selection or the tree changes. An edit reaches a
+ * copy field by field, so a keystroke or an agent's edit elsewhere re-renders only what reads the
+ * fields that changed. While `active` is false the copies stay as they were.
+ */
+export function createSelectedNodeState(editor: Editor, active?: Activity): SelectedNodeState {
+  const generation = shallowRef(0)
+  const nodes = computed<SceneNode[]>((shown) => {
+    if (shown && active?.value === false) return shown
+    // The page and the events that end a generation say when to copy again.
+    void [generation.value, editor.state.currentPageId]
+    return editor.getSelectedNodes().map((layer) => shallowReactive(structuredClone(layer)))
+  })
+  // Read off the raw copies: following the id of each made every field that changes on one of them
+  // go through them all.
+  const copies = computed(() => new Map(nodes.value.map((copy) => [toRaw(copy).id, copy])))
+  const copyAgain = () => {
+    generation.value++
+  }
+
+  /** The copy of a layer that is still selected. */
+  function copyOf(id: string): SceneNode | undefined {
+    return editor.state.selectedIds.has(id) ? copies.value.get(id) : undefined
+  }
+
+  function syncEdit(id: string, changes: Partial<SceneNode>) {
+    if (!editor.state.selectedIds.has(id)) return
+    const copy = copyOf(id)
+    const layer = editor.graph.getNode(id)
+    if (copy && layer) syncFields(copy, layer, Object.keys(changes))
+    else copyAgain()
+  }
+
+  function showPreview(id: string, changes: Partial<SceneNode>) {
+    const copy = copyOf(id)
+    if (copy) Object.assign(copy, structuredClone(changes))
+  }
+
+  function syncAll() {
+    const layers = Array.from(selectedLayers(editor))
+    const isSame = layers.length === nodes.value.length && layers.every(({ id }) => copyOf(id))
+    if (!isSame) return copyAgain()
+    for (const layer of layers) {
+      const copy = copyOf(layer.id)
+      if (!copy) continue
+      syncFields(copy, layer, Object.keys(layer))
+      syncFields(copy, layer, goneFields(copy, layer))
+    }
+  }
+
+  function follow(onCleanup: (stop: () => void) => void) {
+    let isFollowing = true
+    let isQueued = false
+    onCleanup(() => {
+      isFollowing = false
+    })
+    // Every layout pass moves the scene version once per layer it updates, and comparing every
+    // field each time cost a quarter of a keystroke, so these catch-ups run once per task.
+    const catchUp = () => {
+      if (isQueued) return
+      isQueued = true
+      queueMicrotask(() => {
+        isQueued = false
+        if (isFollowing) syncAll()
+      })
+    }
+    for (const event of SELECTION_EVENTS) onCleanup(editor.onEditorEvent(event, copyAgain))
+    onCleanup(editor.onEditorEvent('node:previewUpdated', showPreview))
+    onCleanup(editor.onEditorEvent('node:updated', syncEdit))
+    // Anything else that moves the scene, such as a variable's value, reaches the copies too.
+    onCleanup(watch(() => editor.state.sceneVersion, catchUp, { flush: 'sync' }))
+    copyAgain()
+  }
+
+  const dispose = watch(
+    () => active?.value !== false,
+    (isActive, _wasActive, onCleanup) => {
+      if (isActive) follow(onCleanup)
+    },
+    { immediate: true, flush: 'sync' }
+  )
+  const node = computed(() => (nodes.value.length === 1 ? nodes.value[0] : null))
   return { nodes, node, dispose }
 }
 
-interface SharedSelectedNodeState {
+interface SharedState {
   state: SelectedNodeState
+  scope: EffectScope
   users: number
 }
 
-/** One state per editor and retention scope, so the panel's many fields do not copy alike. */
-const sharedStates = new WeakMap<
-  Editor,
-  Map<Readonly<Ref<boolean>> | null, SharedSelectedNodeState>
->()
+const sharedStates = new WeakMap<Editor, Map<Activity, SharedState>>()
+
+function createShared(editor: Editor, active: Activity): SharedState {
+  const scope = effectScope(true)
+  const state = scope.run(() => createSelectedNodeState(editor, active))
+  if (!state) throw new Error('The selection state could not be created')
+  return { state, scope, users: 0 }
+}
 
 /**
- * The selected layers for a component: shared by every component of the same editor and
- * retention scope, made in a scope of its own and released with its last user.
+ * The selected layers for a component, shared by every component of the same editor and retention
+ * scope so the panel's many fields do not copy alike, and released with the last of them.
  */
 export function useSelectedNodeState(editor = useEditor()): SelectedNodeState {
-  const active = useRetainedActivity() ?? null
-  const key = toRaw(editor)
-  let byActivity = sharedStates.get(key)
-  if (!byActivity) {
-    byActivity = new Map()
-    sharedStates.set(key, byActivity)
-  }
-  const states = byActivity
-  let shared = states.get(active)
-  if (!shared) {
-    const scope = effectScope(true)
-    const created = scope.run(() => createSelectedNodeState(editor, active ?? undefined))
-    if (!created) throw new Error('The selection state could not be created')
-    shared = {
-      state: {
-        ...created,
-        dispose: () => {
-          created.dispose()
-          scope.stop()
-        }
-      },
-      users: 0
-    }
-    states.set(active, shared)
-  }
-  const entry = shared
-  entry.users++
+  const active = useRetainedActivity()
+  const states = sharedStates.get(toRaw(editor)) ?? new Map<Activity, SharedState>()
+  sharedStates.set(toRaw(editor), states)
+  const shared = states.get(active) ?? createShared(editor, active)
+  states.set(active, shared)
+  shared.users++
   tryOnScopeDispose(() => {
-    entry.users--
-    if (entry.users > 0) return
-    entry.state.dispose()
+    shared.users--
+    if (shared.users > 0) return
+    shared.scope.stop()
     states.delete(active)
   })
-  return entry.state
+  return shared.state
 }

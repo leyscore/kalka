@@ -1,20 +1,19 @@
-import { compact } from 'es-toolkit/array'
 import { omitBy } from 'es-toolkit/object'
-import { isEmptyObject } from 'es-toolkit/predicate'
+import { isEmptyObject, isUndefined } from 'es-toolkit/predicate'
 
-import type {
-  SceneGraph,
-  Variable,
-  VariableCollection,
-  VariableCollectionMode
+import {
+  isUnsupportedVariableValue,
+  type SceneGraph,
+  type Variable,
+  type VariableCollection,
+  type VariableCollectionMode
 } from '@kalka/scene-graph'
-import { isUnsupportedVariableValue } from '@kalka/scene-graph'
 
 import { fileSegment, placeTokens, tokenPath, tokenReference, tokenTree } from './paths'
-import { styleTokens, withOriginalName, type TokenReferences } from './styles'
+import { resolverDocument, type ResolverEntry, type ResolverMode } from './resolver'
+import { styleTokens, withOriginalName } from './styles'
 import {
   KALKA_EXTENSION,
-  RESOLVER_VERSION,
   type DesignToken,
   type DesignTokenFile,
   type DesignTokenIssue
@@ -26,214 +25,176 @@ export interface DesignTokenExport {
   issues: DesignTokenIssue[]
 }
 
-/** The resolver document's file name, as DTCG recommends. */
+/** What DTCG recommends calling the resolver. */
 export const RESOLVER_FILE = 'tokens.resolver.json'
-/** The composite tokens' file, apart from the mode files because Figma's import refuses them. */
+/** Where styles go: Figma refuses a file with typography or shadows, so modes keep to values. */
 export const STYLES_FILE = 'styles.tokens.json'
-
-/** Names made distinct by numbering repeats: `Theme`, `Theme 2`. */
-function distinct(names: readonly string[], reserved: readonly string[] = []): string[] {
-  const taken = new Set(reserved)
-  return names.map((name) => {
-    let candidate = name
-    for (let count = 2; taken.has(candidate); count++) candidate = `${name} ${count}`
-    taken.add(candidate)
-    return candidate
-  })
-}
-
-/** The resolver set that holds the styles file, a name no collection may take there. */
+/** What the resolver lists the styles as. */
 const STYLES_SET = 'Styles'
 
-/** A JSON pointer segment: `~` and `/` are escaped as RFC 6901 requires. */
-function pointerSegment(name: string): string {
-  return name.replaceAll('~', '~0').replaceAll('/', '~1')
+/** Each name with a number after it when an earlier one, or one in `reserved`, has it already. */
+function distinct(names: readonly string[], ...reserved: string[]): string[] {
+  const taken = new Set(reserved)
+  return names.map((name) => {
+    let free = name
+    for (let next = 2; taken.has(free); next++) free = `${name} ${next}`
+    taken.add(free)
+    return free
+  })
 }
 
-interface ExportContext {
-  graph: SceneGraph
-  references: TokenReferences
-  collectionOf: ReadonlyMap<string, VariableCollection>
-  issues: DesignTokenIssue[]
-}
-
-/** Kalka's own token fields, which DTCG has no place for. */
-function kalkaFields(variable: Variable, modeId: string) {
-  const fields = omitBy(
-    {
-      unit: variable.unit,
-      expression: variable.expressions?.[modeId]?.css,
-      scopes: variable.scopes,
-      codeSyntax: variable.codeSyntax,
-      hiddenFromPublishing: variable.hiddenFromPublishing || undefined
-    },
-    (value) => value === undefined
-  )
-  return isEmptyObject(fields) ? {} : { [KALKA_EXTENSION]: fields }
-}
-
-/**
- * A variable's value in one mode as a token. An alias is a `{group.token}` reference; one to
- * another collection also names its target in `com.figma.aliasData`, the way Figma resolves it.
- */
-function variableToken(
-  context: ExportContext,
-  collection: VariableCollection,
-  mode: VariableCollectionMode,
+/** A variable where its token goes. */
+interface PlacedVariable {
   variable: Variable
-): DesignToken | undefined {
-  const where = { collection: collection.name, mode: mode.name, token: variable.name }
-  if (!Object.hasOwn(variable.valuesByMode, mode.modeId)) {
-    context.issues.push({ kind: 'missing-value', ...where })
-    return undefined
+  collection: VariableCollection
+  path: string[]
+}
+
+/** Writes a document's variables and styles, noting what it has to leave out. */
+class TokenExporter {
+  readonly files: DesignTokenFile[] = []
+  readonly issues: DesignTokenIssue[] = []
+  /** Every variable with a token, by id. */
+  private readonly placed = new Map<string, PlacedVariable>()
+
+  constructor(private readonly graph: SceneGraph) {}
+
+  export(): void {
+    const collections = [...this.graph.variableCollections.values()]
+    const variables = collections.map((collection) => this.place(collection))
+    const references = new Map([...this.placed].map(([id, { path }]) => [id, path]))
+    const styles = styleTokens(this.graph, references)
+    this.issues.push(...styles.issues)
+    const hasStyles = styles.tokens.length > 0
+
+    const folders = distinct(collections.map(({ name }) => fileSegment(name)))
+    const names = distinct(
+      collections.map(({ name }) => name),
+      ...(hasStyles ? [STYLES_SET] : [])
+    )
+    const entries = collections.map((collection, index): ResolverEntry => {
+      const modes = this.writeModes(collection, folders[index], variables[index])
+      return { name: names[index], modes }
+    })
+    if (hasStyles) {
+      this.files.push({ path: STYLES_FILE, content: tokenTree(styles.tokens) })
+      const file = { name: STYLES_SET, path: STYLES_FILE, isDefault: true }
+      entries.push({ name: STYLES_SET, modes: [file] })
+    }
+    if (this.files.length > 0) {
+      this.files.push({ path: RESOLVER_FILE, content: resolverDocument(entries) })
+    }
   }
-  const value = variable.valuesByMode[mode.modeId]
-  if (isUnsupportedVariableValue(value)) {
-    context.issues.push({ kind: 'unsupported-expression', ...where })
-    return undefined
+
+  /** Finds a collection's variables their places; one whose place is taken has no token. */
+  private place(collection: VariableCollection): PlacedVariable[] {
+    const entries = collection.variableIds.flatMap((id) => {
+      const variable = this.graph.variables.get(id)
+      return variable ? [{ key: variable, path: tokenPath(variable.name) }] : []
+    })
+    const { placed, duplicates } = placeTokens(entries)
+    for (const { name } of duplicates) {
+      this.issues.push({ kind: 'duplicate-path', collection: collection.name, token: name })
+    }
+    return Array.from(placed, ([variable, path]) => {
+      const entry = { variable, collection, path }
+      this.placed.set(variable.id, entry)
+      return entry
+    })
   }
-  const figma: Record<string, unknown> = {}
-  let $value: unknown
-  if (typeof value === 'object' && 'aliasId' in value) {
-    const path = context.references.get(value.aliasId)
-    const target = context.graph.variables.get(value.aliasId)
-    const targetCollection = context.collectionOf.get(value.aliasId)
-    if (!path || !target || !targetCollection) {
-      context.issues.push({ kind: 'missing-alias', ...where })
+
+  /** Writes a file for each mode of a collection. */
+  private writeModes(
+    { name, modes, defaultModeId, modeAttribute }: VariableCollection,
+    folder: string,
+    variables: readonly PlacedVariable[]
+  ): ResolverMode[] {
+    const fileNames = distinct(modes.map((mode) => fileSegment(mode.name)))
+    const modeNames = distinct(modes.map((mode) => mode.name))
+    return modes.map((mode, index) => {
+      const path = `${folder}/${fileNames[index]}.tokens.json`
+      const isDefault = mode.modeId === defaultModeId
+      const tokens = variables.flatMap((entry) => {
+        const token = this.variableToken(entry, mode)
+        if (!token) return []
+        return [
+          { path: entry.path, token: withOriginalName(token, entry.variable.name, entry.path) }
+        ]
+      })
+      const info = {
+        collection: name,
+        mode: mode.name,
+        default: isDefault,
+        condition: mode.condition,
+        modeAttribute
+      }
+      const $extensions = { [KALKA_EXTENSION]: omitBy(info, isUndefined) }
+      this.files.push({ path, content: { ...tokenTree(tokens), $extensions } })
+      return { name: modeNames[index], path, isDefault }
+    })
+  }
+
+  /** A variable's token in one mode; undefined, with the reason noted, when it has no value. */
+  private variableToken(
+    { variable, collection }: PlacedVariable,
+    mode: VariableCollectionMode
+  ): DesignToken | undefined {
+    const leaveOut = (kind: 'missing-value' | 'missing-alias' | 'unsupported-expression') => {
+      const where = { collection: collection.name, mode: mode.name, token: variable.name }
+      this.issues.push({ kind, ...where })
       return undefined
     }
-    $value = tokenReference(path)
-    if (targetCollection.id !== collection.id)
-      figma['com.figma.aliasData'] = {
-        targetVariableName: target.name,
-        targetVariableSetName: targetCollection.name
+    const { modeId } = mode
+    if (!Object.hasOwn(variable.valuesByMode, modeId)) return leaveOut('missing-value')
+    const value = variable.valuesByMode[modeId]
+    if (isUnsupportedVariableValue(value)) return leaveOut('unsupported-expression')
+
+    const extensions: Record<string, unknown> = {}
+    let $value: unknown
+    if (typeof value === 'object' && 'aliasId' in value) {
+      const target = this.placed.get(value.aliasId)
+      if (!target) return leaveOut('missing-alias')
+      $value = tokenReference(target.path)
+      // A reference has no way to name another collection, so Figma's own field does.
+      if (target.collection.id !== collection.id) {
+        extensions['com.figma.aliasData'] = {
+          targetVariableName: target.variable.name,
+          targetVariableSetName: target.collection.name
+        }
       }
-  } else {
-    $value = literalTokenValue(variable, value)
-  }
-  if (variable.type === 'BOOLEAN') figma['com.figma.type'] = 'boolean'
-  const $extensions = { ...figma, ...kalkaFields(variable, mode.modeId) }
-  const token: DesignToken = { $type: variableTokenType(variable), $value }
-  if (variable.description) token.$description = variable.description
-  if (!isEmptyObject($extensions)) token.$extensions = $extensions
-  return token
-}
+    } else {
+      $value = literalTokenValue(variable, value)
+    }
+    if (variable.type === 'BOOLEAN') extensions['com.figma.type'] = 'boolean'
 
-/** What a mode file says about its collection and mode, for Kalka to read back. */
-function modeExtension(collection: VariableCollection, mode: VariableCollectionMode) {
-  return {
-    [KALKA_EXTENSION]: omitBy(
+    const { unit, scopes, codeSyntax, hiddenFromPublishing } = variable
+    const expression = variable.expressions?.[modeId]?.css
+    const own = omitBy(
       {
-        collection: collection.name,
-        mode: mode.name,
-        default: mode.modeId === collection.defaultModeId,
-        condition: mode.condition,
-        modeAttribute: collection.modeAttribute
+        unit,
+        expression,
+        scopes,
+        codeSyntax,
+        hiddenFromPublishing: hiddenFromPublishing || undefined
       },
-      (value) => value === undefined
+      isUndefined
     )
+    if (!isEmptyObject(own)) extensions[KALKA_EXTENSION] = own
+    const token: DesignToken = { $type: variableTokenType(variable), $value }
+    if (variable.description) token.$description = variable.description
+    if (!isEmptyObject(extensions)) token.$extensions = extensions
+    return token
   }
-}
-
-interface CollectionFiles {
-  collection: VariableCollection
-  name: string
-  modes: Array<{ name: string; path: string; isDefault: boolean }>
-}
-
-/** The resolver: one modifier per collection with several modes, one set per single-mode one. */
-function resolverDocument(collections: readonly CollectionFiles[], stylesPath: string | null) {
-  const sets: Record<string, unknown> = {}
-  const modifiers: Record<string, unknown> = {}
-  const resolutionOrder: Array<{ $ref: string }> = []
-  for (const { name, modes } of collections) {
-    if (modes.length === 1) {
-      sets[name] = { sources: [{ $ref: modes[0].path }] }
-      resolutionOrder.push({ $ref: `#/sets/${pointerSegment(name)}` })
-      continue
-    }
-    modifiers[name] = {
-      contexts: Object.fromEntries(modes.map((mode) => [mode.name, [{ $ref: mode.path }]])),
-      default: modes.find((mode) => mode.isDefault)?.name ?? modes[0].name
-    }
-    resolutionOrder.push({ $ref: `#/modifiers/${pointerSegment(name)}` })
-  }
-  if (stylesPath) {
-    sets[STYLES_SET] = { sources: [{ $ref: stylesPath }] }
-    resolutionOrder.push({ $ref: `#/sets/${STYLES_SET}` })
-  }
-  const resolver: Record<string, unknown> = { version: RESOLVER_VERSION }
-  if (!isEmptyObject(sets)) resolver.sets = sets
-  if (!isEmptyObject(modifiers)) resolver.modifiers = modifiers
-  resolver.resolutionOrder = resolutionOrder
-  return resolver
 }
 
 /**
- * The document's variables and styles as W3C design tokens: one file per collection mode, which
- * Figma imports as a mode, a file of typography and shadow tokens from text and effect styles,
- * and a resolver document that combines them. Kalka's own fields ride in
- * `$extensions["design.kalka"]`, so reading the export back loses nothing.
+ * A document's variables and styles as design tokens: a file for each mode of each collection,
+ * which Figma imports as a mode, one for text and effect styles, and a resolver that combines
+ * them. What DTCG has no place for is under `$extensions["design.kalka"]`, so Kalka reads its
+ * own export back without a loss.
  */
 export function exportDesignTokens(graph: SceneGraph): DesignTokenExport {
-  const issues: DesignTokenIssue[] = []
-  const collections = [...graph.variableCollections.values()]
-  const references = new Map<string, string[]>()
-  const collectionOf = new Map<string, VariableCollection>()
-  const placedByCollection = new Map<string, Array<{ variable: Variable; path: string[] }>>()
-  for (const collection of collections) {
-    const variables = compact(collection.variableIds.map((id) => graph.variables.get(id)))
-    const { placed, duplicates } = placeTokens(
-      variables.map((variable) => ({ key: variable, path: tokenPath(variable.name) }))
-    )
-    for (const variable of duplicates)
-      issues.push({ kind: 'duplicate-path', collection: collection.name, token: variable.name })
-    placedByCollection.set(
-      collection.id,
-      [...placed].map(([variable, path]) => ({ variable, path }))
-    )
-    for (const [variable, path] of placed) {
-      references.set(variable.id, path)
-      collectionOf.set(variable.id, collection)
-    }
-  }
-  const context: ExportContext = { graph, references, collectionOf, issues }
-  const files: DesignTokenFile[] = []
-  const styles = styleTokens(graph, references)
-  issues.push(...styles.issues)
-  const stylesPath = styles.tokens.length > 0 ? STYLES_FILE : null
-  const folders = distinct(collections.map((collection) => fileSegment(collection.name)))
-  const collectionNames = distinct(
-    collections.map((collection) => collection.name),
-    stylesPath ? [STYLES_SET] : []
-  )
-  const collectionFiles = collections.map((collection, index): CollectionFiles => {
-    const fileNames = distinct(collection.modes.map((mode) => fileSegment(mode.name)))
-    const modeNames = distinct(collection.modes.map((mode) => mode.name))
-    const modes = collection.modes.map((mode, modeIndex) => {
-      const path = `${folders[index]}/${fileNames[modeIndex]}.tokens.json`
-      const tokens = (placedByCollection.get(collection.id) ?? []).flatMap(
-        ({ variable, path: tokenAt }) => {
-          const token = variableToken(context, collection, mode, variable)
-          return token
-            ? [{ path: tokenAt, token: withOriginalName(token, variable.name, tokenAt) }]
-            : []
-        }
-      )
-      files.push({
-        path,
-        content: { ...tokenTree(tokens), $extensions: modeExtension(collection, mode) }
-      })
-      return {
-        name: modeNames[modeIndex],
-        path,
-        isDefault: mode.modeId === collection.defaultModeId
-      }
-    })
-    return { collection, name: collectionNames[index], modes }
-  })
-  if (stylesPath) files.push({ path: stylesPath, content: tokenTree(styles.tokens) })
-  if (files.length > 0)
-    files.push({ path: RESOLVER_FILE, content: resolverDocument(collectionFiles, stylesPath) })
-  return { files, issues }
+  const exporter = new TokenExporter(graph)
+  exporter.export()
+  return { files: exporter.files, issues: exporter.issues }
 }

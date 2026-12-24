@@ -1,137 +1,103 @@
 import type { DBSchema } from 'idb'
 
-import type {
-  ComponentLibraryRevision,
-  LibraryCatalog,
-  LibrarySummary,
-  PublishLibraryInput,
-  SerializedComponentLibraryRevision
-} from '@kalka/core/library'
 import {
   createLibraryRevision,
   deserializeLibraryRevision,
-  serializeLibraryRevision
+  serializeLibraryRevision,
+  type ComponentLibraryRevision,
+  type LibraryCatalog,
+  type LibrarySummary,
+  type PublishLibraryInput,
+  type SerializedComponentLibraryRevision
 } from '@kalka/core/library'
 
 import {
   APP_DATABASE_NAMES,
   connectAppDatabase,
-  defineAppDatabase,
+  type AppDatabaseDefinition,
   type AppDatabase
 } from '@/app/storage/idb'
 
-const DATABASE_NAME = APP_DATABASE_NAMES.libraries
+import { refuseStale, summaryOf } from './latest'
 
-const libraryDatabase = defineAppDatabase<LocalLibraryDatabase>({
-  name: APP_DATABASE_NAMES.libraries,
-  version: 1,
-  callbacks: {
-    upgrade(database) {
-      if (!database.objectStoreNames.contains('revisions')) {
-        const revisions = database.createObjectStore('revisions', {
-          keyPath: ['libraryId', 'revisionId']
-        })
-        revisions.createIndex('by-library', 'libraryId')
-      }
-      if (!database.objectStoreNames.contains('latest')) {
-        database.createObjectStore('latest')
-      }
-    }
-  }
-})
-
-interface StoredLibraryRevision {
-  libraryId: string
-  revisionId: string
-  revision: SerializedComponentLibraryRevision
-}
-
-interface LocalLibraryDatabase extends DBSchema {
+/** Every revision kept on this device, and how to list each library. */
+interface LibrarySchema extends DBSchema {
+  latest: { key: string; value: LibrarySummary }
   revisions: {
-    key: [string, string]
-    value: StoredLibraryRevision
+    key: [libraryId: string, revisionId: string]
+    value: { libraryId: string; revisionId: string; revision: SerializedComponentLibraryRevision }
     indexes: { 'by-library': string }
   }
-  latest: {
-    key: string
-    value: LibrarySummary
+}
+
+const libraries: AppDatabaseDefinition<LibrarySchema> = {
+  name: APP_DATABASE_NAMES.libraries,
+  version: 1,
+  upgrade(database) {
+    const present = database.objectStoreNames
+    if (!present.contains('latest')) database.createObjectStore('latest')
+    if (present.contains('revisions')) return
+    database
+      .createObjectStore('revisions', { keyPath: ['libraryId', 'revisionId'] })
+      .createIndex('by-library', 'libraryId')
   }
 }
 
+/** Libraries in the browser's own database: those published here, and copies of shared ones. */
 export class LocalLibraryCatalog implements LibraryCatalog {
-  readonly #database: AppDatabase<LocalLibraryDatabase>
+  readonly #database: AppDatabase<LibrarySchema>
 
-  constructor(databaseName = DATABASE_NAME) {
-    this.#database = connectAppDatabase({ ...libraryDatabase, name: databaseName })
+  constructor(databaseName: string = libraries.name) {
+    this.#database = connectAppDatabase({ ...libraries, name: databaseName })
   }
 
   async listLibraries(): Promise<LibrarySummary[]> {
-    return (await this.#database.open()).getAll('latest')
+    const database = await this.#database.open()
+    return database.getAll('latest')
   }
 
   async getRevision(libraryId: string, revisionId?: string): Promise<ComponentLibraryRevision> {
     const database = await this.#database.open()
-    const resolvedRevisionId =
-      revisionId ?? (await database.get('latest', libraryId))?.latestRevisionId
-    const stored = resolvedRevisionId
-      ? await database.get('revisions', [libraryId, resolvedRevisionId])
-      : undefined
-    if (!stored)
-      throw new Error(`Library revision not found: ${libraryId}/${revisionId ?? 'latest'}`)
-    return deserializeLibraryRevision(stored.revision)
-  }
-
-  async cacheRevision(revision: ComponentLibraryRevision, updateLatest = true): Promise<void> {
-    const database = await this.#database.open()
-    const transaction = database.transaction(['latest', 'revisions'], 'readwrite')
-    const manifest = revision.manifest
-    await transaction.objectStore('revisions').put({
-      libraryId: manifest.libraryId,
-      revisionId: manifest.revisionId,
-      revision: serializeLibraryRevision(revision)
-    })
-    if (updateLatest) {
-      await transaction.objectStore('latest').put(
-        {
-          libraryId: manifest.libraryId,
-          name: manifest.name,
-          latestRevisionId: manifest.revisionId,
-          publishedAt: manifest.publishedAt,
-          assetCount: manifest.assets.length
-        },
-        manifest.libraryId
-      )
-    }
-    await transaction.done
+    const wanted = revisionId ?? (await database.get('latest', libraryId))?.latestRevisionId
+    const stored = wanted && (await database.get('revisions', [libraryId, wanted]))
+    if (stored) return deserializeLibraryRevision(stored.revision)
+    throw new Error(`Library revision not found: ${libraryId}/${revisionId ?? 'latest'}`)
   }
 
   async publishRevision(input: PublishLibraryInput): Promise<ComponentLibraryRevision> {
     const revision = await createLibraryRevision(input)
-    const serializedRevision = serializeLibraryRevision(revision)
+    await this.#store(revision, (latest) => {
+      refuseStale(input, latest)
+      return true
+    })
+    return revision
+  }
+
+  /** Keeps a copy of a shared library's revision, to open it without the network. */
+  async cacheRevision(revision: ComponentLibraryRevision, isLatest = true): Promise<void> {
+    await this.#store(revision, () => isLatest)
+  }
+
+  /**
+   * Writes a revision and, in the same transaction, makes it the latest when `becomesLatest` says
+   * so. Nothing is written when that throws.
+   */
+  async #store(
+    revision: ComponentLibraryRevision,
+    becomesLatest: (latest: LibrarySummary | undefined) => boolean
+  ): Promise<void> {
+    const summary = summaryOf(revision)
+    const { libraryId, latestRevisionId: revisionId } = summary
+    // Copied before the transaction opens, which would close while waiting for it.
+    const record = { libraryId, revisionId, revision: serializeLibraryRevision(revision) }
     const database = await this.#database.open()
     const transaction = database.transaction(['latest', 'revisions'], 'readwrite')
-    const latest = await transaction.objectStore('latest').get(input.libraryId)
-    if ((input.previousRevisionId ?? null) !== (latest?.latestRevisionId ?? null)) {
-      transaction.abort()
-      throw new Error('Library revision conflict: latest revision has changed')
-    }
-    const manifest = revision.manifest
-    await transaction.objectStore('revisions').put({
-      libraryId: manifest.libraryId,
-      revisionId: manifest.revisionId,
-      revision: serializedRevision
-    })
-    await transaction.objectStore('latest').put(
-      {
-        libraryId: manifest.libraryId,
-        name: manifest.name,
-        latestRevisionId: manifest.revisionId,
-        publishedAt: manifest.publishedAt,
-        assetCount: manifest.assets.length
-      },
-      manifest.libraryId
-    )
-    await transaction.done
-    return revision
+    const latest = transaction.objectStore('latest')
+    const moves = becomesLatest(await latest.get(libraryId))
+    await Promise.all([
+      transaction.objectStore('revisions').put(record),
+      moves && latest.put(summary, libraryId),
+      transaction.done
+    ])
   }
 }

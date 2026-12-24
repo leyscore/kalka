@@ -1,180 +1,132 @@
-import {
-  PARENT_OUTLINE_ALPHA,
-  PEN_CLOSE_RADIUS_BOOST,
-  PEN_HANDLE_RADIUS,
-  PEN_PATH_STROKE_WIDTH,
-  PEN_VERTEX_RADIUS,
-  SELECTION_COLOR
-} from '@kalka/core/constants'
+import { SELECTION_COLOR } from '@kalka/core/constants'
 import { vectorHandleId, vectorHandleParts } from '@kalka/core/vector'
 import type { Color, Vector } from '@kalka/scene-graph/primitives'
 
+import { dot, line, screenPoint } from '#vue/canvas/svg-overlay/draw'
 import type { OverlayContext } from '#vue/canvas/svg-overlay/layers/selection'
-import { css, type OverlayShape, type Paint } from '#vue/canvas/svg-overlay/shapes'
+import { CONTEXT_ALPHA } from '#vue/canvas/svg-overlay/look'
+import { css, WHITE, type OverlayShape } from '#vue/canvas/svg-overlay/shapes'
+
+export const VERTEX_RADIUS = 3
+/** Half the size of a curve's handle. */
+const HANDLE_REACH = 2.5
+/** The first vertex grows by this when the next click closes the path. */
+export const CLOSING_GROWTH = 2
+/** Width of the path the pen has drawn so far. */
+export const DRAWN_WIDTH = 2
 
 type NodeEditState = NonNullable<OverlayContext['overlays']['nodeEditState']>
 type PenState = NonNullable<OverlayContext['overlays']['penState']>
 type Segment = PenState['segments'][number]
-type TangentField = 'tangentStart' | 'tangentEnd'
 type ToScreen = (x: number, y: number) => Vector
 
-const rgb = (r: number, g: number, b: number): Color => ({ r, g, b, a: 1 })
-
-const WHITE = css(rgb(1, 1, 1))
-/** rgb(47,91,234), Kalka blue. */
-const BLUE = css(rgb(0.184, 0.357, 0.918))
-/** rgb(107,141,242), a hovered handle. */
-const LIGHT_BLUE = css(rgb(0.42, 0.553, 0.949))
-const HANDLE_LINE_GRAY = css(rgb(0.6, 0.6, 0.6))
-/** rgb(178,178,178), the thin outline drawn over a path being edited or drawn. */
-const TECH_GRAY = css(rgb(0.698, 0.698, 0.698))
-const BLACK = css(rgb(0, 0, 0))
-
-function screenMapper(context: OverlayContext): ToScreen {
-  const { panX, panY, zoom } = context.view
-  return (x, y) => ({ x: x * zoom + panX, y: y * zoom + panY })
+const solid = (r: number, g: number, b: number): string => {
+  const color: Color = { r, g, b, a: 1 }
+  return css(color)
 }
 
-const isZero = (v: Vector) => v.x === 0 && v.y === 0
-const isLine = (seg: Segment) => isZero(seg.tangentStart) && isZero(seg.tangentEnd)
+/** rgb(47,91,234), Kalka blue. */
+const BLUE = solid(0.184, 0.357, 0.918)
+/** rgb(107,141,242), a hovered handle. */
+const LIGHT_BLUE = solid(0.42, 0.553, 0.949)
+const ARM_GRAY = solid(0.6, 0.6, 0.6)
+/** rgb(178,178,178), the thin outline drawn over a path being edited or drawn. */
+const PATH_GRAY = solid(0.698, 0.698, 0.698)
+const BLACK = solid(0, 0, 0)
+
+const TANGENTS = ['tangentStart', 'tangentEnd'] as const
+
+function toScreenOf({ view }: OverlayContext): ToScreen {
+  return (x, y) => screenPoint(view, { x, y })
+}
+
+const isZero = ({ x, y }: Vector) => x === 0 && y === 0
+const add = (a: Vector, b: Vector): Vector => ({ x: a.x + b.x, y: a.y + b.y })
 
 // ------------------------------------------------------------------ path data
 
-/** Builds an SVG `d` in screen pixels from points in canvas space. */
-class PathData {
-  private parts: string[] = []
-  constructor(private toScreen: ToScreen) {}
-
-  moveTo(x: number, y: number) {
-    const p = this.toScreen(x, y)
-    this.parts.push(`M${p.x} ${p.y}`)
+/** Writes SVG path commands in screen pixels for points of the canvas. */
+function pathWriter(toScreen: ToScreen) {
+  let d = ''
+  const write = (command: string, ...points: Vector[]) => {
+    const numbers = points.map(({ x, y }) => {
+      const at = toScreen(x, y)
+      return `${at.x} ${at.y}`
+    })
+    d += command + numbers.join(' ')
   }
-
-  lineTo(x: number, y: number) {
-    const p = this.toScreen(x, y)
-    this.parts.push(`L${p.x} ${p.y}`)
-  }
-
-  cubicTo(x1: number, y1: number, x2: number, y2: number, x: number, y: number) {
-    const a = this.toScreen(x1, y1)
-    const b = this.toScreen(x2, y2)
-    const p = this.toScreen(x, y)
-    this.parts.push(`C${a.x} ${a.y} ${b.x} ${b.y} ${p.x} ${p.y}`)
-  }
-
-  close() {
-    this.parts.push('Z')
-  }
-
-  get d(): string {
-    return this.parts.join('')
+  return {
+    move: (to: Vector) => write('M', to),
+    line: (to: Vector) => write('L', to),
+    /** A curve pulled by a control point at either end. */
+    curve: (out: Vector, into: Vector, to: Vector) => write('C', out, into, to),
+    close: () => write('Z'),
+    data: () => d
   }
 }
 
-function addSegmentDirected(path: PathData, seg: Segment, vertices: Vector[], forward: boolean) {
-  const p0 = forward ? vertices[seg.start] : vertices[seg.end]
-  const p3 = forward ? vertices[seg.end] : vertices[seg.start]
-  const { tangentStart: ts, tangentEnd: te } = seg
-  if (isLine(seg)) path.lineTo(p3.x, p3.y)
-  else if (forward) path.cubicTo(p0.x + ts.x, p0.y + ts.y, p3.x + te.x, p3.y + te.y, p3.x, p3.y)
-  else path.cubicTo(p0.x + te.x, p0.y + te.y, p3.x + ts.x, p3.y + ts.y, p3.x, p3.y)
+type PathWriter = ReturnType<typeof pathWriter>
+
+/** Draws a segment on from one of its ends, and returns the other. */
+function follow(path: PathWriter, segment: Segment, from: number, vertices: Vector[]): number {
+  const isForward = segment.start === from
+  const to = isForward ? segment.end : segment.start
+  const { tangentStart, tangentEnd } = segment
+  const [out, into] = isForward ? [tangentStart, tangentEnd] : [tangentEnd, tangentStart]
+  if (isZero(out) && isZero(into)) path.line(vertices[to])
+  else path.curve(add(vertices[from], out), add(vertices[to], into), vertices[to])
+  return to
 }
 
-function addLoop(path: PathData, loop: number[], segments: Segment[], vertices: Vector[]) {
-  if (loop.length === 0) return
-  const first = segments[loop[0]]
-  let current = first.start
-  if (loop.length > 1) {
-    const second = segments[loop[1]]
-    current = first.end === second.start || first.end === second.end ? first.start : first.end
-  }
-  path.moveTo(vertices[current].x, vertices[current].y)
-  for (const index of loop) {
-    const seg = segments[index]
-    const forward = seg.start === current
-    addSegmentDirected(path, seg, vertices, forward)
-    current = forward ? seg.end : seg.start
-  }
-  path.close()
+/** The vertex a region's loop sets off from: the one its second segment does not share. */
+function loopStart(loop: readonly number[], segments: readonly Segment[]): number {
+  const { start, end } = segments[loop[0]]
+  if (loop.length === 1) return start
+  const next = segments[loop[1]]
+  return next.start === end || next.end === end ? start : end
 }
 
-/** Chains of connected segments, walked from loose ends, as the core path builder does. */
-function buildChains(segments: Segment[]): number[][] {
-  if (segments.length === 0) return []
-  const adjacent = new Map<number, number[]>()
-  segments.forEach((seg, i) => {
-    adjacent.set(seg.start, [...(adjacent.get(seg.start) ?? []), i])
-    adjacent.set(seg.end, [...(adjacent.get(seg.end) ?? []), i])
-  })
-  const visited = new Set<number>()
-  const ends = [...adjacent.entries()].filter(([, list]) => list.length === 1).map(([v]) => v)
-  const chains: number[][] = []
-  for (const start of ends.length > 0 ? ends : [segments[0].start]) {
-    let current = start
-    const chain: number[] = []
-    for (;;) {
-      const next = adjacent.get(current)?.find((i) => !visited.has(i))
-      if (next === undefined) break
-      visited.add(next)
-      chain.push(next)
-      const seg = segments[next]
-      current = seg.start === current ? seg.end : seg.start
+/** Draws segments as the longest runs they make, from loose ends first. */
+function drawRuns(path: PathWriter, segments: readonly Segment[], vertices: Vector[]) {
+  const around = new Map<number, Segment[]>()
+  for (const segment of segments)
+    for (const vertex of [segment.start, segment.end]) {
+      const met = around.get(vertex)
+      if (met) met.push(segment)
+      else around.set(vertex, [segment])
     }
-    if (chain.length > 0) chains.push(chain)
-  }
-  return chains
-}
-
-function chainStart(chain: number[], segments: Segment[]): number {
-  const first = segments[chain[0]]
-  if (chain.length < 2) return first.start
-  const second = segments[chain[1]]
-  return first.start === second.start || first.start === second.end ? first.end : first.start
-}
-
-function addOpenSegments(path: PathData, segments: Segment[], vertices: Vector[]) {
-  const visited = new Set<number>()
-  for (const chain of buildChains(segments)) {
-    let current = chainStart(chain, segments)
-    path.moveTo(vertices[current].x, vertices[current].y)
-    for (const index of chain) {
-      visited.add(index)
-      const seg = segments[index]
-      const forward = seg.start === current
-      addSegmentDirected(path, seg, vertices, forward)
-      current = forward ? seg.end : seg.start
+  const left = new Set(segments)
+  const nextFrom = (vertex: number) => around.get(vertex)?.find((segment) => left.has(segment))
+  const run = (from: number) => {
+    let segment = nextFrom(from)
+    if (segment) path.move(vertices[from])
+    for (let at = from; segment; segment = nextFrom(at)) {
+      left.delete(segment)
+      at = follow(path, segment, at, vertices)
     }
   }
-  segments.forEach((seg, i) => {
-    if (visited.has(i)) return
-    path.moveTo(vertices[seg.start].x, vertices[seg.start].y)
-    addSegmentDirected(path, seg, vertices, true)
-  })
+  for (const [vertex, met] of around) if (met.length === 1) run(vertex)
+  // Closed runs have no loose end, and start anywhere.
+  for (const { start } of segments) run(start)
 }
 
 /** A vector network as SVG path data in screen pixels: region loops closed, the rest open. */
 export function vectorNetworkPathData(
-  state: Pick<NodeEditState, 'vertices' | 'segments' | 'regions'>,
+  { vertices, segments, regions }: Pick<NodeEditState, 'vertices' | 'segments' | 'regions'>,
   toScreen: ToScreen
 ): string {
-  const { vertices, segments, regions } = state
-  const path = new PathData(toScreen)
-  if (regions.length === 0) {
-    addOpenSegments(path, segments, vertices)
-    return path.d
+  const path = pathWriter(toScreen)
+  const loops = regions.flatMap((region) => region.loops).filter((loop) => loop.length > 0)
+  for (const loop of loops) {
+    let at = loopStart(loop, segments)
+    path.move(vertices[at])
+    for (const index of loop) at = follow(path, segments[index], at, vertices)
+    path.close()
   }
-  const inRegion = new Set<number>()
-  for (const region of regions)
-    for (const loop of region.loops) {
-      for (const index of loop) inRegion.add(index)
-      addLoop(path, loop, segments, vertices)
-    }
-  addOpenSegments(
-    path,
-    segments.filter((_, i) => !inRegion.has(i)),
-    vertices
-  )
-  return path.d
+  const enclosed = new Set(loops.flat())
+  const open = segments.filter((_, index) => !enclosed.has(index))
+  drawRuns(path, open, vertices)
+  return path.data()
 }
 
 // ------------------------------------------------------------------ node edit
@@ -185,185 +137,139 @@ export function handleVisibleVertices(
   selectedHandles: ReadonlySet<number>,
   segments: readonly Segment[]
 ): Set<number> {
-  const seed = new Set(selectedVertexIndices)
+  const inPlay = new Set(selectedVertexIndices)
   for (const id of selectedHandles) {
     const handle = vectorHandleParts(id)
-    if (!handle || handle.segmentIndex >= segments.length) continue
-    const seg = segments[handle.segmentIndex]
-    seed.add(handle.tangentField === 'tangentStart' ? seg.start : seg.end)
+    const segment = handle ? segments.at(handle.segmentIndex) : undefined
+    if (segment) inPlay.add(handle?.tangentField === 'tangentStart' ? segment.start : segment.end)
   }
-  const visible = new Set(seed)
-  for (const seg of segments) {
-    if (seed.has(seg.start)) visible.add(seg.end)
-    if (seed.has(seg.end)) visible.add(seg.start)
-  }
-  return visible
+  const neighbours = segments.flatMap(({ start, end }) => [
+    ...(inPlay.has(start) ? [end] : []),
+    ...(inPlay.has(end) ? [start] : [])
+  ])
+  return new Set([...inPlay, ...neighbours])
 }
 
-function circle(p: Vector, r: number, paint: Paint): OverlayShape {
-  return { type: 'ellipse', cx: p.x, cy: p.y, rx: r, ry: r, ...paint }
+/** How a tangent handle shows: its arm, and its diamond, whose outline goes under the fill. */
+interface HandleLook {
+  arm: string
+  fill: string
+  outline: string
+  /** Only the outer half of it shows. */
+  outlineWidth: number
 }
 
-/** A handle diamond; the outline goes under the fill so only its outer half shows, as in Skia. */
-function diamond(p: Vector, fill: string, stroke: string, strokeWidth: number): OverlayShape[] {
-  const s = PEN_HANDLE_RADIUS
-  const points = [p.x, p.y - s, p.x + s, p.y, p.x, p.y + s, p.x - s, p.y]
+const HANDLE_LOOKS: Record<'idle' | 'hovered' | 'selected', HandleLook> = {
+  idle: { arm: ARM_GRAY, fill: WHITE, outline: BLUE, outlineWidth: 1 },
+  hovered: { arm: LIGHT_BLUE, fill: LIGHT_BLUE, outline: WHITE, outlineWidth: 3 },
+  selected: { arm: BLUE, fill: BLUE, outline: WHITE, outlineWidth: 3 }
+}
+
+function tangentHandle(from: Vector, to: Vector, look: HandleLook): OverlayShape[] {
+  const reach = HANDLE_REACH
+  const points = [to.x, to.y - reach, to.x + reach, to.y, to.x, to.y + reach, to.x - reach, to.y]
   return [
-    { type: 'polygon', points, stroke, strokeWidth },
-    { type: 'polygon', points, fill }
+    line(from, to, { stroke: look.arm, strokeWidth: 1 }),
+    { type: 'polygon', points, stroke: look.outline, strokeWidth: look.outlineWidth },
+    { type: 'polygon', points, fill: look.fill }
   ]
 }
 
-function editHandle(
-  state: NodeEditState,
-  segmentIndex: number,
-  field: TangentField,
-  visible: ReadonlySet<number>,
-  toScreen: ToScreen
-): OverlayShape[] {
-  const seg = state.segments[segmentIndex]
-  const vertexIndex = field === 'tangentStart' ? seg.start : seg.end
-  if (!visible.has(vertexIndex)) return []
-  const tangent = seg[field]
-  if (isZero(tangent)) return []
-  const selected = state.selectedHandles?.has(vectorHandleId(segmentIndex, field)) ?? false
-  const hovered = state.hoveredHandleInfo
-  const isHovered =
-    !selected && hovered?.segmentIndex === segmentIndex && hovered.tangentField === field
-  const vertex = state.vertices[vertexIndex]
-  const anchor = toScreen(vertex.x, vertex.y)
-  const cp = toScreen(vertex.x + tangent.x, vertex.y + tangent.y)
-  let lineColor = HANDLE_LINE_GRAY
-  if (selected) lineColor = BLUE
-  else if (isHovered) lineColor = LIGHT_BLUE
-  const line: OverlayShape = {
-    type: 'line',
-    x1: anchor.x,
-    y1: anchor.y,
-    x2: cp.x,
-    y2: cp.y,
-    stroke: lineColor,
-    strokeWidth: 1
-  }
-  if (selected) return [line, ...diamond(cp, BLUE, WHITE, 3)]
-  if (isHovered) return [line, ...diamond(cp, LIGHT_BLUE, WHITE, 3)]
-  return [line, ...diamond(cp, WHITE, BLUE, 1)]
+function tangentHandles(state: NodeEditState, toScreen: ToScreen): OverlayShape[] {
+  const { segments, vertices, selectedVertexIndices, hoveredHandleInfo } = state
+  const selected = state.selectedHandles ?? new Set<number>()
+  const visible = handleVisibleVertices(selectedVertexIndices, selected, segments)
+  return segments.flatMap((segment, index) =>
+    TANGENTS.flatMap((field) => {
+      const owner = field === 'tangentStart' ? segment.start : segment.end
+      if (!visible.has(owner) || isZero(segment[field])) return []
+      const isHovered =
+        hoveredHandleInfo?.segmentIndex === index && hoveredHandleInfo.tangentField === field
+      let look = isHovered ? HANDLE_LOOKS.hovered : HANDLE_LOOKS.idle
+      if (selected.has(vectorHandleId(index, field))) look = HANDLE_LOOKS.selected
+      const vertex = vertices[owner]
+      const tip = add(vertex, segment[field])
+      return tangentHandle(toScreen(vertex.x, vertex.y), toScreen(tip.x, tip.y), look)
+    })
+  )
 }
 
 /**
  * The vector edit overlay: the path's thin outline, tangent handles of the vertices in play, and
- * every vertex. The Skia pass also repaints the node with its live geometry under these; that is
- * the node's own rendering and stays on the canvas.
+ * every vertex. The path itself, with its live geometry, is the layer's own rendering.
  */
 export function nodeEditLayer(context: OverlayContext): OverlayShape[] {
   const state = context.overlays.nodeEditState
-  if (!state || state.vertices.length === 0) return []
-  if (!context.graph.getNode(state.nodeId)) return []
-  const toScreen = screenMapper(context)
-  const visible = handleVisibleVertices(
-    state.selectedVertexIndices,
-    state.selectedHandles ?? new Set(),
-    state.segments
-  )
-  const shapes: OverlayShape[] = [
-    { type: 'path', d: vectorNetworkPathData(state, toScreen), stroke: TECH_GRAY, strokeWidth: 1 }
-  ]
-  state.segments.forEach((_, i) => {
-    shapes.push(...editHandle(state, i, 'tangentStart', visible, toScreen))
-    shapes.push(...editHandle(state, i, 'tangentEnd', visible, toScreen))
-  })
-  state.vertices.forEach((vertex, i) => {
-    const fill = state.selectedVertexIndices.has(i) ? BLUE : WHITE
-    shapes.push(
-      circle(toScreen(vertex.x, vertex.y), PEN_VERTEX_RADIUS, {
-        fill,
+  if (!state || state.vertices.length === 0 || !context.graph.hasNode(state.nodeId)) return []
+  const toScreen = toScreenOf(context)
+  const outline = vectorNetworkPathData(state, toScreen)
+  return [
+    { type: 'path', d: outline, stroke: PATH_GRAY, strokeWidth: 1 },
+    ...tangentHandles(state, toScreen),
+    ...state.vertices.map(({ x, y }, index) =>
+      dot(toScreen(x, y), VERTEX_RADIUS, {
+        fill: state.selectedVertexIndices.has(index) ? BLUE : WHITE,
         stroke: BLUE,
         strokeWidth: 1
       })
     )
-  })
-  return shapes
+  ]
 }
 
 // ------------------------------------------------------------------ pen
 
-function penSegmentsPath(state: PenState, toScreen: ToScreen): string {
-  const path = new PathData(toScreen)
-  const { vertices } = state
-  for (const seg of state.segments) {
-    const s = vertices[seg.start]
-    const e = vertices[seg.end]
-    path.moveTo(s.x, s.y)
-    if (isLine(seg)) path.lineTo(e.x, e.y)
-    else
-      path.cubicTo(
-        s.x + seg.tangentStart.x,
-        s.y + seg.tangentStart.y,
-        e.x + seg.tangentEnd.x,
-        e.y + seg.tangentEnd.y,
-        e.x,
-        e.y
-      )
+/** The segments drawn so far, each on its own, since they can branch. */
+function drawnSegments({ segments, vertices }: PenState, toScreen: ToScreen): string {
+  const path = pathWriter(toScreen)
+  for (const segment of segments) {
+    path.move(vertices[segment.start])
+    follow(path, segment, segment.start, vertices)
   }
-  return path.d
+  return path.data()
 }
 
 /** The rubber band from the last vertex to the cursor, or back to the first when closing. */
-function penCursorPath(state: PenState, toScreen: ToScreen): string | null {
-  const { vertices, dragTangent, cursorX, cursorY } = state
-  const last = vertices[vertices.length - 1]
-  const path = new PathData(toScreen)
+function rubberBand(state: PenState, last: Vector, toScreen: ToScreen): string {
+  const { vertices, pulled, cursorX, cursorY } = state
+  const path = pathWriter(toScreen)
   if (state.pendingClose && vertices.length > 2) {
-    const first = vertices[0]
-    path.moveTo(last.x, last.y)
-    if (dragTangent)
-      path.cubicTo(
-        last.x,
-        last.y,
-        first.x + dragTangent.x,
-        first.y + dragTangent.y,
-        first.x,
-        first.y
-      )
-    else path.lineTo(first.x, first.y)
-    return path.d
+    const [first] = vertices
+    path.move(last)
+    if (pulled) path.curve(last, add(first, pulled.handle), first)
+    else path.line(first)
+  } else if (typeof cursorX === 'number' && typeof cursorY === 'number') {
+    const cursor = { x: cursorX, y: cursorY }
+    path.move(last)
+    if (pulled) path.curve(add(last, pulled.handle), cursor, cursor)
+    else path.line(cursor)
   }
-  if (cursorX == null || cursorY == null) return null
-  path.moveTo(last.x, last.y)
-  if (dragTangent)
-    path.cubicTo(last.x + dragTangent.x, last.y + dragTangent.y, cursorX, cursorY, cursorX, cursorY)
-  else path.lineTo(cursorX, cursorY)
-  return path.d
+  return path.data()
 }
 
-function penHandles(state: PenState, toScreen: ToScreen): OverlayShape[] {
-  const stroke = css(SELECTION_COLOR, PARENT_OUTLINE_ALPHA)
-  const shapes: OverlayShape[] = []
-  const arm = (anchor: Vector, tangent: Vector) => {
-    const a = toScreen(anchor.x, anchor.y)
-    const cp = toScreen(anchor.x + tangent.x, anchor.y + tangent.y)
-    shapes.push({ type: 'line', x1: a.x, y1: a.y, x2: cp.x, y2: cp.y, stroke, strokeWidth: 1 })
-    shapes.push(circle(cp, PEN_HANDLE_RADIUS, { fill: WHITE, stroke, strokeWidth: 1 }))
+function penHandles(state: PenState, last: Vector, toScreen: ToScreen): OverlayShape[] {
+  const { segments, vertices, pulled } = state
+  const paint = { stroke: css(SELECTION_COLOR, CONTEXT_ALPHA), strokeWidth: 1 }
+  const arm = (anchor: Vector, tangent: Vector): [OverlayShape, OverlayShape] => {
+    const tip = add(anchor, tangent)
+    const end = toScreen(tip.x, tip.y)
+    return [
+      line(toScreen(anchor.x, anchor.y), end, paint),
+      dot(end, HANDLE_REACH, { fill: WHITE, ...paint })
+    ]
   }
-  const { vertices, dragTangent } = state
-  for (const seg of state.segments) {
-    if (!isZero(seg.tangentStart)) arm(vertices[seg.start], seg.tangentStart)
-    if (!isZero(seg.tangentEnd)) arm(vertices[seg.end], seg.tangentEnd)
-  }
-  if (dragTangent) {
-    // While closing, the handles belong to the first vertex; otherwise to the last.
-    const anchor = state.pendingClose ? vertices[0] : vertices[vertices.length - 1]
-    const opposite = state.oppositeDragTangent ?? { x: -dragTangent.x, y: -dragTangent.y }
-    const a = toScreen(anchor.x, anchor.y)
-    const cp1 = toScreen(anchor.x + dragTangent.x, anchor.y + dragTangent.y)
-    const cp2 = toScreen(anchor.x + opposite.x, anchor.y + opposite.y)
-    shapes.push({ type: 'line', x1: a.x, y1: a.y, x2: cp1.x, y2: cp1.y, stroke, strokeWidth: 1 })
-    if (!isZero(opposite))
-      shapes.push({ type: 'line', x1: a.x, y1: a.y, x2: cp2.x, y2: cp2.y, stroke, strokeWidth: 1 })
-    shapes.push(circle(cp1, PEN_HANDLE_RADIUS, { fill: WHITE, stroke, strokeWidth: 1 }))
-    shapes.push(circle(cp2, PEN_HANDLE_RADIUS, { fill: WHITE, stroke, strokeWidth: 1 }))
-  }
-  return shapes
+  const shapes = segments.flatMap(({ start, end, tangentStart, tangentEnd }) => [
+    ...(isZero(tangentStart) ? [] : arm(vertices[start], tangentStart)),
+    ...(isZero(tangentEnd) ? [] : arm(vertices[end], tangentEnd))
+  ])
+  if (!pulled) return shapes
+  // While closing, the handles belong to the first vertex; otherwise to the last.
+  const anchor = state.pendingClose ? vertices[0] : last
+  const { handle, opposite } = pulled
+  const [pulledLine, pulledDot] = arm(anchor, handle)
+  const [oppositeLine, oppositeDot] = arm(anchor, opposite)
+  // Both dots go over both lines.
+  const lines = isZero(opposite) ? [pulledLine] : [pulledLine, oppositeLine]
+  return [...shapes, ...lines, pulledDot, oppositeDot]
 }
 
 /**
@@ -373,39 +279,37 @@ function penHandles(state: PenState, toScreen: ToScreen): OverlayShape[] {
  */
 export function penLayer(context: OverlayContext): OverlayShape[] {
   const state = context.overlays.penState
-  if (!state || state.vertices.length === 0) return []
-  const toScreen = screenMapper(context)
-  const segments = penSegmentsPath(state, toScreen)
-  const shapes: OverlayShape[] = []
-  if (segments) {
-    shapes.push({ type: 'path', d: segments, stroke: BLACK, strokeWidth: PEN_PATH_STROKE_WIDTH })
-    shapes.push({ type: 'path', d: segments, stroke: TECH_GRAY, strokeWidth: 1 })
-  }
-  const cursor = penCursorPath(state, toScreen)
-  if (cursor) shapes.push({ type: 'path', d: cursor, stroke: TECH_GRAY, strokeWidth: 1 })
-  shapes.push(...penHandles(state, toScreen))
-  const stroke = css(SELECTION_COLOR)
-  state.vertices.forEach((vertex, i) => {
-    const radius =
-      i === 0 && state.closingToFirst
-        ? PEN_VERTEX_RADIUS + PEN_CLOSE_RADIUS_BOOST
-        : PEN_VERTEX_RADIUS
-    shapes.push(
-      circle(toScreen(vertex.x, vertex.y), radius, { fill: WHITE, stroke, strokeWidth: 1 })
-    )
-  })
-  return shapes
+  const last = state?.vertices.at(-1)
+  if (!state || !last) return []
+  const toScreen = toScreenOf(context)
+  const drawn = drawnSegments(state, toScreen)
+  const paths: OverlayShape[] = [
+    { type: 'path', d: drawn, stroke: BLACK, strokeWidth: DRAWN_WIDTH },
+    { type: 'path', d: drawn, stroke: PATH_GRAY, strokeWidth: 1 },
+    { type: 'path', d: rubberBand(state, last, toScreen), stroke: PATH_GRAY, strokeWidth: 1 }
+  ]
+  const paint = { fill: WHITE, stroke: css(SELECTION_COLOR), strokeWidth: 1 }
+  return [
+    ...paths.filter((shape) => shape.type === 'path' && shape.d !== ''),
+    ...penHandles(state, last, toScreen),
+    ...state.vertices.map(({ x, y }, index) => {
+      const boost = index === 0 && state.closingToFirst ? CLOSING_GROWTH : 0
+      return dot(toScreen(x, y), VERTEX_RADIUS + boost, paint)
+    })
+  ]
 }
 
 // ------------------------------------------------------------------ pencil
 
 /** The pencil's stroke as the pointer has drawn it so far, before it is smoothed into curves. */
 export function pencilLayer(context: OverlayContext): OverlayShape[] {
-  const stroke = context.overlays.pencilStroke
-  if (!stroke || stroke.length < 2) return []
-  const path = new PathData(screenMapper(context))
-  path.moveTo(stroke[0].x, stroke[0].y)
-  for (const point of stroke.slice(1)) path.lineTo(point.x, point.y)
+  const stroke = context.overlays.pencilStroke ?? []
+  if (stroke.length < 2) return []
+  const path = pathWriter(toScreenOf(context))
+  for (const [index, point] of stroke.entries()) {
+    if (index === 0) path.move(point)
+    else path.line(point)
+  }
   // As thick as the stroke it becomes, the pencil's 2px at the current zoom.
-  return [{ type: 'path', d: path.d, stroke: BLACK, strokeWidth: 2 * context.view.zoom }]
+  return [{ type: 'path', d: path.data(), stroke: BLACK, strokeWidth: 2 * context.view.zoom }]
 }

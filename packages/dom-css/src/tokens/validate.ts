@@ -1,86 +1,77 @@
-import type { CSSStyleSheetLike } from '@acemir/cssom'
 import valueParser from 'postcss-value-parser'
 
-type Parse = (cssText: string) => CSSStyleSheetLike
-
-const AT_RULES = ['@media', '@supports', '@container'] as const
-
-/** What a rule looks like to the checks below; the object model's own types are wider. */
-type ParsedRule = {
-  cssRules?: unknown[]
+/** The part of a CSS rule object the checks look at, in the browser's model and the headless one. */
+interface RuleShape {
   selectorText?: string
+  cssRules?: unknown[]
   style?: { length: number; getPropertyValue(property: string): string }
 }
 
-function rules(sheet: CSSStyleSheetLike): ParsedRule[] {
-  return sheet.cssRules.filter(
-    (rule): rule is ParsedRule => typeof rule === 'object' && rule !== null
-  )
+const WRAPPING_AT_RULE = /^@(?:media|supports|container)[ (]/
+
+const isRule = (rule: unknown): rule is RuleShape => typeof rule === 'object' && rule !== null
+
+/** A style rule holding one declaration and nothing nested. */
+const holdsOneDeclaration = (rule: RuleShape) => rule.style?.length === 1 && !rule.cssRules?.length
+
+/** Says whether strings taken from a document can be written into a stylesheet as they are. */
+export interface TokenValidator {
+  /** Whether `--name: value` stays a single declaration that reads back as written. */
+  declaration(name: string, value: string): boolean
+  /**
+   * Whether `name`, given without its dashes, can name a custom property. It opens with a letter,
+   * a digit or an underscore: a dash there would make a third one after the `--`.
+   */
+  name(name: string): boolean
+  /** Whether a selector or a conditional at-rule wraps one rule, no more and no less. */
+  condition(condition: string): boolean
 }
 
 /**
- * Token strings come from documents, so each one is parsed in place before it is written. A value
- * or condition that closes its rule early parses to a different number of rules and fails.
+ * Token names, values and conditions come from documents anyone can send, so they are tried in a
+ * throwaway sheet first. One that closes its rule and opens another leaves more than the single
+ * rule expected, and is turned down.
  */
-export function createTokenValidator(parse: Parse) {
-  /** `--name: value` is one declaration whose value reads back unchanged. */
-  function declaration(name: string, value: string): boolean {
-    const parsed = rules(parse(`:root{--${name}:${value}}`))
-    const [rule] = parsed
-    return (
-      parsed.length === 1 &&
-      rule.style?.length === 1 &&
-      rule.style.getPropertyValue(`--${name}`).trim() === value.trim() &&
-      (rule.cssRules?.length ?? 0) === 0
-    )
+export function createTokenValidator(
+  parse: (cssText: string) => readonly CSSRule[]
+): TokenValidator {
+  const onlyRule = (cssText: string): RuleShape | undefined => {
+    const rules: unknown[] = parse(cssText).filter(isRule)
+    const [rule] = rules
+    return rules.length === 1 && isRule(rule) ? rule : undefined
   }
 
-  return {
-    declaration,
-
-    /**
-     * A custom property name without its `--`: one word to the CSS value tokenizer, which splits
-     * on spaces, colons, commas and slashes, and one declaration to the parser. It starts with a
-     * letter, digit or underscore, so `--` is never doubled into `----`.
-     */
-    name(name: string): boolean {
-      const { nodes } = valueParser(`--${name}`)
-      return (
-        /^\w/.test(name) &&
-        nodes.length === 1 &&
-        nodes[0]?.type === 'word' &&
-        declaration(name, '0')
-      )
+  const validator: TokenValidator = {
+    declaration(name, value) {
+      const rule = onlyRule(`:root{--${name}:${value}}`)
+      if (!rule || !holdsOneDeclaration(rule)) return false
+      return rule.style?.getPropertyValue(`--${name}`).trim() === value.trim()
     },
 
-    /** A selector, or a `@media`, `@supports` or `@container` prelude, that wraps exactly one rule. */
-    condition(condition: string): boolean {
-      const trimmed = condition.trim()
-      if (trimmed.startsWith('@')) {
-        if (
-          !AT_RULES.some((rule) => trimmed.startsWith(`${rule} `) || trimmed.startsWith(`${rule}(`))
+    name(name) {
+      if (!/^\w/.test(name)) return false
+      const { nodes } = valueParser(`--${name}`)
+      const oneWord = nodes.length === 1 && nodes[0].type === 'word'
+      return oneWord && validator.declaration(name, '0')
+    },
+
+    condition(condition) {
+      const prelude = condition.trim()
+      if (prelude.startsWith('@'))
+        return (
+          WRAPPING_AT_RULE.test(prelude) &&
+          onlyRule(`${prelude}{:root{--t:0}}`)?.cssRules?.length === 1
         )
-          return false
-        const parsed = rules(parse(`${trimmed}{:root{--t:0}}`))
-        return parsed.length === 1 && parsed[0]?.cssRules?.length === 1
-      }
-      const parsed = rules(parse(`${trimmed}{--t:0}`))
-      const [rule] = parsed
-      return (
-        parsed.length === 1 &&
-        typeof rule.selectorText === 'string' &&
-        rule.style?.length === 1 &&
-        (rule.cssRules?.length ?? 0) === 0
-      )
+      const rule = onlyRule(`${prelude}{--t:0}`)
+      return typeof rule?.selectorText === 'string' && holdsOneDeclaration(rule)
     }
   }
+  return validator
 }
 
-export type TokenValidator = ReturnType<typeof createTokenValidator>
-
-/** The browser's own CSS parser, through a constructable stylesheet. */
-export function parseWithBrowser(cssText: string): CSSStyleSheetLike {
-  const sheet = new CSSStyleSheet()
-  sheet.replaceSync(cssText)
-  return { cssRules: [...sheet.cssRules] }
+/** Has the browser itself parse, in a sheet that is never attached to a page. */
+export function parseWithBrowser(cssText: string): CSSRule[] {
+  const scratch = new CSSStyleSheet()
+  scratch.replaceSync(cssText)
+  return Array.from(scratch.cssRules)
 }

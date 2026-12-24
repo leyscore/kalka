@@ -1,26 +1,43 @@
-import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
+import { uniq } from 'es-toolkit'
+
+import type { SceneGraph } from '@kalka/scene-graph'
 import { CONTAINER_TYPES } from '@kalka/scene-graph/node-defaults'
 
+import type { ClipboardNodeTree } from '#core/editor/clipboard/snapshot'
 import { acceptingParent } from '#core/editor/components/slots'
+import { isClosedElement } from '#core/editor/page-elements/containers'
+import { drawingHolding } from '#core/editor/page-elements/drawings'
 import type { EditorContext } from '#core/editor/types'
 import { findPageId } from '#core/io/subgraph'
 
 /**
- * Where ordinary paste and file drops insert; replacement paste uses its target's parent.
- * Never the locked part of an instance, only its slots.
+ * The layer that takes what is pasted or dropped. Paste to replace goes elsewhere, beside the layer
+ * it replaces. In an instance, only a slot qualifies.
  */
 export function resolvePasteTarget(ctx: Pick<EditorContext, 'graph' | 'state'>): string {
   return acceptingParent(ctx, pasteTargetCandidate(ctx))
 }
 
-function pasteTargetCandidate(ctx: Pick<EditorContext, 'graph' | 'state'>): string {
-  if (ctx.state.enteredContainerId) return ctx.state.enteredContainerId
-  const ids = [...ctx.state.selectedIds]
-  if (ids.length !== 1) return ctx.state.currentPageId
-  const node = ctx.graph.getNode(ids[0])
-  if (!node) return ctx.state.currentPageId
-  if (CONTAINER_TYPES.has(node.type) && node.type !== 'CANVAS') return node.id
-  return node.parentId ?? ctx.state.currentPageId
+/** The container being worked in, else the one selected, else the one the selected layer is in. */
+function pasteTargetCandidate({ graph, state }: Pick<EditorContext, 'graph' | 'state'>): string {
+  if (state.enteredContainerId) return state.enteredContainerId
+  const [id, ...others] = state.selectedIds
+  const selected = id && others.length === 0 ? graph.getNode(id) : undefined
+  const holdsLayers = selected?.type !== 'CANVAS' && CONTAINER_TYPES.has(selected?.type ?? 'TEXT')
+  return (holdsLayers ? selected?.id : selected?.parentId) ?? state.currentPageId
+}
+
+/** Whether layers copied out of `sourceIds` go back into the SVG that draws the layer `id`. */
+function comeFromDrawing(
+  graph: SceneGraph,
+  id: string,
+  sourceIds: readonly (string | null)[]
+): boolean {
+  const drawing = drawingHolding(graph, id)
+  if (!drawing || sourceIds.length === 0) return false
+  // A closed element in the SVG, such as a `<use>`, takes nothing.
+  if (id !== drawing.id && isClosedElement(graph, id, graph.getNode(id)?.childIds)) return false
+  return sourceIds.every((source) => drawingHolding(graph, source)?.id === drawing.id)
 }
 
 /**
@@ -39,7 +56,8 @@ export function sourcePasteTarget(
   if (!node || node.type === 'CANVAS' || findPageId(ctx.graph, id) !== ctx.state.currentPageId) {
     return null
   }
-  return acceptingParent(ctx, id) === id ? id : null
+  const isAccepted = acceptingParent(ctx, id) === id || comeFromDrawing(ctx.graph, id, sourceIds)
+  return isAccepted ? id : null
 }
 
 /**
@@ -53,23 +71,26 @@ export function requestedPasteTarget(
   atCursor: boolean
 ): { requestedTarget: string; returningTo: string | null } {
   const returningTo = replacedParentId || atCursor ? null : sourcePasteTarget(ctx, sourceIds)
+  const candidate = pasteTargetCandidate(ctx)
+  const isInDrawing = comeFromDrawing(ctx.graph, candidate, sourceIds)
   return {
-    requestedTarget: replacedParentId ?? returningTo ?? resolvePasteTarget(ctx),
+    requestedTarget:
+      replacedParentId ?? returningTo ?? (isInDrawing ? candidate : resolvePasteTarget(ctx)),
     returningTo
   }
 }
 
-type PastedTree = SceneNode & { children?: PastedTree[] }
-
-/** The document's components that pasted instances point at; copied components are new ones. */
-export function pastedComponentIds(graph: SceneGraph, trees: readonly PastedTree[]): string[] {
-  const copied = new Set<string>()
-  const referenced = new Set<string>()
-  const visit = (node: PastedTree) => {
-    copied.add(node.id)
-    if (node.type === 'INSTANCE' && node.componentId) referenced.add(node.componentId)
-    for (const child of node.children ?? []) visit(child)
-  }
-  for (const tree of trees) visit(tree)
-  return [...referenced].filter((id) => !copied.has(id) && graph.getNode(id)?.type === 'COMPONENT')
+/** The document's components that pasted instances follow; those pasted with them are new ones. */
+export function pastedComponentIds(
+  graph: SceneGraph,
+  trees: readonly ClipboardNodeTree[]
+): string[] {
+  const layers = [...trees]
+  // Grows as it is read: each layer adds the ones inside it.
+  for (const { children } of layers) layers.push(...(children ?? []))
+  const pasted = new Set(layers.map(({ id }) => id))
+  const followed = layers.flatMap(({ type, componentId }) =>
+    type === 'INSTANCE' && componentId && !pasted.has(componentId) ? [componentId] : []
+  )
+  return uniq(followed).filter((id) => graph.getNode(id)?.type === 'COMPONENT')
 }

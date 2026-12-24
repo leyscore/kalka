@@ -95,3 +95,12 @@ describe('detaching instances inside instances', () => {
     expect(node(label).text).toBe('Sold')
   })
 })
+
+test('Move to page leaves the layers of an instance where they are', () => {
+  const { editor, card, nestedId, node } = cardOnPage()
+  const other = editor.graph.addPage('Other')
+  editor.select([nestedId])
+  editor.moveToPage(other.id)
+  expect(node(nestedId).parentId).toBe(card.id)
+  expect(node(other.id).childIds).toEqual([])
+})

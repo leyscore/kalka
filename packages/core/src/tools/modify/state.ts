@@ -1,92 +1,49 @@
-import * as v from 'valibot'
+import { PAINT_BLEND_MODES } from '#core/figma-api/blend-modes'
+import { flag, oneOf } from '#core/tools/input'
+import { layerTool } from '#core/tools/layer-tool'
 
-import { nodeIdInput } from '#core/tools/input'
-import { defineTool } from '#core/tools/schema'
+import { STROKE_ALIGNMENTS } from './paint'
 
-export const setVisible = defineTool({
+export const setVisible = layerTool({
   name: 'set_visible',
-
   description: 'Set visibility of a node.',
-  execution: { kind: 'sync', mutation: 'properties' },
-  input: v.strictObject({
-    id: nodeIdInput,
-    value: v.pipe(v.boolean(), v.description('Visible (true/false)'))
-  }),
-  execute: (figma, { id, value }) => {
-    const node = figma.getNodeById(id)
-    if (!node) return { error: `Node "${id}" not found` }
-    node.visible = value
+  changes: 'properties',
+  input: { value: flag('Visible (true/false)') },
+  run(layer, { id, value }) {
+    layer.visible = value
     return { id, visible: value }
   }
 })
 
-export const setBlend = defineTool({
-  name: 'set_blend',
-
-  description: 'Set blend mode of a node.',
-  execution: { kind: 'sync', mutation: 'properties' },
-  input: v.strictObject({
-    id: nodeIdInput,
-    mode: v.pipe(
-      v.picklist([
-        'NORMAL',
-        'DARKEN',
-        'MULTIPLY',
-        'COLOR_BURN',
-        'LIGHTEN',
-        'SCREEN',
-        'COLOR_DODGE',
-        'OVERLAY',
-        'SOFT_LIGHT',
-        'HARD_LIGHT',
-        'DIFFERENCE',
-        'EXCLUSION',
-        'HUE',
-        'SATURATION',
-        'COLOR',
-        'LUMINOSITY'
-      ]),
-      v.description('Blend mode')
-    )
-  }),
-  execute: (figma, { id, mode }) => {
-    const node = figma.getNodeById(id)
-    if (!node) return { error: `Node "${id}" not found` }
-    node.blendMode = mode
-    return { id, blendMode: mode }
-  }
-})
-
-export const setLocked = defineTool({
+export const setLocked = layerTool({
   name: 'set_locked',
-
   description: 'Set locked state of a node.',
-  execution: { kind: 'sync', mutation: 'properties' },
-  input: v.strictObject({
-    id: nodeIdInput,
-    value: v.pipe(v.boolean(), v.description('Locked (true/false)'))
-  }),
-  execute: (figma, { id, value }) => {
-    const node = figma.getNodeById(id)
-    if (!node) return { error: `Node "${id}" not found` }
-    node.locked = value
+  changes: 'properties',
+  input: { value: flag('Locked (true/false)') },
+  run(layer, { id, value }) {
+    layer.locked = value
     return { id, locked: value }
   }
 })
 
-export const setStrokeAlign = defineTool({
-  name: 'set_stroke_align',
+export const setBlend = layerTool({
+  name: 'set_blend',
+  description: 'Set blend mode of a node.',
+  changes: 'properties',
+  input: { mode: oneOf(PAINT_BLEND_MODES, 'Blend mode') },
+  run(layer, { id, mode }) {
+    layer.blendMode = mode
+    return { id, blendMode: mode }
+  }
+})
 
+export const setStrokeAlign = layerTool({
+  name: 'set_stroke_align',
   description: 'Set stroke alignment of a node.',
-  execution: { kind: 'sync', mutation: 'properties' },
-  input: v.strictObject({
-    id: nodeIdInput,
-    align: v.pipe(v.picklist(['INSIDE', 'CENTER', 'OUTSIDE']), v.description('Stroke alignment'))
-  }),
-  execute: (figma, { id, align }) => {
-    const node = figma.getNodeById(id)
-    if (!node) return { error: `Node "${id}" not found` }
-    node.strokeAlign = align
+  changes: 'properties',
+  input: { align: oneOf(STROKE_ALIGNMENTS, 'Stroke alignment') },
+  run(layer, { id, align }) {
+    layer.strokeAlign = align
     return { id, strokeAlign: align }
   }
 })

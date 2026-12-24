@@ -1,40 +1,64 @@
 import { withThemeByDataAttribute } from '@storybook/addon-themes'
-import type { Preview, Renderer } from '@storybook/vue3-vite'
-import { watch } from 'vue'
+import type { Preview, StoryContext } from '@storybook/vue3-vite'
+import { configure } from 'storybook/test'
+import { watchEffect } from 'vue'
 
+import { pageMotion } from '../src/app/shell/motion'
 import { useAppTheme } from '../src/app/shell/theme'
 
 import '../src/app.css'
 
-const preview: Preview = {
+// The attribute the app and the end-to-end tests use.
+configure({ testIdAttribute: 'data-test-id' })
+
+/** Where the docs' own colors, which some stories show, come from in the app. */
+const DOCS_COLORS = {
+  'bg-alt': 'panel-field',
+  'bg-soft': 'panel',
+  'brand-1': 'component',
+  divider: 'border',
+  'text-1': 'surface',
+  'text-2': 'muted'
+}
+const docsColors = Object.fromEntries(
+  Object.entries(DOCS_COLORS).map(([name, token]) => [`--vp-c-${name}`, `var(--color-${token})`])
+)
+
+/** What the accessibility check of every story leaves out, since none of it is a mistake. */
+const NOT_CHECKED = [
+  // The empty spans around Reka's toasts pass the focus on to them, and never keep it.
+  '[role=region] > span[aria-hidden="true"][tabindex="0"]',
+  // What is being dragged leaves a faint copy behind; the one under the pointer is the real one.
+  '[data-dragging]',
+  // A sample of a contrast that the document gets wrong gets it wrong as well.
+  '[data-contrast-sample]'
+]
+
+export default {
   decorators: [
-    withThemeByDataAttribute<Renderer>({
-      themes: {
-        dark: 'dark',
-        light: 'light'
-      },
-      defaultTheme: 'dark',
-      attributeName: 'data-theme'
+    withThemeByDataAttribute({
+      attributeName: 'data-theme',
+      themes: { dark: 'dark', light: 'light' },
+      defaultTheme: 'dark'
     }),
-    (story, context) => ({
-      components: { story },
-      setup() {
-        const { setTheme } = useAppTheme()
-        watch(
-          () => context.globals.theme,
-          (theme) => setTheme(theme === 'light' ? 'light' : 'dark'),
-          { immediate: true }
-        )
-      },
+    // On the app's background and in its theme, which the toolbar of Storybook switches.
+    (_story: unknown, { globals }: StoryContext) => ({
       template:
-        '<div class="min-h-screen bg-canvas p-8 text-surface [--vp-c-bg-alt:var(--color-panel-field)] [--vp-c-bg-soft:var(--color-panel)] [--vp-c-brand-1:var(--color-component)] [--vp-c-divider:var(--color-border)] [--vp-c-text-1:var(--color-surface)] [--vp-c-text-2:var(--color-muted)]"><story /></div>'
+        '<div class="min-h-screen bg-canvas p-8 text-surface" :style="docsColors"><story /></div>',
+      setup() {
+        const app = useAppTheme()
+        watchEffect(() => app.setTheme(globals.theme === 'light' ? 'light' : 'dark'))
+        watchEffect(() => (document.documentElement.dataset.motion = pageMotion.value))
+        return { docsColors }
+      }
     })
   ],
   parameters: {
     layout: 'fullscreen',
     options: {
+      // The families of `src/components/ui`, the areas of the app, then the SDK. Storybook reads
+      // this from the source, so it has to be written out here.
       storySort: {
-        // Design System follows the families under src/components/ui; App follows product areas.
         order: [
           'Design System',
           [
@@ -66,28 +90,7 @@ const preview: Preview = {
         ]
       }
     },
-    controls: {
-      matchers: {
-        color: /(background|color)$/i,
-        date: /Date$/i
-      }
-    },
-    a11y: {
-      test: 'error',
-      context: {
-        include: ['body'],
-        exclude: [
-          // Reka's toast viewport brackets its list with empty aria-hidden spans that only pass
-          // focus into the toasts; they never keep it.
-          '[role=region] > span[aria-hidden="true"][tabindex="0"]',
-          // A row being dragged stays behind as a faded placeholder; the drag preview carries it.
-          '[data-dragging]',
-          // Design Check shows the document's own failing text and background colors as a sample.
-          '[data-contrast-sample]'
-        ]
-      }
-    }
+    controls: { matchers: { color: /(?:background|color)$/i, date: /Date$/i } },
+    a11y: { test: 'error', context: { include: ['body'], exclude: NOT_CHECKED } }
   }
-}
-
-export default preview
+} satisfies Preview

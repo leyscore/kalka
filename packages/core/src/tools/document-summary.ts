@@ -39,12 +39,12 @@ export function documentSummary(
   selectedIds: readonly string[]
 ): DocumentSummary {
   const layers = graph.getChildren(pageId)
-  const components = [...graph.nodes.values()].filter(
+  // A set stands for its variants.
+  const components = [...graph.nodesOfType('COMPONENT', 'COMPONENT_SET')].filter(
     (node) =>
       !node.internalOnly &&
       (node.type === 'COMPONENT_SET' ||
-        (node.type === 'COMPONENT' &&
-          (!node.parentId || graph.getNode(node.parentId)?.type !== 'COMPONENT_SET')))
+        graph.getNode(node.parentId ?? '')?.type !== 'COMPONENT_SET')
   )
   const memory = projectMemoryText(graph)
   const summary: DocumentSummary = {

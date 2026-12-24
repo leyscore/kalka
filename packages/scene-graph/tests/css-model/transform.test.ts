@@ -33,19 +33,34 @@ function cssOrigin(style: Record<string, string>, node: SceneNode): Vector {
 
 const CASES: { name: string; type: 'FRAME' | 'TEXT' | 'LINE'; fields: Partial<SceneNode> }[] = [
   { name: 'a mirrored frame', type: 'FRAME', fields: { flipX: true } },
-  { name: 'a turned frame flipped both ways', type: 'FRAME', fields: { rotation: 30, flipX: true, flipY: true } },
+  {
+    name: 'a turned frame flipped both ways',
+    type: 'FRAME',
+    fields: { rotation: 30, flipX: true, flipY: true }
+  },
   { name: 'turned text flipped vertically', type: 'TEXT', fields: { rotation: -55, flipY: true } },
-  { name: 'a turned, mirrored line', type: 'LINE', fields: { rotation: 20, flipX: true, height: 0 } }
+  {
+    name: 'a turned, mirrored line',
+    type: 'LINE',
+    fields: { rotation: 20, flipX: true, height: 0 }
+  }
 ]
 
 describe('layer transforms in CSS', () => {
   for (const { name, type, fields } of CASES) {
     it(`place the corners of ${name} where the canvas does`, () => {
       const graph = new SceneGraph()
-      const node = graph.createNode(type, graph.getPages()[0].id, { width: 120, height: 60, ...fields })
+      const node = graph.createNode(type, graph.getPages()[0].id, {
+        width: 120,
+        height: 60,
+        ...fields
+      })
       const style = writeLayerStyle(node, { parent: undefined, css: (_field, literal) => literal })
       const corners = [0, 0, node.width, 0, node.width, node.height, 0, node.height]
-      const drawn = Matrix.mapPoints(cssTransformMatrix(style.transform, cssOrigin(style, node)), corners)
+      const drawn = Matrix.mapPoints(
+        cssTransformMatrix(style.transform, cssOrigin(style, node)),
+        corners
+      )
       const expected = Matrix.mapPoints(getNodeLocalMatrix(node, { x: 0, y: 0 }), corners)
       for (const [index, value] of drawn.entries()) expect(value).toBeCloseTo(expected[index], 6)
     })
@@ -56,7 +71,9 @@ describe('layer transforms in CSS', () => {
       const node = graph.createNode(type, page, { width: 120, height: 60, ...fields })
       const style = writeLayerStyle(node, { parent: undefined, css: (_field, literal) => literal })
       const read = graph.createNode(type, page, {})
-      readLayerStyle(read, style, { projected: { parent: undefined } })
+      graph.editNodeRaw(read.id, (draft) =>
+        readLayerStyle(draft, style, { projected: { parent: undefined } })
+      )
       expect({ rotation: read.rotation, flipX: read.flipX, flipY: read.flipY }).toEqual({
         rotation: node.rotation,
         flipX: node.flipX,

@@ -1,17 +1,25 @@
 import type { GroupFitOptions, SceneGraph, SceneNode } from '@kalka/scene-graph'
 
 import type { SkiaRenderer } from '#core/canvas'
-import { booleanOperationPaints, createBooleanOperation } from '#core/editor/structure/boolean'
+import { newLayerDefaults } from '#core/editor/shapes/defaults'
+import { combineLayers } from '#core/editor/structure/boolean'
 
 import { flattenedVector } from './flatten'
-import { INTERNAL_ID, type FigmaNodeProxy } from './proxy'
+import { LAYER, type LayerHandle } from './layer'
+import type { FigmaNodeProxy } from './proxy'
 
-/** The scene node behind a plugin node, given as Figma's node type or as Kalka's proxy. */
-export function nodeIdOf(node: BaseNode | FigmaNodeProxy): string {
-  return (node as BaseNode & { [INTERNAL_ID]: string })[INTERNAL_ID]
+/** A node as scripts hand it back: typed as Figma's, or as Kalka's proxy. */
+export type FigmaLayer = BaseNode | FigmaNodeProxy
+
+/** A node that can hold others. */
+export type FigmaParent = (BaseNode & ChildrenMixin) | FigmaNodeProxy
+
+/** The ID of the layer behind a node. */
+export function nodeIdOf(node: FigmaLayer): string {
+  return (node as BaseNode & { [LAYER]: LayerHandle })[LAYER].id
 }
 
-export function rawNodeOf(graph: SceneGraph, node: BaseNode | FigmaNodeProxy): SceneNode {
+export function rawNodeOf(graph: SceneGraph, node: FigmaLayer): SceneNode {
   const id = nodeIdOf(node)
   const raw = graph.getNode(id)
   if (!raw) throw new Error(`Node ${id} not found`)
@@ -24,30 +32,23 @@ export type BooleanOperationType = 'UNION' | 'SUBTRACT' | 'INTERSECT' | 'EXCLUDE
 export function booleanOperationOf(
   graph: SceneGraph,
   operation: BooleanOperationType,
-  nodes: ReadonlyArray<BaseNode | FigmaNodeProxy>,
+  nodes: readonly FigmaLayer[],
   parentId: string,
   index: number | undefined,
   fit: GroupFitOptions
 ): string {
   if (nodes.length < 2) throw new Error('Need at least 2 nodes for boolean operation')
   const members = nodes.map((node) => rawNodeOf(graph, node))
-  const { node } = createBooleanOperation(
-    graph,
-    members,
-    parentId,
-    operation,
-    index,
-    booleanOperationPaints(operation, members, 'script'),
-    fit
-  )
-  return node.id
+  // Unlike the canvas, which paints the result like its layers, scripts get the grey of a new shape.
+  const look = { fills: newLayerDefaults('RECTANGLE').fills, strokes: [] }
+  return combineLayers(graph, operation, members, { parentId, index }, look, fit).node.id
 }
 
 /** `figma.flatten`: the id of the vector that replaces `nodes` in `parentId`. */
 export function flattenOf(
   graph: SceneGraph,
   renderer: SkiaRenderer | null,
-  nodes: ReadonlyArray<BaseNode | FigmaNodeProxy>,
+  nodes: readonly FigmaLayer[],
   parentId: string,
   index: number | undefined
 ): string {

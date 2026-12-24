@@ -1,3 +1,5 @@
+import { difference } from 'es-toolkit/array'
+
 import { createSelectionContainerActions } from './selection/container'
 import { createSelectionHitTestActions } from './selection/hit-test'
 import { createSelectionMatchingActions } from './selection/matching'
@@ -7,75 +9,55 @@ import { createSelectionReadActions } from './selection/read'
 import type { EditorContext } from './types'
 
 export function createSelectionActions(ctx: EditorContext) {
-  function nested(a: string, b: string) {
-    return ctx.graph.isDescendant(a, b) || ctx.graph.isDescendant(b, a)
+  const selectOnly = (ids: Iterable<string>) => ctx.setSelectedIds(new Set(ids))
+
+  /** Whether a layer is inside one of these, at any depth. */
+  const isWithin = (id: string, containers: ReadonlySet<string>) => {
+    const parentId = ctx.graph.getNode(id)?.parentId
+    return !!parentId && !!ctx.graph.closest(parentId, (around) => containers.has(around.id))
   }
 
-  /** The outermost of the layers: one inside another listed layer is dropped. */
-  function outermost(ids: string[]): Set<string> {
-    const listed = new Set(ids)
-    return new Set(
-      ids.filter((id) => {
-        const parentId = ctx.graph.getNode(id)?.parentId
-        return !parentId || !ctx.graph.closest(parentId, (node) => listed.has(node.id))
-      })
-    )
+  /** A selection with a layer added, or taken off when it is in it already. */
+  function toggled(selected: ReadonlySet<string>, id: string): Set<string> {
+    const others = [...selected].filter((other) => other !== id)
+    if (selected.has(id)) return new Set(others)
+    const added = new Set([id])
+    const isApart = (other: string) => !isWithin(id, new Set([other])) && !isWithin(other, added)
+    return new Set([...others.filter(isApart), id])
   }
 
   /**
-   * Figma never selects a layer together with one of its ancestors. A plain selection keeps the
-   * outermost layers; adding a layer replaces its selected ancestors and descendants.
+   * A selection never holds a layer and something inside it. Of the two, a plain selection keeps
+   * the outer one, and adding to it keeps the one just added.
    */
   function select(ids: string[], additive = false) {
-    if (!additive) {
-      ctx.setSelectedIds(outermost(ids))
-      return
-    }
-    let next = new Set(ctx.state.selectedIds)
-    for (const id of ids) {
-      if (next.has(id)) {
-        next.delete(id)
-        continue
-      }
-      next = new Set([...next].filter((other) => !nested(other, id)))
-      next.add(id)
-    }
-    ctx.setSelectedIds(next)
-  }
-
-  function clearSelection() {
-    ctx.setSelectedIds(new Set())
-  }
-
-  function selectAll() {
-    const children = ctx.graph.getChildren(ctx.state.currentPageId)
-    ctx.setSelectedIds(new Set(children.map((n) => n.id)))
-  }
-
-  function selectInverse() {
-    const children = ctx.graph.getChildren(ctx.state.currentPageId)
-    ctx.setSelectedIds(
-      new Set(children.filter((node) => !ctx.state.selectedIds.has(node.id)).map((node) => node.id))
+    const chosen = new Set(ids)
+    selectOnly(
+      additive
+        ? ids.reduce(toggled, new Set(ctx.state.selectedIds))
+        : ids.filter((id) => !isWithin(id, chosen))
     )
   }
 
-  const containerActions = createSelectionContainerActions(ctx)
-  const hitTestActions = createSelectionHitTestActions(ctx, select, clearSelection)
-  const overlayActions = createSelectionOverlayActions(ctx)
-  const readActions = createSelectionReadActions(ctx)
-  const navigationActions = createSelectionNavigationActions(ctx, select)
-  const matchingActions = createSelectionMatchingActions(ctx, select)
+  const clearSelection = () => selectOnly([])
+
+  /** The page's own layers, but not what is in them. */
+  const topLevel = () => ctx.graph.getChildren(ctx.state.currentPageId).map(({ id }) => id)
+
+  const selectAll = () => selectOnly(topLevel())
+
+  const selectInverse = () => selectOnly(difference(topLevel(), [...ctx.state.selectedIds]))
 
   return {
     select,
     clearSelection,
     selectAll,
     selectInverse,
-    ...overlayActions,
-    ...containerActions,
-    ...readActions,
-    ...navigationActions,
-    ...matchingActions,
-    ...hitTestActions
+    ...createSelectionOverlayActions(ctx),
+    ...createSelectionContainerActions(ctx),
+    ...createSelectionReadActions(ctx),
+    ...createSelectionNavigationActions(ctx, select),
+    ...createSelectionMatchingActions(ctx, select),
+    ...createSelectionHitTestActions(ctx, select)
   }
 }

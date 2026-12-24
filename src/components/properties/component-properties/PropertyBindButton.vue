@@ -1,61 +1,56 @@
 <script setup lang="ts">
-import {
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuPortal,
-  DropdownMenuRoot,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger
-} from 'reka-ui'
+import { DropdownMenuTrigger } from 'reka-ui'
+import { computed } from 'vue'
+import IconPlus from '~icons/hugeicons/plus'
 
 import { usePanelMessages } from '@kalka/vue'
 
+import type { MenuActionGroup } from '@/components/menu-rows/rows'
+import ActionMenu from '@/components/properties/panel/ActionMenu.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
-import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
 
 import PropertyTypeIcon from './PropertyTypeIcon.vue'
 import { usePropertyBinding, type BindableField } from './usePropertyBinding'
 
-/** Section action that links an unbound field of a component layer to a property. */
+/** Links a field to a new property of the component, or to one it already has. */
 const { field } = defineProps<{ field: BindableField }>()
-const binding = usePropertyBinding(field)
+const { available, bind, compatible, create, definition, editable, fieldLabel } =
+  usePropertyBinding(field)
 const panels = usePanelMessages()
-const menu = useMenuUI({ content: 'min-w-44' })
-const item = menuItem({ justify: 'start' })
+
+const groups = computed((): MenuActionGroup[] => [
+  {
+    actions: [
+      {
+        id: 'create',
+        icon: IconPlus,
+        label: panels.value.createComponentProperty,
+        run: create
+      }
+    ]
+  },
+  {
+    heading: panels.value.properties,
+    actions: compatible.value.map(({ id, name }) => ({ id, label: name, run: () => bind(id) }))
+  }
+])
+const kindOf = (id: string) => compatible.value.find((property) => property.id === id)?.type
 </script>
 
 <template>
-  <DropdownMenuRoot v-if="binding.available.value && !binding.definition.value">
+  <ActionMenu v-if="available && !definition" :groups="groups" width="min-w-44">
     <DropdownMenuTrigger as-child>
       <IconButton
-        :label="panels.applyComponentProperty({ field: binding.fieldLabel.value })"
-        :disabled="!binding.editable.value"
         :data-property-bind="field"
+        :disabled="!editable"
+        :label="panels.applyComponentProperty({ field: fieldLabel })"
       >
         <icon-hugeicons-link class="size-3.5" />
       </IconButton>
     </DropdownMenuTrigger>
-    <DropdownMenuPortal>
-      <DropdownMenuContent side="bottom" align="end" :side-offset="4" :class="menu.content">
-        <DropdownMenuItem :class="item" @select="binding.create()">
-          <icon-hugeicons-plus :class="menu.icon" />
-          {{ panels.createComponentProperty }}
-        </DropdownMenuItem>
-        <template v-if="binding.compatible.value.length">
-          <DropdownMenuSeparator :class="menu.separator" />
-          <DropdownMenuLabel :class="menu.label">{{ panels.properties }}</DropdownMenuLabel>
-          <DropdownMenuItem
-            v-for="definition in binding.compatible.value"
-            :key="definition.id"
-            :class="item"
-            @select="binding.bind(definition.id)"
-          >
-            <PropertyTypeIcon :kind="definition.type" />
-            {{ definition.name }}
-          </DropdownMenuItem>
-        </template>
-      </DropdownMenuContent>
-    </DropdownMenuPortal>
-  </DropdownMenuRoot>
+    <template #icon="{ action }">
+      <component :is="action.icon" v-if="action.icon" class="size-3 text-muted" />
+      <PropertyTypeIcon v-else :kind="kindOf(action.id) ?? 'TEXT'" />
+    </template>
+  </ActionMenu>
 </template>

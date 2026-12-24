@@ -1,152 +1,72 @@
 import { isEqual } from 'es-toolkit'
 
-import type { Rect } from '@kalka/scene-graph/primitives'
-import type { SnapGuide } from '@kalka/scene-graph/snap'
+import type { EditorContext, EditorState } from '#core/editor/types'
 
-import type { GuidePreview } from '#core/canvas/guides/types'
-import type { EditorContext } from '#core/editor/types'
+type Guides = EditorState['guides']
 
+const never = () => false
+
+/** What the canvas draws over the layers while the pointer is at work: none of it is saved. */
 export function createSelectionOverlayActions(ctx: EditorContext) {
-  function setMarquee(rect: Rect | null) {
-    ctx.state.marquee = rect
+  /** Sets one of the state's overlays, repainting unless it is the `same` as the one shown. */
+  const overlay =
+    <Field extends keyof EditorState>(
+      field: Field,
+      same: (shown: EditorState[Field], next: EditorState[Field]) => boolean = Object.is
+    ) =>
+    (next: EditorState[Field]): void => {
+      if (same(ctx.state[field], next)) return
+      ctx.state[field] = next
+      ctx.requestRepaint()
+    }
+
+  const guideOverlay =
+    <Field extends keyof Guides>(
+      field: Field,
+      same: (shown: Guides[Field], next: Guides[Field]) => boolean = never
+    ) =>
+    (next: Guides[Field]): void => {
+      if (same(ctx.state.guides[field], next)) return
+      ctx.state.guides[field] = next
+      ctx.requestRepaint()
+    }
+
+  /** Selects a guide, which takes the selection from the layers. */
+  function setSelectedGuide(guide: Guides['selected']) {
+    ctx.state.guides.selected = guide
+    if (guide) ctx.setSelectedIds(new Set())
     ctx.requestRepaint()
   }
 
-  function setSnapGuides(guides: SnapGuide[]) {
-    ctx.state.snapGuides = guides
-    ctx.requestRepaint()
-  }
-
-  function setGuidePreview(preview: GuidePreview | null) {
-    ctx.state.guides.preview = preview
-    ctx.requestRepaint()
-  }
-
-  function setHoveredGuide(selection: typeof ctx.state.guides.hovered) {
-    const current = ctx.state.guides.hovered
-    if (current?.ownerId === selection?.ownerId && current?.guideId === selection?.guideId) return
-    ctx.state.guides.hovered = selection
-    ctx.requestRepaint()
-  }
-
-  function setGuideRedline(redline: typeof ctx.state.guides.redline) {
-    ctx.state.guides.redline = redline
-    ctx.requestRepaint()
-  }
-
-  function setSelectedGuide(selection: typeof ctx.state.guides.selected) {
-    ctx.state.guides.selected = selection
-    if (selection) ctx.setSelectedIds(new Set())
-    ctx.requestRepaint()
-  }
-
-  function setRotationPreview(preview: typeof ctx.state.rotationPreview) {
-    if (preview === null && ctx.state.rotationPreview === null) return
+  function setRotationPreview(preview: EditorState['rotationPreview']) {
+    if (!preview && !ctx.state.rotationPreview) return
     ctx.state.rotationPreview = preview
     ctx.emitEditorEvent('rotation:preview-changed', preview)
     ctx.requestRepaint()
   }
 
-  function setHoveredNode(id: string | null) {
-    if (ctx.state.hoveredNodeId === id) return
-    ctx.state.hoveredNodeId = id
-    ctx.requestRepaint()
-  }
-
-  function setTransforming(transforming: boolean) {
-    if (ctx.state.transforming === transforming) return
-    ctx.state.transforming = transforming
-    ctx.requestRepaint()
-  }
-
-  /** Marks the layer of the code element around the cursor, separately from canvas hover. */
-  function setCodeFocusNode(id: string | null) {
-    if (ctx.state.codeFocusNodeId === id) return
-    ctx.state.codeFocusNodeId = id
-    ctx.requestRepaint()
-  }
-
-  function setMeasurementMode(mode: typeof ctx.state.measurementMode) {
-    if (ctx.state.measurementMode === mode) return
-    ctx.state.measurementMode = mode
-    ctx.requestRepaint()
-  }
-
-  function setDropTarget(id: string | null) {
-    if (ctx.state.dropTargetId === id) return
-    ctx.state.dropTargetId = id
-    ctx.requestRepaint()
-  }
-
-  function setLayoutInsertIndicator(indicator: typeof ctx.state.layoutInsertIndicator) {
-    if (ctx.state.layoutInsertIndicator === indicator) return
-    ctx.state.layoutInsertIndicator = indicator
-    ctx.requestRepaint()
-  }
-
-  function setAutoLayoutHover(hover: typeof ctx.state.autoLayoutHover) {
-    const current = ctx.state.autoLayoutHover
-    if (
-      current?.nodeId === hover?.nodeId &&
-      current?.kind === hover?.kind &&
-      current?.index === hover?.index &&
-      current?.side === hover?.side
-    ) {
-      return
-    }
-    ctx.state.autoLayoutHover = hover
-    ctx.requestRepaint()
-  }
-
-  function setCornerRadiusHandle(handle: typeof ctx.state.cornerRadiusHandle) {
-    const current = ctx.state.cornerRadiusHandle
-    if (
-      current?.nodeId === handle?.nodeId &&
-      current?.corner === handle?.corner &&
-      current?.dragging === handle?.dragging
-    ) {
-      return
-    }
-    ctx.state.cornerRadiusHandle = handle
-    ctx.requestRepaint()
-  }
-
-  function setGradientEdit(gradientEdit: typeof ctx.state.gradientEdit) {
-    if (isEqual(ctx.state.gradientEdit, gradientEdit)) return
-    ctx.state.gradientEdit = gradientEdit
-    ctx.requestRepaint()
-  }
-
-  function setBlurEdit(blurEdit: typeof ctx.state.blurEdit) {
-    if (isEqual(ctx.state.blurEdit, blurEdit)) return
-    ctx.state.blurEdit = blurEdit
-    ctx.requestRepaint()
-  }
-
-  function setSmartSelectionHandle(handle: typeof ctx.state.smartSelectionHandle) {
-    if (isEqual(ctx.state.smartSelectionHandle, handle)) return
-    ctx.state.smartSelectionHandle = handle
-    ctx.requestRepaint()
-  }
-
   return {
-    setMarquee,
-    setSmartSelectionHandle,
-    setSnapGuides,
-    setGuidePreview,
-    setHoveredGuide,
-    setGuideRedline,
+    setMarquee: overlay('marquee', never),
+    setSnapGuides: overlay('snapGuides', never),
+    setGuidePreview: guideOverlay('preview'),
+    setHoveredGuide: guideOverlay('hovered', isEqual),
+    setGuideRedline: guideOverlay('redline'),
     setSelectedGuide,
     setRotationPreview,
-    setHoveredNode,
-    setTransforming,
-    setCodeFocusNode,
-    setMeasurementMode,
-    setDropTarget,
-    setLayoutInsertIndicator,
-    setAutoLayoutHover,
-    setCornerRadiusHandle,
-    setGradientEdit,
-    setBlurEdit
+    setHoveredNode: overlay('hoveredNodeId'),
+    setTransforming: overlay('transforming'),
+    setCarried: overlay('carried'),
+    /**
+     * Shows on the canvas which layer the code editor's cursor is in. Hover has a mark of its own.
+     */
+    setCodeFocusNode: overlay('codeFocusNodeId'),
+    setMeasurementMode: overlay('measurementMode'),
+    setDropTarget: overlay('dropTargetId'),
+    setLayoutInsertIndicator: overlay('layoutInsertIndicator'),
+    setAutoLayoutHover: overlay('autoLayoutHover', isEqual),
+    setCornerRadiusHandle: overlay('cornerRadiusHandle', isEqual),
+    setGradientEdit: overlay('gradientEdit', isEqual),
+    setBlurEdit: overlay('blurEdit', isEqual),
+    setSmartSelectionHandle: overlay('smartSelectionHandle', isEqual)
   }
 }

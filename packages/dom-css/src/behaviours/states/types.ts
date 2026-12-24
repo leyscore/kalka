@@ -1,54 +1,55 @@
-import type { DesignStyleDeclaration, DesignText } from '#dom-css/types'
+import type { DesignElement, DesignStyleDeclaration, DesignText } from '#dom-css/types'
 
 /**
- * What must hold on a control's root for a variant to show. Reka and Radix set `data-state`
- * and `data-disabled` themselves; the browser sets the interactions; a generated component
- * sets `data-*` from its props for every other variant property.
+ * One thing that is true of a control, seen on its root element, while a variant shows. Reka and
+ * Radix write `data-state` and `data-disabled`, the browser knows about the pointer and focus,
+ * and a generated component writes a `data-*` of its own for the props neither of them has.
  */
 export type StateCondition =
   | { type: 'state'; value: string }
   | { type: 'disabled' }
-  /** `within` when focus lands on a layer inside the control, such as a field's input. */
+  /** With `within`, focus is on something inside, such as the input of a field. */
   | { type: 'interaction'; state: 'hover' | 'pressed' | 'focus'; within?: boolean }
-  /** A field whose input holds text. */
+  /** The control's input has text in it. */
   | { type: 'filled' }
   | { type: 'prop'; name: string; value: string }
 
-/** What a variant changes on a layer, and the conditions that show that variant. */
+/** The declarations a layer gets while all of `conditions` hold. */
 export interface StateRule {
-  conditions: StateCondition[]
-  /**
-   * The layer the conditions test when it is not the control's root, such as a tab trigger
-   * that Reka and Radix mark active itself: the layer the rule styles, or one around it.
-   */
-  on?: StateElement
-  /** The part of the layer the rule styles: an input's placeholder, or a number input's spinner. */
-  pseudo?: 'placeholder' | '-webkit-inner-spin-button'
   style: DesignStyleDeclaration
+  conditions: StateCondition[]
+  /** Where to test them if not on the control's root: this layer, or one around it. */
+  on?: StateElement
+  /** Styles this part of the layer rather than the layer. */
+  pseudo?: 'placeholder' | '-webkit-inner-spin-button'
 }
 
-/** A layer of the merged markup: its rest style and what each other variant changes. */
-export interface StateElement {
-  type: 'element'
-  /** The layer path below the variant, with the text when variants label a layer differently. */
+/** What makes a layer of one variant the same as one of another, or not. */
+export interface LayerIdentity extends Pick<DesignElement, 'type'> {
+  /** The same in every variant that draws the layer the same way (`layerKey`). */
   key: string
-  /** What the layer draws other than its own box, such as an instance or an icon (`layerKind`). */
+  /** The component or icon the layer draws, if it does (`layerKind`). */
   kind: string | undefined
-  /** The layer's name, for class names. */
+  /** What the layer is called in the document, which its class is named after. */
   name: string
-  tagName: string
-  attrs: Record<string, string>
+}
+
+/** A layer in the markup shared by all variants. */
+export interface StateElement extends LayerIdentity, Pick<DesignElement, 'tagName' | 'attrs'> {
+  /** Its look at rest. */
   base: DesignStyleDeclaration
+  /** What the other variants change about that. */
   rules: StateRule[]
   children: StateNode[]
 }
 
 export type StateNode = StateElement | DesignText
 
+/** All variants of a component in one tree. */
 export interface StateStyles {
-  /** The set's name, for the root's class name. */
+  /** The component set's name. */
   name: string
-  /** The variant drawing the rest state, which the merged tree starts from. */
+  /** The id of the variant shown at rest, on which the tree is based. */
   restId: string
   root: StateElement
 }

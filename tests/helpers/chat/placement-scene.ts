@@ -1,93 +1,124 @@
 import type { Page } from '@playwright/test'
 
 import type { RenderPlacementInput } from '@kalka/core/design-jsx'
-import type { Color, Fill } from '@kalka/scene-graph'
+import type { Fill } from '@kalka/scene-graph'
 
-export type PlacementScenario =
-  | 'nested-fill'
-  | 'nested-hug'
-  | 'nested-replace'
-  | 'top-level-replace'
-  | 'page-insertion'
-  | 'rotated-clip'
+import { AgentCanvas } from '#tests/helpers/chat/agent-canvas'
 
-export function setupPlacementScene(page: Page, scenario: PlacementScenario) {
-  return page.evaluate((scenario) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Editor unavailable')
-    const pageId = store.state.currentPageId
-    const solid = (color: Color): Fill => ({ type: 'SOLID', color, opacity: 1, visible: true })
-    const hug = scenario === 'nested-hug'
-    const board = store.graph.createNode('FRAME', pageId, {
-      name: 'Board',
-      x: 60,
-      y: 70,
-      width: 420,
-      height: 260,
-      layoutMode: 'VERTICAL',
-      primaryAxisSizing: hug ? 'HUG' : 'FIXED',
-      counterAxisSizing: hug ? 'HUG' : 'FIXED',
-      paddingTop: 20,
-      paddingRight: 20,
-      paddingBottom: 20,
-      paddingLeft: 20,
-      cornerRadius: 16,
-      rotation: scenario === 'rotated-clip' ? 12 : 0,
-      clipsContent: scenario === 'rotated-clip',
-      fills: [solid({ r: 0.12, g: 0.14, b: 0.2, a: 1 })]
+interface Proposal {
+  jsx: string
+  placement: RenderPlacementInput
+}
+
+interface Scene {
+  /** What to draw, given the scene's layers it may go into or replace. */
+  propose: (layers: { board: string; row: string; left: string }) => Proposal
+  /** The board and its row are as large as what they hold. */
+  hug?: boolean
+  /** The board is turned, and cuts what runs over its edges. */
+  turned?: boolean
+}
+
+const purple = (tag: string) => `${tag} bg="#9747ff"`
+
+/** Where an agent may draw into a board that holds a row of two boxes, partly under another. */
+export const PLACEMENT_SCENES = {
+  'nested-fill': {
+    propose: ({ row }) => ({
+      placement: { parent_id: row, insert_index: 1 },
+      jsx: `<${purple('Frame name="Inserted" w="fill" h="fill"')} rounded={8}/>`
     })
-    const row = store.graph.createNode('FRAME', board.id, {
-      name: 'Row',
-      width: 380,
-      height: 160,
-      layoutMode: 'HORIZONTAL',
-      primaryAxisSizing: hug ? 'HUG' : 'FIXED',
-      counterAxisSizing: hug ? 'HUG' : 'FIXED',
-      layoutAlignSelf: hug ? 'AUTO' : 'STRETCH',
-      itemSpacing: 12,
-      paddingTop: 12,
-      paddingRight: 12,
-      paddingBottom: 12,
-      paddingLeft: 12,
-      fills: [solid({ r: 0.85, g: 0.87, b: 0.92, a: 1 })]
+  },
+  'nested-hug': {
+    hug: true,
+    propose: ({ row }) => ({
+      placement: { parent_id: row, insert_index: 1 },
+      jsx: `<${purple('Rect name="Inserted" w={140} h={100}')} rounded={8}/>`
     })
-    const left = store.graph.createNode('RECTANGLE', row.id, {
-      name: 'Left',
-      width: 44,
-      height: 56,
-      fills: [solid({ r: 0.93, g: 0.3, b: 0.3, a: 1 })]
+  },
+  'nested-replace': {
+    propose: ({ left }) => ({
+      placement: { replace_id: left },
+      jsx: `<${purple('Frame name="Inserted" w="fill" h="fill"')} rounded={8}/>`
     })
-    store.graph.createNode('RECTANGLE', row.id, {
-      name: 'Right',
-      width: 66,
-      height: 84,
-      fills: [solid({ r: 0.2, g: 0.45, b: 0.94, a: 1 })]
+  },
+  // It takes the board's place, wherever its own source would put it.
+  'top-level-replace': {
+    propose: ({ board }) => ({
+      placement: { replace_id: board },
+      jsx: `<${purple('Frame name="Replacement" x={999} y={888} w={220} h={140}')} rounded={16}/>`
     })
-    store.graph.createNode('RECTANGLE', pageId, {
-      name: 'Foreground sibling',
-      x: 230,
-      y: 150,
-      width: 100,
-      height: 110,
-      cornerRadius: 10,
-      fills: [solid({ r: 0.1, g: 0.75, b: 0.6, a: 1 })]
+  },
+  'page-insertion': {
+    propose: () => ({
+      placement: { insert_index: 0, x: 20, y: 20 },
+      jsx: '<Rect name="Behind board" w={220} h={140} bg="#ff9900" rounded={8}/>'
     })
-    store.runLayoutForNode(board.id)
-    store.requestRender()
-    let placement: RenderPlacementInput = { parent_id: row.id, insert_index: 1 }
-    let jsx = '<Frame name="Inserted" w="fill" h="fill" bg="#9747ff" rounded={8}/>'
-    if (scenario === 'nested-hug')
-      jsx = '<Rect name="Inserted" w={140} h={100} bg="#9747ff" rounded={8}/>'
-    if (scenario === 'nested-replace') placement = { replace_id: left.id }
-    if (scenario === 'top-level-replace') {
-      placement = { replace_id: board.id }
-      jsx = '<Frame name="Replacement" x={999} y={888} w={220} h={140} bg="#9747ff" rounded={16}/>'
-    }
-    if (scenario === 'page-insertion') {
-      placement = { insert_index: 0, x: 20, y: 20 }
-      jsx = '<Rect name="Behind board" w={220} h={140} bg="#ff9900" rounded={8}/>'
-    }
-    if (scenario === 'rotated-clip') jsx = '<Rect name="Overflowing" w={400} h={240} bg="#9747ff"/>'
-    return { placement, jsx }
-  }, scenario)
+  },
+  'rotated-clip': {
+    turned: true,
+    propose: ({ row }) => ({
+      placement: { parent_id: row, insert_index: 1 },
+      jsx: `<${purple('Rect name="Overflowing" w={400} h={240}')}/>`
+    })
+  }
+} satisfies Record<string, Scene>
+
+export type PlacementScene = keyof typeof PLACEMENT_SCENES
+
+/** Lays the scene out in the document, and gives what the agent is to draw in it. */
+export async function setPlacementScene(page: Page, name: PlacementScene): Promise<Proposal> {
+  const { propose, hug = false, turned = false }: Scene = PLACEMENT_SCENES[name]
+  const store = await new AgentCanvas(page).store()
+  const layers = await store.evaluate(
+    (editor, { sizing, angle, clipped }) => {
+      const { graph, state } = editor
+      const painted = (r: number, g: number, b: number): { fills: Fill[] } => ({
+        fills: [{ type: 'SOLID', color: { r, g, b, a: 1 }, opacity: 1, visible: true }]
+      })
+      const stack = (layoutMode: 'HORIZONTAL' | 'VERTICAL', padding: number) => ({
+        layoutMode,
+        primaryAxisSizing: sizing,
+        counterAxisSizing: sizing,
+        paddingTop: padding,
+        paddingRight: padding,
+        paddingBottom: padding,
+        paddingLeft: padding
+      })
+      const box = (x: number, y: number, width: number, height: number) => ({ x, y, width, height })
+
+      const board = graph.createNode('FRAME', state.currentPageId, {
+        name: 'Board',
+        ...box(60, 70, 420, 260),
+        ...stack('VERTICAL', 20),
+        ...painted(0.12, 0.14, 0.2),
+        cornerRadius: 16,
+        rotation: angle,
+        clipsContent: clipped
+      })
+      const row = graph.createNode('FRAME', board.id, {
+        name: 'Row',
+        ...box(0, 0, 380, 160),
+        ...stack('HORIZONTAL', 12),
+        ...painted(0.85, 0.87, 0.92),
+        itemSpacing: 12,
+        layoutAlignSelf: sizing === 'HUG' ? 'AUTO' : 'STRETCH'
+      })
+      const inRow = (label: string, props: object) =>
+        graph.createNode('RECTANGLE', row.id, { name: label, ...props })
+      const left = inRow('Left', { ...box(0, 0, 44, 56), ...painted(0.93, 0.3, 0.3) })
+      inRow('Right', { ...box(0, 0, 66, 84), ...painted(0.2, 0.45, 0.94) })
+      graph.createNode('RECTANGLE', state.currentPageId, {
+        name: 'Foreground sibling',
+        ...box(230, 150, 100, 110),
+        ...painted(0.1, 0.75, 0.6),
+        cornerRadius: 10
+      })
+      editor.runLayoutForNode(board.id)
+      editor.requestRender()
+      return { board: board.id, row: row.id, left: left.id }
+    },
+    { sizing: hug ? ('HUG' as const) : ('FIXED' as const), angle: turned ? 12 : 0, clipped: turned }
+  )
+  return propose(layers)
 }

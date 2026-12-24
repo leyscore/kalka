@@ -1,56 +1,27 @@
 import { defineCommand } from 'citty'
 
-import { rpc } from '#cli/app/client'
-import { appTargetOptions, appTargetRPCArgs } from '#cli/app/target'
-import { bold, entity, fmtList, formatType, printError } from '#cli/format'
+import type { SceneNode } from '@kalka/scene-graph'
 
-interface SelectionNode {
-  id: string
-  name: string
-  type: string
-  width: number
-  height: number
-  xpath: string | null
-}
+import { rpc } from '#cli/app/client'
+import { targetOf } from '#cli/app/target'
+import { appOptions } from '#cli/args'
+import { details, layerTitle, list, plural, type NamedLayer } from '#cli/format'
+import { heading, orStop, print, printJSON } from '#cli/output'
+
+type SelectedLayer = NamedLayer & Pick<SceneNode, 'width' | 'height'> & { xpath: string | null }
 
 export default defineCommand({
   meta: { description: 'Get current selection from the running app' },
-  args: {
-    ...appTargetOptions,
-    json: { type: 'boolean', description: 'Output as JSON' }
-  },
-  async run({ args }) {
-    try {
-      const nodes = await rpc<SelectionNode[]>('selection', appTargetRPCArgs(args))
-
-      if (args.json) {
-        console.log(JSON.stringify(nodes, null, 2))
-        return
-      }
-
-      if (nodes.length === 0) {
-        console.log('\n  No nodes selected.\n')
-        return
-      }
-
-      console.log('')
-      console.log(bold(`  ${nodes.length} selected node${nodes.length !== 1 ? 's' : ''}`))
-      console.log('')
-      console.log(
-        fmtList(
-          nodes.map((n) => ({
-            header: entity(formatType(n.type), n.name, n.id),
-            details: {
-              size: `${n.width}×${n.height}`,
-              ...(n.xpath ? { xpath: n.xpath } : {})
-            }
-          }))
-        )
-      )
-      console.log('')
-    } catch (error) {
-      printError(error)
-      process.exit(1)
-    }
-  }
+  args: appOptions,
+  run: ({ args }) =>
+    orStop(async () => {
+      const layers = await rpc<SelectedLayer[]>('selection', targetOf(args))
+      if (args.json) return printJSON(layers)
+      if (layers.length === 0) return print(['  No nodes selected.'])
+      const rows = layers.map((layer) => ({
+        header: layerTitle(layer),
+        details: details({ size: `${layer.width}×${layer.height}`, xpath: layer.xpath })
+      }))
+      return print([heading(plural(layers.length, 'selected node')), list(rows)])
+    })
 })

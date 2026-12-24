@@ -1,33 +1,28 @@
-import { describeDiagnosticError, recordMCPConnectionFailure } from '@/app/diagnostics'
+import { recordFailure } from '@/app/diagnostics'
 import { appCredentialServices } from '@/app/settings/credentials/app'
 
 import { isOAuthConnection, oauthAccessToken } from './oauth'
 import type { MCPConnection } from './types'
 
-/**
- * The headers an HTTP connection sends: its bearer token from the credential store, or the
- * access token of its OAuth sign-in, refreshed when it expired.
- */
+/** What the connection signs in with now, or null when its server asks for nothing. */
+async function accessToken(connection: MCPConnection): Promise<string | null> {
+  if (isOAuthConnection(connection)) return oauthAccessToken(connection)
+  const { authentication } = connection
+  if (authentication.type !== 'bearer') return null
+  const saved = await appCredentialServices.resolver.resolve(authentication.credentialRef)
+  if (saved) return saved
+  throw new Error('MCP connection needs a bearer token')
+}
+
+/** The headers an HTTP connection sends. An OAuth sign-in that expired is refreshed first. */
 export async function mcpConnectionHeaders(
   connection: MCPConnection
 ): Promise<Record<string, string>> {
-  if (isOAuthConnection(connection)) {
-    try {
-      return { Authorization: `Bearer ${await oauthAccessToken(connection)}` }
-    } catch (error) {
-      recordMCPConnectionFailure({ operation: 'connect', ...describeDiagnosticError(error) })
-      throw error
-    }
-  }
-  if (connection.authentication.type !== 'bearer') return {}
   try {
-    const token = await appCredentialServices.resolver.resolve(
-      connection.authentication.credentialRef
-    )
-    if (!token) throw new Error('MCP connection needs a bearer token')
-    return { Authorization: `Bearer ${token}` }
+    const token = await accessToken(connection)
+    return token === null ? {} : { Authorization: `Bearer ${token}` }
   } catch (error) {
-    recordMCPConnectionFailure({ operation: 'connect', ...describeDiagnosticError(error) })
+    recordFailure('mcp.connection.failed', { operation: 'connect' }, error)
     throw error
   }
 }

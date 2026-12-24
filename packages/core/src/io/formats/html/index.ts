@@ -1,10 +1,12 @@
-import { omit } from 'es-toolkit'
+import { compact, omit } from 'es-toolkit'
 
 import {
   exportHTMLBundle,
-  sceneNodeToDesignDocument,
+  layerProjection,
   withResponsiveStyles,
+  writtenLayerDocument,
   type DesignDocument,
+  type ProjectionOptions,
   type WebFontFaceResolver
 } from '@kalka/dom-css/export'
 import type { SceneGraph } from '@kalka/scene-graph'
@@ -12,8 +14,10 @@ import type { SceneGraph } from '@kalka/scene-graph'
 import type { ExportAsset, HTMLExportOptions } from '#core/io/types'
 import { fontManager } from '#core/text/fonts'
 import { exportWebFontFaceAssets } from '#core/text/web-font/assets'
+import { resolveHTMLImageReferences } from '#core/tools/html/images'
 
 import { loadedFontFaceAssets, withProjectFonts } from './fonts'
+import { markedPage } from './marked'
 import { vectorElement } from './vectors'
 
 /** What places a layer inside its parent, which an exported page does not have. */
@@ -35,33 +39,48 @@ function unplaced(projected: DesignDocument): DesignDocument {
   return projected
 }
 
-function designDocument(
+/** The code the one exported layer was written as, when that is the page to give. */
+function writtenCode(
   graph: SceneGraph,
-  nodeIds: string[],
-  includeSourceIds: boolean,
-  fontFallbacks: readonly string[],
-  hairlineScale?: number
+  nodeIds: readonly string[],
+  { html, style, sourceIds }: HTMLExportOptions
+): string | undefined {
+  if (html !== 'standalone' || style === 'tailwind') return undefined
+  const artboard = nodeIds.length === 1 ? graph.getNode(nodeIds[0]) : undefined
+  const code = artboard && sourceIds ? markedPage(graph, artboard) : artboard?.written?.html
+  return code === undefined ? undefined : resolveHTMLImageReferences(graph, code)
+}
+
+/** The code of the exported layers with utilities for its rules, when all of them have code. */
+function writtenUtilities(
+  graph: SceneGraph,
+  nodeIds: readonly string[],
+  { style, sourceIds }: HTMLExportOptions
+): DesignDocument | undefined {
+  if (style !== 'tailwind' || nodeIds.length === 0) return undefined
+  const layers = compact(nodeIds.map((id) => writtenLayerDocument(graph, id, { sourceIds })))
+  if (layers.length < nodeIds.length) return undefined
+  return { ...layers[0], children: layers.flatMap(({ children }) => children) }
+}
+
+/** What every layer of a page is written with. */
+type Projection = Pick<ProjectionOptions, 'includeSourceIds' | 'fontFallbacks' | 'hairlineScale'>
+
+/** The given layers as one page. */
+function pageDocument(
+  graph: SceneGraph,
+  nodeIds: readonly string[],
+  projection: Projection
 ): DesignDocument {
-  const projected = nodeIds.map((id) =>
-    unplaced(
-      sceneNodeToDesignDocument(graph, id, {
-        vectorElement,
-        includeSourceIds,
-        fontFallbacks,
-        hairlineScale
-      })
-    )
-  )
-  // Each layer records the variables it references; the page defines all of them once.
-  const tokens = projected.find((layer) => layer.tokens)?.tokens
-  for (const layer of projected) {
-    for (const id of layer.tokens?.used ?? []) tokens?.used.add(id)
-  }
+  const project = layerProjection(graph, { ...projection, vectorElement })
+  const layers = nodeIds.map((id) => unplaced(project(id)))
+  // One projection notes the variables of all its layers together, for the page to define once.
+  const tokens = layers.at(0)?.tokens
   return {
     type: 'document',
     sourceGraph: graph,
     tokens,
-    children: projected.flatMap((layer) => layer.children)
+    children: layers.flatMap((layer) => layer.children)
   }
 }
 
@@ -79,79 +98,83 @@ function drawnText(graph: SceneGraph, nodeIds: readonly string[]): string {
   return [...characters].join('')
 }
 
+/** Where a page's fonts come from, by the choice the export was given. */
 function fontResolver(
-  fonts: HTMLExportOptions['fonts'],
+  { fonts }: HTMLExportOptions,
   graph: SceneGraph,
   nodeIds: readonly string[]
 ): WebFontFaceResolver | 'none' {
-  const interVersion = graph.interVersion
-  if (fonts === 'loaded') return loadedFontFaceAssets(interVersion)
-  if (fonts === 'used')
-    return loadedFontFaceAssets(interVersion, {
-      fallbacks: false,
-      text: drawnText(graph, nodeIds)
-    })
-  if (fonts !== 'assets') return 'none'
-  return async (requests, basePath) =>
-    (await exportWebFontFaceAssets({ fonts: requests, assetBasePath: basePath, interVersion }))
-      .assets
+  const { interVersion } = graph
+  switch (fonts) {
+    case 'loaded':
+      return loadedFontFaceAssets(interVersion)
+    case 'used': {
+      const text = drawnText(graph, nodeIds)
+      return loadedFontFaceAssets(interVersion, { fallbacks: false, text })
+    }
+    case 'assets':
+      return async (faces, folder) => {
+        const request = { fonts: faces, assetBasePath: folder, interVersion }
+        return (await exportWebFontFaceAssets(request)).assets
+      }
+    default:
+      return 'none'
+  }
 }
 
-/** `card.html` keeps its external files in `card.assets/` next to it, whatever the path style. */
-function assetBasePath(fileName: string | undefined): string {
-  return `${baseName(fileName) || 'export'}.assets`
+/** A file's name without its folders, however the system separates them, or its extension. */
+function baseName(fileName: string): string {
+  const name = fileName.slice(Math.max(fileName.lastIndexOf('/'), fileName.lastIndexOf('\\')) + 1)
+  const dot = name.lastIndexOf('.')
+  return dot === -1 ? name : name.slice(0, dot)
 }
 
-function baseName(fileName: string | undefined): string | undefined {
-  return fileName
-    ?.split(/[\\/]/)
-    .pop()
-    ?.replace(/\.[^.]*$/, '')
-}
-
-/** What a browser tab calls the page: the file's name, or the layer it was exported from. */
-function pageTitle(graph: SceneGraph, nodeIds: string[], fileName: string | undefined): string {
-  return baseName(fileName) || graph.getNode(nodeIds[0] ?? '')?.name.trim() || ''
-}
-
+/**
+ * The given layers as a web page, with the files it refers to. They go in a folder named after
+ * the page: `card.html` keeps its own in `card.assets/`.
+ */
 export async function renderNodesToHTML(
   graph: SceneGraph,
   nodeIds: string[],
   options: HTMLExportOptions = {},
-  fileName?: string
+  fileName = ''
 ): Promise<{ html: string; assets: ExportAsset[] }> {
-  const fontFallbacks = options.fonts === 'loaded' ? fontManager.fallbackFamilies() : []
-  const projected = designDocument(
-    graph,
-    nodeIds,
-    !!options.sourceIds,
-    fontFallbacks,
-    options.hairlineScale
-  )
+  const { html, style, assets, reset, pretty, sourceIds = false, hairlineScale } = options
+  const projection: Projection = {
+    includeSourceIds: sourceIds,
+    fontFallbacks: options.fonts === 'loaded' ? fontManager.fallbackFamilies() : [],
+    hairlineScale
+  }
+  const drawn = pageDocument(graph, nodeIds, projection)
+  const written = writtenCode(graph, nodeIds, options)
+  const utilities = writtenUtilities(graph, nodeIds, options)
   // A page's breakpoints become media rules, which only a stylesheet can hold.
-  const exported =
-    options.html === 'standalone' && options.style !== 'tailwind'
+  const page =
+    written === undefined && html === 'standalone' && style !== 'tailwind'
       ? withResponsiveStyles(
           graph,
-          projected,
-          (id) =>
-            designDocument(graph, [id], !!options.sourceIds, fontFallbacks, options.hairlineScale)
-              .children[0]
+          drawn,
+          (id) => pageDocument(graph, [id], projection).children[0]
         )
-      : projected
-  const bundle = await exportHTMLBundle(exported, {
-    html: options.html,
-    style: options.style,
-    assets: options.assets,
-    fonts: withProjectFonts(graph.fonts, fontResolver(options.fonts, graph, nodeIds)),
-    assetBasePath: assetBasePath(fileName),
-    title: pageTitle(graph, nodeIds, fileName),
-    reset: options.reset,
-    pretty: options.pretty,
+      : drawn
+
+  const name = baseName(fileName)
+  const { files, entrypoint } = await exportHTMLBundle(page, {
+    html,
+    style,
+    assets,
+    reset,
+    pretty,
+    fonts: withProjectFonts(graph.fonts, fontResolver(options, graph, nodeIds)),
+    assetBasePath: `${name || 'export'}.assets`,
+    // A browser tab shows the file's name, or the layer's when the page is not saved as one.
+    title: name || graph.getNode(nodeIds[0] ?? '')?.name.trim() || '',
     // Tools that map elements back to layers read every declaration on its element.
-    shareStyles: !options.sourceIds
+    shareStyles: !sourceIds,
+    written,
+    utilities
   })
-  const page = bundle.files.find((file) => file.path === bundle.entrypoint)
-  if (typeof page?.content !== 'string') throw new Error('HTML export produced no page')
-  return { html: page.content, assets: bundle.files.filter((file) => file !== page) }
+  const entry = files.find(({ path }) => path === entrypoint)
+  if (typeof entry?.content !== 'string') throw new Error('HTML export produced no page')
+  return { html: entry.content, assets: files.filter((file) => file !== entry) }
 }

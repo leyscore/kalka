@@ -3,7 +3,11 @@ import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
 import { buildFigmaClipboardHTML } from '#core/clipboard'
 import type { EditorContext } from '#core/editor/types'
 
-import { captureClipboardSnapshot, type ClipboardSnapshot } from './snapshot'
+import {
+  captureClipboardSnapshot,
+  type ClipboardNodeTree,
+  type ClipboardSnapshot
+} from './snapshot'
 
 export type { ClipboardSnapshot } from './snapshot'
 
@@ -12,6 +16,7 @@ export interface CopyOptions {
   properties?: boolean
 }
 
+/** What goes on the clipboard, and `snapshot`, which this app pastes from while it is there. */
 export interface ClipboardPayload {
   snapshot?: ClipboardSnapshot
   html: string
@@ -19,48 +24,42 @@ export interface ClipboardPayload {
 }
 
 /**
- * The Figma payload is encoded from the snapshot alone, so everything the encoder resolves
- * by id — component dependencies, styles, variables — has to be indexed alongside the nodes.
+ * A document of the copied layers and all they refer to by id: components, styles and variables.
+ * The Figma payload is written from it, whatever becomes of the layers meanwhile.
  */
-function graphForSnapshot(ctx: EditorContext, snapshot: ClipboardSnapshot): SceneGraph {
-  const graph = new SceneGraph()
-  graph.documentColorSpace = ctx.graph.documentColorSpace
-  graph.interVersion = ctx.graph.interVersion
-  graph.images = snapshot.images
-  function index(node: SceneNode & { children?: SceneNode[] }) {
-    graph.nodes.set(node.id, node)
-    if (node.type === 'INSTANCE' && node.componentId) {
-      const instances = graph.instanceIndex.get(node.componentId) ?? new Set()
-      graph.instanceIndex.set(node.componentId, instances.add(node.id))
-    }
-    for (const child of node.children ?? []) index(child)
+function documentOf(source: SceneGraph, { nodes, needs }: ClipboardSnapshot): SceneGraph {
+  const { components, styles, images, variables: tokens } = needs
+  const copy = new SceneGraph()
+  const { documentColorSpace, interVersion } = source
+  Object.assign(copy, { documentColorSpace, interVersion, images })
+  const add = (layer: ClipboardNodeTree) => {
+    // Children first: storing a layer locks it in tests, freezing what its fields hold.
+    layer.children?.forEach(add)
+    copy.setNodeRaw(layer)
   }
-  for (const node of snapshot.nodes) index(node)
-  for (const node of snapshot.componentDependencies) index(node)
-  for (const node of snapshot.styleDefinitions) index(node)
-  for (const collection of snapshot.variableDependencies.collections)
-    graph.variableCollections.set(collection.id, collection)
-  for (const variable of snapshot.variableDependencies.variables)
-    graph.variables.set(variable.id, variable)
-  return graph
+  for (const layers of [nodes, components, styles]) layers.forEach(add)
+  copy.indexInstances()
+  tokens.collections.forEach((it) => copy.variableCollections.set(it.id, it))
+  tokens.variables.forEach((it) => copy.variables.set(it.id, it))
+  return copy
 }
 
 export function createClipboardCopyActions(ctx: EditorContext) {
+  /** Copies layers for this app, for Figma, and as their names for anything that takes text. */
   async function prepareCopy(
-    selectedNodes: SceneNode[],
-    options: CopyOptions = {}
+    layers: SceneNode[],
+    { properties }: CopyOptions = {}
   ): Promise<ClipboardPayload> {
-    if (selectedNodes.length === 0) return { html: '', plainText: '' }
-    const snapshot = captureClipboardSnapshot(ctx.graph, selectedNodes)
-    if (options.properties) snapshot.properties = true
-    const plainText = snapshot.nodes.map((node) => node.name).join('\n')
-    const html = await buildFigmaClipboardHTML(
-      snapshot.nodes,
-      graphForSnapshot(ctx, snapshot),
-      options.properties ? 'STYLE_PROPERTIES' : 'UNKNOWN'
-    )
+    if (layers.length === 0) return { html: '', plainText: '' }
+    const snapshot = captureClipboardSnapshot(ctx.graph, layers)
+    if (properties) snapshot.properties = true
+    const { nodes } = snapshot
+    const plainText = nodes.map(({ name }) => name).join('\n')
+    const kind = properties ? 'STYLE_PROPERTIES' : 'UNKNOWN'
+    const html = await buildFigmaClipboardHTML(nodes, documentOf(ctx.graph, snapshot), kind)
     if (!html) throw new Error('Could not encode selection for the clipboard')
     return { html, plainText, snapshot }
   }
+
   return { prepareCopy }
 }

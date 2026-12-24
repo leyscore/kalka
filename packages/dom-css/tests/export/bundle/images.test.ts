@@ -85,6 +85,18 @@ describe('HTML bundle images', () => {
     ])
   })
 
+  test('one whose Base64 is broken stays where it is written', async () => {
+    const src = 'data:image/png;base64,A!QID'
+    const picture = { type: 'element' as const, tagName: 'img', attrs: { src }, children: [] }
+    const { files, entrypoint } = await exportHTMLBundle(
+      { type: 'document', children: [picture] },
+      { html: 'standalone', assets: 'external' }
+    )
+
+    expect(files.filter(({ path }) => path.includes('/images/'))).toEqual([])
+    expect(text(files.find(({ path }) => path === entrypoint)?.content)).toContain(src)
+  })
+
   test('a standalone page links background images from its stylesheet folder', async () => {
     const document = pictures({ gif: GIF }, [imageFill('gif', { imageScaleMode: 'TILE' })])
     const { files } = await exportHTMLBundle(document, {
@@ -115,6 +127,17 @@ describe('HTML bundle images', () => {
 
 describe('embedded image replacement', () => {
   const png = 'data:image/png;base64,iVBORw0KGgo='
+
+  test('finds the clips of a page too', () => {
+    const clip = '<video src="data:video/webm;base64,GkXfow=="></video>'
+    const seen: Uint8Array[] = []
+    const replaced = replaceHTMLDataImages(clip, (bytes) => {
+      seen.push(bytes)
+      return 'clip.webm'
+    })
+    expect(replaced).toBe('<video src="clip.webm"></video>')
+    expect([...seen[0]]).toEqual([0x1a, 0x45, 0xdf, 0xa3])
+  })
 
   test('replaces images in attributes and style rules but not in text', () => {
     const html = `<style>.a{background:url("${png}")}</style><p style="background-image: url(&quot;${png}&quot;)">${png}</p><img src="${png}">`

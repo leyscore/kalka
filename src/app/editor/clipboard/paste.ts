@@ -3,32 +3,46 @@ import { isSVGMarkup } from '@kalka/core/io'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
 import { addSnapshotBreakpoints, splitSnapshotBreakpoints } from './breakpoints'
-import { externalHTMLAsDesignClipboard, isExternalHTML } from './external-html'
+import {
+  externalHTMLAsDesignClipboard,
+  isExternalHTML,
+  isWholePage,
+  pasteInPageCode
+} from './external-html'
 import { registerPastedFonts } from './fonts'
-import { matchingClipboardSnapshot } from './memory'
+import { snapshotOf } from './last-copy'
+import { splitInPageCopy } from './page-copy'
 
+type PasteOptions = NonNullable<Parameters<Editor['pasteFromHTML']>[2]>
+
+/** Pastes markup, `at` a point when there is one: copied layers, or a page from anywhere else. */
 export async function pasteClipboardHTML(
   editor: Editor,
   html: string,
-  cursorPos?: Vector,
-  options: Parameters<Editor['pasteFromHTML']>[2] = {}
+  { at: pointer, ...options }: PasteOptions & { at?: Vector } = {}
 ): Promise<void> {
-  const snapshot = matchingClipboardSnapshot(html)
+  const snapshot = snapshotOf(html)
   if (snapshot) {
-    await editor.pasteSnapshot(snapshot, cursorPos, options)
+    await editor.pasteSnapshot(snapshot, pointer, options)
     return
   }
   // Markup from a web page or a code editor becomes editable layers.
   if (!isExternalHTML(html)) {
-    await editor.pasteFromHTML(html, cursorPos, options)
+    await editor.pasteFromHTML(html, pointer, options)
     return
   }
   // A page copied at several widths pastes as an artboard with a breakpoint for each.
-  const { html: widest, breakpoints } = splitSnapshotBreakpoints(html)
+  const { html: written, inPage } = splitInPageCopy(html)
+  const { html: widest, breakpoints } = splitSnapshotBreakpoints(written)
+  const isPlaced = pointer !== undefined || options.replaceSelection
+  if (!isPlaced && breakpoints.length === 0 && (await pasteInPageCode(editor, inPage ?? widest)))
+    return
+  // A page goes beside the others, not in the one the last paste selected.
+  if (isWholePage(widest) && !options.replaceSelection) editor.clearSelection()
   // The page's own fonts, when the copy carries them, draw its text on the canvas.
   registerPastedFonts(widest)
-  const design = await externalHTMLAsDesignClipboard(widest)
-  await editor.pasteFromHTML(design ?? widest, cursorPos, options)
+  const design = await externalHTMLAsDesignClipboard(editor.graph, widest)
+  await editor.pasteFromHTML(design ?? widest, pointer, options)
   const pasted = [...editor.state.selectedIds]
   const [primaryId] = pasted
   if (design && breakpoints.length > 0 && pasted.length === 1 && primaryId) {
@@ -36,24 +50,15 @@ export async function pasteClipboardHTML(
   }
 }
 
-/** Where a paste without a copied position goes: the cursor, else the middle of the view. */
-export function pastePoint(editor: Editor, cursorPos?: Vector): Vector {
-  const { panX, panY, zoom } = editor.state
-  return (
-    cursorPos ?? {
-      x: (-panX + window.innerWidth / 2) / zoom,
-      y: (-panY + window.innerHeight / 2) / zoom
-    }
-  )
+/** Where to paste what says no place of its own: at the pointer, or else amid what is on screen. */
+export function pastePoint({ state }: Editor, pointer?: Vector): Vector {
+  if (pointer) return pointer
+  const onScreen = { x: innerWidth / 2, y: innerHeight / 2 }
+  return { x: (onScreen.x - state.panX) / state.zoom, y: (onScreen.y - state.panY) / state.zoom }
 }
 
-/** Paste SVG markup, such as Figma's Copy as SVG, as layers; false when the text is not SVG. */
-export async function pasteSVGText(
-  editor: Editor,
-  text: string,
-  cursorPos?: Vector
-): Promise<boolean> {
-  if (!isSVGMarkup(text)) return false
-  const { x, y } = pastePoint(editor, cursorPos)
-  return editor.pasteSVG(text, x, y)
+/** Draws text that is an SVG, as Figma copies one, in layers. Tells whether it was. */
+export async function pasteSVGText(editor: Editor, text: string, pointer?: Vector) {
+  const at = isSVGMarkup(text) && pastePoint(editor, pointer)
+  return at !== false && editor.pasteSVG(text, at.x, at.y)
 }

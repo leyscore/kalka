@@ -78,7 +78,7 @@ describe.each(Object.keys(WRITERS))('%s', (name) => {
   test('leaves the rest of an instance as its component has it', async () => {
     const doc = panel()
     const { graph, instance, titleCopy } = doc
-    const count = graph.nodes.size
+    const count = graph.nodeCount
     const shown = names(graph, instance.id)
     const refused = await write(doc, titleCopy.id).then(
       (result) => (result as { error?: string }).error,
@@ -86,7 +86,7 @@ describe.each(Object.keys(WRITERS))('%s', (name) => {
     )
     expect(refused).toMatch(/instance/)
     expect(names(graph, instance.id)).toBe(shown)
-    if (name !== 'create_shape') expect(graph.nodes.size).toBe(count)
+    if (name !== 'create_shape') expect(graph.nodeCount).toBe(count)
   })
 })
 

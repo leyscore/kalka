@@ -1,53 +1,63 @@
-import type { VNode } from 'vue'
+import type { ShallowUnwrapRef, VNode } from 'vue'
 
-import type { BlendMode, SceneNode } from '@kalka/scene-graph'
+import type { BlendMode } from '@kalka/scene-graph'
 
-import type { CornerGeometryKey, CornerRadiusKey } from '#vue/controls/appearance/types'
-import type { MixedValue } from '#vue/controls/node-props/use'
+import type { CornerGeometryKey } from '#vue/controls/appearance/types'
+import type { useAppearance } from '#vue/controls/appearance/use'
 
+type AppearanceControls = ReturnType<typeof useAppearance>
+
+/** `update…` shows a value while it changes; `commit…` records the change for undo. */
 export interface AppearanceControlsActions {
-  updateProp(key: string, value: number): void
-  commitProp(key: string, value: number, previous: number): void
-  setBlendMode(value: BlendMode): void
-  /** Shows a blend mode on the selection while it is hovered; `null` takes it away. */
-  previewBlendMode(value: BlendMode | null): void
+  updateProp(field: string, value: number): void
+  commitProp(field: string, value: number, before: number): void
   toggleVisibility(): void
+
+  setBlendMode(mode: BlendMode): void
+  /** Shows a blend mode on the selection while it is hovered; `null` takes it away. */
+  previewBlendMode(mode: BlendMode | null): void
+
+  /** Switches between one radius for all corners and one for each. */
   toggleIndependentCorners(): void
-  updateUniformRadius(value: number): void
+  updateUniformRadius(radius: number): void
   commitUniformRadius(): void
-  updateCornerProp(key: CornerGeometryKey, value: number): void
-  commitCornerProp(key: CornerGeometryKey, value: number, previous: number): void
-  /** Previews a polygon's sides or a star's points; `commitPointCount` records the change. */
-  updatePointCount(value: number): void
-  commitPointCount(value: number): void
-  /** Previews a star's inner radius as a percentage of its outer one. */
+  updateCornerProp(corner: CornerGeometryKey, value: number): void
+  commitCornerProp(corner: CornerGeometryKey, value: number, previous: number): void
+
+  /** A polygon's sides, or a star's points. */
+  updatePointCount(count: number): void
+  commitPointCount(count: number): void
+  /** A star's inner radius, as a percentage of its outer one. */
   updateStarRatio(percent: number): void
   commitStarRatio(percent: number): void
 }
 
-export interface AppearanceControlsRootSlotProps {
-  node: SceneNode | null
-  isMulti: boolean
-  active: boolean
-  hasCornerRadius: boolean
-  independentCorners: MixedValue<boolean>
-  showIndependentCorners: boolean
-  cornerRadiusValue: MixedValue<number>
-  cornerRadiusBindingPaths: Array<CornerRadiusKey | 'cornerRadius'>
-  cornerSmoothingPercent: MixedValue<number>
-  opacityPercent: MixedValue<number>
-  blendModeValue: MixedValue<BlendMode>
-  visibilityState: 'visible' | 'hidden' | 'mixed'
-  /** Every selected layer is a polygon or a star, which shows Count. */
-  hasPointCount: boolean
-  /** Every selected layer is a star, which shows Ratio. */
-  hasStarRatio: boolean
-  pointCountValue: MixedValue<number>
-  starRatioPercent: MixedValue<number>
-  actions: AppearanceControlsActions
-}
+/** What the panel shows; a value the selected layers do not share is `MIXED`. */
+export const APPEARANCE_STATE = [
+  'node',
+  'isMulti',
+  'active',
+  'opacityPercent',
+  'blendModeValue',
+  'visibilityState',
+  'hasCornerRadius',
+  'independentCorners',
+  'showIndependentCorners',
+  'cornerRadiusValue',
+  'cornerRadiusBindingPaths',
+  'cornerSmoothingPercent',
+  // Count shows when every selected layer is a polygon or a star, Ratio when every one is a star.
+  'hasPointCount',
+  'hasStarRatio',
+  'pointCountValue',
+  'starRatioPercent'
+] as const satisfies readonly (keyof AppearanceControls)[]
+
+export type AppearanceControlsRootSlotProps = ShallowUnwrapRef<
+  Pick<AppearanceControls, (typeof APPEARANCE_STATE)[number]>
+> & { actions: AppearanceControlsActions }
 
 export interface AppearanceControlsRootSlots {
-  /** Complete selection-derived appearance state and mutation actions. */
-  default(props: AppearanceControlsRootSlotProps): VNode[]
+  /** The look of the selected layers, and the edits of it. */
+  default(appearance: AppearanceControlsRootSlotProps): VNode[]
 }

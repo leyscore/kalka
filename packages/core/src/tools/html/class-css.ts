@@ -12,6 +12,8 @@ import {
 } from '@kalka/scene-graph'
 import { fieldsOwning } from '@kalka/scene-graph/css-model'
 
+import { rootRule } from '#core/tools/html/page-css'
+
 /**
  * Classes from CSS as an agent writes it. Declarations go through the same CSS engine as
  * `write_html`, so shorthands (`padding: 0 28px`, `background: #fff`), relative units and the
@@ -114,57 +116,61 @@ export interface ClassFromCSS {
   ignored: Record<string, string>
 }
 
-/** Why a class of `kind` cannot hold a declaration, whatever the layers; null when it may. */
-function whyNotHeld(kind: CSSClassKind, property: string, value: string): string | null {
-  if (!CLASS_PROPERTIES[kind].test(property)) return NOT_HELD[kind]
-  if (CURRENT_COLOR.test(value) && property !== 'color')
-    return "currentColor is each layer's own text color: set it on each layer"
-  return null
+/** A declaration as a class holds it, or why it cannot. */
+type Holding = { value: string } | { reason: string }
+
+/** A percentage radius is of each layer's own box, which a class does not have. */
+function heldRadius(value: string): Holding {
+  const shares = value.trim().split(/[\s/]+/)
+  const round = shares.every((share) => share.endsWith('%') && Number.parseFloat(share) >= 50)
+  if (round) return { value: '9999px' }
+  return { reason: "a share of each layer's size: set it in px, or on each layer" }
 }
 
-/**
- * A class of `kind` holding what `declarations` set, read by the CSS engine with the page's
- * `variables`.
- */
+/** Layers hold line height and spacing in pixels, so a class resolves them against its own font. */
+function heldTextMeasure(property: string, value: string, fontSize: number | null): Holding {
+  const authored = value.trim()
+  if (!RELATIVE_TO_FONT.test(authored) || /^0(?:px)?$/.test(authored)) return { value }
+  const resolved = fontSize === null ? null : resolvedAgainstFont(property, value, fontSize)
+  if (resolved !== null) return { value: resolved }
+  return {
+    reason:
+      'relative to the font size, which this class does not set in px: add font-size to the class or set it on each layer'
+  }
+}
+
+/** What a class of `kind` makes of one declaration, whatever the layers that will use it. */
+function held(
+  kind: CSSClassKind,
+  property: string,
+  value: string,
+  fontSize: number | null
+): Holding {
+  if (!CLASS_PROPERTIES[kind].test(property)) return { reason: NOT_HELD[kind] }
+  if (CURRENT_COLOR.test(value) && property !== 'color')
+    return { reason: "currentColor is each layer's own text color: set it on each layer" }
+  if (PERCENT_RADIUS.test(`${property}:${value}`)) return heldRadius(value)
+  if (property === 'line-height' || property === 'letter-spacing')
+    return heldTextMeasure(property, value, fontSize)
+  return { value }
+}
+
+/** A class of `kind` holding what `declarations` set, read by the CSS engine. */
 export async function cssClassFromDeclarations(
   name: string,
   kind: CSSClassKind,
   declarations: Record<string, string>,
-  variables?: Record<string, string>
+  /** The page's custom properties the declarations may read. */
+  variables: Record<string, string> = {}
 ): Promise<ClassFromCSS> {
   const { htmlToSceneGraph } = await import('@kalka/dom-css')
   const ignored: Record<string, string> = {}
   const kept: Record<string, string> = {}
   const fontSize = pixelFontSize(declarations)
   for (const [property, value] of Object.entries(declarations)) {
-    const notHeld = whyNotHeld(kind, property, value)
-    if (notHeld) {
-      ignored[property] = notHeld
-      continue
-    }
-    if (PERCENT_RADIUS.test(`${property}:${value}`)) {
-      // A percentage is of each layer's own box, which a class does not have.
-      const shares = value.trim().split(/[\s/]+/)
-      if (shares.every((share) => share.endsWith('%') && Number.parseFloat(share) >= 50))
-        kept[property] = '9999px'
-      else ignored[property] = "a share of each layer's size: set it in px, or on each layer"
-      continue
-    }
-    if (property === 'line-height' || property === 'letter-spacing') {
-      // Layers hold these in pixels, so a class resolves them against its own font size.
-      const relative = RELATIVE_TO_FONT.test(value.trim()) && !/^0(?:px)?$/.test(value.trim())
-      if (relative) {
-        const resolved = fontSize === null ? null : resolvedAgainstFont(property, value, fontSize)
-        if (resolved === null) {
-          ignored[property] =
-            'relative to the font size, which this class does not set in px: add font-size to the class or set it on each layer'
-          continue
-        }
-        kept[property] = resolved
-        continue
-      }
-    }
-    kept[property] = value
+    const holding = held(kind, property, value, fontSize)
+    if ('reason' in holding) ignored[property] = holding.reason
+    else kept[property] = holding.value
   }
 
   const fields: readonly string[] = CSS_CLASS_FIELDS[kind]
@@ -178,8 +184,8 @@ export async function cssClassFromDeclarations(
       ? '<p class="kalka-class">Aa</p>'
       : '<div class="kalka-class"><span>Aa</span></div>'
   const imported = await htmlToSceneGraph(
-    `<style>${cssRule('.kalka-class', kept)}</style>${markup}`,
-    { pageName: 'Class', compute: { container: { width: 0, height: 0, style: { ...variables } } } }
+    `<style>${rootRule(variables)}${cssRule('.kalka-class', kept)}</style>${markup}`,
+    { pageName: 'Class' }
   )
   const layer = findLayer(imported, kind)
   const read = layer ? classStyleFromNode(layer) : {}

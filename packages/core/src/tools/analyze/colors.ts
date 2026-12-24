@@ -1,125 +1,124 @@
-import { orderBy } from 'es-toolkit/array'
+import { orderBy, partition } from 'es-toolkit/array'
 import { sumBy } from 'es-toolkit/math'
 import * as v from 'valibot'
 
+import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 import { colorDistance, colorToHex } from '@kalka/scene-graph/color'
 import type { Color } from '@kalka/scene-graph/primitives'
 
-import { toolNumber } from '#core/tools/input'
-import { defineTool } from '#core/tools/schema'
+import { flag, number } from '#core/tools/input'
+import { pageLayers } from '#core/tools/layers'
+import { defineTool, RUN } from '#core/tools/schema'
 
 import { analysisLimitInput } from './input'
 
 export interface ColorUsageEntry {
-  hex: string
-  color: Color
+  /** How many paints use the color. */
   count: number
+  color: Color
+  hex: string
+  /** The first variable found behind this color; null when every use writes the color out. */
   variableName: string | null
 }
 
-type ColorEntry = ColorUsageEntry
+/** Colors close enough to be one, and the one of them to keep. */
+export interface ColorCluster {
+  colors: ColorUsageEntry[]
+  suggestedHex: string
+  totalCount: number
+}
 
-function trackColor(colorMap: Map<string, ColorEntry>, color: Color, variableName: string | null) {
-  const hex = colorToHex(color)
-  const entry = colorMap.get(hex)
-  if (entry) {
-    entry.count++
-    if (!entry.variableName && variableName) entry.variableName = variableName
-  } else {
-    colorMap.set(hex, { hex, color, count: 1, variableName })
+/** The colors a layer shows as solid fills and as strokes, each with the variable behind it. */
+function* colorsOf(graph: SceneGraph, layer: SceneNode) {
+  const variableAt = (field: string): string | null => {
+    const id = layer.boundVariables[field]
+    return (id && graph.variables.get(id)?.name) || null
+  }
+  for (const [at, fill] of layer.fills.entries()) {
+    if (fill.visible && fill.type === 'SOLID') {
+      yield { color: fill.color, variableName: variableAt(`fills/${at}/color`) }
+    }
+  }
+  for (const [at, stroke] of layer.strokes.entries()) {
+    if (stroke.visible) {
+      yield { color: stroke.color, variableName: variableAt(`strokes/${at}/color`) }
+    }
   }
 }
 
-// ─── Analyze tools ────────────────────────────────────────────
+/** Every color of `layers`, the most used first. */
+function palette(graph: SceneGraph, layers: readonly SceneNode[]): ColorUsageEntry[] {
+  const byHex = new Map<string, ColorUsageEntry>()
+  for (const layer of layers) {
+    for (const { color, variableName } of colorsOf(graph, layer)) {
+      const hex = colorToHex(color)
+      const known = byHex.get(hex) ?? { hex, color, count: 0, variableName: null }
+      known.count += 1
+      known.variableName ??= variableName
+      byHex.set(hex, known)
+    }
+  }
+  return orderBy([...byHex.values()], ['count'], ['desc'])
+}
+
+/**
+ * Groups of colors close enough to be one, for those no variable names. The most used color left
+ * gathers those within `threshold` of it, so it is also the one to keep.
+ */
+export function similarColors(
+  colors: readonly ColorUsageEntry[],
+  threshold: number
+): ColorCluster[] {
+  const clusters: ColorCluster[] = []
+  let left = colors.filter((entry) => !entry.variableName)
+  while (left.length > 0) {
+    const [kept, ...others] = left
+    const [near, far] = partition(
+      others,
+      (other) => colorDistance(kept.color, other.color) <= threshold
+    )
+    left = far
+    if (near.length === 0) continue
+    const merged = [kept, ...near]
+    clusters.push({
+      colors: merged,
+      suggestedHex: kept.hex,
+      totalCount: sumBy(merged, ({ count }) => count)
+    })
+  }
+  return orderBy(clusters, [(cluster) => cluster.colors.length], ['desc'])
+}
 
 export const analyzeColors = defineTool({
   name: 'analyze_colors',
   description:
-    'Analyze color palette usage across the current page. Shows frequency, variable bindings, and optionally clusters similar colors.',
-  execution: { kind: 'sync', mutation: 'none' },
+    'List the colors the current page uses, most used first, with the variable behind each. Can also group colors so close that one would do.',
+  execution: RUN.read,
   input: v.strictObject({
     limit: analysisLimitInput,
     show_similar: v.optional(
-      v.pipe(v.boolean(), v.description('Include similar-color clusters for potential merging'))
+      flag('Also return groups of nearly equal colors, with the one to keep')
     ),
     threshold: v.optional(
-      toolNumber(
-        v.pipe(v.number(), v.description('Distance threshold for clustering (0-50, default: 15)'))
-      )
+      number('How far apart colors of a group may be, from 0 to 50 (default: 15)')
     )
   }),
-  execute: (figma, args) => {
-    const limit = args.limit
-    const threshold = args.threshold ?? 15
-    const page = figma.currentPage
-    const colorMap = new Map<string, ColorEntry>()
-    let totalNodes = 0
-
-    page.findAll((node) => {
-      totalNodes++
-      const raw = figma.graph.getNode(node.id)
-      if (!raw) return false
-
-      const boundVars = raw.boundVariables
-      for (let i = 0; i < raw.fills.length; i++) {
-        const fill = raw.fills[i]
-        if (fill.type === 'SOLID' && fill.visible) {
-          const varId = boundVars[`fills/${i}/color`]
-          const variable = varId ? figma.graph.variables.get(varId) : undefined
-          trackColor(colorMap, fill.color, variable?.name ?? null)
-        }
-      }
-      for (let i = 0; i < raw.strokes.length; i++) {
-        const stroke = raw.strokes[i]
-        if (stroke.visible) {
-          const varId = boundVars[`strokes/${i}/color`]
-          const variable = varId ? figma.graph.variables.get(varId) : undefined
-          trackColor(colorMap, stroke.color, variable?.name ?? null)
-        }
-      }
-      return false
-    })
-
-    const colors = orderBy([...colorMap.values()], ['count'], ['desc']).slice(0, limit)
-
-    const result: Record<string, unknown> = {
-      totalNodes,
-      uniqueColors: colorMap.size,
-      colors: colors.map((c) => ({ hex: c.hex, count: c.count, variableName: c.variableName }))
+  execute(figma, { limit, show_similar: showSimilar, threshold = 15 }) {
+    const layers = pageLayers(figma)
+    const colors = palette(figma.graph, layers)
+    return {
+      totalNodes: layers.length,
+      uniqueColors: colors.length,
+      colors: colors
+        .slice(0, limit)
+        .map(({ hex, count, variableName }) => ({ hex, count, variableName })),
+      ...(showSimilar && {
+        similarClusters: similarColors(colors, threshold).map((cluster) => ({
+          colors: cluster.colors.map(({ hex }) => hex),
+          totalCount: cluster.totalCount,
+          suggestedHex: cluster.suggestedHex
+        }))
+      })
     }
-
-    if (args.show_similar) {
-      const hardcoded = orderBy(
-        [...colorMap.values()].filter((c) => !c.variableName),
-        ['count'],
-        ['desc']
-      )
-      const used = new Set<string>()
-      const clusters: { colors: string[]; totalCount: number; suggestedHex: string }[] = []
-
-      for (const color of hardcoded) {
-        if (used.has(color.hex)) continue
-        const cluster = [color]
-        used.add(color.hex)
-        for (const other of hardcoded) {
-          if (used.has(other.hex)) continue
-          if (colorDistance(color.color, other.color) <= threshold) {
-            cluster.push(other)
-            used.add(other.hex)
-          }
-        }
-        if (cluster.length > 1) {
-          clusters.push({
-            colors: cluster.map((c) => c.hex),
-            totalCount: sumBy(cluster, (color) => color.count),
-            suggestedHex: color.hex
-          })
-        }
-      }
-
-      result.similarClusters = orderBy(clusters, [(cluster) => cluster.colors.length], ['desc'])
-    }
-
-    return result
   }
 })

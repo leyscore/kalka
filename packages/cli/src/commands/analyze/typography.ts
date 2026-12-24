@@ -1,111 +1,109 @@
-import { defineCommand } from 'citty'
+import { orderBy } from 'es-toolkit/array'
 
-import type { AnalyzeTypographyResult } from '@kalka/core/rpc'
+import type { AnalyzeTypographyResult, TypographyStyle } from '@kalka/core/rpc'
 
-import { appTargetOptions } from '#cli/app/target'
-import { bold, fmtHistogram, fmtSummary } from '#cli/format'
-import { loadRPCData } from '#cli/rpc-data'
+import { documentCommand } from '#cli/document-command'
+import { histogram, summary } from '#cli/format'
+import { option } from '#cli/options'
+import { heading } from '#cli/output'
 
-function weightName(w: number): string {
-  if (w <= 100) return 'Thin'
-  if (w <= 200) return 'ExtraLight'
-  if (w <= 300) return 'Light'
-  if (w <= 400) return 'Regular'
-  if (w <= 500) return 'Medium'
-  if (w <= 600) return 'SemiBold'
-  if (w <= 700) return 'Bold'
-  if (w <= 800) return 'ExtraBold'
-  return 'Black'
+const options = {
+  'group-by': option('Group by: family, size, weight (default: show all styles)'),
+  limit: option('Max styles to show', { default: '30' })
+} as const
+
+const WEIGHT_NAMES = [
+  'Thin',
+  'ExtraLight',
+  'Light',
+  'Regular',
+  'Medium',
+  'SemiBold',
+  'Bold',
+  'ExtraBold',
+  'Black'
+]
+
+/** The name of the hundred a weight falls in: 350 is as Regular as 400. */
+function weightName(weight: number): string {
+  const step = Math.min(Math.max(Math.ceil(weight / 100), 1), WEIGHT_NAMES.length)
+  return WEIGHT_NAMES[step - 1]
 }
 
-export default defineCommand({
-  meta: { description: 'Analyze typography usage' },
-  args: {
-    file: {
-      type: 'positional',
-      description: '.fig file path (omit to connect to running app)',
-      required: false
-    },
-    'group-by': {
-      type: 'string',
-      description: 'Group by: family, size, weight (default: show all styles)'
-    },
-    limit: { type: 'string', description: 'Max styles to show', default: '30' },
-    ...appTargetOptions,
-    json: { type: 'boolean', description: 'Output as JSON' }
-  },
-  async run({ args }) {
-    const data = await loadRPCData<AnalyzeTypographyResult>(
-      args.file,
-      'analyze_typography',
-      {},
-      args
-    )
-    const limit = Number(args.limit)
-    const groupBy = args['group-by']
+/** How many layers have each value of a property, in the order the styles bring them. */
+function layersPer<Value>(
+  styles: readonly TypographyStyle[],
+  valueOf: (style: TypographyStyle) => Value
+): Array<{ value: Value; layers: number }> {
+  const layersOf = new Map<Value, number>()
+  for (const style of styles) {
+    const value = valueOf(style)
+    layersOf.set(value, (layersOf.get(value) ?? 0) + style.count)
+  }
+  return [...layersOf].map(([value, layers]) => ({ value, layers }))
+}
 
-    if (args.json) {
-      console.log(JSON.stringify(data, null, 2))
-      return
-    }
-
-    if (data.styles.length === 0) {
-      console.log('No text nodes found.')
-      return
-    }
-
-    console.log('')
-
-    if (groupBy === 'family') {
-      const byFamily = new Map<string, number>()
-      for (const s of data.styles) byFamily.set(s.family, (byFamily.get(s.family) ?? 0) + s.count)
-      console.log(bold('  Font families'))
-      console.log('')
-      console.log(
-        fmtHistogram(
-          [...byFamily.entries()]
-            .sort((a, b) => b[1] - a[1])
-            .map(([family, count]) => ({ label: family, value: count }))
-        )
+function bars(styles: readonly TypographyStyle[], groupBy: string | undefined, limit: number) {
+  switch (groupBy) {
+    case 'family': {
+      const families = orderBy(
+        layersPer(styles, (style) => style.family),
+        ['layers'],
+        ['desc']
       )
-    } else if (groupBy === 'size') {
-      const bySize = new Map<number, number>()
-      for (const s of data.styles) bySize.set(s.size, (bySize.get(s.size) ?? 0) + s.count)
-      console.log(bold('  Font sizes'))
-      console.log('')
-      console.log(
-        fmtHistogram(
-          [...bySize.entries()]
-            .sort((a, b) => a[0] - b[0])
-            .map(([size, count]) => ({ label: `${size}px`, value: count }))
-        )
-      )
-    } else if (groupBy === 'weight') {
-      const byWeight = new Map<number, number>()
-      for (const s of data.styles) byWeight.set(s.weight, (byWeight.get(s.weight) ?? 0) + s.count)
-      console.log(bold('  Font weights'))
-      console.log('')
-      console.log(
-        fmtHistogram(
-          [...byWeight.entries()]
-            .sort((a, b) => b[1] - a[1])
-            .map(([weight, count]) => ({ label: `${weight} ${weightName(weight)}`, value: count }))
-        )
-      )
-    } else {
-      console.log(bold('  Typography styles'))
-      console.log('')
-      const items = data.styles.slice(0, limit).map((s) => {
-        const lh = s.lineHeight !== 'auto' ? ` / ${s.lineHeight}` : ''
-        return { label: `${s.family} ${s.size}px ${weightName(s.weight)}${lh}`, value: s.count }
-      })
-      console.log(fmtHistogram(items))
+      return {
+        title: 'Font families',
+        items: families.map(({ value, layers }) => ({ label: value, value: layers }))
+      }
     }
+    case 'size': {
+      const sizes = orderBy(
+        layersPer(styles, (style) => style.size),
+        ['value'],
+        ['asc']
+      )
+      return {
+        title: 'Font sizes',
+        items: sizes.map(({ value, layers }) => ({ label: `${value}px`, value: layers }))
+      }
+    }
+    case 'weight': {
+      const weights = orderBy(
+        layersPer(styles, (style) => style.weight),
+        ['layers'],
+        ['desc']
+      )
+      return {
+        title: 'Font weights',
+        items: weights.map(({ value, layers }) => ({
+          label: `${value} ${weightName(value)}`,
+          value: layers
+        }))
+      }
+    }
+    default:
+      return {
+        title: 'Typography styles',
+        items: styles.slice(0, limit).map(({ family, size, weight, lineHeight, count }) => ({
+          label: `${family} ${size}px ${weightName(weight)}${lineHeight === 'auto' ? '' : ` / ${lineHeight}`}`,
+          value: count
+        }))
+      }
+  }
+}
 
-    console.log('')
-    console.log(
-      fmtSummary({ 'unique styles': data.styles.length, 'text nodes': data.totalTextNodes })
-    )
-    console.log('')
+export default documentCommand({
+  description: 'Analyze typography usage',
+  options,
+  rpc: 'analyze_typography',
+  request: () => ({}),
+  report: ({ styles, totalTextNodes }: AnalyzeTypographyResult, args) => {
+    if (styles.length === 0) return 'No text nodes found.'
+    const { title, items } = bars(styles, args['group-by'], Number(args.limit))
+    return [
+      heading(title),
+      histogram(items),
+      summary({ 'unique styles': styles.length, 'text nodes': totalTextNodes })
+    ]
   }
 })

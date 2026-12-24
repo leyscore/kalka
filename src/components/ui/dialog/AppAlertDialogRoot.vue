@@ -1,47 +1,22 @@
 <script setup lang="ts">
-import { AlertDialogContent, AlertDialogOverlay, AlertDialogPortal, AlertDialogRoot } from 'reka-ui'
-import { computed, useAttrs } from 'vue'
+import AppDialogRoot from './AppDialogRoot.vue'
+import type { DialogFrameProps } from './ui'
 
-import { useDialogUI, type DialogUI, type DialogVariants } from '@/components/ui/dialog/ui'
+interface AlertListeners {
+  onEscapeKeyDown?: (event: KeyboardEvent) => void
+  onOverlayClick?: (event: MouseEvent) => void
+}
 
-defineOptions({ inheritAttrs: false })
-
-const {
-  size = 'sm',
-  height = 'auto',
-  ui
-} = defineProps<{
-  size?: DialogVariants['size']
-  height?: DialogVariants['height']
-  ui?: DialogUI
-}>()
-
-const emit = defineEmits<{
-  escapeKeyDown: [event: KeyboardEvent]
-  overlayClick: [event: MouseEvent]
-}>()
-
+/**
+ * The frame of a dialog that needs an answer: a click outside does not close it, it only reports
+ * `overlayClick` for the owner to decide. Small unless asked otherwise.
+ */
+const { size = 'sm' } = defineProps<DialogFrameProps & /* @vue-ignore */ AlertListeners>()
 const open = defineModel<boolean>('open', { default: false })
-const attrs = useAttrs()
-const cls = computed(() => useDialogUI(ui, { size, height }))
 </script>
 
 <template>
-  <AlertDialogRoot :open="open" @update:open="open = $event">
-    <AlertDialogPortal>
-      <AlertDialogOverlay
-        data-slot="alert-dialog-overlay"
-        :class="cls.overlay"
-        @click="emit('overlayClick', $event)"
-      />
-      <AlertDialogContent
-        v-bind="attrs"
-        data-slot="alert-dialog-content"
-        :class="cls.content"
-        @escape-key-down="emit('escapeKeyDown', $event)"
-      >
-        <slot />
-      </AlertDialogContent>
-    </AlertDialogPortal>
-  </AlertDialogRoot>
+  <AppDialogRoot v-model:open="open" kind="alert-dialog" :size="size" :height="height" :ui="ui">
+    <slot />
+  </AppDialogRoot>
 </template>

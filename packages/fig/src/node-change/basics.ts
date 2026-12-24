@@ -1,66 +1,23 @@
-import type { SceneNode } from '@kalka/scene-graph'
+import type { NodeType, SceneNode } from '@kalka/scene-graph'
+import { getNodeLocalMatrix } from '@kalka/scene-graph/coordinate'
 import type { Matrix } from '@kalka/scene-graph/primitives'
 
-export function mapToFigmaType(type: SceneNode['type']): string {
-  switch (type) {
-    case 'FRAME':
-      return 'FRAME'
-    case 'RECTANGLE':
-      return 'RECTANGLE'
-    case 'ROUNDED_RECTANGLE':
-      return 'ROUNDED_RECTANGLE'
-    case 'ELLIPSE':
-      return 'ELLIPSE'
-    case 'TEXT':
-      return 'TEXT'
-    case 'LINE':
-      return 'LINE'
-    case 'STAR':
-      return 'STAR'
-    case 'POLYGON':
-      return 'REGULAR_POLYGON'
-    case 'VECTOR':
-      return 'VECTOR'
-    case 'BOOLEAN_OPERATION':
-      return 'BOOLEAN_OPERATION'
-    case 'GROUP':
-      return 'FRAME'
-    case 'SECTION':
-      return 'SECTION'
-    case 'COMPONENT':
-      return 'SYMBOL'
-    case 'COMPONENT_SET':
-      return 'FRAME'
-    case 'INSTANCE':
-      return 'INSTANCE'
-    case 'CONNECTOR':
-      return 'CONNECTOR'
-    case 'SHAPE_WITH_TEXT':
-      return 'SHAPE_WITH_TEXT'
-    default:
-      return 'RECTANGLE'
-  }
+/** The types records name otherwise. Groups and component sets are frames that say so in a field. */
+const RECORD_TYPES: Partial<Record<NodeType, string>> = {
+  POLYGON: 'REGULAR_POLYGON',
+  COMPONENT: 'SYMBOL',
+  GROUP: 'FRAME',
+  COMPONENT_SET: 'FRAME',
+  // Pages have records of their own; one that comes as a layer is written as a plain shape.
+  CANVAS: 'RECTANGLE'
 }
 
+export function mapToFigmaType(type: NodeType): string {
+  return RECORD_TYPES[type] ?? type
+}
+
+/** A layer's place as Figma writes it: the matrix the canvas draws the layer with. */
 export function computeExportTransform(node: SceneNode): Matrix {
-  const sx = node.flipX ? -1 : 1
-  const sy = node.flipY ? -1 : 1
-  const cos = Math.cos((node.rotation * Math.PI) / 180)
-  const sin = Math.sin((node.rotation * Math.PI) / 180)
-
-  const m00 = cos * sx
-  const m01 = -sin * sx
-  const m10 = sin * sy
-  const m11 = cos * sy
-  const centerX = node.width / 2
-  const centerY = node.height / 2
-
-  return {
-    m00,
-    m01,
-    m02: node.x + centerX - m00 * centerX - m01 * centerY,
-    m10,
-    m11,
-    m12: node.y + centerY - m10 * centerX - m11 * centerY
-  }
+  const [m00, m01, m02, m10, m11, m12] = getNodeLocalMatrix(node)
+  return { m00, m01, m02, m10, m11, m12 }
 }

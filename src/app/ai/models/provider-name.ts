@@ -1,11 +1,12 @@
-import { ACP_AGENTS, AI_PROVIDERS, HARNESS_PROVIDER_ID } from '@kalka/core/constants'
+import { ACP_AGENTS, HARNESS_PROVIDER_ID } from '@kalka/core/constants'
 
-/** Display name for a provider, agent, or the Pi harness. */
+import { isACPProviderID, providerDefinition } from '@/app/ai/models/provider'
+
+/** Covers all three kinds of connection: API providers, coding agents and Pi. */
 export function modelProviderName(providerID: string): string {
   if (providerID === HARNESS_PROVIDER_ID) return 'Pi'
-  if (providerID.startsWith('acp:')) {
-    const agentID = providerID.slice('acp:'.length)
-    return ACP_AGENTS.find((agent) => agent.id === agentID)?.name ?? providerID
-  }
-  return AI_PROVIDERS.find((provider) => provider.id === providerID)?.name ?? providerID
+  const known = isACPProviderID(providerID)
+    ? ACP_AGENTS.find(({ id }) => providerID === `acp:${id}`)
+    : providerDefinition(providerID)
+  return known?.name ?? providerID
 }

@@ -1,304 +1,170 @@
-import { compact } from 'es-toolkit/array'
+import type { Vector, VectorNetwork, VectorSegment } from '@kalka/scene-graph'
 
-import type { SceneNode, VectorNetwork, VectorSegment, VectorVertex } from '@kalka/scene-graph'
-import { polygonVertices } from '@kalka/scene-graph/geometry'
+/** How many decimals path data keeps; null writes every number in full. */
+type Precision = number | null
 
-import { nodeHasRadius } from '#core/canvas/shapes'
-
-const CMD_CLOSE = 0
-const CMD_MOVE_TO = 1
-const CMD_LINE_TO = 2
-const CMD_QUAD_TO = 3
-const CMD_CUBIC_TO = 4
-
-export function round(n: number, decimals = 2): number {
-  const factor = 10 ** decimals
-  return Math.round(n * factor) / factor
+export function round(value: number, decimals = 2): number {
+  const scale = 10 ** decimals
+  return Math.round(value * scale) / scale
 }
 
-function coordinate(value: number, decimals: number | null): number {
-  return decimals === null ? value : round(value, decimals)
+function written(value: number, precision: Precision): number {
+  return precision === null ? value : round(value, precision)
 }
 
-export function geometryBlobToSVGPath(blob: Uint8Array, decimals: number | null = 2): string {
-  if (blob.length === 0) return ''
-  const dv = new DataView(blob.buffer, blob.byteOffset, blob.byteLength)
-  let o = 0
-  const parts: string[] = []
+/** `x y`, as path data writes a point. */
+function pair({ x, y }: Vector, precision: Precision): string {
+  return `${written(x, precision)} ${written(y, precision)}`
+}
 
-  while (o < blob.length) {
-    const cmd = blob[o++]
-    switch (cmd) {
-      case CMD_CLOSE:
-        // A close before any move closes nothing, and SVG rejects a path that does not start
-        // with a move. Figma's glyph outlines start this way.
-        if (parts.length > 0) parts.push('Z')
-        break
-      case CMD_MOVE_TO: {
-        const x = coordinate(dv.getFloat32(o, true), decimals)
-        const y = coordinate(dv.getFloat32(o + 4, true), decimals)
-        o += 8
-        parts.push(`M${x} ${y}`)
-        break
-      }
-      case CMD_LINE_TO: {
-        const x = coordinate(dv.getFloat32(o, true), decimals)
-        const y = coordinate(dv.getFloat32(o + 4, true), decimals)
-        o += 8
-        parts.push(`L${x} ${y}`)
-        break
-      }
-      case CMD_QUAD_TO: {
-        const x1 = coordinate(dv.getFloat32(o, true), decimals)
-        const y1 = coordinate(dv.getFloat32(o + 4, true), decimals)
-        const x = coordinate(dv.getFloat32(o + 8, true), decimals)
-        const y = coordinate(dv.getFloat32(o + 12, true), decimals)
-        o += 16
-        parts.push(`Q${x1} ${y1} ${x} ${y}`)
-        break
-      }
-      case CMD_CUBIC_TO: {
-        const x1 = coordinate(dv.getFloat32(o, true), decimals)
-        const y1 = coordinate(dv.getFloat32(o + 4, true), decimals)
-        const x2 = coordinate(dv.getFloat32(o + 8, true), decimals)
-        const y2 = coordinate(dv.getFloat32(o + 12, true), decimals)
-        const x = coordinate(dv.getFloat32(o + 16, true), decimals)
-        const y = coordinate(dv.getFloat32(o + 20, true), decimals)
-        o += 24
-        parts.push(`C${x1} ${y1} ${x2} ${y2} ${x} ${y}`)
-        break
-      }
-      default:
-        return parts.join('')
+// --- Saved geometry ---
+
+/**
+ * The commands of a geometry blob by the byte that starts each, with how many little-endian
+ * floats follow it: close, move, line, quadratic, and cubic.
+ */
+const BLOB_COMMANDS = [
+  { letter: 'Z', floats: 0 },
+  { letter: 'M', floats: 2 },
+  { letter: 'L', floats: 2 },
+  { letter: 'Q', floats: 4 },
+  { letter: 'C', floats: 6 }
+] as const
+
+const FLOAT_BYTES = 4
+
+/** A geometry blob as path data, up to the first command that is not one of the five. */
+export function geometryBlobToSVGPath(blob: Uint8Array, decimals: Precision = 2): string {
+  const view = new DataView(blob.buffer, blob.byteOffset, blob.byteLength)
+  let path = ''
+  let at = 0
+  while (at < blob.length) {
+    const command = BLOB_COMMANDS.at(blob[at])
+    if (!command) break
+    at += 1
+    // Figma's glyph outlines start by closing nothing, and SVG rejects a path that does not
+    // start with a move.
+    if (command.floats === 0 && path === '') continue
+    path += command.letter
+    for (let index = 0; index < command.floats; index++) {
+      if (index > 0) path += ' '
+      path += written(view.getFloat32(at, true), decimals)
+      at += FLOAT_BYTES
     }
   }
-
-  return parts.join('')
+  return path
 }
 
-function segmentToSVG(
-  seg: VectorSegment,
-  vertices: VectorVertex[],
-  forward: boolean,
-  decimals: number | null
+// --- Vector networks ---
+
+/** A tangent shorter than this on both axes leaves its end of the segment straight. */
+const STRAIGHT_TANGENT = 0.001
+
+const isStraight = (tangent: Vector) =>
+  Math.abs(tangent.x) < STRAIGHT_TANGENT && Math.abs(tangent.y) < STRAIGHT_TANGENT
+
+const plus = (point: Vector, by: Vector): Vector => ({ x: point.x + by.x, y: point.y + by.y })
+const minus = (point: Vector, by: Vector): Vector => ({ x: point.x - by.x, y: point.y - by.y })
+
+const touches = (segment: VectorSegment, vertex: number) =>
+  segment.start === vertex || segment.end === vertex
+
+/** One segment drawn from the pen, which is at its start, or at its end when `reversed`. */
+function segmentPath(
+  { vertices }: VectorNetwork,
+  segment: VectorSegment,
+  reversed: boolean,
+  precision: Precision
 ): string {
-  const start = forward ? vertices[seg.start] : vertices[seg.end]
-  const end = forward ? vertices[seg.end] : vertices[seg.start]
-  const ts = forward ? seg.tangentStart : { x: -seg.tangentEnd.x, y: -seg.tangentEnd.y }
-  const te = forward ? seg.tangentEnd : { x: -seg.tangentStart.x, y: -seg.tangentStart.y }
-
-  const isStraight =
-    Math.abs(ts.x) < 0.001 &&
-    Math.abs(ts.y) < 0.001 &&
-    Math.abs(te.x) < 0.001 &&
-    Math.abs(te.y) < 0.001
-
-  if (isStraight) {
-    return `L${coordinate(end.x, decimals)} ${coordinate(end.y, decimals)}`
-  }
-
-  const cp1x = coordinate(start.x + ts.x, decimals)
-  const cp1y = coordinate(start.y + ts.y, decimals)
-  const cp2x = coordinate(end.x + te.x, decimals)
-  const cp2y = coordinate(end.y + te.y, decimals)
-  return `C${cp1x} ${cp1y} ${cp2x} ${cp2y} ${coordinate(end.x, decimals)} ${coordinate(end.y, decimals)}`
+  const { start, end, tangentStart, tangentEnd } = segment
+  const to = vertices[reversed ? start : end]
+  if (isStraight(tangentStart) && isStraight(tangentEnd)) return `L${pair(to, precision)}`
+  const from = vertices[reversed ? end : start]
+  const controls = reversed
+    ? [minus(from, tangentEnd), minus(to, tangentStart)]
+    : [plus(from, tangentStart), plus(to, tangentEnd)]
+  return `C${[...controls, to].map((point) => pair(point, precision)).join(' ')}`
 }
 
-function traceOrderedSegments(
-  segmentIndices: readonly number[],
-  segments: VectorSegment[],
-  vertices: VectorVertex[],
-  decimals: number | null
-): string {
-  if (segmentIndices.length === 0) return ''
-  const first = segments[segmentIndices[0]]
-  const second = segmentIndices.length > 1 ? segments[segmentIndices[1]] : null
-  // Start at the first segment endpoint that does not connect to the second segment.
-  const secondConnectsStart = second?.start === first.start || second?.end === first.start
-  const secondConnectsEnd = second?.start === first.end || second?.end === first.end
-  const firstForward = !second || secondConnectsEnd || !secondConnectsStart
-  const startIndex = firstForward ? first.start : first.end
-  let currentIndex = startIndex
-  const parts = [
-    `M${coordinate(vertices[startIndex].x, decimals)} ${coordinate(vertices[startIndex].y, decimals)}`
-  ]
+/**
+ * Segments drawn one after another, each turned to go on from where the last one ended. One that
+ * does not touch the last starts a new subpath, and a chain that comes back to where it started
+ * without such a break is closed.
+ */
+function chainPath(network: VectorNetwork, chain: readonly number[], precision: Precision): string {
+  if (chain.length === 0) return ''
+  const segments = chain.map((index) => network.segments[index])
+  const [head, next] = segments
+  // The chain starts at the end of its first segment that the second one does not go on from.
+  const startsReversed =
+    segments.length > 1 && touches(next, head.start) && !touches(next, head.end)
+  const origin = startsReversed ? head.end : head.start
+  const moveTo = (vertex: number) => `M${pair(network.vertices[vertex], precision)}`
 
-  for (const segmentIndex of segmentIndices) {
-    const segment = segments[segmentIndex]
-    const isConnected = segment.start === currentIndex || segment.end === currentIndex
-    const forward = segment.start === currentIndex || !isConnected
-    if (!isConnected) {
-      const segmentStart = forward ? segment.start : segment.end
-      parts.push(
-        `M${coordinate(vertices[segmentStart].x, decimals)} ${coordinate(vertices[segmentStart].y, decimals)}`
-      )
+  let path = moveTo(origin)
+  let pen = origin
+  let broken = false
+  for (const segment of segments) {
+    if (!touches(segment, pen)) {
+      broken = true
+      pen = segment.start
+      path += moveTo(pen)
     }
-    parts.push(segmentToSVG(segment, vertices, forward, decimals))
-    currentIndex = forward ? segment.end : segment.start
+    const reversed = segment.start !== pen
+    path += segmentPath(network, segment, reversed, precision)
+    pen = reversed ? segment.start : segment.end
   }
-  if (parts.length === segmentIndices.length + 1 && currentIndex === startIndex) parts.push('Z')
-  return parts.join('')
+  return !broken && pen === origin ? `${path}Z` : path
 }
 
-type SegmentAdjacency = ReadonlyMap<number, readonly number[]>
-
-function buildSegmentAdjacency(segments: VectorSegment[]): SegmentAdjacency {
-  const adjacency = new Map<number, number[]>()
-  for (let index = 0; index < segments.length; index++) {
-    const segment = segments[index]
-    for (const vertexIndex of [segment.start, segment.end]) {
-      const incidentSegments = adjacency.get(vertexIndex)
-      if (incidentSegments) incidentSegments.push(index)
-      else adjacency.set(vertexIndex, [index])
+/** Every segment of a network once, gathered into the longest runs that connect end to end. */
+function connectedChains({ segments }: VectorNetwork): number[][] {
+  const atVertex = new Map<number, number[]>()
+  for (const [index, { start, end }] of segments.entries()) {
+    for (const vertex of [start, end]) {
+      const incident = atVertex.get(vertex)
+      if (incident) incident.push(index)
+      else atVertex.set(vertex, [index])
     }
   }
-  return adjacency
-}
 
-function findConnectedSegment(
-  remaining: ReadonlySet<number>,
-  adjacency: SegmentAdjacency,
-  vertexIndex: number
-): number | undefined {
-  return adjacency.get(vertexIndex)?.find((index) => remaining.has(index))
-}
-
-function extendSegmentChain(
-  chain: number[],
-  startVertex: number,
-  remaining: Set<number>,
-  segments: VectorSegment[],
-  adjacency: SegmentAdjacency
-): void {
-  let currentIndex = startVertex
-  let nextIndex = findConnectedSegment(remaining, adjacency, currentIndex)
-  while (nextIndex !== undefined) {
-    chain.push(nextIndex)
-    remaining.delete(nextIndex)
-    const segment = segments[nextIndex]
-    currentIndex = segment.start === currentIndex ? segment.end : segment.start
-    nextIndex = findConnectedSegment(remaining, adjacency, currentIndex)
-  }
-}
-
-function unfilledSegmentsToPath(network: VectorNetwork, decimals: number | null): string {
-  const { vertices, segments } = network
-  const remaining = new Set(segments.map((_, index) => index))
-  const adjacency = buildSegmentAdjacency(segments)
-  const parts: string[] = []
-
-  while (remaining.size > 0) {
-    const firstIndex = remaining.values().next().value
-    if (firstIndex === undefined) break
-    remaining.delete(firstIndex)
-    const first = segments[firstIndex]
-
-    const backward: number[] = []
-    extendSegmentChain(backward, first.start, remaining, segments, adjacency)
-    backward.reverse()
-
-    const forward: number[] = []
-    extendSegmentChain(forward, first.end, remaining, segments, adjacency)
-
-    parts.push(
-      traceOrderedSegments([...backward, firstIndex, ...forward], segments, vertices, decimals)
-    )
+  const drawn = new Set<number>()
+  /** The run that leaves `vertex` through segments not drawn yet. */
+  const follow = (vertex: number): number[] => {
+    const run: number[] = []
+    for (let at = vertex; ;) {
+      const index = atVertex.get(at)?.find((candidate) => !drawn.has(candidate))
+      if (index === undefined) return run
+      drawn.add(index)
+      run.push(index)
+      const { start, end } = segments[index]
+      at = start === at ? end : start
+    }
   }
 
-  return parts.join('')
+  const chains: number[][] = []
+  for (const [index, { start, end }] of segments.entries()) {
+    if (drawn.has(index)) continue
+    drawn.add(index)
+    const before = follow(start).reverse()
+    chains.push([...before, index, ...follow(end)])
+  }
+  return chains
 }
 
-export function vectorNetworkToSVGPaths(
-  network: VectorNetwork,
-  decimals: number | null = 2
-): string[] {
-  const { vertices, segments, regions } = network
-
-  if (regions.length > 0) {
-    return regions.map((region) =>
-      region.loops.map((loop) => traceOrderedSegments(loop, segments, vertices, decimals)).join('')
-    )
-  }
-
-  const path = unfilledSegmentsToPath(network, decimals)
-  return path ? [path] : []
+/** Path data for the segments beside the regions of a network, which enclose nothing. */
+export function looseSegmentsToSVGPath(network: VectorNetwork, decimals: Precision = 2): string {
+  const enclosing = new Set(network.regions.flatMap(({ loops }) => loops.flat()))
+  if (enclosing.size === 0) return ''
+  const segments = network.segments.filter((_, index) => !enclosing.has(index))
+  return vectorNetworkToSVGPaths({ ...network, segments, regions: [] }, decimals).join('')
 }
 
-export function makePolygonPoints(node: SceneNode): string {
-  return polygonVertices(node)
-    .map((point) => `${round(point.x)},${round(point.y)}`)
-    .join(' ')
-}
-
-export const hasRadius = nodeHasRadius
-
-export function roundedRectPath(node: SceneNode): string {
-  const w = node.width
-  const h = node.height
-  let tl: number, tr: number, br: number, bl: number
-  if (node.independentCorners) {
-    tl = node.topLeftRadius
-    tr = node.topRightRadius
-    br = node.bottomRightRadius
-    bl = node.bottomLeftRadius
-  } else {
-    tl = tr = br = bl = node.cornerRadius
-  }
-
-  tl = Math.min(tl, w / 2, h / 2)
-  tr = Math.min(tr, w / 2, h / 2)
-  br = Math.min(br, w / 2, h / 2)
-  bl = Math.min(bl, w / 2, h / 2)
-
-  return compact([
-    `M${round(tl)} 0`,
-    `L${round(w - tr)} 0`,
-    tr > 0 ? `A${round(tr)} ${round(tr)} 0 0 1 ${round(w)} ${round(tr)}` : '',
-    `L${round(w)} ${round(h - br)}`,
-    br > 0 ? `A${round(br)} ${round(br)} 0 0 1 ${round(w - br)} ${round(h)}` : '',
-    `L${round(bl)} ${round(h)}`,
-    bl > 0 ? `A${round(bl)} ${round(bl)} 0 0 1 0 ${round(h - bl)}` : '',
-    `L0 ${round(tl)}`,
-    tl > 0 ? `A${round(tl)} ${round(tl)} 0 0 1 ${round(tl)} 0` : '',
-    'Z'
-  ]).join('')
-}
-
-export function arcPath(node: SceneNode): string {
-  if (!node.arcData) return ''
-  const { startingAngle, endingAngle, innerRadius } = node.arcData
-  const cx = node.width / 2
-  const cy = node.height / 2
-  const rx = node.width / 2
-  const ry = node.height / 2
-
-  const fullCircle = Math.abs(endingAngle - startingAngle) >= Math.PI * 2 - 0.001
-  if (fullCircle && innerRadius <= 0) {
-    return `M${round(cx - rx)} ${round(cy)}A${round(rx)} ${round(ry)} 0 1 1 ${round(cx + rx)} ${round(cy)}A${round(rx)} ${round(ry)} 0 1 1 ${round(cx - rx)} ${round(cy)}Z`
-  }
-
-  const x1 = round(cx + rx * Math.cos(startingAngle))
-  const y1 = round(cy + ry * Math.sin(startingAngle))
-  const x2 = round(cx + rx * Math.cos(endingAngle))
-  const y2 = round(cy + ry * Math.sin(endingAngle))
-  const largeArc = Math.abs(endingAngle - startingAngle) > Math.PI ? 1 : 0
-  const sweep = endingAngle > startingAngle ? 1 : 0
-
-  const parts = [`M${x1} ${y1}`, `A${round(rx)} ${round(ry)} 0 ${largeArc} ${sweep} ${x2} ${y2}`]
-
-  if (innerRadius > 0) {
-    const irx = rx * innerRadius
-    const iry = ry * innerRadius
-    const ix1 = round(cx + irx * Math.cos(endingAngle))
-    const iy1 = round(cy + iry * Math.sin(endingAngle))
-    const ix2 = round(cx + irx * Math.cos(startingAngle))
-    const iy2 = round(cy + iry * Math.sin(startingAngle))
-    parts.push(`L${ix1} ${iy1}`)
-    parts.push(`A${round(irx)} ${round(iry)} 0 ${largeArc} ${sweep === 1 ? 0 : 1} ${ix2} ${iy2}`)
-    parts.push('Z')
-  } else {
-    parts.push(`L${round(cx)} ${round(cy)}Z`)
-  }
-
-  return parts.join('')
+/** Path data for each region of a network, or for all its segments when nothing is enclosed. */
+export function vectorNetworkToSVGPaths(network: VectorNetwork, decimals: Precision = 2): string[] {
+  const joined = (chains: readonly number[][]) =>
+    chains.map((chain) => chainPath(network, chain, decimals)).join('')
+  if (network.regions.length > 0) return network.regions.map(({ loops }) => joined(loops))
+  const outline = joined(connectedChains(network))
+  return outline === '' ? [] : [outline]
 }

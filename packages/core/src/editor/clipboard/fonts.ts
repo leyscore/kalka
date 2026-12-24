@@ -1,34 +1,38 @@
 import type { EditorContext } from '#core/editor/types'
 import { computeAllLayouts } from '#core/layout'
 import { fontManager } from '#core/text/fonts'
-import { collectGraphFontRequirements } from '#core/text/requirements'
+import { clearTextPictures, collectGraphFontRequirements } from '#core/text/requirements'
 import { missingGraphFontScripts } from '#core/text/resolved-requirements'
 
 export function createClipboardFontActions(ctx: EditorContext) {
-  async function loadFontsForNodes(nodeIds: string[]) {
-    fontManager.blockNodesUntilFontsResolve(nodeIds)
+  /** Loads the faces these layers' text is set in; the ones that could not be had. */
+  async function loadFaces({ faces, characters }: ReturnType<typeof collectGraphFontRequirements>) {
+    const loaded = await Promise.all(
+      faces.map(([family, style]) => ctx.loadFont(family, style, { characters }))
+    )
+    return faces.filter((_, index) => loaded[index] === null)
+  }
+
+  /**
+   * Loads the fonts of layers just added, which are not drawn until then, and lays the page out
+   * again with them. Returns the faces that could not be loaded.
+   */
+  async function loadFontsForNodes(ids: string[]) {
+    fontManager.blockNodesUntilFontsResolve(ids)
     try {
-      const requirements = collectGraphFontRequirements(ctx.graph, nodeIds)
-      const toLoad = fontManager.collectFontKeys(ctx.graph, nodeIds)
-      const results = await Promise.all(
-        toLoad.map(([family, style]) => ctx.loadFont(family, style, requirements.characters))
-      )
-      const failed = toLoad.filter((_, index) => results[index] === null)
-      const requiredFallbacks = missingGraphFontScripts(requirements)
-      const fallbacks = await fontManager.ensureFallbackPack(
-        requiredFallbacks,
-        requirements.characters
-      )
-      const missingFallback = requiredFallbacks.some(
-        (script) => (fallbacks[script]?.length ?? 0) === 0
-      )
-      if (failed.length === 0 && !missingFallback) {
-        for (const node of requirements.nodes) if (node.type === 'TEXT') node.textPicture = null
-      }
+      const needed = collectGraphFontRequirements(ctx.graph, ids)
+      const missing = await loadFaces(needed)
+      const scripts = missingGraphFontScripts(needed)
+      const fallbacks = await fontManager.ensureFallbackPack(scripts, {
+        characters: needed.characters
+      })
+      // A picture of the text that came with it is still its best drawing while a face is missing.
+      if (missing.length === 0 && scripts.every((script) => fallbacks[script]?.length))
+        clearTextPictures(ctx.graph, ids)
       computeAllLayouts(ctx.graph, ctx.state.currentPageId)
-      return failed
+      return missing
     } finally {
-      fontManager.unblockNodes(nodeIds)
+      fontManager.unblockNodes(ids)
       ctx.getRenderer()?.invalidateAllPictures()
       ctx.requestRender()
     }

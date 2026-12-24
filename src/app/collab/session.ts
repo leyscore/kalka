@@ -1,511 +1,314 @@
 import { useIntervalFn } from '@vueuse/core'
 import { computed, ref, shallowRef, watch, type ComputedRef, type Ref } from 'vue'
 import { IndexeddbPersistence } from 'y-indexeddb'
-import * as awarenessProtocol from 'y-protocols/awareness'
+import { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
-
-import type { SceneGraph } from '@kalka/scene-graph'
-import { collaborationMessages } from '@kalka/vue'
 
 import { shareAgentPreviews } from '@/app/collab/agent-preview'
 import { useAvatar } from '@/app/collab/avatar'
 import { buildRemotePeers } from '@/app/collab/awareness'
+import { mirrorDocument } from '@/app/collab/graph-mirror'
 import { useCollabIdentity } from '@/app/collab/identity'
 import { publishLocalAgents } from '@/app/collab/local-awareness'
 import { connectCollabRoom } from '@/app/collab/room/connection'
-import { deriveRoomStatus, type RoomStatus, type ServerRoomState } from '@/app/collab/room/status'
-import { serverAccount, serverSessionExpired } from '@/app/collab/server/account'
-import { ServerRequestError } from '@/app/collab/server/api'
-import { bindServerComments, type ServerComments } from '@/app/collab/server/comment-channel'
+import { deriveRoomStatus, type RoomStatus } from '@/app/collab/room/status'
+import { serverAccount } from '@/app/collab/server/account'
 import {
-  renameServerDocument,
-  saveServerFile,
-  takePendingVersion
-} from '@/app/collab/server/documents'
-import { bindServerPeer } from '@/app/collab/server/peer'
-import { replaceDocumentContent } from '@/app/collab/server/version'
+  openServerSession,
+  type ServerRoomServices,
+  type ServerSession
+} from '@/app/collab/server/session'
 import {
+  openSharedDocument,
   readRoomName,
   readRoot,
   TREE_FORMAT,
-  writeRoomName,
-  type YNodes
+  writeRoomName
 } from '@/app/collab/shared-tree/fields'
 import type { JoinCollabRoom } from '@/app/collab/transport'
 import { isServerTransport, type ServerRole } from '@/app/collab/transport/server'
 import type { RemotePeer } from '@/app/collab/types'
-import { bindVariableSync, type YRecords } from '@/app/collab/variables'
-import {
-  bindCollabGraphEvents,
-  createYjsGraphSync,
-  registerYjsObservers
-} from '@/app/collab/yjs-sync'
-import { keepRecoveryElsewhere } from '@/app/document/recovery/kept-elsewhere'
+import { bindVariableSync } from '@/app/collab/variables'
 import type { EditorStore } from '@/app/editor/active-store'
 import { recordPeerActivity } from '@/app/presence/activity'
 import { setPeers } from '@/app/presence/registry'
-import { toast } from '@/app/shell/ui'
 import { ROOM_STATUS_TICK_MS, ROOM_UNREACHABLE_MS } from '@/constants'
 
-/** Statuses with which a server refuses a save for a reason the person can act on. */
-const SAVE_REFUSALS = new Set([402, 403, 413, 507])
-
-/** How a tab came to be in a room: by sharing its own document, or by joining someone's. */
-export type RoomOrigin = 'shared' | 'joined'
-
-/** One room, live in one tab: its document, presence, connection, and saved copy. */
-export interface RoomSession {
+/** A room and the tab it is live in. */
+interface RoomInTab {
   readonly roomId: string
   readonly store: EditorStore
-  readonly origin: RoomOrigin
-  readonly peers: Readonly<Ref<RemotePeer[]>>
+  /** Whether the tab opened someone's document, rather than putting its own into the room. */
+  readonly joined: boolean
+}
+
+/** Connects one tab to one room for as long as the tab stays in it. */
+export interface RoomSession extends RoomInTab {
   readonly status: ComputedRef<RoomStatus>
-  /** Whether the room's document has reached this tab, from a peer or the saved copy. */
+  /** Everyone else who is there. */
+  readonly peers: Readonly<Ref<RemotePeer[]>>
+  /** Whether the tab shows the room's document, received from a peer or the saved copy. */
   readonly hasDocument: Readonly<Ref<boolean>>
   /**
-   * The role a Kalka server gave this person in the room, which may lower their account's when
-   * the file is shared to view; null in a live room, which has no access control, and until
-   * the server answers.
+   * What a Kalka server lets this person do in the room, which can be less than their account
+   * allows when the file is shared to view. Null until the server answers, and in a live room,
+   * where everyone may edit.
    */
   readonly serverRole: Readonly<Ref<ServerRole | null>>
   updateCursor(x: number, y: number, pageId: string): void
   updateSelection(ids: string[]): void
-  /** Writes the tab's whole document into the room and makes its root the room's. */
+  /** Fills an empty room with everything this tab holds, including its root layer's id. */
   shareDocument(): void
-  /** Leaves the room and releases its connection, presence, and saved-copy handle. */
+  /** Leaves the room for good. */
   dispose(): void
 }
 
-/** This device's saved copy of a room, so it opens before anyone else is online. */
+/** The copy of a room this device keeps, so the room opens before anyone else is online. */
 export interface RoomSavedCopy {
   whenSynced: Promise<unknown>
   destroy(): unknown
 }
 
-export interface RoomSessionOptions {
-  roomId: string
-  store: EditorStore
-  origin: RoomOrigin
+/** The server services apply to a room on a Kalka server, and are ignored in a live one. */
+export interface RoomSessionOptions extends RoomInTab, ServerRoomServices {
   joinRoom?: JoinCollabRoom
   openSavedCopy?: (roomId: string, ydoc: Y.Doc) => RoomSavedCopy
-  /** How long the tab tries to reach the service that introduces peers before saying it cannot. */
+  /** How long to try to reach the service that introduces peers before saying it cannot be. */
   unreachableMs?: number
-  /** How often the tab rechecks its connection while it waits for the file. */
+  /** How often to look at the connection while the tab waits for the file. */
   tickMs?: number
-  /**
-   * For a server room: takes the version uploaded outside Kalka that waits to be applied, or
-   * null when another window took it or there is nothing to apply.
-   */
-  takePendingVersion?: (roomId: string) => Promise<SceneGraph | null>
-  /** For a server room: saves the document as a Kalka file on the server. */
-  saveServerFile?: (roomId: string, store: EditorStore) => Promise<void>
-  /** For a server room: gives the server document its new name. */
-  renameServerDocument?: (roomId: string, name: string) => Promise<void>
-  /** Tells a viewer that the edit they just made was put back. */
-  onViewOnlyEdit?: () => void
 }
 
-function openIndexedDBCopy(roomId: string, ydoc: Y.Doc): RoomSavedCopy {
-  return new IndexeddbPersistence(`op-room-${roomId}`, ydoc)
-}
-
-const VIEW_ONLY_NOTICE_MS = 4000
-let lastViewOnlyNotice = 0
-
-/** Says a viewer's edit was put back, at most every few seconds while they keep trying. */
-function noticeViewOnlyEdit() {
-  const now = Date.now()
-  if (now - lastViewOnlyNotice < VIEW_ONLY_NOTICE_MS) return
-  lastViewOnlyNotice = now
-  // A viewer by their account asks an administrator for the Editor role; anyone else opened a
-  // file shared to view, which only whoever made it or an administrator can share to edit.
-  const messages = collaborationMessages.get()
-  toast.warning(
-    serverAccount.value?.user.role === 'viewer'
-      ? messages.serverViewOnlyEdit
-      : messages.serverViewOnlyLinkEdit
-  )
-}
-
-type CursorState = { x: number; y: number; pageId: string; zoom: number }
+const openIndexedDBCopy = (roomId: string, ydoc: Y.Doc): RoomSavedCopy =>
+  new IndexeddbPersistence(`op-room-${roomId}`, ydoc)
 
 export function openRoomSession({
   roomId,
   store,
-  origin,
+  joined,
   joinRoom,
   openSavedCopy = openIndexedDBCopy,
   unreachableMs = ROOM_UNREACHABLE_MS,
   tickMs = ROOM_STATUS_TICK_MS,
-  takePendingVersion: takeVersion = takePendingVersion,
-  saveServerFile: saveFile = saveServerFile,
-  renameServerDocument: renameOnServer = renameServerDocument,
-  onViewOnlyEdit = noticeViewOnlyEdit
+  ...serverServices
 }: RoomSessionOptions): RoomSession {
   const identity = useCollabIdentity()
   const avatar = useAvatar()
   const ydoc = new Y.Doc()
-  const awareness = new awarenessProtocol.Awareness(ydoc)
-  const ynodes: YNodes = ydoc.getMap('nodes')
-  const yimages = ydoc.getMap<Uint8Array>('images')
-  const meta = ydoc.getMap<unknown>('meta')
-  const yvariables: YRecords = ydoc.getMap('variables')
-  const ycollections: YRecords = ydoc.getMap('collections')
-  const persistence = openSavedCopy(roomId, ydoc)
+  const awareness = new Awareness(ydoc)
+  const document = openSharedDocument(ydoc)
+  const { meta } = document
+  const savedCopy = openSavedCopy(roomId, ydoc)
 
   const peers = shallowRef<RemotePeer[]>([])
   const hasDocument = ref(false)
   const savedCopyLoaded = ref(false)
-  const openedAt = Date.now()
-  const now = ref(openedAt)
-  /** When the current stretch of being connected to the service that introduces peers began. */
-  const connectedSince = ref<number | null>(null)
-  const serverState = ref<ServerRoomState | null>(null)
-  const serverRole = ref<ServerRole | null>(null)
-  let suppressYjsEvents = false
-  let suppressGraphSync = false
+  let server: ServerSession | null = null
   let disposed = false
-  /** A server room's comment channel, which lets its viewers comment. */
-  let serverComments: ServerComments | null = null
 
-  const status = computed(() =>
-    deriveRoomStatus({
-      hasDocument: hasDocument.value,
-      savedCopyLoaded: savedCopyLoaded.value,
-      openFor: now.value - openedAt,
-      connectedFor: connectedSince.value === null ? null : now.value - connectedSince.value,
-      discoveryMs: connection.room.discoveryMs,
-      unreachableMs,
-      peerCount: peers.value.length,
-      peersWithFile: peers.value.filter((peer) => peer.hasFile).length,
-      server: serverState.value
-    })
-  )
-
-  const sync = createYjsGraphSync({
-    getStore: () => store,
-    getYdoc: () => (disposed ? null : ydoc),
-    getYnodes: () => (disposed ? null : ynodes),
-    getYimages: () => (disposed ? null : yimages),
-    setSuppressYjsEvents: (value) => {
-      suppressYjsEvents = value
+  const mirror = mirrorDocument({
+    store,
+    document,
+    onReceived() {
+      refreshDocument()
+      server?.documentChanged()
     }
   })
 
+  /** Whether the room's document is the one on screen, and what everyone in it calls it. */
   function refreshDocument() {
     if (disposed) return
-    const rootId = readRoot(meta)
-    hasDocument.value = rootId !== undefined && store.graph.rootId === rootId
-    // Newcomers wait for someone who has the file, so peers say whether they do.
+    hasDocument.value = readRoot(meta) === store.graph.rootId
+    // Someone who joins waits for a person who has the file, so everyone says whether they do.
     if (awareness.getLocalState()?.hasFile !== hasDocument.value) {
       awareness.setLocalStateField('hasFile', hasDocument.value)
     }
-    // The room's name is the document's: a rename by anyone in it reaches everyone.
+    if (!hasDocument.value) return
     const name = readRoomName(meta)
-    if (hasDocument.value && name && store.state.documentName !== name) {
-      store.state.documentName = name
-    }
-    serverComments?.flush()
+    if (name && store.state.documentName !== name) store.state.documentName = name
+    server?.documentReady()
   }
 
-  function updatePeers() {
-    const next = buildRemotePeers(
-      awareness.getStates() as Map<number, Record<string, unknown>>,
-      awareness.clientID
-    )
-    peers.value = next
-    setPeers(store, next)
-    recordPeerActivity(store, next)
+  function refreshPeers() {
+    const present = buildRemotePeers(awareness.getStates(), awareness.clientID)
+    peers.value = present
+    setPeers(store, present)
+    recordPeerActivity(store, present)
   }
 
-  /** On a server, people appear under their account's name, not a generated one. */
-  function displayName(): string {
-    const account = serverAccount.value
-    return account && isServerTransport(connection.room) ? account.user.name : identity.name.value
-  }
-
-  function broadcastIdentity() {
-    awareness.setLocalStateField('user', {
-      name: displayName(),
-      color: identity.color,
-      avatar: avatar.seed.value
-    })
-    awareness.setLocalStateField('treeFormat', TREE_FORMAT)
-  }
-
-  const unregisterYjsObservers = registerYjsObservers({
-    store,
-    ynodes,
-    yimages,
-    getSuppressYjsEvents: () => suppressYjsEvents,
-    setSuppressGraphSync: (value) => {
-      suppressGraphSync = value
-    },
-    applyYjsToGraph: (events) => {
-      sync.applyYjsToGraph(events)
-      refreshDocument()
-      serverComments?.showPending()
-    }
-  })
   meta.observe(refreshDocument)
-  awareness.on('change', updatePeers)
+  awareness.on('change', refreshPeers)
 
   const connection = connectCollabRoom({
     roomId,
     ydoc,
     awareness,
-    updatePeersList: updatePeers,
+    updatePeersList: refreshPeers,
     joinRoom
   })
-  broadcastIdentity()
-  const room = connection.room
+  const { room } = connection
+  const serverRoom = isServerTransport(room) ? room : null
+
+  /** On a server, people go by their account's name, whatever name they use in live rooms. */
+  const personName = () => (serverRoom && serverAccount.value?.user.name) || identity.name.value
+
+  function announce() {
+    awareness.setLocalStateField('user', {
+      name: personName(),
+      color: identity.color,
+      avatar: avatar.seed.value
+    })
+    awareness.setLocalStateField('treeFormat', TREE_FORMAT)
+  }
+  announce()
+
+  const variables = bindVariableSync({
+    store,
+    ydoc,
+    yvariables: ydoc.getMap('variables'),
+    ycollections: ydoc.getMap('collections')
+  })
 
   function shareDocument() {
-    sync.syncAllNodesToYjs()
-    variableSync.share()
+    mirror.share()
+    variables.share()
     writeRoomName(meta, store.state.documentName)
     refreshDocument()
+    void shareOtherPages()
   }
-
-  /** Puts a version uploaded outside Kalka into the room, as one edit everyone receives. */
-  function applyVersion(incoming: SceneGraph) {
-    if (readRoot(meta) === undefined) {
-      store.replaceGraph(incoming)
-      shareDocument()
-      return
-    }
-    replaceDocumentContent(store.graph, incoming)
-    variableSync.send()
-    store.refreshVariables({ variables: store.graph.variables.keys() })
-    store.undo.clear()
-    store.requestRender()
-  }
-
-  const serverRoom = isServerTransport(room) ? room : null
-  /** Whether this person may only look: a server's viewer, whose changes the server drops. */
-  const isViewOnly = () => serverRoom?.role() === 'viewer'
-  let loadedVersion: string | null = null
-  let settling: Promise<void> = Promise.resolve()
-  /** Read through a function: the session can close while a request is awaited. */
-  const isOpen = () => !disposed
 
   /**
-   * After the server's load, or a version arriving: an editor applies the waiting version, and
-   * starts a document the server has nothing of, so it never waits for someone who has it.
+   * Loads the pages still in the `.fig` the document was opened from, which the room receives as
+   * they come: the others have no file to read them from, and would find them empty.
    */
-  async function settleServerDocument(version: string | null) {
-    const state = serverState.value
-    if (!serverRoom || !state || disposed || serverRoom.role() === 'viewer') return
-    state.settling = true
+  async function shareOtherPages() {
     try {
-      await persistence.whenSynced
-      if (version && isOpen()) {
-        const incoming = await takeVersion(roomId)
-        if (incoming && isOpen()) applyVersion(incoming)
+      for (const { id } of store.graph.getPages()) {
+        if (disposed) return
+        await store.loadPageNodes(id)
       }
-      if (isOpen() && readRoot(meta) === undefined) shareDocument()
-    } finally {
-      state.settling = false
+    } catch (error) {
+      console.warn('[Collab] Could not load the pages of the shared document', error)
     }
-  }
-
-  function queueSettle(version: string | null) {
-    settling = settling
-      .then(() => settleServerDocument(version))
-      .catch((error: unknown) => console.warn('[Kalka server] Could not apply a version', error))
   }
 
   if (serverRoom) {
-    keepRecoveryElsewhere(store.state, true)
-    void store.discardRecovery()
-    serverState.value = { loaded: false, settling: false, gone: false, signInNeeded: false }
-    serverRoom.onGone(() => {
-      if (serverState.value) serverState.value.gone = true
-    })
-    serverRoom.onSignInNeeded((needed) => {
-      if (serverState.value) serverState.value.signInNeeded = needed
-    })
-    serverRoom.onRole((role) => {
-      serverRole.value = role
-      // A viewer's tools, gestures and keys stop before they edit, rather than being put back.
-      store.setViewOnly(role === 'viewer')
+    server = openServerSession({
+      ...serverServices,
+      roomId,
+      store,
+      room: serverRoom,
+      document,
+      mirror,
+      hasDocument,
+      savedCopyLoaded: savedCopy.whenSynced,
+      sendUpdate: connection.sendYjsUpdate,
+      shareDocument,
+      sendVariables: variables.send,
+      personName
     })
   }
-  const stopServerPeer = serverRoom
-    ? bindServerPeer({
-        room: serverRoom,
-        ydoc,
-        sendYjsUpdate: (update) => connection.sendYjsUpdate(update),
-        saveFile: () =>
-          saveFile(roomId, store).catch((error: unknown) => {
-            // A save the server refuses for the plan or the storage (a read-only workspace, a
-            // full one, a file too large) leaves the saved file behind: the person must know.
-            if (error instanceof ServerRequestError && SAVE_REFUSALS.has(error.status)) {
-              toast.error(error.message)
-            }
-            throw error
-          }),
-        onPending: (version) => {
-          if (serverState.value?.loaded) queueSettle(version)
-          else loadedVersion = version
-        },
-        onLoaded: () => {
-          if (serverState.value) serverState.value.loaded = true
-          queueSettle(loadedVersion)
-          loadedVersion = null
-        }
-      })
-    : undefined
-  serverComments = serverRoom
-    ? bindServerComments({
-        room: serverRoom,
-        store,
-        ynodes,
-        hasDocument: () => !disposed && hasDocument.value,
-        personName: displayName,
-        quietly: (write) => {
-          const was = suppressGraphSync
-          suppressGraphSync = true
-          try {
-            write()
-          } finally {
-            suppressGraphSync = was
-          }
-        }
-      })
-    : null
 
-  void persistence.whenSynced.then(() => {
-    if (disposed) return undefined
+  const reach = watchConnection(
+    () => room.signalingConnected(),
+    tickMs,
+    () => hasDocument.value
+  )
+  const status = computed(() =>
+    deriveRoomStatus({
+      ...reach.waited.value,
+      hasDocument: hasDocument.value,
+      savedCopyLoaded: savedCopyLoaded.value,
+      discoveryMs: room.discoveryMs,
+      unreachableMs,
+      peerCount: peers.value.length,
+      peersWithFile: peers.value.filter(({ hasFile }) => hasFile).length,
+      server: server?.state.value
+    })
+  )
+
+  const stops = [
+    // First, while everything else still runs: it sends the edit made just before leaving.
+    mirror.followEdits((edit) => {
+      if (!server?.putBack(edit)) mirror.send(edit)
+    }),
+    () => variables.dispose(),
+    () => {
+      disposed = true
+    },
+    reach.stop,
+    watch([identity.name, serverAccount, avatar.seed], announce),
+    watch(
+      () => store.state.documentName,
+      (name) => {
+        if (!hasDocument.value || !name || readRoomName(meta) === name) return
+        if (!server || server.rename(name)) writeRoomName(meta, name)
+      }
+    ),
+    store.onEditorEvent('viewport:changed', ({ zoom }) => {
+      const cursor: unknown = awareness.getLocalState()?.cursor
+      if (cursor) awareness.setLocalStateField('cursor', { ...cursor, zoom })
+    }),
+    publishLocalAgents(store, awareness, identity.color),
+    shareAgentPreviews(store, connection),
+    () => server?.dispose(),
+    () => meta.unobserve(refreshDocument),
+    () => mirror.stop(),
+    // Closing the awareness reports everyone gone, which nothing here should react to any more.
+    () => awareness.off('change', refreshPeers)
+  ]
+
+  async function openSaved() {
+    await savedCopy.whenSynced
     savedCopyLoaded.value = true
     refreshDocument()
-    return undefined
-  })
-  // Signaling services report no events, so the tab polls while it waits for the file.
-  function checkConnection() {
-    now.value = Date.now()
-    if (!connection.room.signalingConnected()) connectedSince.value = null
-    else connectedSince.value ??= now.value
   }
-  checkConnection()
-  const connectionTimer = useIntervalFn(() => {
-    if (!hasDocument.value) checkConnection()
-  }, tickMs)
-
-  const stopNameWatch = watch([identity.name, serverAccount, avatar.seed], broadcastIdentity)
-  // Signing in, or again, lets a room that was waiting for it in at once.
-  const stopSignInWatch = watch(
-    () => serverAccount.value !== null && !serverSessionExpired.value,
-    (signedIn) => {
-      if (signedIn) serverRoom?.retryNow()
-    }
-  )
-  // The server keeps a server document: once it is here, there is nothing left to save.
-  const stopSavedWatch = watch(
-    () => serverRoom !== null && hasDocument.value && store.hasUnsavedChanges(),
-    (unsaved) => {
-      if (unsaved) store.markDocumentSaved()
-    },
-    { immediate: true }
-  )
-  // A rename in this tab names the room's document, and the server's.
-  const stopRenameWatch = watch(
-    () => store.state.documentName,
-    (name) => {
-      if (disposed || !hasDocument.value || !name || readRoomName(meta) === name) return
-      if (serverRoom?.role() === 'viewer') return
-      writeRoomName(meta, name)
-      if (serverRoom) {
-        renameOnServer(roomId, name).catch((error: unknown) =>
-          console.warn('[Kalka server] Could not rename the file', error)
-        )
-      }
-    }
-  )
-  const stopZoomWatch = store.onEditorEvent('viewport:changed', (viewport) => {
-    const cursor = awareness.getLocalState()?.cursor as CursorState | undefined
-    if (cursor) awareness.setLocalStateField('cursor', { ...cursor, zoom: viewport.zoom })
-  })
-  const stopAgentSync = publishLocalAgents(store, () => awareness, identity.color)
-  const stopAgentPreviews = shareAgentPreviews(store, connection)
-  const variableSync = bindVariableSync({ store, ydoc, yvariables, ycollections })
-  const unbindGraphEvents = bindCollabGraphEvents({
-    store,
-    getYdoc: () => (disposed ? null : ydoc),
-    getYnodes: () => (disposed ? null : ynodes),
-    getSuppressGraphSync: () => suppressGraphSync,
-    syncLocalEdit: (edit) => {
-      if (!isViewOnly()) {
-        sync.syncLocalEdit(edit)
-        return
-      }
-      // A viewer's comments go to the server's comment channel; the document never takes them.
-      const rootId = store.graph.rootId
-      const commented = edit.changed.has(rootId) && serverComments?.sendLocalChanges() === true
-      // A viewer's edit would stay on their screen only: it is put back, and they are told why.
-      suppressGraphSync = true
-      try {
-        sync.revertLocalEdit(edit)
-        serverComments?.showPending()
-        store.undo.clear()
-        store.requestRender()
-      } finally {
-        suppressGraphSync = false
-      }
-      const onlyComments =
-        commented &&
-        edit.changed.size === 1 &&
-        edit.placed.size === 0 &&
-        edit.deleted.size === 0 &&
-        edit.reordered.size === 0
-      if (!onlyComments) onViewOnlyEdit()
-    }
-  })
+  void openSaved()
 
   return {
     roomId,
     store,
-    origin,
-    peers,
+    joined,
     status,
+    peers,
     hasDocument,
-    serverRole,
-    updateCursor(x, y, pageId) {
-      awareness.setLocalStateField('cursor', { x, y, pageId, zoom: store.state.zoom })
-    },
-    updateSelection(ids) {
-      awareness.setLocalStateField('selection', ids)
-    },
+    serverRole: computed(() => server?.role.value ?? null),
+    updateCursor: (x, y, pageId) =>
+      awareness.setLocalStateField('cursor', { x, y, pageId, zoom: store.state.zoom }),
+    updateSelection: (ids) => awareness.setLocalStateField('selection', ids),
     shareDocument,
     dispose() {
       if (disposed) return
-      // Unbinding writes an edit still waiting to be sent, so it runs while the room is open.
-      unbindGraphEvents()
-      variableSync.dispose()
-      disposed = true
-      connectionTimer.pause()
-      stopNameWatch()
-      stopRenameWatch()
-      stopSavedWatch()
-      stopSignInWatch()
-      stopZoomWatch()
-      stopAgentSync()
-      stopAgentPreviews()
-      stopServerPeer?.()
-      if (serverRoom) {
-        keepRecoveryElsewhere(store.state, false)
-        store.setViewOnly(false)
-      }
-      meta.unobserve(refreshDocument)
-      unregisterYjsObservers()
-      // Destroying the awareness can emit a last change; nothing here should react to it.
-      awareness.off('change', updatePeers)
-      void connection.room.leave()
-      awareness.destroy()
-      void persistence.destroy()
-      ydoc.destroy()
-      peers.value = []
+      for (const stop of stops) stop()
+      void room.leave()
       setPeers(store, [])
+      peers.value = []
+      // The document last: the other two still listen to it as they close.
+      for (const part of [awareness, savedCopy, ydoc]) void part.destroy()
     }
   }
+}
+
+/**
+ * How long the tab has been open, and connected to the service that introduces peers. Such a
+ * service reports nothing by itself, so it is asked every `tickMs` until the file is `arrived`.
+ */
+function watchConnection(isConnected: () => boolean, tickMs: number, arrived: () => boolean) {
+  const openedAt = Date.now()
+  let connectedAt: number | null = null
+
+  function look() {
+    const now = Date.now()
+    connectedAt = isConnected() ? (connectedAt ?? now) : null
+    return {
+      openFor: now - openedAt,
+      connectedFor: connectedAt === null ? null : now - connectedAt
+    }
+  }
+
+  const waited = shallowRef(look())
+  const timer = useIntervalFn(() => {
+    if (!arrived()) waited.value = look()
+  }, tickMs)
+  return { waited, stop: timer.pause }
 }

@@ -1,382 +1,232 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createLinter, type LintMessage } from '@kalka/core/lint'
-import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
+import { openSheet, paint, SILVER, SKY, suggestedBy, WHITE } from '#core-tests/helpers/lint'
 
-const WHITE = { r: 1, g: 1, b: 1, a: 1 }
-const BLUE = { r: 0.23, g: 0.51, b: 0.96, a: 1 }
-const LIGHT_GRAY = { r: 0.8, g: 0.8, b: 0.8, a: 1 }
+import { createLinter } from '@kalka/core/lint'
+import type { SceneNode } from '@kalka/scene-graph'
 
-function solid(color: SceneNode['fills'][number]['color']): SceneNode['fills'] {
-  return [{ type: 'SOLID', visible: true, opacity: 1, color }]
-}
+const BLACK = { r: 0, g: 0, b: 0, a: 1 }
 
-function lint(graph: SceneGraph, rule: string): LintMessage[] {
-  const pageId = graph.getPages()[0].id
-  return createLinter({ rules: [rule], config: { rules: { [rule]: 'warning' } } }).lintGraph(
-    graph,
-    [pageId]
-  ).messages
-}
+test('a rule or a preset has to exist, except to turn it off', () => {
+  expect(() => createLinter({ preset: 'recommended', rules: ['made-up'] })).toThrow('made-up')
+  expect(() => createLinter({ preset: 'made-up' })).toThrow('made-up')
+  expect(() => createLinter({ config: { rules: { 'made-up': 'off' } } })).not.toThrow()
+})
 
-function addColorVariable(graph: SceneGraph, id: string, name: string, color: typeof BLUE) {
-  graph.addCollection({
-    id: 'colors',
-    name: 'Colors',
-    modes: [{ modeId: 'light', name: 'Light' }],
-    defaultModeId: 'light',
-    variableIds: []
-  })
-  graph.addVariable({
-    id,
-    name,
-    type: 'COLOR',
-    collectionId: 'colors',
-    valuesByMode: { light: color },
-    description: '',
-    hiddenFromPublishing: false
-  })
-}
+test('what is wrong in a component is not said again for its instances', () => {
+  const { graph, pageId, draw, found } = openSheet()
+  const badge = draw('COMPONENT', { name: 'Badge' })
+  const label = draw('TEXT', { text: 'New', fontSize: 9 }, badge.id)
+  expect(graph.createInstance(badge.id, pageId)?.childIds).toHaveLength(1)
+  expect(found('min-text-size')).toEqual([label.id])
+})
 
-describe('no-hardcoded-colors', () => {
-  test('reports an unbound color only when a variable has the same value', () => {
-    const graph = new SceneGraph()
-    const pageId = graph.getPages()[0].id
-    addColorVariable(graph, 'blue', 'Colors/Blue/500', BLUE)
-    const matching = graph.createNode('RECTANGLE', pageId, { name: 'Card', fills: solid(BLUE) })
-    graph.createNode('RECTANGLE', pageId, { name: 'Tint', fills: solid(LIGHT_GRAY) })
+test('only the first layer too deep in others is reported', () => {
+  const { draw, check } = openSheet()
+  const nested: SceneNode[] = []
+  while (nested.length < 9) nested.push(draw('FRAME', {}, nested.at(-1)?.id))
+  expect(check('no-deeply-nested')).toMatchObject([
+    { nodeId: nested[6].id, data: { depth: 7, maxDepth: 6 } }
+  ])
+})
 
-    const messages = lint(graph, 'no-hardcoded-colors')
-
-    expect(messages).toHaveLength(1)
-    expect(messages[0]?.nodeId).toBe(matching.id)
-    expect(messages[0]?.data).toEqual({
+describe('a color that is not bound', () => {
+  test('is reported when a variable has it', () => {
+    const { draw, check, colorVariable } = openSheet()
+    const variableId = colorVariable('Sky/500', SKY)
+    const card = draw('RECTANGLE', { fills: [paint(SKY)] })
+    draw('RECTANGLE', { fills: [paint(SILVER)] })
+    const [{ nodeId, data }, ...others] = check('no-hardcoded-colors')
+    expect(others).toHaveLength(0)
+    expect(nodeId).toBe(card.id)
+    expect(data).toEqual({
       paint: 'fill',
       index: 0,
       color: '#3B82F5',
-      variableId: 'blue',
-      variableName: 'Colors/Blue/500'
+      variableId,
+      variableName: 'Sky/500'
     })
   })
 
-  test('stays quiet in a document without color variables', () => {
-    const graph = new SceneGraph()
-    graph.createNode('RECTANGLE', graph.getPages()[0].id, { name: 'Card', fills: solid(BLUE) })
-    expect(lint(graph, 'no-hardcoded-colors')).toEqual([])
-  })
-})
-
-describe('color-contrast', () => {
-  test('uses the resolved color of a bound text fill', () => {
-    const graph = new SceneGraph()
-    const pageId = graph.getPages()[0].id
-    addColorVariable(graph, 'muted', 'Text/Muted', LIGHT_GRAY)
-    const card = graph.createNode('FRAME', pageId, { name: 'Card', fills: solid(WHITE) })
-    const label = graph.createNode('TEXT', card.id, {
-      name: 'Label',
-      text: 'Hello',
-      fills: solid({ r: 0, g: 0, b: 0, a: 1 })
-    })
-    graph.bindVariable(label.id, 'fills/0/color', 'muted')
-
-    const messages = lint(graph, 'color-contrast')
-
-    expect(messages.map((message) => message.nodeId)).toEqual([label.id])
-    expect(messages[0]?.data).toMatchObject({
-      minRatio: 4.5,
-      foreground: '#CCCCCC',
-      background: '#FFFFFF'
-    })
-  })
-
-  test('measures text over translucent paint, and leaves out gradients', () => {
-    const graph = new SceneGraph()
-    const ink = { r: 0.05, g: 0.06, b: 0.15, a: 1 }
-    const page = graph.createNode('FRAME', graph.getPages()[0].id, { fills: solid(ink) })
-    const label = (parentId: string, color: typeof WHITE) =>
-      graph.createNode('TEXT', parentId, { text: 'Start', fills: solid(color) }).id
-    const veil = graph.createNode('FRAME', page.id, {
-      fills: [{ type: 'SOLID', visible: true, opacity: 0.05, color: WHITE }]
-    })
-    label(veil.id, WHITE)
-    const dim = label(veil.id, { r: 0.2, g: 0.2, b: 0.3, a: 1 })
-    const button = graph.createNode('FRAME', page.id, {
-      fills: [
-        {
-          type: 'GRADIENT_LINEAR',
-          visible: true,
-          opacity: 1,
-          color: WHITE,
-          gradientStops: [
-            { position: 0, color: WHITE },
-            { position: 1, color: LIGHT_GRAY }
-          ]
-        }
-      ]
-    })
-    label(button.id, ink)
-
-    expect(lint(graph, 'color-contrast').map((message) => message.nodeId)).toEqual([dim])
+  test('is fine in a document without variables', () => {
+    const { draw, found } = openSheet()
+    draw('RECTANGLE', { fills: [paint(SKY)] })
+    expect(found('no-hardcoded-colors')).toEqual([])
   })
 })
 
-describe('no-deeply-nested', () => {
-  test('reports only the layer that crosses the depth limit', () => {
-    const graph = new SceneGraph()
-    let parentId = graph.getPages()[0].id
-    const chain: string[] = []
-    for (let depth = 1; depth <= 9; depth++) {
-      parentId = graph.createNode('FRAME', parentId, { name: `Level ${depth}` }).id
-      chain.push(parentId)
-    }
+describe('the contrast of a text', () => {
+  test('is that of the color of its variable', () => {
+    const { graph, draw, check, colorVariable } = openSheet()
+    const card = draw('FRAME', { fills: [paint(WHITE)] })
+    const label = draw('TEXT', { text: 'Hello', fills: [paint(BLACK)] }, card.id)
+    graph.bindVariable(label.id, 'fills/0/color', colorVariable('Muted', SILVER))
+    const data = { minRatio: 4.5, foreground: '#CCCCCC', background: '#FFFFFF' }
+    expect(check('color-contrast')).toMatchObject([{ nodeId: label.id, data }])
+  })
 
-    const messages = lint(graph, 'no-deeply-nested')
-
-    expect(messages.map((message) => message.nodeId)).toEqual([chain[6]])
-    expect(messages[0]?.data).toEqual({ depth: 7, maxDepth: 6 })
+  test('is with all that shows behind it, and unknown over a gradient', () => {
+    const { draw, found } = openSheet()
+    const night = { r: 0.05, g: 0.06, b: 0.15, a: 1 }
+    const dusk = { r: 0.2, g: 0.2, b: 0.3, a: 1 }
+    const hero = draw('FRAME', { fills: [paint(night)] })
+    const veil = draw('FRAME', { fills: [paint(WHITE, 0.05)] }, hero.id)
+    draw('TEXT', { text: 'Clear', fills: [paint(WHITE)] }, veil.id)
+    const dim = draw('TEXT', { text: 'Dim', fills: [paint(dusk)] }, veil.id)
+    const gradientStops = [WHITE, SILVER].map((color, position) => ({ color, position }))
+    const button = draw(
+      'FRAME',
+      { fills: [{ ...paint(WHITE), type: 'GRADIENT_LINEAR', gradientStops }] },
+      hero.id
+    )
+    draw('TEXT', { text: 'Unknown', fills: [paint(night)] }, button.id)
+    expect(found('color-contrast')).toEqual([dim.id])
   })
 })
 
-describe('touch-target-size', () => {
-  test('treats a small control inside a larger control as part of that control', () => {
-    const graph = new SceneGraph()
-    const pageId = graph.getPages()[0].id
-    const button = graph.createNode('FRAME', pageId, { name: 'Button', width: 120, height: 48 })
-    graph.createNode('FRAME', button.id, { name: 'Close button', width: 16, height: 16 })
-    const chip = graph.createNode('FRAME', pageId, { name: 'Chip', width: 60, height: 24 })
+describe('something to tap', () => {
+  const control = (name: string, width: number, height: number) => ({ name, width, height })
 
-    const messages = lint(graph, 'touch-target-size')
-
-    expect(messages.map((message) => message.nodeId)).toEqual([chip.id])
-    expect(messages[0]?.data).toEqual({ width: 60, height: 24, minSize: 44 })
-  })
-
-  test('matches control names as whole words', () => {
-    const graph = new SceneGraph()
-    const pageId = graph.getPages()[0].id
-    graph.createNode('RECTANGLE', pageId, { name: 'Rectangle', width: 1, height: 80 })
-    graph.createNode('FRAME', pageId, { name: 'Tablet preview', width: 20, height: 20 })
-    const iconButton = graph.createNode('FRAME', pageId, {
-      name: 'IconButton2',
-      width: 32,
-      height: 32
-    })
-
-    expect(lint(graph, 'touch-target-size').map((message) => message.nodeId)).toEqual([
-      iconButton.id
+  test('has to be large enough, unless it is in something else to tap', () => {
+    const { draw, check } = openSheet()
+    const button = draw('FRAME', control('Button', 120, 48))
+    draw('FRAME', control('Close button', 16, 16), button.id)
+    const chip = draw('FRAME', control('Chip', 60, 24))
+    expect(check('touch-target-size')).toMatchObject([
+      { nodeId: chip.id, data: { width: 60, height: 24, minSize: 44 } }
     ])
   })
 
-  test('checks the WCAG AA minimum in Recommended and the AAA size in Strict', () => {
-    const graph = new SceneGraph()
-    const pageId = graph.getPages()[0].id
-    const input = graph.createNode('FRAME', pageId, { name: 'Input', width: 320, height: 40 })
-    const chip = graph.createNode('FRAME', pageId, { name: 'Chip', width: 60, height: 20 })
-    const flagged = (preset: string) =>
-      createLinter({ preset, rules: ['touch-target-size'] })
-        .lintGraph(graph, [pageId])
-        .messages.map((message) => message.nodeId)
-
-    expect(flagged('recommended')).toEqual([chip.id])
-    expect(flagged('strict')).toEqual([input.id, chip.id])
+  test('is known by a whole word of its name, which an icon does not have', () => {
+    const { draw, found } = openSheet()
+    draw('RECTANGLE', control('Rectangle', 1, 80))
+    draw('FRAME', control('Tablet preview', 20, 20))
+    draw('FRAME', control('Icon', 16, 16))
+    const numbered = draw('FRAME', control('IconButton2', 32, 32))
+    expect(found('touch-target-size')).toEqual([numbered.id])
   })
 
-  test('does not treat icons as touch targets on their own', () => {
-    const graph = new SceneGraph()
-    graph.createNode('FRAME', graph.getPages()[0].id, { name: 'Icon', width: 16, height: 16 })
-    expect(lint(graph, 'touch-target-size')).toEqual([])
-  })
-})
-
-describe('instances', () => {
-  test('are checked themselves but not through their sublayers', () => {
-    const graph = new SceneGraph()
-    const pageId = graph.getPages()[0].id
-    const component = graph.createNode('COMPONENT', pageId, { name: 'Badge' })
-    graph.createNode('TEXT', component.id, { name: 'Label', text: 'New', fontSize: 9 })
-    const instance = graph.createInstance(component.id, pageId)
-    if (!instance) throw new Error('Instance was not created')
-
-    const messages = lint(graph, 'min-text-size')
-
-    expect(messages).toHaveLength(1)
-    expect(graph.getNode(messages[0]?.nodeId ?? '')?.parentId).toBe(component.id)
-  })
-})
-
-function text(graph: SceneGraph, parentId: string, overrides: Partial<SceneNode>): SceneNode {
-  return graph.createNode('TEXT', parentId, { width: 600, height: 20, ...overrides })
-}
-
-describe('tracked-caps-eyebrow', () => {
-  function section(graph: SceneGraph, layoutMode: SceneNode['layoutMode'] = 'VERTICAL') {
-    const page = graph.getPages()[0]
-    return graph.createNode('FRAME', page.id, { width: 800, height: 400, layoutMode })
-  }
-  const eyebrow = {
-    text: 'Our process',
-    textCase: 'UPPER',
-    fontSize: 12,
-    letterSpacing: 1.8
-  } satisfies Partial<SceneNode>
-
-  test('reports tracked capitals right above a heading', () => {
-    const graph = new SceneGraph()
-    const frame = section(graph)
-    const label = text(graph, frame.id, eyebrow)
-    text(graph, frame.id, { text: 'Built for crews', fontSize: 48 })
-    const messages = lint(graph, 'tracked-caps-eyebrow')
-    expect(messages.map((message) => message.nodeId)).toEqual([label.id])
-  })
-
-  test('finds the heading after a wrapper that holds only the label', () => {
-    const graph = new SceneGraph()
-    const frame = section(graph)
-    const wrapper = graph.createNode('FRAME', frame.id, { width: 200, height: 20 })
-    text(graph, wrapper.id, { ...eyebrow, textCase: 'ORIGINAL', text: 'CASE STUDY' })
-    const headline = graph.createNode('FRAME', frame.id, { width: 600, height: 60 })
-    text(graph, headline.id, { text: 'A port that never sleeps', fontSize: 40 })
-    expect(lint(graph, 'tracked-caps-eyebrow')).toHaveLength(1)
-  })
-
-  test('ignores untracked labels, body text after it and labels in a row', () => {
-    const graph = new SceneGraph()
-    const plain = section(graph)
-    text(graph, plain.id, { ...eyebrow, letterSpacing: 0 })
-    text(graph, plain.id, { text: 'Built for crews', fontSize: 48 })
-    const body = section(graph)
-    text(graph, body.id, eyebrow)
-    text(graph, body.id, { text: 'We answer within a day.', fontSize: 16 })
-    const row = section(graph, 'HORIZONTAL')
-    text(graph, row.id, eyebrow)
-    text(graph, row.id, { text: '48', fontSize: 48 })
-    expect(lint(graph, 'tracked-caps-eyebrow')).toEqual([])
-  })
-})
-
-describe('heading-tracking', () => {
-  test('reports tight tracking with a fix at the floor', () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    text(graph, page.id, { text: 'Freight', fontSize: 100, letterSpacing: -6, height: 100 })
-    const [message] = lint(graph, 'heading-tracking')
-    expect(message.suggestions).toEqual([{ kind: 'set', changes: { letterSpacing: -3 } }])
-  })
-
-  test('reports tight leading only on a heading that wraps', () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    text(graph, page.id, { text: 'One line', fontSize: 80, lineHeight: 64, height: 64 })
-    const wrapped = text(graph, page.id, {
-      text: 'Two lines of display type',
-      fontSize: 80,
-      lineHeight: 64,
-      height: 128
+  test('can be smaller in the Recommended preset, as WCAG asks for AA, than in Strict', () => {
+    const { graph, pageId, draw } = openSheet()
+    const input = draw('FRAME', control('Input', 320, 40))
+    const chip = draw('FRAME', control('Chip', 60, 20))
+    const [recommended, strict] = ['recommended', 'strict'].map((preset) => {
+      const linter = createLinter({ preset, rules: ['touch-target-size'] })
+      return linter.lintGraph(graph, [pageId]).messages.map(({ nodeId }) => nodeId)
     })
-    const messages = lint(graph, 'heading-tracking')
-    expect(messages.map((message) => message.nodeId)).toEqual([wrapped.id])
-    expect(messages[0].suggestions).toEqual([{ kind: 'set', changes: { lineHeight: 76 } }])
-  })
-
-  test('accepts body text and headings at the floor', () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    text(graph, page.id, { text: 'Body', fontSize: 16, letterSpacing: -1 })
-    text(graph, page.id, { text: 'Heading', fontSize: 64, letterSpacing: -1.92, height: 64 })
-    expect(lint(graph, 'heading-tracking')).toEqual([])
+    expect(recommended).toEqual([chip.id])
+    expect(strict).toEqual([input.id, chip.id])
   })
 })
 
-describe('broken-image', () => {
-  test('reports an image whose source cannot load', () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const relative = graph.createNode('FRAME', page.id, {
-      width: 400,
-      height: 300,
-      pluginData: [{ pluginId: 'kalka-dom-css', key: 'image-source-url', value: 'hero.jpg' }]
-    })
-    const messages = lint(graph, 'broken-image')
-    expect(messages.map((message) => message.nodeId)).toEqual([relative.id])
-    expect(messages[0].data).toEqual({ source: 'hero.jpg' })
-  })
+describe('small spaced capitals over a heading', () => {
+  const RULE = 'tracked-caps-eyebrow'
+  const line = { width: 600, height: 20 }
+  const capitals = { ...line, textCase: 'UPPER', fontSize: 12, letterSpacing: 1.8 } as const
+  const heading = { ...line, text: 'Built for crews', fontSize: 48 }
 
-  test('accepts image fills and remote sources', () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    graph.createNode('FRAME', page.id, {
-      width: 400,
-      height: 300,
-      pluginData: [
-        { pluginId: 'kalka-dom-css', key: 'image-source-url', value: 'https://example.com/a.jpg' }
-      ]
-    })
-    graph.createNode('FRAME', page.id, {
-      width: 400,
-      height: 300,
-      fills: [
-        {
-          type: 'IMAGE',
-          imageHash: 'abc',
-          imageScaleMode: 'FILL',
-          color: WHITE,
-          opacity: 1,
-          visible: true
-        }
-      ]
-    })
-    expect(lint(graph, 'broken-image')).toEqual([])
-  })
-})
-
-describe('button-glow', () => {
-  function shadow(color: typeof BLUE, radius = 24): SceneNode['effects'] {
-    return [{ type: 'DROP_SHADOW', color, offset: { x: 0, y: 8 }, radius, spread: 0, visible: true }]
+  /** A section with these texts, one after the other. */
+  function drawSection(
+    sheet: ReturnType<typeof openSheet>,
+    texts: Array<Partial<SceneNode>>,
+    layoutMode: SceneNode['layoutMode'] = 'VERTICAL'
+  ) {
+    const section = sheet.draw('FRAME', { width: 800, height: 400, layoutMode })
+    return texts.map((fields) => sheet.draw('TEXT', { text: 'Our process', ...fields }, section.id))
   }
 
-  test('reports a button on a coloured shadow', () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const button = graph.createNode('FRAME', page.id, {
-      name: 'Get started',
-      htmlTag: 'button',
-      width: 160,
-      height: 48,
-      effects: shadow({ ...BLUE, a: 0.4 })
-    })
-    const named = graph.createNode('FRAME', page.id, {
-      name: 'CTA',
-      width: 160,
-      height: 48,
-      effects: shadow({ ...BLUE, a: 0.4 })
-    })
-    const messages = lint(graph, 'button-glow')
-    expect(messages.map((message) => message.nodeId)).toEqual([button.id, named.id])
-    expect(messages[0].data).toEqual({ radius: 24 })
+  test('are reported', () => {
+    const sheet = openSheet()
+    const [label] = drawSection(sheet, [capitals, heading])
+    expect(sheet.found(RULE)).toEqual([label.id])
   })
 
-  test('accepts neutral shadows, sharp offsets and shadowed cards', () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    graph.createNode('FRAME', page.id, {
-      name: 'Primary button',
-      width: 160,
-      height: 48,
-      effects: shadow({ r: 0, g: 0, b: 0, a: 0.2 })
-    })
-    graph.createNode('FRAME', page.id, {
-      name: 'Primary button',
-      width: 160,
-      height: 48,
-      effects: shadow({ ...BLUE, a: 1 }, 0)
-    })
-    graph.createNode('FRAME', page.id, {
-      name: 'Project',
-      htmlTag: 'a',
-      width: 400,
-      height: 320,
-      effects: shadow({ ...BLUE, a: 0.4 })
-    })
-    expect(lint(graph, 'button-glow')).toEqual([])
+  test('are reported when typed so, and each in a frame of its own', () => {
+    const { draw, found } = openSheet()
+    const section = draw('FRAME', { width: 800, height: 400, layoutMode: 'VERTICAL' })
+    const [first, second] = [20, 60].map((height) => draw('FRAME', { ...line, height }, section.id))
+    const typed = { ...capitals, textCase: 'ORIGINAL', text: 'CASE STUDY' } as const
+    const label = draw('TEXT', typed, first.id)
+    draw('TEXT', heading, second.id)
+    expect(found(RULE)).toEqual([label.id])
+  })
+
+  test('are fine if not spaced, over a paragraph, or beside a figure', () => {
+    const sheet = openSheet()
+    drawSection(sheet, [{ ...capitals, letterSpacing: 0 }, heading])
+    drawSection(sheet, [capitals, { ...line, text: 'We answer within a day.', fontSize: 16 }])
+    drawSection(sheet, [capitals, { ...heading, text: '48' }], 'HORIZONTAL')
+    expect(sheet.found(RULE)).toEqual([])
+  })
+})
+
+describe('the letters and lines of a heading', () => {
+  const RULE = 'heading-tracking'
+
+  test('are not closer than what is suggested', () => {
+    const { draw, check } = openSheet()
+    const tight = draw('TEXT', { text: 'Freight', fontSize: 100, letterSpacing: -6, height: 100 })
+    const lines = { fontSize: 80, lineHeight: 64 }
+    const wrapped = draw('TEXT', { ...lines, text: 'Two lines of display type', height: 128 })
+    // One line has nothing to be close to.
+    draw('TEXT', { ...lines, text: 'One line', height: 64 })
+    expect(suggestedBy(check(RULE))).toEqual([
+      { nodeId: tight.id, fix: { kind: 'set', changes: { letterSpacing: -3 } } },
+      { nodeId: wrapped.id, fix: { kind: 'set', changes: { lineHeight: 76 } } }
+    ])
+  })
+
+  test('can be that close, and those of small text are not looked at', () => {
+    const { draw, found } = openSheet()
+    draw('TEXT', { text: 'Heading', fontSize: 64, letterSpacing: -1.92, height: 64 })
+    draw('TEXT', { text: 'Body', fontSize: 16, letterSpacing: -1 })
+    expect(found(RULE)).toEqual([])
+  })
+})
+
+test('an image is broken when it is from nowhere that can be reached', () => {
+  const { draw, check } = openSheet()
+  const photo = { width: 400, height: 300 }
+  const from = (value: string) => ({
+    ...photo,
+    pluginData: [{ pluginId: 'kalka-dom-css', key: 'image-source-url', value }]
+  })
+  const broken = draw('FRAME', from('hero.jpg'))
+  draw('FRAME', from('https://example.com/a.jpg'))
+  const fill = { ...paint(WHITE), type: 'IMAGE', imageHash: 'abc', imageScaleMode: 'FILL' } as const
+  draw('FRAME', { ...photo, fills: [fill] })
+  expect(check('broken-image')).toMatchObject([{ nodeId: broken.id, data: { source: 'hero.jpg' } }])
+})
+
+describe('a glow', () => {
+  const button = { name: 'Primary button', width: 160, height: 48 }
+  const glow = (alpha: number, { color = SKY, radius = 24 } = {}): Partial<SceneNode> => ({
+    effects: [
+      {
+        type: 'DROP_SHADOW',
+        color: { ...color, a: alpha },
+        offset: { x: 0, y: 8 },
+        radius,
+        spread: 0,
+        visible: true
+      }
+    ]
+  })
+
+  test('is reported on a button, known by its tag or its name', () => {
+    const { draw, check } = openSheet()
+    const tagged = draw('FRAME', { ...button, name: 'Start', htmlTag: 'button', ...glow(0.4) })
+    const named = draw('FRAME', { ...button, name: 'CTA', ...glow(0.4) })
+    expect(check('button-glow')).toMatchObject(
+      [tagged, named].map(({ id }) => ({ nodeId: id, data: { radius: 24 } }))
+    )
+  })
+
+  test('is not a gray shadow, nor a sharp one, nor that of a card', () => {
+    const { draw, found } = openSheet()
+    draw('FRAME', { ...button, ...glow(0.2, { color: BLACK }) })
+    draw('FRAME', { ...button, ...glow(1, { radius: 0 }) })
+    draw('FRAME', { name: 'Project', htmlTag: 'a', width: 400, height: 320, ...glow(0.4) })
+    expect(found('button-glow')).toEqual([])
   })
 })

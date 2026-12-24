@@ -1,282 +1,127 @@
 <script setup lang="ts">
-import { SliderRange, SliderRoot, SliderThumb, SliderTrack } from 'reka-ui'
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 
-import { createLibraryUpdatePreview, type LibraryUpdatePreview } from '@kalka/core/library'
 import { useI18n } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
-import { notificationMessages } from '@/app/i18n/notifications'
-import { closeLibraryReview, libraryReviewRequest, useLibraryService } from '@/app/libraries'
-import { toast } from '@/app/shell/ui'
+import { useLibraryService } from '@/app/libraries'
 import LibraryComparisonPreview from '@/components/libraries/review/LibraryComparisonPreview.vue'
+import OverlayOpacity from '@/components/libraries/review/OverlayOpacity.vue'
+import { useLibraryReview } from '@/components/libraries/review/useLibraryReview'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
-import { AppDialogFooter, AppDialogHeader, AppDialogRoot } from '@/components/ui/dialog'
+import * as Dialog from '@/components/ui/dialog'
 import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
+import { libraryReview } from '@/theme/libraries'
 
-const editor = useEditorStore()
-const service = useLibraryService()
+/** Compares an instance with what its library's latest version makes of it, before updating. */
+const review = useLibraryReview(useEditorStore(), useLibraryService())
+const { request, open, position, total, preview, assetName, loading, applying } = review
+
 const { panels, common } = useI18n()
-const preview = shallowRef<LibraryUpdatePreview | null>(null)
-const instanceIndex = ref(0)
-const mode = ref<'side-by-side' | 'overlay'>('side-by-side')
-const opacity = ref([50])
-const loading = ref(false)
-const applying = ref(false)
-interface ReviewOrigin {
-  pageId: string
-  selectedIds: string[]
-  panX: number
-  panY: number
-  zoom: number
-}
-let origin: ReviewOrigin | null = null
-let accepted = false
-let requestId = 0
-const operationFailed = (cause: unknown) =>
-  notificationMessages.get().operationFailed({
-    error: cause instanceof Error ? cause.message : String(cause)
-  })
-const open = computed({
-  get: () => libraryReviewRequest.value !== null,
-  set: (value) => {
-    if (!value) closeLibraryReview()
-  }
+const ui = libraryReview()
+const mode = ref('side-by-side')
+const opacity = ref(50)
+const overlay = computed(() => mode.value === 'overlay')
+watch(request, () => {
+  mode.value = 'side-by-side'
+  opacity.value = 50
 })
-const modeOptions = computed(() => [
+
+const modes = computed(() => [
   { value: 'side-by-side', label: panels.value.sideBySide },
   { value: 'overlay', label: panels.value.overlay }
 ])
-const request = computed(() => libraryReviewRequest.value)
-const currentInstanceId = computed(() => request.value?.instanceIds[instanceIndex.value] ?? null)
-
-function pageIdForNode(nodeId: string): string | null {
-  let node = editor.graph.getNode(nodeId)
-  while (node?.parentId) {
-    const parent = editor.graph.getNode(node.parentId)
-    if (parent?.type === 'CANVAS') return parent.id
-    node = parent
-  }
-  return null
-}
-
-async function focusCurrentInstance() {
-  const instanceId = currentInstanceId.value
-  if (!instanceId) return
-  const pageId = pageIdForNode(instanceId)
-  if (pageId && pageId !== editor.state.currentPageId) await editor.switchPage(pageId)
-  editor.select([instanceId])
-  editor.zoomToSelection()
-}
-
-async function loadPreview() {
-  const value = request.value
-  const instanceId = currentInstanceId.value
-  if (!value || !instanceId) return
-  const currentRequest = ++requestId
-  loading.value = true
-  try {
-    const revision = await service.getRevision(value.libraryId)
-    const next = createLibraryUpdatePreview(editor.graph, instanceId, revision)
-    if (currentRequest === requestId) {
-      preview.value = next
-      await focusCurrentInstance()
+const versions = computed(() => {
+  if (!preview.value) return []
+  const { current, updated } = preview.value.shown
+  const covering = overlay.value ? { opacity: opacity.value / 100 } : undefined
+  return [
+    {
+      side: 'current' as const,
+      heading: panels.value.currentVersion,
+      nodeId: current,
+      style: undefined
+    },
+    {
+      side: 'updated' as const,
+      heading: panels.value.updatedVersion,
+      nodeId: updated,
+      style: covering
     }
-  } catch (cause) {
-    toast.error(operationFailed(cause))
-  } finally {
-    if (currentRequest === requestId) loading.value = false
-  }
-}
-
-async function restoreOrigin() {
-  const value = origin
-  origin = null
-  if (!value || accepted) return
-  if (editor.state.currentPageId !== value.pageId) await editor.switchPage(value.pageId)
-  editor.select(value.selectedIds)
-  editor.state.panX = value.panX
-  editor.state.panY = value.panY
-  editor.state.zoom = value.zoom
-  editor.requestRepaint()
-}
-
-async function updateInstance() {
-  const id = currentInstanceId.value
-  if (!id || applying.value) return
-  applying.value = true
-  try {
-    await service.applyInstanceUpdate(editor, id)
-    accepted = true
-    closeLibraryReview()
-  } catch (cause) {
-    toast.error(operationFailed(cause))
-  } finally {
-    applying.value = false
-  }
-}
-
-async function updateAll() {
-  const value = request.value
-  if (!value || applying.value) return
-  applying.value = true
-  try {
-    await service.applyInstanceIdsUpdate(
-      editor,
-      value.libraryId,
-      value.assetKey,
-      value.instanceIds,
-      `Update all ${preview.value?.graph.getNode(preview.value.updatedNodeId)?.name ?? value.assetKey} instances`
-    )
-    accepted = true
-    closeLibraryReview()
-  } catch (cause) {
-    toast.error(operationFailed(cause))
-    applying.value = false
-  }
-}
-
-watch(
-  request,
-  (value, previous) => {
-    if (!value) {
-      if (previous) void restoreOrigin()
-      return
-    }
-    origin = {
-      pageId: editor.state.currentPageId,
-      selectedIds: [...editor.state.selectedIds],
-      panX: editor.state.panX,
-      panY: editor.state.panY,
-      zoom: editor.state.zoom
-    }
-    accepted = false
-    applying.value = false
-    instanceIndex.value = Math.max(0, value.instanceIds.indexOf(value.initialInstanceId))
-    mode.value = 'side-by-side'
-    opacity.value = [50]
-    preview.value = null
-    // The dialog mounts when its first review opens, already open.
-  },
-  { immediate: true }
-)
-watch([request, currentInstanceId], () => void loadPreview(), { immediate: true })
+  ]
+})
 </script>
 
 <template>
-  <AppDialogRoot v-model:open="open" size="xl" height="full" data-test-id="library-update-review">
-    <AppDialogHeader
+  <Dialog.AppDialogRoot
+    v-model:open="open"
+    data-test-id="library-update-review"
+    height="full"
+    size="xl"
+  >
+    <Dialog.AppDialogHeader
       :heading="panels.reviewLibraryUpdate"
       :description="panels.reviewLibraryUpdateDescription"
       :close-label="common.close"
     />
-    <div
-      v-if="request"
-      class="border-b border-border px-4 py-3 text-center text-sm font-medium text-surface"
-    >
-      {{ preview?.graph.getNode(preview.updatedNodeId)?.name ?? panels.reviewLibraryUpdate }}
-    </div>
-    <div
-      v-if="preview?.fallback"
-      role="status"
-      class="border-b border-warning-border bg-warning-bg px-4 py-2 text-xs text-warning-text"
-    >
+    <p v-if="request" :class="ui.title()">{{ assetName ?? panels.reviewLibraryUpdate }}</p>
+    <p v-if="preview?.fallback" :class="ui.warning()" role="status">
       {{ panels.libraryVariantFallbackWarning }}
-    </div>
-    <div
-      v-if="preview"
-      class="relative grid min-h-0 flex-1 bg-canvas"
-      :class="mode === 'side-by-side' ? 'grid-cols-2' : 'grid-cols-1'"
-    >
-      <section class="flex min-h-0 flex-col border-r border-border p-4">
-        <h3 class="text-xs font-semibold text-surface">{{ panels.currentVersion }}</h3>
-        <div class="flex flex-1 items-center justify-center">
-          <LibraryComparisonPreview
-            :graph="preview.graph"
-            :node-id="preview.currentNodeId"
-            :alt="panels.currentVersion"
-          />
-        </div>
-      </section>
+    </p>
+
+    <div v-if="preview" :class="ui.stage({ overlay })">
       <section
-        class="flex min-h-0 flex-col p-4"
-        :class="mode === 'overlay' ? 'absolute inset-0' : ''"
-        :style="mode === 'overlay' ? { opacity: opacity[0] / 100 } : undefined"
+        v-for="{ side, heading, nodeId, style } in versions"
+        :key="side"
+        :class="ui.version({ overlay, side })"
+        :style="style"
       >
-        <h3 class="text-xs font-semibold text-surface">{{ panels.updatedVersion }}</h3>
-        <div class="flex flex-1 items-center justify-center">
-          <LibraryComparisonPreview
-            :graph="preview.graph"
-            :node-id="preview.updatedNodeId"
-            :alt="panels.updatedVersion"
-          />
+        <h3 :class="ui.heading()">{{ heading }}</h3>
+        <div :class="ui.picture()">
+          <LibraryComparisonPreview :alt="heading" :graph="preview.graph" :node-id="nodeId" />
         </div>
       </section>
-      <div
-        class="absolute bottom-3 left-3 flex items-center gap-3 rounded-lg border border-float-border bg-float p-1 shadow-(--float-shadow) backdrop-blur-[28px]"
-      >
+      <div :class="ui.controls()">
         <SegmentedControl
           v-model="mode"
-          :options="modeOptions"
           :label="panels.comparisonMode"
+          :options="modes"
           :ui="{ root: 'w-52' }"
         />
-        <SliderRoot
-          v-if="mode === 'overlay'"
-          v-model="opacity"
-          :min="0"
-          :max="100"
-          :step="1"
-          :aria-label="panels.overlayOpacity"
-          class="relative flex w-32 touch-none items-center"
-        >
-          <SliderTrack class="relative h-1.5 grow overflow-hidden rounded-full bg-hover">
-            <SliderRange class="absolute h-full bg-accent" />
-          </SliderTrack>
-          <SliderThumb
-            class="block size-3.5 rounded-full border border-accent bg-panel shadow outline-none focus-visible:ring-2 focus-visible:ring-panel-focus"
-          />
-        </SliderRoot>
-        <span v-if="mode === 'overlay'" class="w-8 text-right text-[10px] text-muted">
-          {{ opacity[0] }}%
-        </span>
+        <OverlayOpacity v-if="overlay" v-model="opacity" />
       </div>
     </div>
-    <div v-else class="flex min-h-0 flex-1 items-center justify-center text-xs text-muted">
+    <p v-else :class="ui.empty()">
       {{ loading ? panels.loadingUpdatePreview : panels.noLibraryUpdates }}
-    </div>
-    <AppDialogFooter :ui="{ footer: 'justify-between' }">
-      <div class="flex items-center gap-2 text-xs text-muted">
+    </p>
+
+    <Dialog.AppDialogFooter :ui="{ footer: 'justify-between' }">
+      <div :class="ui.instances()">
         <IconButton
           :label="panels.previousLibraryInstance"
-          :disabled="applying || instanceIndex === 0"
-          @click="instanceIndex--"
+          :disabled="applying || position <= 0"
+          @click="position -= 1"
         >
           <icon-hugeicons-chevron-left class="size-4" />
         </IconButton>
         <IconButton
           :label="panels.nextLibraryInstance"
-          :disabled="applying || !request || instanceIndex >= request.instanceIds.length - 1"
-          @click="instanceIndex++"
+          :disabled="applying || position + 1 >= total"
+          @click="position += 1"
         >
           <icon-hugeicons-chevron-right class="size-4" />
         </IconButton>
-        {{
-          panels.libraryInstancePosition({
-            current: instanceIndex + 1,
-            total: request?.instanceIds.length ?? 0
-          })
-        }}
+        {{ panels.libraryInstancePosition({ current: position + 1, total }) }}
       </div>
       <div class="flex gap-2">
-        <AppButton variant="outline" :disabled="applying" @click="updateInstance">
+        <AppButton :disabled="applying" variant="outline" @click="review.updateOne">
           {{ panels.updateInstance }}
         </AppButton>
-        <AppButton color="primary" variant="solid" :disabled="applying" @click="updateAll">
+        <AppButton :disabled="applying" color="primary" variant="solid" @click="review.updateAll">
           {{ panels.updateAll }}
         </AppButton>
       </div>
-    </AppDialogFooter>
-  </AppDialogRoot>
+    </Dialog.AppDialogFooter>
+  </Dialog.AppDialogRoot>
 </template>

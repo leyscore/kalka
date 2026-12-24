@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
 
+import { stage } from '@/components/ui/story'
+
 import AppBanner from './AppBanner.vue'
 
 const meta = {
@@ -11,21 +13,22 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
+/** With a storage key the banner can be closed, and stays closed on this device. */
 export const Dismissible: Story = {
-  render: () => ({
-    components: { AppBanner },
-    template: `
-      <AppBanner storage-key="storybook-banner-dismissed">
-        This display or browser cannot show Display-P3 colors, so the canvas previews them in sRGB.
-        <template #dismiss>Dismiss</template>
+  render: stage(
+    { AppBanner },
+    `
+      <AppBanner storage-key="storybook:banner:wide-gamut">
+        Your screen shows sRGB only, so Display P3 colors are previewed in the nearest sRGB color.
+        <template #dismiss>Got it</template>
       </AppBanner>
     `
-  })
+  )
 }
 
 export const Persistent: Story = {
-  render: () => ({
-    components: { AppBanner },
-    template: `<AppBanner>This banner cannot be dismissed.</AppBanner>`
-  })
+  render: stage(
+    { AppBanner },
+    '<AppBanner>You are offline. Edits are kept here and sent once you reconnect.</AppBanner>'
+  )
 }

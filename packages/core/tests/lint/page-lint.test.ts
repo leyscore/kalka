@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import { paintOf } from '#core-tests/helpers/sketch'
+
 import { createLinter, type PageLint } from '@kalka/core/lint'
 import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
@@ -7,7 +9,7 @@ const WHITE = { r: 1, g: 1, b: 1, a: 1 }
 const GRAY = { r: 0.85, g: 0.85, b: 0.85, a: 1 }
 
 function solid(color: SceneNode['fills'][number]['color']): SceneNode['fills'] {
-  return [{ type: 'SOLID', visible: true, opacity: 1, color }]
+  return [paintOf(color)]
 }
 
 /** A page of cards holding a light text each, with findings from several rules. */
@@ -38,11 +40,11 @@ function cards() {
 /** Follows the graph's edits as the editor's design check does. */
 function follow(graph: SceneGraph, page: PageLint) {
   return graph.onNodeEvents({
-    created: (node) => page.touch(node.id),
+    created: ({ id }) => page.touch(id),
     updated: (id) => page.touch(id),
-    deleted: (id) => page.touch(id),
-    reparented: (id) => page.touch(id),
-    reordered: (id) => page.touch(id)
+    deleted: (id, parentId) => page.touch(id, parentId),
+    reparented: (id, formerParentId) => page.touch(id, formerParentId),
+    reordered: (id, _parentId, _index, formerParentId) => page.touch(id, formerParentId)
   })
 }
 
@@ -78,6 +80,64 @@ describe('page lint', () => {
 
     graph.updateNode(boardId, { visible: false })
     expect(page.check().messages).toEqual(full())
+    stop()
+  })
+
+  test('re-checks a label when the text that follows it changes', () => {
+    const graph = new SceneGraph()
+    const pageId = graph.getPages()[0].id
+    const section = graph.createNode('FRAME', pageId, { name: 'Section', layoutMode: 'VERTICAL' })
+    const label = { text: 'OUR PROCESS', fontSize: 12, letterSpacing: 2 }
+    graph.createNode('TEXT', graph.createNode('FRAME', section.id, { name: 'Top' }).id, label)
+    const headline = graph.createNode('FRAME', section.id, { name: 'Headline' })
+    const title = graph.createNode('TEXT', headline.id, { text: 'Built for crews', fontSize: 16 })
+
+    const page = createLinter({ rules: ['tracked-caps-eyebrow'], preset: 'strict' }).lintPage(
+      graph,
+      pageId
+    )
+    const stop = follow(graph, page)
+    expect(page.check().messages).toHaveLength(0)
+    graph.updateNode(title.id, { fontSize: 48 })
+    expect(page.check().messages).toHaveLength(1)
+    graph.deleteNode(headline.id)
+    expect(page.check().messages).toHaveLength(0)
+    stop()
+  })
+
+  test('re-checks copies when their component changes', () => {
+    const graph = new SceneGraph()
+    const pageId = graph.getPages()[0].id
+    const component = graph.createNode('COMPONENT', pageId, { name: 'Button', cornerRadius: 8 })
+    const inside = graph.createNode('TEXT', component.id, { text: 'Buy' })
+    const copy = graph.createNode('FRAME', pageId, { name: 'btn', cornerRadius: 8 })
+    graph.createNode('TEXT', copy.id, { text: 'Sell' })
+
+    const linter = createLinter({ rules: ['no-detached-instances'], preset: 'recommended' })
+    const page = linter.lintPage(graph, pageId)
+    const stop = follow(graph, page)
+    const copies = () => page.check().messages.map((message) => message.nodeId)
+    expect(copies()).toEqual([copy.id])
+    graph.updateNode(inside.id, { type: 'RECTANGLE' })
+    expect(copies()).toEqual([])
+    graph.updateNode(inside.id, { type: 'TEXT' })
+    expect(copies()).toEqual([copy.id])
+    graph.deleteNode(component.id)
+    expect(copies()).toEqual([])
+    stop()
+  })
+
+  test('gives the same result until a finding or its place changes', () => {
+    const { graph, pageId, boardId, cardIds } = cards()
+    const page = createLinter({ preset: 'recommended' }).lintPage(graph, pageId)
+    const stop = follow(graph, page)
+    const before = page.check()
+    graph.updateNode(cardIds[0], { opacity: 0.5 })
+    expect(page.check()).toBe(before)
+    graph.reorderChild(cardIds[0], boardId, 3)
+    const after = page.check()
+    expect(after).not.toBe(before)
+    expect(after.messages.at(-1)?.nodePath).toContain('Frame 0')
     stop()
   })
 

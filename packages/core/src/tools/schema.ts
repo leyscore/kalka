@@ -1,176 +1,157 @@
 /**
- * Tool definition schema.
- *
- * Native Valibot inputs and execution capabilities are owned by each tool.
- * Adapters consume these contracts rather than maintaining transport-specific schemas.
+ * The contract every tool is written against, whoever calls it: the in-app chat, the MCP server,
+ * the CLI, or a browser through WebMCP. A tool states its Valibot input and how it runs once;
+ * each caller derives from that what it offers, asks permission for, and undoes.
  */
 
 import { omit } from 'es-toolkit/object'
 import * as v from 'valibot'
 
-import type { SceneNode } from '@kalka/scene-graph'
+import type { FigmaAPI } from '#core/figma-api'
 
-import type { FigmaAPI, FigmaNodeProxy } from '#core/figma-api'
+type Scoped<Scope extends string, Action extends string> = `${Scope}:${Action}`
 
 export type ToolCapability =
-  | 'document:read'
-  | 'document:write'
-  | 'filesystem:read'
-  | 'filesystem:write'
-  | 'network:access'
-  | 'code:execute'
-  | 'settings:read'
-  | 'settings:write'
+  | Scoped<'document' | 'filesystem' | 'settings', 'read' | 'write'>
+  | Scoped<'network', 'access'>
+  | Scoped<'code', 'execute'>
 
+/** Only a synchronous tool can promise to touch nothing but layer and variable properties. */
 export type ToolExecution =
-  | { kind: 'sync'; mutation: 'none' | 'view' | 'properties' | 'document' }
   | { kind: 'async'; mutation: 'none' | 'view' | 'document' }
+  | { kind: 'sync'; mutation: 'none' | 'view' | 'document' | 'properties' }
+
+/** The ways a tool runs, so a definition names one instead of spelling its execution out. */
+export const RUN = {
+  read: { kind: 'sync', mutation: 'none' },
+  view: { kind: 'sync', mutation: 'view' },
+  properties: { kind: 'sync', mutation: 'properties' },
+  edit: { kind: 'sync', mutation: 'document' },
+  readAsync: { kind: 'async', mutation: 'none' },
+  editAsync: { kind: 'async', mutation: 'document' }
+} as const satisfies Record<string, ToolExecution>
 
 /**
- * What a tool returns: a JSON value, or a file as `{ mimeType, base64, ...metadata }` (an image or
- * a PDF), which adapters may hand over as an image or a link instead of JSON text. An image result
- * may carry further images as `images: [{ mimeType, base64 }]`, handed over after the first.
+ * `json` results are plain values. `file` results are `{ mimeType, base64, ...metadata }`, an
+ * image or a PDF that a caller may pass on as such; an image may bring others along as
+ * `images: [{ mimeType, base64 }]`, passed on after it.
  */
-export type ToolOutput = 'json' | 'file'
+export type ToolOutput = 'file' | 'json'
 
-export type ToolInterface = 'mcp' | 'ai' | 'webmcp'
-export type ToolExposure = Partial<Record<ToolInterface, boolean>>
+export type ToolInterface = 'ai' | 'mcp' | 'webmcp'
 
-interface ToolMetadata {
+/** Interfaces something is kept from (`false`); one that is not named gets it. */
+export type ToolExposure = { [Target in ToolInterface]?: boolean }
+
+interface ToolTraits {
+  /** What callers know the tool by: part of the MCP contract, so it does not change. */
   name: string
+  /** All that a model is told about the tool, besides its arguments. */
   description: string
-  execution: ToolExecution
-  /** Hosts prepare CanvasKit unless the tool explicitly works without geometry or raster services. */
-  requiresCanvasKit?: boolean
-  /** Interface inclusion defaults to true; execution support and user permissions remain separate. */
-  exposure: ToolExposure
-  /** Arguments an interface leaves out of the tool's input; inclusion defaults to true. */
-  inputExposure: Readonly<Partial<Record<string, ToolExposure>>>
-  capabilities: readonly ToolCapability[]
+  /** `eval` tools are offered only where running scripts is allowed. */
   availability: 'default' | 'eval'
-  /** Absent means `json`. */
+  capabilities: readonly ToolCapability[]
+  execution: ToolExecution
+  exposure: ToolExposure
+  /** Exposure of single arguments, by name. */
+  inputExposure: Readonly<Partial<Record<string, ToolExposure>>>
+  /** `false` when the tool needs neither geometry nor drawing, so hosts skip loading CanvasKit. */
+  requiresCanvasKit?: boolean
+  /** `json` when absent. */
   output?: ToolOutput
 }
 
-export interface ToolDef extends ToolMetadata {
-  input: v.StrictObjectSchema<v.ObjectEntries, undefined>
-  /** Derived from execution metadata, never declared independently by a tool. */
+type ToolInput<Entries extends v.ObjectEntries = v.ObjectEntries> = v.StrictObjectSchema<
+  Entries,
+  undefined
+>
+
+export interface ToolDef extends ToolTraits {
+  input: ToolInput
+  /** Whether the tool changes anything, the view included; follows from `execution`. */
   readonly mutates: boolean
   execute: (figma: FigmaAPI, args: Record<string, unknown>) => unknown
 }
 
-type ToolDefinitionMetadata = Omit<
-  ToolMetadata,
-  'exposure' | 'inputExposure' | 'capabilities' | 'availability'
-> &
-  Partial<Pick<ToolMetadata, 'exposure' | 'capabilities' | 'availability'>>
+/** Traits with a default a definition may leave out. */
+type DefaultedTraits = 'availability' | 'capabilities' | 'exposure'
 
-export function defineTool<P extends v.ObjectEntries, R>(
-  def: ToolDefinitionMetadata & {
-    input: v.StrictObjectSchema<P, undefined>
-    inputExposure?: Partial<Record<keyof P & string, ToolExposure>>
-    execution: ToolExecution & (R extends PromiseLike<unknown> ? { kind: 'async' } : unknown)
-    execute: (figma: FigmaAPI, args: v.InferOutput<v.StrictObjectSchema<P, undefined>>) => R
+type ToolSpec<Entries extends v.ObjectEntries, Result> = Omit<
+  ToolTraits,
+  DefaultedTraits | 'execution' | 'inputExposure'
+> &
+  Partial<Pick<ToolTraits, DefaultedTraits>> & {
+    input: ToolInput<Entries>
+    inputExposure?: { [Name in keyof Entries & string]?: ToolExposure }
+    /** A tool returning a promise has to say it is asynchronous. */
+    execution: Result extends PromiseLike<unknown>
+      ? Extract<ToolExecution, { kind: 'async' }>
+      : ToolExecution
+    execute: (figma: FigmaAPI, args: v.InferOutput<ToolInput<Entries>>) => Result
   }
+
+export function defineTool<Entries extends v.ObjectEntries, Result>(
+  spec: ToolSpec<Entries, Result>
 ): ToolDef {
+  const execution: ToolExecution = spec.execution
+  const access = toolChangesDocument({ execution }) ? 'document:write' : 'document:read'
   return {
-    ...def,
-    exposure: def.exposure ?? {},
-    inputExposure: def.inputExposure ?? {},
-    capabilities: def.capabilities ?? [
-      toolChangesDocument(def) ? 'document:write' : 'document:read'
-    ],
-    availability: def.availability ?? 'default',
-    get mutates() {
-      return def.execution.mutation !== 'none'
-    },
-    execute: (figma, args) => def.execute(figma, parseToolArgs(def.name, def.input, args))
+    ...spec,
+    execution,
+    exposure: spec.exposure ?? {},
+    inputExposure: spec.inputExposure ?? {},
+    capabilities: spec.capabilities ?? [access],
+    availability: spec.availability ?? 'default',
+    mutates: execution.mutation !== 'none',
+    execute: (figma, args) => spec.execute(figma, parseToolArgs(spec.name, spec.input, args))
   }
 }
 
 /**
- * Every tool run goes through here, so a wrong call from AI chat, the CLI, or WebMCP names the
- * tool and lists each problem with its argument, as `v.summarize` formats them. MCP clients get
- * the MCP SDK's own report, which validates the same schema before the handler runs. Inputs are
- * strict objects, so a misspelled or mis-nested argument fails here instead of being dropped.
+ * Checks the arguments of a call and names the tool with each problem found, as `v.summarize`
+ * lays them out. Every caller goes through this, the MCP SDK's own check against the same schema
+ * aside. Tool inputs are strict objects: a misspelled or misplaced argument is a problem, never
+ * silently dropped.
  */
-export function parseToolArgs<S extends v.GenericSchema>(
-  name: string,
-  schema: S,
+export function parseToolArgs<Schema extends v.GenericSchema>(
+  tool: string,
+  schema: Schema,
   args: unknown
-): v.InferOutput<S> {
-  const result = v.safeParse(schema, args)
-  if (result.success) return result.output
-  throw new Error(`Invalid arguments for ${name}:\n${v.summarize(result.issues)}`)
+): v.InferOutput<Schema> {
+  const parsed = v.safeParse(schema, args)
+  if (!parsed.success)
+    throw new Error(`Invalid arguments for ${tool}:\n${v.summarize(parsed.issues)}`)
+  return parsed.output
 }
 
-export function toolChangesDocument(def: Pick<ToolDef, 'execution'>): boolean {
-  return def.execution.mutation === 'properties' || def.execution.mutation === 'document'
+type Executed = Pick<ToolDef, 'execution'>
+
+/** Moving the view is a mutation, yet leaves the document as it was. */
+export function toolChangesDocument({ execution: { mutation } }: Executed): boolean {
+  return mutation === 'document' || mutation === 'properties'
 }
 
-/** Whether a tool returns a file (`{ mimeType, base64 }`) rather than plain JSON. */
-export function returnsFile(def: Pick<ToolDef, 'output'>): boolean {
-  return def.output === 'file'
+/** Whether a call can run as one property transaction, undone whole when it fails. */
+export function isAtomicTool({ execution: { kind, mutation } }: Executed): boolean {
+  return kind === 'sync' && mutation === 'properties'
 }
 
-export function isToolExposed(def: Pick<ToolDef, 'exposure'>, target: ToolInterface): boolean {
-  return def.exposure[target] !== false
+export function returnsFile({ output }: Pick<ToolDef, 'output'>): boolean {
+  return output === 'file'
 }
 
-/** The tool's input as an interface offers it, without the arguments it leaves out. */
+const offeredTo = (target: ToolInterface, exposure: ToolExposure | undefined): boolean =>
+  exposure?.[target] ?? true
+
+export function isToolExposed(tool: Pick<ToolDef, 'exposure'>, target: ToolInterface): boolean {
+  return offeredTo(target, tool.exposure)
+}
+
+/** The input an interface shows: the tool's own, less the arguments kept from that interface. */
 export function toolInputFor(
-  def: Pick<ToolDef, 'input' | 'inputExposure'>,
+  { input, inputExposure }: Pick<ToolDef, 'input' | 'inputExposure'>,
   target: ToolInterface
-): v.StrictObjectSchema<v.ObjectEntries, undefined> {
-  const hidden = Object.keys(def.inputExposure).filter(
-    (name) => def.inputExposure[name]?.[target] === false
-  )
-  return hidden.length === 0 ? def.input : v.strictObject(omit(def.input.entries, hidden))
-}
-
-export function isAtomicTool(def: ToolDef): boolean {
-  return def.execution.kind === 'sync' && def.execution.mutation === 'properties'
-}
-
-export class NodeNotFoundError extends Error {
-  constructor(id: string) {
-    super(`Node not found: ${id}`)
-    this.name = 'NodeNotFoundError'
-  }
-}
-
-export function requireNode(figma: FigmaAPI, id: string): ReturnType<FigmaAPI['getNodeById']> {
-  const node = figma.getNodeById(id)
-  if (!node) throw new NodeNotFoundError(id)
-  return node
-}
-
-export function requireNodes(figma: FigmaAPI, ids: ReadonlyArray<string>): FigmaNodeProxy[] | null {
-  const nodes: FigmaNodeProxy[] = []
-  for (const id of ids) {
-    const node = figma.getNodeById(id)
-    if (!node) return null
-    nodes.push(node)
-  }
-  return nodes
-}
-
-export function nodeNotFound(id: string): { error: string } {
-  return { error: `Node "${id}" not found` }
-}
-
-export function getRawNodeOrError(
-  figma: FigmaAPI,
-  id: string
-): { node: SceneNode } | { error: string } {
-  const node = figma.graph.getNode(id)
-  return node ? { node } : nodeNotFound(id)
-}
-
-export function nodeToResult(node: FigmaNodeProxy, maxDepth?: number): Record<string, unknown> {
-  return node.toJSON(maxDepth)
-}
-
-export function nodeSummary(node: FigmaNodeProxy): { id: string; name: string; type: string } {
-  return { id: node.id, name: node.name, type: node.type }
+): ToolInput {
+  const kept = Object.keys(inputExposure).filter((name) => !offeredTo(target, inputExposure[name]))
+  return kept.length > 0 ? v.strictObject(omit(input.entries, kept)) : input
 }

@@ -13,7 +13,7 @@ const Manifest = v.object({
 })
 const Versioned = v.object({ version: v.string() })
 
-/** The repository root, found by its lockfile rather than by counting directories. */
+/** A path from the closest folder above with a `bun.lock`, wherever this test moves. */
 function repoPath(path: string): string {
   for (let dir = dirname(fileURLToPath(import.meta.url)); ; dir = dirname(dir)) {
     if (existsSync(join(dir, 'bun.lock'))) return join(dir, path)

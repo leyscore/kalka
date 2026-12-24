@@ -12,111 +12,116 @@ import { isGradientFill } from '@kalka/scene-graph/gradient'
 
 import { strokeOutlineSVGPath } from '#core/vector/stroke-outline'
 
-import {
-  createGradientDef,
-  formatColor,
-  nextDefId,
-  resolveFill,
-  SVG_STROKE_CAP,
-  SVG_STROKE_JOIN,
-  type SVGExportContext
-} from './defs'
-import { svg, type SVGNode } from './node'
+import type { SVGDrawing } from './drawing'
+import { svg, type SVGAttrs, type SVGNode } from './node'
+import { paintValue } from './paint'
+import { gradientServer } from './paint/gradient'
 import { round } from './paths'
+import { pointList } from './shapes'
 
-export type SVGAttrs = Record<string, string | number | undefined>
+/** The limit SVG cuts pointed corners at when a stroke gives none. */
+const SVG_MITER_LIMIT = 4
+
+/** The stroke a layer draws: its first visible one, painted. */
+export interface LayerStroke {
+  stroke: Stroke
+  paint: string
+  /** Undefined for an opaque stroke, which needs no attribute. */
+  opacity: number | undefined
+  /** What a shape takes to draw it centred on its edge. */
+  attrs: SVGAttrs
+}
 
 /**
  * A stroke's paint. A gradient is laid on the layer's box, as the canvas draws it, and reaches
  * as far as the stroke does, arrowheads included.
  */
-function strokePaint(stroke: Stroke, node: SceneNode, ctx: SVGExportContext): string | null {
-  if (stroke.type === 'SOLID') return formatColor(stroke.color, 1, ctx.colorSpace)
-  if (!isGradientFill(stroke.type)) return resolveFill(stroke, node, ctx)
+function strokePaint(stroke: Stroke, node: SceneNode, drawing: SVGDrawing): string | null {
+  if (stroke.type === 'SOLID') return drawing.color(stroke.color)
+  // Its opacity is written as the stroke's own, below.
+  const paint = { ...stroke, opacity: 1 }
+  if (!isGradientFill(stroke.type)) return paintValue(paint, node, drawing)
   const reach = strokeOverflow([stroke], node.strokeCap, node.vectorNetwork)
-  const gradient = createGradientDef(stroke, node, ctx, 'layer', reach)
-  if (!gradient) return null
-  ctx.defs.push(gradient.node)
-  return `url(#${gradient.id})`
+  const server = gradientServer(paint, node, drawing, reach)
+  return server && drawing.define(server)
 }
 
 /** The cap a stroke ends with: its own, or the layer's. */
-function strokeCap(node: SceneNode, stroke: Stroke) {
-  return stroke.cap ?? node.strokeCap
+const capOf = (stroke: Stroke, node: SceneNode) => stroke.cap ?? node.strokeCap
+
+/** `stroke-linecap`; an arrow is a head drawn of its own on a shaft that ends flat. */
+function lineCap(stroke: Stroke, node: SceneNode): string | undefined {
+  const cap = capOf(stroke, node)
+  return cap === 'NONE' || isArrowCap(cap) ? undefined : cap.toLowerCase()
 }
 
-/** The presentation attributes of a layer's first visible stroke. */
-export function buildSVGStrokeAttrs(
+/** How corners are joined, the way the stroke or its layer says; SVG's defaults are left out. */
+function lineJoin({ join }: Stroke, { strokeJoin, strokeMiterLimit }: SceneNode): SVGAttrs {
+  const joined = join ?? strokeJoin
+  if (joined !== 'MITER') return { 'stroke-linejoin': joined.toLowerCase() }
+  if (strokeMiterLimit === SVG_MITER_LIMIT) return {}
+  // SVG takes no limit under 1, which cuts every corner already.
+  return { 'stroke-miterlimit': Math.max(1, round(strokeMiterLimit)) }
+}
+
+function dashes({ dashPattern }: Stroke): string | undefined {
+  return dashPattern?.length ? dashPattern.map((length) => round(length)).join(' ') : undefined
+}
+
+/** The stroke `node` draws, or null when none is visible or its paint has nothing to show. */
+export function layerStroke(
   node: SceneNode,
-  visibleStrokes: Stroke[],
-  ctx: SVGExportContext
-): SVGAttrs {
-  const stroke = visibleStrokes.at(0)
-  if (!stroke) return {}
-  const paint = strokePaint(stroke, node, ctx)
-  if (!paint) return {}
-  const attrs: SVGAttrs = { stroke: paint, 'stroke-width': round(stroke.weight) }
-  if (stroke.opacity < 1) attrs['stroke-opacity'] = round(stroke.opacity)
-  // An arrow is a head drawn of its own on a shaft that ends flat.
-  const cap = strokeCap(node, stroke)
-  if (cap !== 'NONE' && !isArrowCap(cap)) attrs['stroke-linecap'] = SVG_STROKE_CAP[cap]
-  if (stroke.join && stroke.join !== 'MITER') {
-    attrs['stroke-linejoin'] = SVG_STROKE_JOIN[stroke.join] ?? 'miter'
+  drawing: SVGDrawing,
+  paintAs?: string
+): LayerStroke | null {
+  const stroke = node.strokes.find(({ visible }) => visible)
+  const own = stroke && strokePaint(stroke, node, drawing)
+  if (!own) return null
+  const paint = paintAs ?? own
+  const opacity = stroke.opacity < 1 ? round(stroke.opacity) : undefined
+  const attrs = {
+    stroke: paint,
+    'stroke-width': round(stroke.weight),
+    'stroke-opacity': opacity,
+    'stroke-linecap': lineCap(stroke, node),
+    ...lineJoin(stroke, node),
+    'stroke-dasharray': dashes(stroke)
   }
-  if (stroke.dashPattern && stroke.dashPattern.length > 0) {
-    attrs['stroke-dasharray'] = stroke.dashPattern.map((n) => round(n)).join(' ')
-  }
-  return attrs
+  return { stroke, paint, opacity, attrs }
 }
 
-function arrowEndpoints(node: SceneNode, stroke: Stroke): ArrowEndpoint[] {
-  const cap = strokeCap(node, stroke)
-  if (node.type === 'LINE')
-    return lineArrowEndpoints(node.width, node.height, cap, node.vectorNetwork)
-  if (node.type === 'VECTOR' && node.vectorNetwork)
-    return collectArrowEndpoints(node.vectorNetwork, cap)
-  return []
+// --- Arrowheads ---
+
+function arrowEnds(node: SceneNode, stroke: Stroke): ArrowEndpoint[] {
+  const cap = capOf(stroke, node)
+  const { width, height, vectorNetwork } = node
+  if (node.type === 'LINE') return lineArrowEndpoints(width, height, cap, vectorNetwork)
+  return node.type === 'VECTOR' && vectorNetwork ? collectArrowEndpoints(vectorNetwork, cap) : []
 }
 
 /**
  * Arrowheads at a line's or an open path's ends, in the stroke's paint: a filled triangle, or two
  * wings stroked at the shaft's weight, as the canvas draws them.
  */
-export function arrowHeadElements(
-  node: SceneNode,
-  stroke: Stroke | undefined,
-  strokeAttrs: SVGAttrs
-): SVGNode[] {
-  const paint = strokeAttrs.stroke
-  if (!stroke || paint === undefined || paint === 'none') return []
-  const opacity = strokeAttrs['stroke-opacity']
-  return arrowEndpoints(node, stroke).flatMap((end) => {
-    if (end.cap === 'ARROW_EQUILATERAL') {
-      const points = equilateralArrowPoints(end.x, end.y, end.angle, stroke.weight)
-      return [
-        svg('polygon', {
-          points: points.map((point) => `${round(point.x)},${round(point.y)}`).join(' '),
-          fill: paint,
-          'fill-opacity': opacity
-        })
-      ]
+export function arrowheads(node: SceneNode, { stroke, paint, opacity }: LayerStroke): SVGNode[] {
+  const { weight } = stroke
+  return arrowEnds(node, stroke).flatMap(({ cap, x, y, angle }) => {
+    if (cap === 'ARROW_EQUILATERAL') {
+      const points = pointList(equilateralArrowPoints({ x, y, angle }, weight))
+      return [svg('polygon', { points, fill: paint, 'fill-opacity': opacity })]
     }
-    return arrowLinesSegments(end.x, end.y, end.angle, stroke.weight).map((wing) =>
-      svg('line', {
-        x1: round(wing.from.x),
-        y1: round(wing.from.y),
-        x2: round(wing.to.x),
-        y2: round(wing.to.y),
-        stroke: paint,
-        'stroke-width': round(stroke.weight),
-        'stroke-opacity': opacity
-      })
-    )
+    const wingPaint = { stroke: paint, 'stroke-width': round(weight), 'stroke-opacity': opacity }
+    return arrowLinesSegments({ x, y, angle }, weight).map(({ from, to }) => {
+      const ends = { x1: round(from.x), y1: round(from.y), x2: round(to.x), y2: round(to.y) }
+      return svg('line', { ...ends, ...wingPaint })
+    })
   })
 }
 
-/** Layers whose shape closes, so a stroke can sit inside or outside its edge. */
-const OPEN_OR_COMPOSITE = new Set<SceneNode['type']>([
+// --- Strokes SVG has no attribute for ---
+
+/** Layers whose shape stays open, or is made of other layers: their strokes have no inside. */
+const WITHOUT_INSIDE: ReadonlySet<SceneNode['type']> = new Set([
   'LINE',
   'VECTOR',
   'TEXT',
@@ -125,17 +130,8 @@ const OPEN_OR_COMPOSITE = new Set<SceneNode['type']>([
 ])
 
 /** Whether the stroke sits inside or outside a closed shape, which SVG cannot say by itself. */
-export function hasAlignedStroke(
-  node: SceneNode,
-  stroke: Stroke | undefined,
-  strokeAttrs: SVGAttrs
-): stroke is Stroke {
-  return (
-    stroke !== undefined &&
-    strokeAttrs.stroke !== undefined &&
-    stroke.align !== 'CENTER' &&
-    !OPEN_OR_COMPOSITE.has(node.type)
-  )
+export function sitsBesideEdge(node: SceneNode, { stroke }: LayerStroke): boolean {
+  return stroke.align !== 'CENTER' && !WITHOUT_INSIDE.has(node.type)
 }
 
 /**
@@ -143,24 +139,19 @@ export function hasAlignedStroke(
  * shape, or masked to what lies outside it. `shape` draws the layer's outline with the given
  * paint attributes.
  */
-export function alignedStrokeElements(
+export function strokeBesideEdge(
   node: SceneNode,
-  stroke: Stroke,
-  strokeAttrs: SVGAttrs,
+  { stroke, attrs }: LayerStroke,
   shape: (attrs: SVGAttrs) => SVGNode[],
-  ctx: SVGExportContext
-): SVGNode[] {
-  const stroked = shape({
-    fill: 'none',
-    ...strokeAttrs,
-    'stroke-width': round(stroke.weight * 2)
-  })
+  drawing: SVGDrawing
+): SVGNode {
+  const doubled = round(stroke.weight * 2)
+  const drawn = shape({ fill: 'none', ...attrs, 'stroke-width': doubled })
+  const inside = shape({ fill: '#000000' })
   if (stroke.align === 'INSIDE') {
-    const id = nextDefId(ctx, 'clip')
-    ctx.defs.push(svg('clipPath', { id }, ...shape({ fill: '#000000' })))
-    return [svg('g', { 'clip-path': `url(#${id})` }, ...stroked)]
+    const clip = drawing.define(svg('clipPath', { id: drawing.nextId('clip') }, ...inside))
+    return svg('g', { 'clip-path': clip }, ...drawn)
   }
-  const id = nextDefId(ctx, 'mask')
   const margin = stroke.weight * 2
   const area = {
     x: round(-margin),
@@ -168,25 +159,17 @@ export function alignedStrokeElements(
     width: round(node.width + margin * 2),
     height: round(node.height + margin * 2)
   }
-  ctx.defs.push(
-    svg(
-      'mask',
-      { id, maskUnits: 'userSpaceOnUse', ...area },
-      svg('rect', { ...area, fill: '#FFFFFF' }),
-      ...shape({ fill: '#000000' })
-    )
-  )
-  return [svg('g', { mask: `url(#${id})` }, ...stroked)]
+  const everywhere = svg('rect', { ...area, fill: '#FFFFFF' })
+  const mask = { id: drawing.nextId('mask'), maskUnits: 'userSpaceOnUse', ...area }
+  const outside = drawing.define(svg('mask', mask, everywhere, ...inside))
+  return svg('g', { mask: outside }, ...drawn)
 }
 
 /** A stroke a width profile or a brush shapes, as a path filled with its paint; null otherwise. */
-export function strokeOutlineElement(
+export function shapedStroke(
   node: SceneNode,
-  stroke: Stroke | undefined,
-  strokeAttrs: SVGAttrs
+  { stroke, paint, opacity }: LayerStroke
 ): SVGNode | null {
-  if (!stroke || strokeAttrs.stroke === undefined) return null
   const d = strokeOutlineSVGPath(node, stroke)
-  if (d === null) return null
-  return svg('path', { d, fill: strokeAttrs.stroke, 'fill-opacity': strokeAttrs['stroke-opacity'] })
+  return d === null ? null : svg('path', { d, fill: paint, 'fill-opacity': opacity })
 }

@@ -1,199 +1,165 @@
-import type { DragEditHandle, DragEditNode, DragState } from '#vue/shared/input/types'
-import {
-  getNodeEditState,
-  hitTestEditHandle,
-  hitTestEditVertex,
-  isEndpoint
-} from '#vue/shared/input/vector/hit-test'
-import { applyNodeEditSnap } from '#vue/shared/input/vector/snap'
+import { xor } from 'es-toolkit/array'
 
-export {
-  getNodeEditState,
-  hitTestEditHandle,
-  hitTestEditVertex,
-  isEndpoint,
-  NODE_HIT_THRESHOLD
-} from '#vue/shared/input/vector/hit-test'
 import type { Editor } from '@kalka/core/editor'
 import { vectorHandleId } from '@kalka/core/vector'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
-type NodeEditEditor = Partial<{
-  nodeEditSelectVertex: (vertexIndex: number, addToSelection: boolean) => void
-  exitNodeEditMode: (commit: boolean) => void
-  nodeEditRemoveVertex: (vertexIndex: number) => void
-  penResumeFromEndpoint: (nodeId: string, endpointVertexIndex: number) => void
-  nodeEditAddVertex: (cx: number, cy: number) => void
-  nodeEditPushHistory: () => void
-  nodeEditSetHandle: (
-    segmentIndex: number,
-    tangentField: 'tangentStart' | 'tangentEnd',
-    newTangent: Vector,
-    options?: {
-      breakMirroring?: boolean
-      continuous?: boolean
-      lockDirection?: boolean
-    }
-  ) => void
-}>
+import type { DragEditHandle, DragEditNode, DragState } from '#vue/shared/input/types'
+import { hitTestEditHandle, hitTestEditVertex, isEndpoint } from '#vue/shared/input/vector/hit-test'
+import { applyNodeEditSnap } from '#vue/shared/input/vector/snap'
+import {
+  getNodeEditState,
+  nodeEditMethods,
+  type NodeEditState
+} from '#vue/shared/input/vector/state'
 
+type Press = Pick<MouseEvent, 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey'>
+
+/** Picks up the Bézier handle under the press; Shift adds it to the selected ones or drops it. */
+function pressHandle(
+  state: NodeEditState,
+  { shiftKey }: Press,
+  cx: number,
+  cy: number,
+  editor: Editor
+): DragEditHandle | null {
+  const hit = hitTestEditHandle(editor, cx, cy)
+  if (!hit) return null
+  const id = vectorHandleId(hit.segmentIndex, hit.tangentField)
+  if (shiftKey) {
+    state.selectedHandles = new Set(xor([...state.selectedHandles], [id]))
+  } else {
+    state.selectedVertexIndices = new Set()
+    state.selectedHandles = new Set([id])
+  }
+  const { x, y } = state.segments[hit.segmentIndex][hit.tangentField]
+  return { type: 'edit-handle', ...hit, tangent: { x, y } }
+}
+
+/** Picks up the point under the press with the other selected ones; Cmd or Ctrl bends it. */
+function pressVertex(
+  state: NodeEditState,
+  press: Press,
+  cx: number,
+  cy: number,
+  editor: Editor
+): DragState | null {
+  const vertexIndex = hitTestEditVertex(editor, cx, cy)
+  if (vertexIndex === null) return null
+  const { nodeEditSelectVertex } = nodeEditMethods(editor)
+  if (!press.shiftKey) state.selectedHandles = new Set()
+
+  if (press.metaKey || press.ctrlKey) {
+    nodeEditSelectVertex?.(vertexIndex, false)
+    const { x, y } = state.vertices[vertexIndex]
+    return {
+      type: 'bend-handle',
+      vertexIndex,
+      start: { x, y },
+      alone: null,
+      aim: [],
+      target: null
+    }
+  }
+
+  // Pressing one of several selected points keeps them all, to drag them together.
+  if (press.shiftKey || !state.selectedVertexIndices.has(vertexIndex))
+    nodeEditSelectVertex?.(vertexIndex, press.shiftKey)
+  const points = new Map<number, Vector>()
+  for (const index of [...state.selectedVertexIndices, vertexIndex]) {
+    const { x, y } = state.vertices[index]
+    points.set(index, { x, y })
+  }
+  return { type: 'edit-node', start: { x: cx, y: cy }, points }
+}
+
+/** A press while a path is edited: on one of its handles or points, or outside, which ends it. */
 export function handleNodeEditDown(
-  e: MouseEvent,
+  e: Press,
   cx: number,
   cy: number,
   editor: Editor,
   setDrag: (d: DragState) => void
 ) {
-  const es = getNodeEditState(editor)
-  if (!es) return
-  const nodeEditEditor = editor as Editor & NodeEditEditor
-
-  const handleHit = hitTestEditHandle(editor, cx, cy)
-  if (handleHit) {
-    const key = vectorHandleId(handleHit.segmentIndex, handleHit.tangentField)
-
-    if (e.shiftKey) {
-      const next = new Set(es.selectedHandles)
-      if (next.has(key)) next.delete(key)
-      else next.add(key)
-      es.selectedHandles = next
-    } else {
-      es.selectedVertexIndices = new Set()
-      es.selectedHandles = new Set([key])
-    }
-    nodeEditEditor.nodeEditPushHistory?.()
-    setDrag({
-      type: 'edit-handle',
-      segmentIndex: handleHit.segmentIndex,
-      tangentField: handleHit.tangentField,
-      vertexIndex: handleHit.vertexIndex,
-      startX: cx,
-      startY: cy,
-      initialTangent: (() => {
-        const seg = es.segments[handleHit.segmentIndex]
-        const tangent =
-          handleHit.tangentField === 'tangentStart' ? seg.tangentStart : seg.tangentEnd
-        return { x: tangent.x, y: tangent.y }
-      })()
-    })
+  const state = getNodeEditState(editor)
+  if (!state) return
+  const drag = pressHandle(state, e, cx, cy, editor) ?? pressVertex(state, e, cx, cy, editor)
+  const { exitNodeEditMode, nodeEditPushHistory } = nodeEditMethods(editor)
+  if (!drag) {
+    exitNodeEditMode?.(true)
     return
   }
-
-  const vi = hitTestEditVertex(editor, cx, cy)
-  if (vi !== null) {
-    if (!e.shiftKey) es.selectedHandles = new Set()
-
-    if (e.metaKey || e.ctrlKey) {
-      nodeEditEditor.nodeEditSelectVertex?.(vi, false)
-      nodeEditEditor.nodeEditPushHistory?.()
-      setDrag({
-        type: 'bend-handle',
-        vertexIndex: vi,
-        startX: es.vertices[vi].x,
-        startY: es.vertices[vi].y,
-        lockedMode: null,
-        dragSamples: [],
-        targetSegmentIndex: null,
-        targetTangentField: null
-      })
-      return
-    }
-
-    if (!(es.selectedVertexIndices.has(vi) && !e.shiftKey)) {
-      nodeEditEditor.nodeEditSelectVertex?.(vi, e.shiftKey)
-    }
-
-    const origPositions = new Map<number, Vector>()
-    for (const idx of es.selectedVertexIndices) {
-      origPositions.set(idx, { x: es.vertices[idx].x, y: es.vertices[idx].y })
-    }
-    if (!origPositions.has(vi)) {
-      origPositions.set(vi, { x: es.vertices[vi].x, y: es.vertices[vi].y })
-    }
-
-    nodeEditEditor.nodeEditPushHistory?.()
-    setDrag({
-      type: 'edit-node',
-      startX: cx,
-      startY: cy,
-      origPositions
-    })
-    return
-  }
-
-  nodeEditEditor.exitNodeEditMode?.(true)
+  nodeEditPushHistory?.()
+  setDrag(drag)
 }
 
-export function handlePenNodeEditDown(e: MouseEvent, cx: number, cy: number, editor: Editor) {
-  const es = getNodeEditState(editor)
-  if (!es) return
-  const nodeEditEditor = editor as Editor & NodeEditEditor
-
-  const vi = hitTestEditVertex(editor, cx, cy)
-  if (vi !== null) {
-    if (e.altKey) {
-      nodeEditEditor.nodeEditRemoveVertex?.(vi)
-      return
-    }
-    if (isEndpoint(vi, es.segments)) {
-      const nodeId = es.nodeId
-      nodeEditEditor.exitNodeEditMode?.(true)
-      nodeEditEditor.penResumeFromEndpoint?.(nodeId, vi)
-    }
-    return
+/**
+ * A press of the Pen tool on the path being edited: it adds a point, continues the path from an
+ * end, or with Alt takes a point out.
+ */
+export function handlePenNodeEditDown(e: Press, cx: number, cy: number, editor: Editor) {
+  const state = getNodeEditState(editor)
+  if (!state) return
+  const methods = nodeEditMethods(editor)
+  const vertexIndex = hitTestEditVertex(editor, cx, cy)
+  if (vertexIndex === null) {
+    methods.nodeEditAddVertex?.(cx, cy)
+  } else if (e.altKey) {
+    methods.nodeEditRemoveVertex?.(vertexIndex)
+  } else if (isEndpoint(vertexIndex, state.segments)) {
+    const { nodeId } = state
+    methods.exitNodeEditMode?.(true)
+    methods.penResumeFromEndpoint?.(nodeId, vertexIndex)
   }
-
-  nodeEditEditor.nodeEditAddVertex?.(cx, cy)
 }
 
+/** The part of `tangent` along the way `initial` points, which Shift keeps a handle on. */
+function alongTangent(tangent: Vector, initial: Vector): Vector {
+  const length = Math.hypot(initial.x, initial.y)
+  if (length <= 1e-6) return tangent
+  const way = { x: initial.x / length, y: initial.y / length }
+  const reach = Math.max(0, tangent.x * way.x + tangent.y * way.y)
+  return { x: way.x * reach, y: way.y * reach }
+}
+
+function moveVertices(
+  d: DragEditNode,
+  cx: number,
+  cy: number,
+  state: NodeEditState,
+  editor: Editor,
+  snapping: boolean
+) {
+  let delta = { x: cx - d.start.x, y: cy - d.start.y }
+  if (snapping) delta = applyNodeEditSnap(d, delta.x, delta.y, editor, state)
+  else editor.setSnapGuides([])
+  for (const [index, { x, y }] of d.points) {
+    state.vertices[index] = { ...state.vertices[index], x: x + delta.x, y: y + delta.y }
+  }
+  editor.requestRepaint()
+}
+
+/** Keys held while a point or a handle moves, as Figma reads them. */
 export function handleNodeEditMove(
   d: DragEditNode | DragEditHandle,
   cx: number,
   cy: number,
   editor: Editor,
-  breakMirroring?: boolean,
-  continuous?: boolean,
-  lockDirection?: boolean,
-  disableSnapping?: boolean
+  { altKey, ctrlKey, metaKey, shiftKey }: Press
 ) {
-  const nodeEditEditor = editor as Editor & NodeEditEditor
+  const state = getNodeEditState(editor)
+  if (!state) return
   if (d.type === 'edit-node') {
-    const unsnappedDx = cx - d.startX
-    const unsnappedDy = cy - d.startY
-    const es = getNodeEditState(editor)
-    if (!es) return
-    let snapped = { x: unsnappedDx, y: unsnappedDy }
-    if (disableSnapping) editor.setSnapGuides([])
-    else snapped = applyNodeEditSnap(d, unsnappedDx, unsnappedDy, editor, es)
-
-    for (const [idx, orig] of d.origPositions) {
-      es.vertices[idx] = {
-        ...es.vertices[idx],
-        x: orig.x + snapped.x,
-        y: orig.y + snapped.y
-      }
-    }
-    editor.requestRepaint()
+    moveVertices(d, cx, cy, state, editor, !ctrlKey)
     return
   }
-  const es = getNodeEditState(editor)
-  if (!es) return
-  const vertex = es.vertices[d.vertexIndex]
-  let newTangent = { x: cx - vertex.x, y: cy - vertex.y }
-  const canLockDirection =
-    lockDirection &&
-    (vertex.handleMirroring === 'ANGLE' || vertex.handleMirroring === 'ANGLE_AND_LENGTH')
-  if (canLockDirection && d.initialTangent) {
-    const len = Math.hypot(d.initialTangent.x, d.initialTangent.y)
-    if (len > 1e-6) {
-      const dir = { x: d.initialTangent.x / len, y: d.initialTangent.y / len }
-      const projectedLen = Math.max(0, newTangent.x * dir.x + newTangent.y * dir.y)
-      newTangent = { x: dir.x * projectedLen, y: dir.y * projectedLen }
-    }
-  }
-  nodeEditEditor.nodeEditSetHandle?.(d.segmentIndex, d.tangentField, newTangent, {
-    breakMirroring,
-    continuous,
-    lockDirection
+  const { x, y, handleMirroring } = state.vertices[d.vertexIndex]
+  const pulled = { x: cx - x, y: cy - y }
+  const mirrored = handleMirroring === 'ANGLE' || handleMirroring === 'ANGLE_AND_LENGTH'
+  const tangent = shiftKey && mirrored ? alongTangent(pulled, d.tangent) : pulled
+  nodeEditMethods(editor).nodeEditSetHandle?.(d.segmentIndex, d.tangentField, tangent, {
+    breakMirroring: altKey,
+    continuous: metaKey || ctrlKey,
+    lockDirection: shiftKey
   })
 }

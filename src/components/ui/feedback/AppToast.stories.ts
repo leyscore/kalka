@@ -3,185 +3,117 @@ import { ToastProvider, ToastViewport } from 'reka-ui'
 import { computed, ref } from 'vue'
 
 import AppButton from '@/components/ui/button/AppButton.vue'
+import { stage } from '@/components/ui/story'
 
 import AppToast from './AppToast.vue'
 import { progressPercent, type ProgressAmount } from './progress'
 import type { ToastProps } from './toast'
 
-const meta = {
+/** Toasts land in the viewport of the provider around them, at the top of the window. */
+const VIEWPORT =
+  '<ToastViewport class="fixed top-2 left-1/2 z-50 flex -translate-x-1/2 flex-col items-center gap-1.5" />'
+
+export default {
   title: 'Design System/Feedback/Toast',
-  component: AppToast,
-  // A toast only renders inside a provider, and the viewport is where it lands.
   decorators: [
-    () => ({
-      components: { ToastProvider, ToastViewport },
-      template: `
-        <ToastProvider swipe-direction="up">
-          <story />
-          <ToastViewport class="fixed top-2 left-1/2 z-50 flex -translate-x-1/2 flex-col items-center gap-1.5" />
-        </ToastProvider>
-      `
-    })
-  ],
-  args: {
-    message: 'Document exported to Downloads',
-    // Static stories must not expire while a reviewer is reading them.
-    duration: 0
-  },
-  render: (args) => ({
-    components: { AppToast },
-    setup: () => ({ args }),
-    template: '<AppToast v-bind="args" />'
-  })
-} satisfies Meta<ToastProps>
+    stage(
+      { ToastProvider, ToastViewport },
+      `<ToastProvider swipe-direction="up"><story />${VIEWPORT}</ToastProvider>`
+    )
+  ]
+} satisfies Meta
 
-export default meta
-type Story = StoryObj<typeof meta>
-
-export const Default: Story = {}
-
-export const Warning: Story = {
-  args: {
-    message: 'Storage workspace is offline. Changes are queued locally.',
-    variant: 'warning',
-    copyable: true,
-    copyLabel: 'Copy message',
-    copiedLabel: 'Copied',
-    closeLabel: 'Close'
+/** One toast that stays on screen while someone reads the story. */
+function still(toast: ToastProps): StoryObj {
+  return {
+    render: stage({ AppToast }, '<AppToast v-bind="toast" />', () => ({
+      toast: { duration: 0, closeLabel: 'Close', ...toast }
+    }))
   }
 }
 
-export const Error: Story = {
-  args: {
-    message: 'Could not save “shadow Figma kit (Community).fig”.',
-    variant: 'error',
-    copyable: true,
-    copyLabel: 'Copy message',
-    copiedLabel: 'Copied',
-    closeLabel: 'Close'
-  }
+/** A warning or an error, whose text can be copied to ask someone about it. */
+function trouble(variant: 'warning' | 'error', message: string, more?: Partial<ToastProps>) {
+  const copying = { copyable: true, copyLabel: 'Copy message', copiedLabel: 'Copied' }
+  return still({ variant, message, ...copying, ...more })
 }
 
-export const WithAction: Story = {
-  args: {
-    message: 'Design file moved to Trash.',
-    actions: [{ label: 'Undo' }],
-    closeLabel: 'Close'
-  }
+export const Default = still({ message: 'Frame copied as HTML' })
+
+export const Warning = trouble(
+  'warning',
+  'The sync server is unreachable. Edits wait on this device.'
+)
+
+export const Error = trouble('error', 'Could not open “Landing page (final).fig”.')
+
+export const WithAction = still({
+  message: 'Design file moved to Trash.',
+  actions: [{ label: 'Undo' }]
+})
+
+export const ErrorWithAction = trouble(
+  'error',
+  'The model provider refused the key. Replace it in Settings.',
+  { actions: [{ label: 'Open settings', primary: true }] }
+)
+
+/** An offer: a title, a main action and a quiet second one. Only the main action stays in the bell. */
+export const OfferWithTitle = still({
+  heading: 'Design system ready',
+  message: '9 colors, 5 text styles and 4 components are on the System page.',
+  actions: [{ label: 'Use for new designs', primary: true }, { label: 'Undo' }]
+})
+
+/** The same message arriving again counts up instead of stacking. */
+export const RepeatedMessage = trouble('warning', 'A collaborator went offline', { count: 3 })
+
+const TOTAL = 24_000_000
+const mebibytes = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MiB`
+
+/** A download as the updater reports it, with or without knowing how much is left. */
+function download(value: number, max?: number) {
+  const progress: ProgressAmount = { value, max }
+  const percent = progressPercent(progress)
+  const progressLabel =
+    percent === null || max === undefined
+      ? `${mebibytes(value)} downloaded`
+      : `${percent}%, ${mebibytes(value)} of ${mebibytes(max)}`
+  return { message: 'Downloading the update', progress, progressLabel }
 }
 
-export const ErrorWithAction: Story = {
-  args: {
-    message: 'Your provider API key is invalid or expired. Replace it in Settings.',
-    variant: 'error',
-    actions: [{ label: 'Open settings', primary: true }],
-    copyable: true,
-    copyLabel: 'Copy message',
-    copiedLabel: 'Copied',
-    closeLabel: 'Close'
-  }
-}
+export const DownloadProgress = still(download(10_100_000, TOTAL))
 
-export const OfferWithTitle: Story = {
-  args: {
-    heading: 'Design system ready',
-    message:
-      '11 colors, 6 text sizes and 5 components are on the System page, and the site now uses them.',
-    actions: [{ label: 'Use for new designs', primary: true }, { label: 'Undo' }],
-    closeLabel: 'Close'
-  }
-}
+export const DownloadProgressUnknownTotal = still(download(4_400_000))
 
-export const RepeatedMessage: Story = {
-  args: {
-    message: 'Lost connection to the collaboration room',
-    variant: 'warning',
-    count: 4,
-    copyable: true,
-    copyLabel: 'Copy message',
-    copiedLabel: 'Copied',
-    closeLabel: 'Close'
-  }
-}
-
-export const DownloadProgress: Story = {
-  args: {
-    message: 'Downloading Kalka 0.15.2',
-    progress: { value: 10_100_000, max: 24_000_000 },
-    progressLabel: '42% · 9.6 MiB of 22.9 MiB'
-  }
-}
-
-export const DownloadProgressUnknownTotal: Story = {
-  args: {
-    message: 'Downloading Kalka 0.15.2',
-    progress: { value: 4_400_000 },
-    progressLabel: '4.2 MiB downloaded'
-  }
-}
-
-export const ProgressLifecycle: Story = {
-  render: () => ({
-    components: { AppButton, AppToast },
-    setup() {
-      const TOTAL_BYTES = 24_000_000
-      const STEP_BYTES = TOTAL_BYTES / 8
-      const AUTO_DISMISS_MS = 3000
-
-      const downloaded = ref(0)
-      const totalBytes = ref<number | null>(TOTAL_BYTES)
-      const reporting = ref(true)
-
-      const progress = computed<ProgressAmount | null>(() => {
-        if (!reporting.value) return null
-        return totalBytes.value === null
-          ? { value: downloaded.value }
-          : { value: downloaded.value, max: totalBytes.value }
-      })
-      const progressLabel = computed(() => {
-        const percent = progressPercent(progress.value)
-        if (percent === null) return `${formatMiB(downloaded.value)} downloaded`
-        return `${percent}% · ${formatMiB(downloaded.value)} of ${formatMiB(totalBytes.value ?? 0)}`
-      })
-      const duration = computed(() => (progress.value ? 0 : AUTO_DISMISS_MS))
-
-      function formatMiB(bytes: number) {
-        return `${(bytes / 1024 / 1024).toFixed(1)} MiB`
-      }
-
+/**
+ * A download driven by buttons: progress keeps the toast open, a lost total turns the bar
+ * indeterminate, and clearing progress hands the toast back to its 3 second timer.
+ */
+export const ProgressLifecycle: StoryObj = {
+  render: stage(
+    { AppButton, AppToast },
+    `<div class="mt-24 flex flex-wrap items-center gap-2">
+      <AppButton v-for="(run, name) in steps" :key="name" @click="run">{{ name }}</AppButton>
+    </div>
+    <AppToast v-bind="toast" />`,
+    () => {
+      const start = { value: 0, max: TOTAL as number | undefined, running: true }
+      const state = ref({ ...start })
       return {
-        progress,
-        progressLabel,
-        duration,
-        advance: () => {
-          downloaded.value = Math.min(TOTAL_BYTES, downloaded.value + STEP_BYTES)
-        },
-        reset: () => {
-          downloaded.value = 0
-          totalBytes.value = TOTAL_BYTES
-          reporting.value = true
-        },
-        useUnknownTotal: () => {
-          totalBytes.value = null
-        },
-        stopReporting: () => {
-          reporting.value = false
+        toast: computed(() => {
+          const { value, max, running } = state.value
+          const report = download(value, max)
+          return running ? { ...report, duration: 0 } : { message: report.message, duration: 3000 }
+        }),
+        steps: {
+          'Advance download': () =>
+            (state.value.value = Math.min(TOTAL, state.value.value + TOTAL / 8)),
+          Reset: () => (state.value = { ...start }),
+          'Unknown total': () => (state.value.max = undefined),
+          'Clear progress': () => (state.value.running = false)
         }
       }
-    },
-    template: `
-      <div class="mt-24 flex flex-wrap items-center gap-2">
-        <AppButton @click="advance">Advance download</AppButton>
-        <AppButton @click="reset">Reset</AppButton>
-        <AppButton @click="useUnknownTotal">Unknown total</AppButton>
-        <AppButton @click="stopReporting">Clear progress</AppButton>
-      </div>
-      <AppToast
-        message="Downloading Kalka 0.15.2"
-        :progress="progress"
-        :progress-label="progressLabel"
-        :duration="duration"
-      />
-    `
-  })
+    }
+  )
 }

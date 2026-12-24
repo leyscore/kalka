@@ -7,8 +7,9 @@ import { createEditor } from '@kalka/core/editor'
 import { BUILTIN_IO_FORMATS, IORegistry } from '@kalka/core/io'
 import { computeImageHash } from '@kalka/scene-graph/images'
 
-import { createDocumentExportActions } from '@/app/document/export/create'
-import type { ExportOptions } from '@/app/document/export/types'
+import { createDocumentExportActions, type ExportOptions } from '@/app/document/export/create'
+
+import { imagePaint } from '#tests/helpers/editor/paint'
 
 /** A 1 × 1 PNG. */
 const PIXEL = toUint8Array(
@@ -30,24 +31,13 @@ async function exportPhoto(options?: ExportOptions): Promise<Download[]> {
     name: 'Team photo',
     width: 40,
     height: 40,
-    fills: [
-      {
-        type: 'IMAGE',
-        imageHash: HASH,
-        imageScaleMode: 'FILL',
-        color: { r: 0, g: 0, b: 0, a: 1 },
-        opacity: 1,
-        visible: true
-      }
-    ]
+    fills: [imagePaint(HASH, 'FILL')]
   })
   const downloads: Download[] = []
-  const actions = createDocumentExportActions(
-    editor,
-    editor.state,
-    new IORegistry(BUILTIN_IO_FORMATS),
-    (data, filename, mime) => downloads.push({ data, filename, mime })
-  )
+  const actions = createDocumentExportActions(editor, {
+    io: new IORegistry(BUILTIN_IO_FORMATS),
+    download: (data, filename, mime) => downloads.push({ data, filename, mime })
+  })
   await actions.exportTargets([
     { target: { scope: 'node', nodeId: photo.id }, formatId: 'html', options }
   ])

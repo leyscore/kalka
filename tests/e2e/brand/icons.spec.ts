@@ -1,106 +1,94 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { openEditor } from '#tests/helpers/editor/session'
+import { wear, type Theme } from '#tests/helpers/editor/theme'
 
-for (const deviceScaleFactor of [1, 2]) {
-  test.describe(`brand at ${deviceScaleFactor}x`, () => {
-    test.use({ deviceScaleFactor })
-    test('the editor keeps its 24px blue tile in both app themes', async ({ page }) => {
-      await page.goto('/?test')
-      await new CanvasHelper(page).waitForInit()
-      const logo = page.getByTestId('app-logo')
-      await expect(logo).toHaveAttribute('alt', 'Kalka')
-      for (const appearance of ['light', 'dark'] as const) {
-        await page.evaluate(async (appearance) => {
-          const path = '/src/app/shell/theme.ts'
-          const module = await import(path)
-          module.useAppTheme().setTheme(appearance)
-        }, appearance)
+const THEMES: Theme[] = ['light', 'dark']
+/** What the artwork is laid on in each theme. */
+const SURFACE = { light: '#ffffff', dark: '#282828' }
+
+/** Lays an image on the surface of a theme, larger if asked. */
+async function layOn(image: Locator, theme: Theme, size?: number) {
+  await image.evaluate(
+    (element, { color, scheme, side }) => {
+      if (!(element instanceof HTMLElement || element instanceof SVGElement)) return
+      element.style.colorScheme = scheme
+      element.style.backgroundColor = color
+      if (!side) return
+      element.setAttribute('width', side)
+      element.setAttribute('height', side)
+    },
+    { color: SURFACE[theme], scheme: theme, side: size ? String(size) : '' }
+  )
+}
+
+for (const density of [1, 2]) {
+  test.describe(`on a ${density}x screen`, () => {
+    test.use({ deviceScaleFactor: density })
+    /** At this size a single wrong pixel shows. */
+    const exactly = { maxDiffPixels: 0, threshold: 0.1, scale: 'device' } as const
+
+    test('the logo of the editor is the same 24 px tile in both themes', async ({ page }) => {
+      await openEditor(page)
+      const logo = page.getByRole('img', { name: 'Kalka', exact: true })
+      for (const theme of THEMES) {
+        await wear(page, theme)
         await expect(logo).toHaveAttribute('src', '/brand/app-icon.svg')
         await expect(logo).toHaveCSS('width', '24px')
         await expect(logo).toHaveCSS('height', '24px')
-        await expect(logo).toHaveScreenshot(
-          `brand-header-${appearance}-${deviceScaleFactor}x.png`,
-          {
-            maxDiffPixels: 0,
-            threshold: 0.1,
-            scale: 'device'
-          }
-        )
+        await expect(logo).toHaveScreenshot(`brand-header-${theme}-${density}x.png`, exactly)
       }
     })
 
-    test('the 16px favicon keeps its edge-to-edge blue tile in both browser themes', async ({
+    test('the icon of the browser tab fills its 16 px in both themes', async ({
       page,
       baseURL
     }) => {
-      const src = new URL('/brand/favicon.svg', baseURL).href
-      await page.setContent(`<img src="${src}" alt="Kalka favicon" width="16" height="16">`)
-      const icon = page.getByRole('img', { name: 'Kalka favicon' })
+      const source = new URL('/brand/favicon.svg', baseURL).href
+      await page.setContent(`<img src="${source}" alt="Kalka" width="16" height="16">`)
+      const icon = page.getByRole('img', { name: 'Kalka' })
       await icon.evaluate((image: HTMLImageElement) => image.decode())
-      for (const colorScheme of ['light', 'dark'] as const) {
-        await page.emulateMedia({ colorScheme })
-        await icon.evaluate((image, colorScheme) => {
-          image.style.colorScheme = colorScheme
-          image.style.backgroundColor = colorScheme === 'dark' ? '#282828' : '#ffffff'
-        }, colorScheme)
-        await expect(icon).toHaveScreenshot(
-          `brand-favicon-${colorScheme}-${deviceScaleFactor}x.png`,
-          {
-            maxDiffPixels: 0,
-            threshold: 0.1,
-            scale: 'device'
-          }
-        )
+      for (const theme of THEMES) {
+        await page.emulateMedia({ colorScheme: theme })
+        await layOn(icon, theme)
+        await expect(icon).toHaveScreenshot(`brand-favicon-${theme}-${density}x.png`, exactly)
       }
     })
   })
 }
 
-test('the main SVG retains its approved appearance', async ({ page }) => {
-  await page.goto('/brand/mark.svg')
-  await expect(page.locator('svg')).toHaveScreenshot('brand-mark.png')
-})
-
-test('the larger dark SVG draws the K in paper', async ({ page }) => {
-  await page.goto('/brand/mark-dark.svg')
+test('the K is drawn in ink on paper, and in paper on ink', async ({ page }) => {
   const mark = page.locator('svg')
-  await mark.evaluate((svg) => {
-    svg.style.backgroundColor = '#282828'
-  })
+  await page.goto('/brand/mark.svg')
+  await expect(mark).toHaveScreenshot('brand-mark.png')
+  await page.goto('/brand/mark-dark.svg')
+  await layOn(mark, 'dark')
   await expect(mark).toHaveScreenshot('brand-mark-dark.png')
 })
 
-test('the blue app tile works on light and dark surfaces', async ({ page }) => {
+test('the app icon stands on a light and on a dark surface', async ({ page }) => {
   await page.goto('/brand/app-icon.svg')
   const icon = page.locator('svg').first()
-  for (const appearance of ['light', 'dark'] as const) {
-    await icon.evaluate((svg, appearance) => {
-      svg.setAttribute('width', '128')
-      svg.setAttribute('height', '128')
-      svg.style.backgroundColor = appearance === 'dark' ? '#282828' : '#ffffff'
-    }, appearance)
-    await expect(icon).toHaveScreenshot(`brand-app-icon-${appearance}.png`)
+  for (const theme of THEMES) {
+    await layOn(icon, theme, 128)
+    await expect(icon).toHaveScreenshot(`brand-app-icon-${theme}.png`)
   }
 })
 
-test('browser icon declarations resolve without a duplicate manifest', async ({
-  page,
-  request
-}) => {
+test('every icon the page declares is served as an image', async ({ page, request }) => {
   await page.goto('/?test')
-  const icons = page.locator('link[rel="icon"], link[rel="apple-touch-icon"]')
-  const paths = await icons.evaluateAll((links) => links.map((link) => link.getAttribute('href')))
-  expect(paths).toEqual(
-    expect.arrayContaining(['/favicon.ico', '/brand/favicon.svg', '/apple-touch-icon.png'])
-  )
-  for (const path of paths) {
-    expect(path).toBeTruthy()
-    if (!path) continue
-    const response = await request.get(path)
-    expect(response.ok()).toBe(true)
-    expect(response.headers()['content-type']).not.toContain('text/html')
+  const declared = await page
+    .locator('link[rel="icon"], link[rel="apple-touch-icon"]')
+    .evaluateAll((links) => links.map((link) => link.getAttribute('href') ?? ''))
+  for (const icon of ['/favicon.ico', '/brand/favicon.svg', '/apple-touch-icon.png']) {
+    expect(declared).toContain(icon)
   }
-  // The dev server deliberately disables PWA registration; production injects one manifest.
+  for (const path of declared) {
+    const answer = await request.get(path)
+    expect(answer.ok(), path).toBe(true)
+    // The server answers 200 with index.html for a path it does not have.
+    expect(answer.headers()['content-type'], path).toContain('image/')
+  }
+  // The build adds the only manifest; the development server has none.
   expect(await page.locator('link[rel="manifest"]').count()).toBeLessThanOrEqual(1)
 })

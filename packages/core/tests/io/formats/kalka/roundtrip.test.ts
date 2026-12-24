@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 
+import { effect as effectOf, INK } from '#core-tests/helpers/canvas/stage'
+import { paintOf } from '#core-tests/helpers/sketch'
+
 import { createEditor } from '@kalka/core/editor'
 import {
   breakpointsOf,
@@ -66,7 +69,7 @@ describe('Kalka folder', () => {
       sharedStyleType: 'TEXT',
       internalOnly: true
     })
-    style.source.id = 'style:heading'
+    graph.setNodeFieldsRaw(style.id, { source: { ...style.source, id: 'style:heading' } })
     const title = graph.createNode('TEXT', page, {
       name: 'Title',
       text: 'Title',
@@ -94,16 +97,9 @@ describe('Kalka folder', () => {
       name: 'Card',
       width: 200,
       height: 120,
-      fills: [{ type: 'SOLID', color: { r: 1, g: 0.2, b: 0, a: 1 }, opacity: 1, visible: true }],
+      fills: [paintOf({ r: 1, g: 0.2, b: 0, a: 1 })],
       effects: [
-        {
-          type: 'DROP_SHADOW',
-          color: { r: 0, g: 0, b: 0, a: 0.25 },
-          offset: { x: 0, y: 4 },
-          radius: 8,
-          spread: 0,
-          visible: true
-        }
+        effectOf('DROP_SHADOW', { color: { ...INK, a: 0.25 }, offset: { x: 0, y: 4 }, radius: 8 })
       ],
       layoutGrids: [{ pattern: 'COLUMNS', count: 12, gutterSize: 16, visible: true }]
     })

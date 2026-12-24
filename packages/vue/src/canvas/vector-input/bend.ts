@@ -2,125 +2,99 @@ import type { Editor } from '@kalka/core/editor'
 import type { VectorSegment } from '@kalka/scene-graph'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
-import type { DragState } from '#vue/shared/input/types'
+import type { DragBendHandle } from '#vue/shared/input/types'
+import {
+  getNodeEditState,
+  nodeEditMethods,
+  type NodeEditState,
+  type TangentHandle
+} from '#vue/shared/input/vector/state'
 
-export type CanvasNodeEditState = {
-  segments: VectorSegment[]
-  vertices: Vector[]
-  hoveredHandleInfo: {
-    segmentIndex: number
-    tangentField: 'tangentStart' | 'tangentEnd'
-  } | null
+/** Document units a press travels before it bends the point, and the moves that say which way. */
+const BEND_START = 2
+const AIMING_MOVES = 3
+/** Shorter than this, a vector has no direction. */
+const NO_LENGTH = 1e-6
+
+function unit({ x, y }: Vector): Vector | null {
+  const length = Math.hypot(x, y)
+  return length < NO_LENGTH ? null : { x: x / length, y: y / length }
 }
 
-export type CanvasNodeEditMethods = Partial<{
-  nodeEditBendHandle: (
-    vertexIndex: number,
-    dx: number,
-    dy: number,
-    independent: boolean,
-    targetSegmentIndex: number | null,
-    targetTangentField: 'tangentStart' | 'tangentEnd' | null
-  ) => void
-  nodeEditCancelDrag: () => void
-  commitNodeEditChanges: () => void
-  nodeEditZeroVertexHandles: (vertexIndex: number) => void
-  nodeEditToggleVertexSmooth: (vertexIndex: number) => void
-  nodeEditSelectVertex: (vertexIndex: number, addToSelection: boolean) => void
-  nodeEditConnectEndpoints: (a: number, b: number) => void
-  enterNodeEditMode: (nodeId: string) => void
-}>
-
-export function getCanvasNodeEditState(editor: Editor): CanvasNodeEditState | null | undefined {
-  return editor.state.nodeEditState as CanvasNodeEditState | null | undefined
-}
-
-export function resolveBendTargetHandle(
-  es: CanvasNodeEditState | null | undefined,
+/** The end of a segment at a point, and the way the path leaves the point there. */
+function leaves(
+  { start, end, tangentStart, tangentEnd }: VectorSegment,
   vertexIndex: number,
-  samples: Vector[]
-): { segmentIndex: number; tangentField: 'tangentStart' | 'tangentEnd' } | null {
-  if (!es || samples.length === 0) return null
-  const vertex = es.vertices.at(vertexIndex)
-  if (!vertex) return null
-  const vx = vertex.x
-  const vy = vertex.y
-
-  const sampleVector = samples.reduce(
-    (acc, p) => ({ x: acc.x + (p.x - vx), y: acc.y + (p.y - vy) }),
-    { x: 0, y: 0 }
-  )
-  const sampleLen = Math.hypot(sampleVector.x, sampleVector.y)
-  if (sampleLen < 1e-6) return null
-  const sampleDir = { x: sampleVector.x / sampleLen, y: sampleVector.y / sampleLen }
-
-  let best: { segmentIndex: number; tangentField: 'tangentStart' | 'tangentEnd' } | null = null
-  let bestDot = -Infinity
-  for (let i = 0; i < es.segments.length; i++) {
-    const seg = es.segments[i]
-    let tangentField: 'tangentStart' | 'tangentEnd'
-    let neighborIndex: number
-    let tangent: Vector
-    if (seg.start === vertexIndex) {
-      tangentField = 'tangentStart'
-      neighborIndex = seg.end
-      tangent = seg.tangentStart
-    } else if (seg.end === vertexIndex) {
-      tangentField = 'tangentEnd'
-      neighborIndex = seg.start
-      tangent = seg.tangentEnd
-    } else {
-      continue
-    }
-
-    const neighbor = es.vertices[neighborIndex]
-
-    const tangentLen = Math.hypot(tangent.x, tangent.y)
-    const base = tangentLen > 1e-6 ? tangent : { x: neighbor.x - vx, y: neighbor.y - vy }
-    const baseLen = Math.hypot(base.x, base.y)
-    if (baseLen < 1e-6) continue
-    const dir = { x: base.x / baseLen, y: base.y / baseLen }
-    const dot = dir.x * sampleDir.x + dir.y * sampleDir.y
-    if (dot > bestDot) {
-      bestDot = dot
-      best = { segmentIndex: i, tangentField }
-    }
+  vertices: readonly Vector[]
+): { tangentField: TangentHandle['tangentField']; way: Vector | null } | null {
+  if (start !== vertexIndex && end !== vertexIndex) return null
+  const isStart = start === vertexIndex
+  const from = vertices[vertexIndex]
+  const to = vertices[isStart ? end : start]
+  return {
+    tangentField: isStart ? 'tangentStart' : 'tangentEnd',
+    // Without a handle, the segment leaves straight towards its other end.
+    way: unit(isStart ? tangentStart : tangentEnd) ?? unit({ x: to.x - from.x, y: to.y - from.y })
   }
-  return best
 }
 
+/** The handle of a point that lies closest to the way the drag went. */
+function aimedHandle(
+  { vertices, segments }: NodeEditState,
+  vertexIndex: number,
+  moves: readonly Vector[]
+): TangentHandle | null {
+  const vertex = vertices.at(vertexIndex)
+  if (!vertex) return null
+  const aim = { x: 0, y: 0 }
+  for (const { x, y } of moves) {
+    aim.x += x - vertex.x
+    aim.y += y - vertex.y
+  }
+  const aimed = unit(aim)
+  if (!aimed) return null
+
+  let closest: TangentHandle | null = null
+  let closeness = -Infinity
+  for (const [segmentIndex, segment] of segments.entries()) {
+    const left = leaves(segment, vertexIndex, vertices)
+    if (!left?.way) continue
+    const along = left.way.x * aimed.x + left.way.y * aimed.y
+    if (along <= closeness) continue
+    closeness = along
+    closest = { segmentIndex, tangentField: left.tangentField }
+  }
+  return closest
+}
+
+/**
+ * Pulls a handle out of a point pressed with Cmd or Ctrl. The first moves choose the segment it
+ * bends, and Alt when they start leaves the handle on the other side alone.
+ */
 export function handleBendHandleMove(
-  d: Extract<DragState, { type: 'bend-handle' }>,
+  d: DragBendHandle,
   cx: number,
   cy: number,
   event: MouseEvent,
   editor: Editor
-): void {
-  const nodeEditEditor = editor as Editor & CanvasNodeEditMethods
-  const nodeEditState = getCanvasNodeEditState(editor)
-  const dx = cx - d.startX
-  const dy = cy - d.startY
-  if (Math.hypot(dx, dy) < 2) return
-  if (d.lockedMode === null) {
-    d.lockedMode = event.altKey ? 'independent' : 'symmetric'
+) {
+  const dx = cx - d.start.x
+  const dy = cy - d.start.y
+  if (Math.hypot(dx, dy) < BEND_START) return
+  d.alone ??= event.altKey
+  if (d.aim.length < AIMING_MOVES) d.aim.push({ x: cx, y: cy })
+  if (!d.target && d.aim.length === AIMING_MOVES) {
+    const state = getNodeEditState(editor)
+    d.target = state && aimedHandle(state, d.vertexIndex, d.aim)
   }
-  if (d.dragSamples.length < 3) {
-    d.dragSamples.push({ x: cx, y: cy })
-  }
-  if (d.targetSegmentIndex === null && d.dragSamples.length >= 3) {
-    const target = resolveBendTargetHandle(nodeEditState, d.vertexIndex, d.dragSamples)
-    if (target) {
-      d.targetSegmentIndex = target.segmentIndex
-      d.targetTangentField = target.tangentField
-    }
-  }
-  if (d.targetSegmentIndex === null || d.targetTangentField === null) return
-  nodeEditEditor.nodeEditBendHandle?.(
+  if (!d.target) return
+  const { segmentIndex, tangentField } = d.target
+  nodeEditMethods(editor).nodeEditBendHandle?.(
     d.vertexIndex,
     dx,
     dy,
-    d.lockedMode === 'independent',
-    d.targetSegmentIndex,
-    d.targetTangentField
+    d.alone,
+    segmentIndex,
+    tangentField
   )
 }

@@ -1,10 +1,7 @@
-import { strToU8 } from 'fflate'
-
 import { presentationStart, sameBreakpoint } from '@kalka/core/editor'
 import { responsiveArtboards, responsivePrimaryOf, type SceneGraph } from '@kalka/scene-graph'
 
-import { saveExportedFile } from '@/app/document/export/files'
-import { downloadBlob } from '@/app/document/io/browser'
+import { deliverFile } from '@/app/document/export/deliver'
 import type { EditorStore } from '@/app/editor/active-store'
 
 import {
@@ -76,7 +73,10 @@ function show(target, back) {
   current = id
   frame.style.width = screen.width + 'px'
   frame.style.height = screen.height + 'px'
-  frame.srcdoc = screen.html.replace('</head>', '<style>' + data.fonts + '</style></head>')
+  const fonts = '<style>' + data.fonts + '</style>'
+  // A page written by hand may have no head of its own to close.
+  const head = screen.html.indexOf('</head>')
+  frame.srcdoc = head < 0 ? screen.html + fonts : screen.html.slice(0, head) + fonts + screen.html.slice(head)
   document.title = screen.name + ' – ' + data.name
   window.scrollTo(0, 0)
 }
@@ -89,6 +89,11 @@ frame.addEventListener('load', () => {
   const page = frame.contentDocument
   if (!page) return
   frame.style.height = Math.max(page.documentElement.scrollHeight, 1) + 'px'
+  // Links and forms of the page itself lead out of the prototype.
+  page.addEventListener('click', (event) => {
+    if (event.target.closest('a[href], area[href]')) event.preventDefault()
+  }, true)
+  page.addEventListener('submit', (event) => event.preventDefault(), true)
   for (const link of data.links) {
     if (link.screen !== current) continue
     const layer = page.querySelector('[data-kalka-node-id="' + CSS.escape(link.node) + '"]')
@@ -160,12 +165,9 @@ export async function exportPrototypeHTML(store: EditorStore): Promise<boolean> 
   if (!built) return false
   const linked = atSameWidth(store.graph, built)
   const page = prototypePage({ ...linked, sizes: screenSizes(store.graph, linked) })
-  return saveExportedFile(
-    strToU8(page),
-    `${name} prototype.html`,
-    'HTML',
-    '.html',
-    'text/html',
-    downloadBlob
-  )
+  return deliverFile({
+    name: `${name} prototype.html`,
+    type: { label: 'HTML', extension: 'html', mime: 'text/html' },
+    content: page
+  })
 }

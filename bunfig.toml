@@ -1,7 +1,4 @@
-# Bun configuration.
-# Preload discovery-file isolation for every `bun test` run so engine tests
-# never clobber the real ~/Library/Application Support/Kalka/mcp.json
-# (which would break a running Kalka desktop app). See
-# tests/helpers/mcp/discovery-isolation.ts for the rationale.
+# Loaded before any test: the first keeps tests away from the mcp.json of a Kalka that is running on
+# this computer, the second gives layout a browser, and the third locks layers against direct writes.
 [test]
-preload = ["./tests/helpers/mcp/discovery-isolation.ts", "./tests/helpers/layout/browser.ts"]
+preload = ["./tests/helpers/mcp/discovery-isolation.ts", "./tests/helpers/layout/browser.ts", "./tests/helpers/scene-graph/lock-nodes.ts"]

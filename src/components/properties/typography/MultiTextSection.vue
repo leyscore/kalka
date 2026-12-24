@@ -3,10 +3,9 @@ import { computed } from 'vue'
 
 import { useI18n, useNodeProps, useSharedStyleBinding } from '@kalka/vue'
 
-import NumberField from '@/components/inputs/NumberField.vue'
+import LabelledNumber from '@/components/inputs/LabelledNumber.vue'
 import AppliedStyle from '@/components/properties/styles/AppliedStyle.vue'
 import StylePicker from '@/components/properties/styles/StylePicker.vue'
-import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 import PanelGrid from '@/components/ui/panel/PanelGrid.vue'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
 
@@ -16,37 +15,33 @@ import PanelSection from '@/components/ui/panel/PanelSection.vue'
  * they differ.
  */
 const { panels } = useI18n()
-const textStyle = useSharedStyleBinding('text')
-const { merged, updateProp, commitProp } = useNodeProps()
-const appliedStyleId = computed(() => {
-  const id = textStyle.styleId.value
-  return typeof id === 'string' ? id : null
-})
-const fontSize = computed(() => merged('fontSize'))
+const { commitProp, merged, updateProp } = useNodeProps()
+const style = useSharedStyleBinding('text')
+const { active, styleId } = style
+const appliedId = computed(() => (typeof styleId.value === 'string' ? styleId.value : null))
+const size = computed(() => merged('fontSize'))
 </script>
 
 <template>
-  <PanelSection v-if="textStyle.active.value" :label="panels.typography">
+  <PanelSection v-if="active" :label="panels.typography">
     <template #actions>
       <StylePicker
         kind="text"
-        :current-style-id="appliedStyleId"
-        @apply="textStyle.bind"
-        @create="textStyle.createStyle"
+        :current-style-id="appliedId"
+        @apply="style.bind"
+        @create="style.createStyle"
       />
     </template>
-    <AppliedStyle :binding="textStyle" />
-    <PanelGrid v-if="textStyle.styleId.value === null" :columns="2">
-      <PanelFieldGroup :label="panels.fontSize">
-        <NumberField
-          data-property="fontSize"
-          :aria-label="panels.fontSize"
-          :model-value="fontSize"
-          :min="1"
-          @update:model-value="updateProp('fontSize', $event)"
-          @commit="(value: number, previous: number) => commitProp('fontSize', value, previous)"
-        />
-      </PanelFieldGroup>
+    <AppliedStyle :binding="style" />
+    <PanelGrid v-if="styleId === null" :columns="2">
+      <LabelledNumber
+        property="fontSize"
+        :label="panels.fontSize"
+        :model-value="size"
+        :min="1"
+        @update:model-value="updateProp('fontSize', $event)"
+        @commit="(value, before) => commitProp('fontSize', value, before)"
+      />
     </PanelGrid>
   </PanelSection>
 </template>

@@ -1,64 +1,46 @@
 import * as v from 'valibot'
 
-import { toolNumber } from '#core/tools/input'
-import { defineTool } from '#core/tools/schema'
+import { computeBounds } from '@kalka/scene-graph/geometry'
+
+import { number, textList } from '#core/tools/input'
+import { existingLayers } from '#core/tools/layers'
+import { defineTool, RUN } from '#core/tools/schema'
 
 export const viewportGet = defineTool({
   name: 'viewport_get',
-  description: 'Get current viewport position and zoom level.',
-  execution: { kind: 'sync', mutation: 'none' },
+  description: 'See which part of the canvas is in view: its center and the zoom.',
+  execution: RUN.read,
   exposure: { webmcp: false },
   input: v.strictObject({}),
-  execute: (figma) => {
-    return figma.viewport
-  }
+  execute: ({ viewport }) => viewport
 })
 
 export const viewportSet = defineTool({
   name: 'viewport_set',
-
-  description: 'Set viewport position and zoom.',
-  execution: { kind: 'sync', mutation: 'view' },
+  description: 'Move the view of the canvas to a point, at a given zoom.',
+  execution: RUN.view,
   input: v.strictObject({
-    x: toolNumber(v.pipe(v.number(), v.description('Center X'))),
-    y: toolNumber(v.pipe(v.number(), v.description('Center Y'))),
-    zoom: toolNumber(v.pipe(v.number(), v.minValue(0.01), v.description('Zoom level')))
+    x: number('X of the point to center on'),
+    y: number('Y of the point to center on'),
+    zoom: number('Zoom, 1 being actual size', { min: 0.01 })
   }),
-  execute: (figma, { x, y, zoom }) => {
+  execute(figma, view) {
+    const { x, y, zoom } = view
     figma.viewport = { center: { x, y }, zoom }
-    return { x, y, zoom }
+    return view
   }
 })
 
 export const viewportZoomToFit = defineTool({
   name: 'viewport_zoom_to_fit',
-
-  description: 'Zoom viewport to fit specified nodes.',
-  execution: { kind: 'sync', mutation: 'view' },
-  input: v.strictObject({
-    ids: v.pipe(v.array(v.string()), v.minLength(1), v.description('Node IDs to fit in view'))
-  }),
-  execute: (figma, { ids }) => {
-    let minX = Infinity
-    let minY = Infinity
-    let maxX = -Infinity
-    let maxY = -Infinity
-    for (const id of ids) {
-      const node = figma.getNodeById(id)
-      if (!node) continue
-      const bounds = node.absoluteBoundingBox
-      minX = Math.min(minX, bounds.x)
-      minY = Math.min(minY, bounds.y)
-      maxX = Math.max(maxX, bounds.x + bounds.width)
-      maxY = Math.max(maxY, bounds.y + bounds.height)
-    }
-    if (minX === Infinity) return { error: 'No valid nodes found' }
-    const centerX = (minX + maxX) / 2
-    const centerY = (minY + maxY) / 2
-    figma.viewport = { center: { x: centerX, y: centerY }, zoom: 1 }
-    return {
-      center: { x: centerX, y: centerY },
-      bounds: { x: minX, y: minY, width: maxX - minX, height: maxY - minY }
-    }
+  description: 'Bring layers into view, centered on the canvas and zoomed out until they fit.',
+  execution: RUN.view,
+  input: v.strictObject({ ids: textList('IDs of the layers to show') }),
+  execute(figma, { ids }) {
+    const layers = existingLayers(figma, ids)
+    if (layers.length === 0) return { error: 'No valid nodes found' }
+    figma.viewport.scrollAndZoomIntoView(layers)
+    const { center, zoom } = figma.viewport
+    return { bounds: computeBounds(layers.map((l) => l.absoluteBoundingBox)), center, zoom }
   }
 })

@@ -1,34 +1,32 @@
 export const UPDATER_WINDOW_LABEL = 'updater'
-/** Separate Vite entry, so the window never boots the editor. */
+/** A page of its own in the build, much smaller than the editor. */
 export const UPDATER_WINDOW_URL = 'updater.html'
 
-const UPDATER_WINDOW_WIDTH = 560
-const UPDATER_WINDOW_HEIGHT = 520
+/** Its opening size is also its smallest: the release notes scroll inside. */
+const SIZE = { width: 560, height: 520 }
 
-/** Shows the Software Update window, focusing it when it is already open. */
+/** There is one such window at most: a second call brings it forward. */
 export async function openUpdaterWindow(title: string): Promise<void> {
   const { WebviewWindow } = await import('@tauri-apps/api/webviewWindow')
-  const existing = await WebviewWindow.getByLabel(UPDATER_WINDOW_LABEL)
-  if (existing) {
-    await existing.unminimize()
-    await existing.setFocus()
-    return
+  const open = await WebviewWindow.getByLabel(UPDATER_WINDOW_LABEL)
+  if (open) {
+    await open.unminimize()
+    return open.setFocus()
   }
 
-  const window = new WebviewWindow(UPDATER_WINDOW_LABEL, {
+  const opening = new WebviewWindow(UPDATER_WINDOW_LABEL, {
+    ...SIZE,
+    minWidth: SIZE.width,
+    minHeight: SIZE.height,
     url: UPDATER_WINDOW_URL,
     title,
-    width: UPDATER_WINDOW_WIDTH,
-    height: UPDATER_WINDOW_HEIGHT,
-    minWidth: UPDATER_WINDOW_WIDTH,
-    minHeight: UPDATER_WINDOW_HEIGHT,
     center: true,
+    focus: true,
     minimizable: false,
     maximizable: false,
-    dragDropEnabled: false,
-    focus: true
+    dragDropEnabled: false
   })
-  await window.once<unknown>('tauri://error', (event) => {
-    console.error('Could not open the Software Update window', event.payload)
+  await opening.once<unknown>('tauri://error', ({ payload }) => {
+    console.error('Could not open the Software Update window', payload)
   })
 }

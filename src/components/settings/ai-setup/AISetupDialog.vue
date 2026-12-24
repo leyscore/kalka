@@ -1,20 +1,13 @@
 <script setup lang="ts">
-import {
-  aiSetupDialogOpen,
-  aiSetupEntry,
-  closeAISetup
-} from '@/app/ai/models/settings/onboarding/dialog'
+import { aiSetupDialog, closeAISetup } from '@/app/ai/models/settings/onboarding/dialog'
 import { openSettings } from '@/app/settings/open'
 import ConnectAgent from '@/components/chat/connect/ConnectAgent.vue'
 import { AppDialogRoot } from '@/components/ui/dialog'
 
 import AISetupFlow from './AISetupFlow.vue'
 
-function onOpenChange(open: boolean): void {
-  if (!open) closeAISetup()
-}
-
-function openAdvancedSettings(): void {
+/** The app's one AI setup dialog, whichever way it was opened. */
+function goToSettings(): void {
   closeAISetup()
   openSettings('ai')
 }
@@ -22,22 +15,22 @@ function openAdvancedSettings(): void {
 
 <template>
   <AppDialogRoot
-    :open="aiSetupDialogOpen"
     size="md"
     data-test-id="ai-setup-dialog"
-    @update:open="onOpenChange"
+    :open="aiSetupDialog.open"
+    @update:open="$event || closeAISetup()"
   >
     <ConnectAgent
-      v-if="aiSetupEntry === 'connect'"
+      v-if="aiSetupDialog.entry === 'connect'"
       placement="dialog"
+      @advanced="goToSettings"
       @connected="closeAISetup"
-      @advanced="openAdvancedSettings"
     />
     <AISetupFlow
       v-else
-      :entry="aiSetupEntry"
+      :entry="aiSetupDialog.entry"
+      @advanced="goToSettings"
       @close="closeAISetup"
-      @advanced="openAdvancedSettings"
     />
   </AppDialogRoot>
 </template>
