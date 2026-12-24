@@ -123,3 +123,14 @@ test('the web editor opens the list its address names', async ({ page }) => {
   await expect(home.getByTestId('home-files-heading')).toHaveText('Cloud storage')
   await expect(page).toHaveURL(/\/files\/storage$/)
 })
+
+test('the first steps of the sample file read whole in a small window', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('kalka-locale', 'fr'))
+  await page.setViewportSize({ width: 1080, height: 720 })
+  await page.goto('/?recent-files')
+
+  const step = page.getByRole('button', { name: 'Chaque calque est du code' })
+  await expect(step).toBeVisible()
+  const cut = await step.evaluate((button) => button.scrollWidth > button.clientWidth)
+  expect(cut).toBe(false)
+})

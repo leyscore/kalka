@@ -125,5 +125,5 @@ export const sampleTile = {
   metadata: 'text-2xs text-muted',
   panel:
     'flex aspect-[16/10] flex-col justify-end gap-px overflow-hidden rounded-xl bg-accent p-1.5',
-  step: 'flex h-7 cursor-pointer items-center gap-1.5 rounded-lg px-1.5 whitespace-nowrap text-left text-2xs font-medium text-white [&>svg]:shrink-0 transition-colors outline-none hover:bg-white/16 focus-visible:ring-2 focus-visible:ring-white/70'
+  step: 'flex min-h-7 cursor-pointer items-center gap-1.5 rounded-lg px-1.5 py-0.5 text-left text-2xs leading-tight font-medium text-white [&>svg]:shrink-0 transition-colors outline-none hover:bg-white/16 focus-visible:ring-2 focus-visible:ring-white/70'
 } as const
