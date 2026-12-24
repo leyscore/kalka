@@ -76,12 +76,15 @@ export function useDocumentHandoff() {
   if (!url.searchParams.has(HANDOFF_PARAM) || !opener) return
   url.searchParams.delete(HANDOFF_PARAM)
   window.history.replaceState(window.history.state, '', url)
+  const openAndAnswer = async (file: File, origin: string) => {
+    opener.postMessage(await openHandedFile(file, opener === window.parent), origin)
+  }
   let received = false
-  useEventListener(window, 'message', async (event: MessageEvent) => {
+  useEventListener(window, 'message', (event: MessageEvent) => {
     const file = received ? null : handoffFile(event, opener)
     if (!file) return
     received = true
-    opener.postMessage(await openHandedFile(file, opener === window.parent), event.origin)
+    void openAndAnswer(file, event.origin)
   })
   for (const origin of HANDOFF_ORIGINS) opener.postMessage({ type: 'kalka:ready' }, origin)
 }
