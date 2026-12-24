@@ -60,6 +60,23 @@ describe.skipIf(browser === null)('copying a page', () => {
     expect(html).toContain('<circle')
   })
 
+  test('copies what the slots of a component show, and leaves its closed menu out', async () => {
+    const menu = (host: string) => `<my-menu>
+      <template shadowrootmode="open"><style>:host { display: ${host} }</style>
+        <b>Logo</b><slot name="button"></slot><slot name="menu" hidden></slot>
+        <slot name="note">No note</slot></template>
+      <button slot="button">Theme</button><ul slot="menu"><li>Dark</li></ul><i>In no slot</i>
+    </my-menu>`
+    for (const host of ['contents', 'block']) {
+      const html = await copyOf(`<div id="root">${menu(host)}</div>`)
+      const text = html
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+      expect(text).toBe('Logo Theme No note')
+    }
+  })
+
   test('keeps a box that isolates its layers, so those behind its children stay above its background', async () => {
     const html = await copyOf(
       `<section id="root" style="isolation:isolate;position:relative;background:#00f;height:100px">
