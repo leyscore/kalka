@@ -17,12 +17,8 @@ rmSync(cache, { recursive: true, force: true })
 sh('defaults -currentHost delete design.kalka.app.ShipIt')
 sh('chflags -R nouchg /Applications/Kalka.app; rm -rf /Applications/Kalka.app')
 
-let parent = '/Applications'
-if (scenario.startsWith('other-volume')) {
-  sh('hdiutil detach /Volumes/KalkaTest -force; rm -f test.dmg')
-  say(sh('hdiutil create -size 1500m -fs APFS -volname KalkaTest test.dmg && hdiutil attach test.dmg'))
-  parent = '/Volumes/KalkaTest/app'; mkdirSync(parent)
-}
+const parent = process.argv[3]
+mkdirSync(parent, { recursive: true })
 say('copying'); execFileSync('ditto', ['-x', '-k', 'kalka.zip', parent])
 const app = join(parent, 'Kalka.app')
 const version = () => existsSync(join(app, 'Contents/Info.plist')) ? sh(`defaults read "${app}/Contents/Info.plist" CFBundleShortVersionString`) : 'NO APP'
@@ -43,18 +39,18 @@ const found = await call('updater.check')
 say('check', JSON.stringify({ ...found.value, body: undefined, ok: found.ok, error: found.error }))
 say('download', JSON.stringify(await call('updater.download')))
 const log = () => existsSync(join(cache, 'ShipIt_stderr.log')) ? readFileSync(join(cache, 'ShipIt_stderr.log'), 'utf8') : ''
-for (let i = 0; i < 180 && !log().includes('install request'); i++) await sleep(1000)
-await sleep(3000)
-say('ShipIt user', sh('ps -axo user,command | grep "[S]hipIt"'))
-
-if (scenario === 'applications-refused') say('lock', sh(`chflags uchg "${app}"`) || 'locked')
-let filler
-if (scenario === 'other-volume-refused') {
-  // Takes every byte the old app frees, so the new one cannot be written.
-  filler = spawn('bash', ['-c', 'while true; do cat /dev/zero >> /Volumes/KalkaTest/fill 2>/dev/null; done'], { stdio: 'ignore', detached: true })
-  await sleep(8000)
+const downloadedAt = Date.now()
+if (scenario !== 'quit-soon') {
+  for (let i = 0; i < 180 && !log().includes('install request'); i++) await sleep(500)
+  say('staged', log().includes('install request'), `${Date.now() - downloadedAt} ms after the download`)
+  await sleep(3000)
 }
-void call('process.relaunch').catch(() => {})
+say('ShipIt', sh('ps -axo user,command | grep "[S]hipIt"'))
+if (scenario === 'relaunch') void call('process.relaunch').catch(() => {})
+else {
+  // The way Cmd+Q and the Dock quit an app.
+  say('quit', sh(`osascript -e 'tell application "${app}" to quit'`) || 'asked')
+}
 const start = Date.now()
 let last = ''
 while (Date.now() - start < 90000) {
@@ -62,11 +58,15 @@ while (Date.now() - start < 90000) {
   if (/completed successfully/.test(log()) && Date.now() - start > 20000) break
   await sleep(20)
 }
-if (filler) { process.kill(-filler.pid, 'SIGKILL'); sh('rm -f /Volumes/KalkaTest/fill') }
 await sleep(5000)
 say('AFTER on disk:', version(), '| parent holds:', readdirSync(parent).filter((n) => /kalka/i.test(n)).join() || 'nothing')
 say('running:', sh('pgrep -lf "Contents/MacOS/Kalka"'))
 say('signature:', sh(`codesign --verify --deep --strict "${app}" && echo valid`))
 say('left in temp:', sh(`ls -d ${tmpdir()}/design.kalka.app.ShipIt.*/*`))
 console.log(log())
-process.exit(0)
+if (scenario !== 'relaunch') {
+  say('reopening'); sh(`open -n "${app}"`); await sleep(25000)
+  say('AFTER reopening:', version(), '|', sh('pgrep -lf "Contents/MacOS/Kalka"'))
+  console.log(log())
+}
+process.exit(version() === '0.3.0' ? 0 : 1)

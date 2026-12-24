@@ -8,18 +8,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-15-intel, zip: Kalka-0.2.2-mac.zip, scenario: applications }
-          - { os: macos-15-intel, zip: Kalka-0.2.2-mac.zip, scenario: applications-refused }
-          - { os: macos-26, zip: Kalka-0.2.2-arm64-mac.zip, scenario: applications }
-          - { os: macos-15-intel, zip: Kalka-0.2.2-mac.zip, scenario: other-volume-refused }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+          - { from: 0.2.5, scenario: relaunch, dir: /Applications }
+          - { from: 0.2.5, scenario: quit-soon, dir: /Applications }
+          - { from: 0.2.5, scenario: quit-later, dir: /Applications }
+          - { from: 0.2.1, scenario: relaunch, dir: /Applications }
+          - { from: 0.2.5, scenario: quit-later, dir: /Users/runner/Downloads/maj }
+    runs-on: macos-26
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - run: npm install --no-save --no-package-lock playwright-core@1
-      - run: curl -fsSL -o kalka.zip https://github.com/leyscore/kalka/releases/download/v0.2.2/${{ matrix.zip }}
-      - run: stat -f '%d %N' / /Applications "$TMPDIR" ~/Library/Caches
-      - run: node check.mjs ${{ matrix.scenario }}
-        timeout-minutes: 5
+      - run: curl -fsSL -o kalka.zip https://github.com/leyscore/kalka/releases/download/v${{ matrix.from }}/Kalka-${{ matrix.from }}-arm64-mac.zip
+      - run: node check.mjs ${{ matrix.scenario }} ${{ matrix.dir }}
+        timeout-minutes: 6
