@@ -1,6 +1,6 @@
 ---
 title: Exporting
-description: Turn a design into images, PDF, PowerPoint, .fig, HTML, an Astro site, JSX or design tokens from a terminal.
+description: Turn a design into images, PDF, PowerPoint, .fig, HTML, an Astro site, a Shopify theme, JSX or design tokens from a terminal.
 ---
 
 # Exporting
@@ -67,6 +67,25 @@ Each large frame is a page, at an address made of its name: `Pricing` is `/prici
 - The CSS all pages share is in `src/styles/global.css`, and the rest in a file for each page. Images go in `public/images`, and fonts in `src/styles/fonts` unless `--fonts none` leaves them out.
 
 A folder that already has files is left alone unless you pass `--overwrite`, which replaces the files of the export and keeps the others. In the app, pick Astro in the Export section: the frames selected, or those of the page, come as one zip.
+
+## Shopify
+
+`-f shopify` writes the whole document as a theme for a [Shopify](https://www.shopify.com) store:
+
+```sh
+kalka export site.kalka -f shopify -o theme.zip  # to upload under Online Store > Themes
+kalka export site.kalka -f shopify               # a folder, site-shopify
+cd site-shopify && shopify theme dev
+```
+
+Screens become pages as they do for Astro, at `/pages/pricing` for `Pricing`. A theme cannot hold pages, only what they look like, so each one but the home page has to be created in the Shopify admin. The `README.md` of the theme lists them, with the handle and the template of each.
+
+- The parts of a page are sections. Their words, links and pictures are settings of the theme editor, up to 40 for each section.
+- A component or a card that is repeated side by side becomes blocks, which a merchant can add, move and remove.
+- Sections that are deep inside a page stay where the design has them: they can be changed, but not moved. So does a page whose CSS depends on what is beside each part.
+- Products, collections, the cart, the blog and search have plain templates to start from, in the type of the design and styled in `assets/store.css`. They show the store's own products, not the ones drawn in the design.
+
+`--page`, `--node`, `--fonts` and `--overwrite` work as for Astro.
 
 ## JSX {#jsx-export}
 

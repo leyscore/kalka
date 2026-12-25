@@ -20,6 +20,15 @@ export interface SiteScreen {
   route: string
 }
 
+/** How the pages of a site are found, where that is for its framework to say. */
+export interface SiteAddresses {
+  /** Whether names have letters from a to z only. */
+  isLatin?: boolean
+  route: (slug: string) => string
+}
+
+const AT_ITS_NAME: SiteAddresses = { route: (slug) => `/${slug}` }
+
 /** Words that say what kind of frame a screen is, and nothing of the page it draws. */
 const KIND_OF_FRAME = /\b(?:page|screen|desktop|ecran|web)\b/g
 
@@ -46,6 +55,13 @@ function slugOf(name: string): string {
   return own.split(/ +/).join('-') || 'page'
 }
 
+/** What is left of a slug in plain letters: `page` for one in another alphabet. */
+const latinSlug = (slug: string) =>
+  slug
+    .replaceAll(/[^a-z0-9-]/g, '')
+    .replaceAll(/-{2,}/g, '-')
+    .replaceAll(/^-|-$/g, '') || 'page'
+
 function freeSlug(base: string, taken: Set<string>): string {
   let slug = base
   for (let copy = 2; taken.has(slug); copy++) slug = `${base}-${copy}`
@@ -70,7 +86,11 @@ function screenLayers(graph: SceneGraph, target: ExportTarget): SceneNode[] {
 }
 
 /** The screens to make a site of, each with its address. The one a prototype starts at is `/`. */
-export function siteScreens(graph: SceneGraph, target: ExportTarget): SiteScreen[] {
+export function siteScreens(
+  graph: SceneGraph,
+  target: ExportTarget,
+  { isLatin, route }: SiteAddresses = AT_ITS_NAME
+): SiteScreen[] {
   const layers = screenLayers(graph, target)
   const starts = new Set(
     layers.flatMap(({ parentId }) => (parentId ? (startScreen(graph, parentId)?.id ?? []) : []))
@@ -80,8 +100,9 @@ export function siteScreens(graph: SceneGraph, target: ExportTarget): SiteScreen
   return layers.map((layer) => {
     const isHome = layer === home
     const name = screenName(graph, layer, layers.length === 1)
-    const slug = isHome ? 'index' : freeSlug(slugOf(name), taken)
-    return { layer, name, slug, route: isHome ? '/' : `/${slug}` }
+    const called = isLatin ? latinSlug(slugOf(name)) : slugOf(name)
+    const slug = isHome ? 'index' : freeSlug(called, taken)
+    return { layer, name, slug, route: isHome ? '/' : route(slug) }
   })
 }
 

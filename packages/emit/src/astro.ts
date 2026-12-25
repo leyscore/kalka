@@ -1,6 +1,7 @@
 import { escapeAttribute, escapeText } from 'entities'
 
 import { printExpression, printModule, type SyntaxNode } from './estree'
+import { KEEPS_SPACES, printOnLines, VOID, type Depth } from './lines'
 
 // --- Template model ---
 
@@ -56,13 +57,6 @@ export const expression = (value: SyntaxNode): AstroNode => ({
 
 // --- Printing ---
 
-const INDENT = '  '
-const VOID = new Set(
-  'area base br col embed hr img input link meta param source track wbr'.split(' ')
-)
-/** Elements in which every space is part of the text. */
-const KEEPS_SPACES = new Set(['pre', 'textarea', 'script', 'style'])
-
 /** Has Astro leave a script, a stylesheet or a slot to the browser. */
 export const INLINE = 'is:inline'
 
@@ -85,30 +79,11 @@ function printProp(attribute: AstroAttribute): string {
   return ` ${name}={${printExpression({ type: 'Literal', value })}}`
 }
 
-/** Line breaks between elements, which start the next one `depth` levels in. */
-function lineBreaks(value: string, depth: number): string {
-  const breaks = value.split('\n').length - 1
-  return '\n'.repeat(Math.min(breaks, 2)) + INDENT.repeat(Math.max(0, depth))
-}
-
-function printChildren(nodes: readonly AstroNode[], depth: number | null): string {
-  const last = nodes.length - 1
-  return nodes
-    .map((node, at) => {
-      if (
-        depth === null ||
-        node.type !== 'text' ||
-        !/^[ \t\n\r\f]*\n[ \t\n\r\f]*$/.test(node.value)
-      )
-        return printNode(node, depth)
-      // The last one is before the end tag, which goes back to its element's own place.
-      return lineBreaks(node.value, at === last ? depth - 1 : depth)
-    })
-    .join('')
-}
+const printChildren = (nodes: readonly AstroNode[], depth: Depth): string =>
+  printOnLines(nodes, depth, (node) => printNode(node, depth))
 
 /** A node whose children are `depth` levels in, or as they are written for a null depth. */
-function printNode(node: AstroNode, depth: number | null): string {
+function printNode(node: AstroNode, depth: Depth): string {
   switch (node.type) {
     case 'text':
       return printText(node.value)
@@ -125,7 +100,7 @@ function printNode(node: AstroNode, depth: number | null): string {
   }
 }
 
-function printElement(element: AstroElement, depth: number | null): string {
+function printElement(element: AstroElement, depth: Depth): string {
   const { tag, attributes, children, keepsSpaces } = element
   const written = attributes.map(isComponent(tag) ? printProp : printAttribute).join('')
   if (VOID.has(tag)) return `<${tag}${written}>`
