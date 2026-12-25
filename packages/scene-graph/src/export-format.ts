@@ -11,6 +11,7 @@ export const EXPORT_FORMAT_IDS = [
   'pptx',
   'html',
   'astro',
+  'react',
   'shopify'
 ] as const
 

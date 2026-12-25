@@ -49,6 +49,7 @@ const TEXT_FORMATS = new Set([
   'kalka',
   'pen',
   'astro',
+  'react',
   'shopify'
 ])
 /** Formats the desktop app draws and prints from an offscreen window rather than with Skia. */

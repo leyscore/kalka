@@ -14,6 +14,7 @@ export { exportHTMLBundle } from './bundle'
 export { drawnPages } from './page/standalone'
 export { siteProject, type SitePageSource, type SiteProject, type SiteSource } from './project'
 export { astroProject } from './project/astro'
+export { reactProject } from './project/react'
 export { shopifyTheme } from './project/shopify'
 export { paintLayers } from './paint-layers'
 export {

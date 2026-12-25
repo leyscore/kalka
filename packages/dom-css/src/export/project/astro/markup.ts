@@ -4,44 +4,17 @@ import { astro, es } from '@kalka/emit'
 
 import { isBlank } from '../nodes'
 import { CHILDREN, type ProjectNode, type ProjectUse, type ProjectValue } from '../types'
-import { usualValue } from '../unify'
+import { chosenValue } from '../values'
 
 type AstroNode = astro.AstroNode
 type Value = astro.AstroAttribute['value']
 
-const nothing = es.identifier('undefined')
-
-/** `page === 'pricing' ? 'link active' : 'link'`, the usual value being the one for the rest. */
-function chosenValue(
-  { by, values }: Extract<ProjectValue, { by: string }>,
-  written: (value: string | null) => es.SyntaxNode
-): es.SyntaxNode {
-  const usual = usualValue(values)
-  let expression = written(usual)
-  for (const [choice, value] of [...values].toReversed()) {
-    if (value === usual) continue
-    expression = {
-      type: 'ConditionalExpression',
-      test: {
-        type: 'BinaryExpression',
-        operator: '===',
-        left: es.identifier(by),
-        right: es.string(choice)
-      },
-      consequent: written(value),
-      alternate: expression
-    }
-  }
-  return expression
-}
-
 function attributeValue(name: string, value: ProjectValue): Value {
   if (typeof value === 'string') return value === '' && isFlag(name) ? null : value
   if ('prop' in value) return es.identifier(value.prop)
-  return chosenValue(value, (chosen) => {
-    if (chosen === null) return nothing
-    return chosen === '' && isFlag(name) ? es.parseExpression('true') : es.string(chosen)
-  })
+  return chosenValue(value, (chosen) =>
+    chosen === '' && isFlag(name) ? es.parseExpression('true') : es.string(chosen)
+  )
 }
 
 export const attributesOf = (values: Record<string, ProjectValue>): astro.AstroAttribute[] =>

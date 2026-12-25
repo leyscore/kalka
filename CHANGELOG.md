@@ -5,7 +5,8 @@
 ### Added
 
 - Export a whole document as an Astro project, ready for `npm install` and `npm run dev`: each screen is a page, what the pages share is a layout, and the components and repeated cards are Astro components with props. Pick Astro in the Export section, which gives a zip, or run `kalka export design.fig -f astro`.
-- Controls work in an exported Astro site: tabs, accordions, switches, checkboxes, radios, sliders and fields behave as in Preview, with the look of each of their variants, and menus and dialogs of the prototype open over the page.
+- Export a whole document as a React project on TanStack Start, to run as it is or to go on with in Lovable and v0: each screen is a route, and the components are typed React components. Pick React in the Export section, which gives a zip, or run `kalka export design.fig -f react`.
+- Controls work in an exported Astro or React site: tabs, accordions, switches, checkboxes, radios, sliders and fields behave as in Preview, with the look of each of their variants, and menus and dialogs of the prototype open over the page.
 - Export a whole document as a Shopify theme: the parts of each page are sections whose words, links and pictures can be changed in the theme editor, and repeated cards are blocks to add, move and remove. Products, the cart and the blog get plain templates to start from. Pick Shopify in the Export section, or run `kalka export design.fig -f shopify`.
 - Link the screens of a page with arrows on the canvas, to see how a site or an app fits together: the Link screens tool (X) drags one from a screen to another, and you can give it a label. Arrows go around the other screens and follow the ones they link. View › Arrows between screens, also in the zoom menu, hides them. They are saved with the document and are never in exported HTML, code or images.
 - Agents link screens too: asked for the architecture of a site, they create its pages and draw the arrows between them, with `link_screens` and `get_screen_links`.
@@ -16,6 +17,7 @@
 
 ### Fixed
 
+- In the Tailwind JSX of a page written as HTML, a style with a browser's prefix, such as `-webkit-line-clamp`, now has the name React knows.
 - An image generated for an empty frame of a page written in HTML shows in it: the page's code now names the picture, which left the frame transparent. Replacing the photo of such a page works too.
 - An image or SVG generated with no spot lands in the middle of what is on screen, however the canvas is moved and zoomed, and is no longer cut off by a selected frame it does not fit in. Place image and new layers written in code land there too.
 - A `.fig` file saved while Kalka draws a picture of it keeps the glyphs of all its texts. Some could be written without theirs, and the app that opened the file had to lay them out again.
