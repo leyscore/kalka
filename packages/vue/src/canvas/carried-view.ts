@@ -15,3 +15,13 @@ export function carriedView(view: EditorState, editor: Editor): ViewportTransfor
   const { dx, dy } = carriedOn(view, editor) ?? { dx: 0, dy: 0 }
   return { panX: panX + dx * zoom, panY: panY + dy * zoom, zoom }
 }
+
+/** Where overlays find a page's layers: those a drag carries, and the locked ones it leaves. */
+export function layersSeen(view: EditorState, editor: Editor) {
+  const { panX, panY, zoom } = view
+  const ids = carriedOn(view, editor)?.held
+  return {
+    view: carriedView(view, editor),
+    held: ids && { ids, view: { panX, panY, zoom } }
+  }
+}

@@ -63,7 +63,7 @@ const CAPTURES_IN_FLIGHT = 4
  * Artboards held live at most, on screen and near it: an iframe holds a whole document and
  * script realm, so a view near many keeps only the nearest live and pictures the rest.
  */
-const LIVE_IFRAMES = 16
+export const LIVE_IFRAMES = 16
 /** Kept thumbnails looked up at once at most: reading one costs the page little. */
 const LOOKUPS_IN_FLIGHT = 64
 /**
@@ -102,7 +102,8 @@ export interface ArtboardSlotsHost {
   holdsLock(artboardId: string): boolean
   /**
    * The artboards that hold what the user works on, such as the selection: each stays live
-   * where it would be pictured, so a gesture on it draws as it goes.
+   * where it would be pictured, so a gesture on it draws as it goes. Past {@link LIVE_IFRAMES},
+   * only that there are more.
    */
   activeArtboards(): ReadonlySet<string>
   /** Asks for an artboard's layout to be read on the next frame. */

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { ArtboardSlot } from '#vue/canvas/dom-scene/slot'
 import type { ProjectorView } from '#vue/canvas/dom-scene/slots'
-import { artboardsLeftToPage, RestingSurface } from '#vue/canvas/dom-scene/surface'
+import { RestingSurface, sheetsOf } from '#vue/canvas/dom-scene/surface'
 
 const INK = { top: 0, right: 0, bottom: 0, left: 0 }
 const VIEW: ProjectorView = {
@@ -25,35 +25,59 @@ function artboards(...at: { x: number; live?: boolean; blended?: boolean }[]) {
   }))
 }
 
-describe('the artboards left to the page', () => {
-  test('are those above a live one they cover, and those above them in turn', () => {
-    const [under, live, over, apart, overOver] = artboards(
-      { x: 0 },
-      { x: 50, live: true },
-      { x: 120 },
-      { x: 900 },
-      { x: 200 }
-    )
-    const left = artboardsLeftToPage([under, live, over, apart, overOver])
-    expect(left).toEqual(new Set([over, overOver]))
+/** Where each canvas lies and what it draws, and what the page is left to draw. */
+function shared(ordered: ReturnType<typeof artboards>, coveredFrom?: number) {
+  const found = sheetsOf(ordered, coveredFrom)
+  const places = (slots: Iterable<(typeof ordered)[number]>) =>
+    Array.from(slots, (slot) => ordered.indexOf(slot))
+  return (
+    found && {
+      sheets: found.sheets.map(({ order, slots }) => [order, places(slots)]),
+      left: places(found.left)
+    }
+  )
+}
+
+describe('the artboards that rest', () => {
+  test('go on a canvas above a live one from the first that covers it', () => {
+    const page = artboards({ x: 0 }, { x: 50, live: true }, { x: 900 }, { x: 120 }, { x: 0 })
+    expect(shared(page)).toEqual({
+      sheets: [
+        [null, [0, 2]],
+        [5, [3, 4]]
+      ],
+      left: []
+    })
   })
 
-  test('are those above a preview, wherever they lie', () => {
-    const [below, above] = artboards({ x: 0 }, { x: 900 })
-    expect(artboardsLeftToPage([below, above], 3)).toEqual(new Set([above]))
+  test('are left to the page where they would take one canvas too many', () => {
+    const pair = [{ x: 0, live: true }, { x: 0 }]
+    const page = artboards(...pair, ...pair, ...pair, ...pair, { x: 50 }, { x: 900 })
+    const { sheets, left } = shared(page) ?? {}
+    expect(sheets).toEqual([
+      [null, []],
+      [3, [1]],
+      [7, [3]],
+      [11, [5, 9]]
+    ])
+    expect(left).toEqual([7, 8])
   })
 
-  test('are all of them when one blends with what lies below it', () => {
-    expect(artboardsLeftToPage(artboards({ x: 0 }, { x: 900, blended: true }))).toBeNull()
+  test('are left to the page above a preview, wherever they lie', () => {
+    expect(shared(artboards({ x: 0 }, { x: 900 }), 3)).toEqual({ sheets: [[null, [0]]], left: [1] })
+  })
+
+  test('are all left to it when one blends with what lies below it', () => {
+    expect(shared(artboards({ x: 0 }, { x: 900, blended: true }))).toBeNull()
   })
 })
 
-/** A surface whose context records what it is asked to draw and can be lost. */
+/** A surface whose contexts record what they are asked to draw and can be lost. */
 function surface() {
   const drawn: unknown[][] = []
   const state = { lost: false, redraws: 0 }
   const listeners = new Map<string, () => void>()
-  const canvas = {
+  const canvas = () => ({
     dataset: {},
     style: {},
     width: 0,
@@ -66,15 +90,20 @@ function surface() {
       },
       drawImage: (...call: unknown[]) => drawn.push(call)
     })
+  })
+  const inWorld: HTMLElement[] = []
+  const world = {
+    ownerDocument: { createElement: canvas },
+    before: () => undefined,
+    append: (element: HTMLElement) => inWorld.push(element)
   }
-  const world = { ownerDocument: { createElement: () => canvas }, before: () => undefined }
   const resting = new RestingSurface(
     Reflect.get<object, string>({ world }, 'world') as HTMLElement,
     () => {
       state.redraws++
     }
   )
-  return { resting, drawn, state, emit: (event: string) => listeners.get(event)?.() }
+  return { resting, drawn, inWorld, state, emit: (event: string) => listeners.get(event)?.() }
 }
 
 /** An artboard a picture stands in for, which counts who draws it. */
@@ -108,6 +137,20 @@ describe('the surface', () => {
     expect(drawn).toHaveLength(1)
     expect(drawn[0][1]).toBeCloseTo(10.8)
     expect(drawn[0][3]).toBeCloseTo(100.3)
+  })
+
+  test('lies over a live artboard with those above it, still on the screen', () => {
+    const { resting, drawn, inWorld } = surface()
+    const live = pictured(resting, 0)
+    live.slot.picture = null
+    live.slot.order = 2
+    const over = pictured(resting, 10)
+    over.slot.order = 4
+    resting.draw([live.slot, over.slot], VIEW)
+    expect(over.onSurface).toEqual([true])
+    expect(drawn).toHaveLength(1)
+    const { zIndex, transform } = inWorld[0].style
+    expect([zIndex, transform]).toEqual(['3', 'scale(2) translate(-0.4px, 0px)'])
   })
 
   test('draws again only when the view or an artboard changed', () => {

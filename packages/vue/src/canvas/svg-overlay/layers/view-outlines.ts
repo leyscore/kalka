@@ -2,6 +2,7 @@ import { createSceneGeometry } from '@kalka/core/geometry'
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 import type { Color } from '@kalka/scene-graph/primitives'
 
+import { viewOf } from '#vue/canvas/svg-overlay/draw'
 import { nodeShape, type OverlayContext } from '#vue/canvas/svg-overlay/layers/selection'
 import { css, type OverlayShape, type Paint } from '#vue/canvas/svg-overlay/shapes'
 
@@ -41,7 +42,7 @@ function inNodes(
   const geometry = createSceneGeometry(context.graph, context.overlays.rotationPreview)
   return nodes.map((node) => ({
     type: 'group',
-    matrix: geometry.screenMatrix(node, context.view),
+    matrix: geometry.screenMatrix(node, viewOf(context, node)),
     children: [nodeShape(node, paint)]
   }))
 }

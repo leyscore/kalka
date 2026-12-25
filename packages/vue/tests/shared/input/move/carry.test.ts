@@ -2,7 +2,8 @@ import { afterEach, describe, expect, test } from 'bun:test'
 
 import { setStage, strikeStages, type Sketch } from '#vue-tests/shared/input/stage'
 
-import { carriedView } from '#vue/canvas/carried-view'
+import { carriedView, layersSeen } from '#vue/canvas/carried-view'
+import { viewOf } from '#vue/canvas/svg-overlay/draw'
 import { handleMoveMove, handleMoveUp } from '#vue/shared/input/move'
 import { CARRIED_FROM } from '#vue/shared/input/move/carry'
 import { createSelectionMoveDrag } from '#vue/shared/input/select/move'
@@ -60,6 +61,26 @@ describe('a drag of everything on a page', () => {
     drop()
     expect(editor.undo.canUndo).toBe(false)
     expect(editor.state.carried).toBeNull()
+  })
+
+  test('carries the rest of the page past a locked background, which stays', () => {
+    const { editor, moveTo, drop, spot, id, layer } = pressedPage({
+      sky: ['FRAME', [-500, -500, 20000, 2000], { locked: true }]
+    })
+    let previews = 0
+    editor.onEditorEvent('node:previewUpdated', () => previews++)
+    moveTo(80, 90)
+    const { state } = editor
+    expect(state.carried?.held).toEqual(new Set([id('sky')]))
+    const { view, held } = layersSeen(state, editor)
+    const placing = { graph: editor.graph, view, held, overlays: {} }
+    const seen = (name: string) => viewOf(placing, layer(name)).panX
+    expect([seen('screen 0') - state.panX, seen('sky') - state.panX]).toEqual([30, 0])
+
+    drop()
+    expect(previews).toBe(0)
+    expect(spot('screen 1')).toEqual([230, 40])
+    expect(spot('sky')).toEqual([-500, -500])
   })
 
   test('shows each layer moving when one on the page stays', () => {

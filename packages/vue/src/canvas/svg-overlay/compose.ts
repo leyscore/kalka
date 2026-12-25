@@ -99,8 +99,8 @@ export const SVG_OVERLAY_LAYERS: ReadonlySet<OverlayLayerId> = new Set<OverlayLa
 
 /** Everything a frame of the overlay depends on beyond the shared overlay context. */
 export interface ComposeInput extends OverlayContext {
-  /** The view the layers are drawn from when it is not the pane's, as while a drag carries them. */
-  layersView?: OverlayContext['view']
+  /** Where the layers are drawn from when it is not the pane's view, as while a drag carries them. */
+  layers?: Pick<OverlayContext, 'view' | 'held'>
   pageId: string
   viewportSize: { width: number; height: number }
   dpr: number
@@ -140,7 +140,7 @@ export function composeOverlay(input: ComposeInput): ComposedOverlay {
   if (input.overlays.playing) return { shapes: rulers, issueMarkers: [] }
   const isMeasuring = measuring(input)
   /** For what follows the layers rather than the page. */
-  const onLayers = input.layersView ? { ...input, view: input.layersView } : input
+  const onLayers = { ...input, ...input.layers }
   const hovered =
     isMeasuring || input.overlays.hoveredNodeId === input.overlays.nodeEditState?.nodeId
       ? null

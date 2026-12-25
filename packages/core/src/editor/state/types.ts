@@ -160,6 +160,8 @@ export interface NavigationState {
  */
 export interface CarriedLayers {
   readonly ids: ReadonlySet<string>
+  /** What else the page shows, locked layers that stay where they are; none when left out. */
+  readonly held?: ReadonlySet<string>
   readonly dx: number
   readonly dy: number
 }
@@ -205,7 +207,7 @@ export interface EditorViewState extends ViewportTransform, ToolOverlays {
   dropTargetId: string | null
   /** Layers are being moved, resized or rotated with the pointer. */
   transforming: boolean
-  /** Every layer of the page, while a drag takes them all along. */
+  /** Every layer of the page that is not locked, while a drag takes them all along. */
   carried: CarriedLayers | null
   cursorCanvasX?: number | null
   cursorCanvasY?: number | null

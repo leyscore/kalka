@@ -68,11 +68,29 @@ export function canMakeBooleanSourcePath(node: SceneNode): boolean {
   return node.type !== 'TEXT' || getTextOutlineSupport(node).supported
 }
 
-/** The same for a layer with everything shown in it. */
-export function canMakeBooleanSourceNode(node: SceneNode, graph: SceneGraph): boolean {
+/** How many more layers a check may read before it takes the rest to pass. */
+export interface LayersToRead {
+  left: number
+}
+
+/**
+ * The same for a layer with everything shown in it. A menu that only shows whether a command is
+ * there gives `reading`: selecting a page of a hundred thousand layers read every one of them. The
+ * command itself reads them all.
+ */
+export function canMakeBooleanSourceNode(
+  node: SceneNode,
+  graph: SceneGraph,
+  reading?: LayersToRead
+): boolean {
+  if (reading && reading.left-- <= 0) return true
   if (!canMakeBooleanSourcePath(node)) return false
   if (!CONTAINER_TYPES.has(node.type)) return true
-  return shownChildren(node, graph).every((child) => canMakeBooleanSourceNode(child, graph))
+  return node.childIds.every((id) => {
+    if (reading && reading.left <= 0) return true
+    const child = graph.getNode(id)
+    return !child?.visible || canMakeBooleanSourceNode(child, graph, reading)
+  })
 }
 
 export function nodeHasVisibleStroke(node: SceneNode): boolean {

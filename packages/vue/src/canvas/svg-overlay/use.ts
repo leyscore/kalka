@@ -19,7 +19,7 @@ import type { Editor, EditorState } from '@kalka/core/editor'
 import type { Color } from '@kalka/scene-graph'
 import type { Rect } from '@kalka/scene-graph/primitives'
 
-import { carriedOn, carriedView } from '#vue/canvas/carried-view'
+import { carriedOn, layersSeen } from '#vue/canvas/carried-view'
 import { createFrameRequest } from '#vue/canvas/frame-request'
 import { composeOverlay } from '#vue/canvas/svg-overlay/compose'
 import type { AgentWorkMark } from '#vue/canvas/svg-overlay/layers/agent-work'
@@ -140,7 +140,7 @@ export function useSVGOverlay(
     const composed = composeOverlay({
       graph: editor.graph,
       view: { panX: state.panX, panY: state.panY, zoom: state.zoom },
-      layersView: carriedView(state, editor),
+      layers: layersSeen(state, editor),
       overlays,
       selectedIds: overlays.playing ? NOTHING_SELECTED : markedIds(state),
       measureText,
