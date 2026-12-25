@@ -1,7 +1,7 @@
 {
   "serverInfo": {
     "name": "kalka",
-    "version": "0.3.1"
+    "version": "0.3.2"
   },
   "instructions": "Kalka is a design editor whose canvas is real HTML and CSS: every layer is an element the user can export without rewriting it.\n\nDesign with the real content the person gives you or points you to, such as product specs, docs, brand guidelines or real data, rather than placeholders.\n\nEvery turn is several seconds the person waits and reads the whole conversation again, so a new screen takes three. 1: get_design_guide, which also returns the state of the document, so read nothing else. 2: write_html for the frame, with the shared classes in a <style> block and an empty named placeholder per section, and one write_html per section whose replace_id is its placeholder’s name, all in the same turn, done: true on the last: its result is the finished screen as a picture, with the lint and the layers’ ids. 3: only if the picture or the lint shows something wrong, every fix in one batch_update (CSS styles for many layers), with finish_working_on_nodes beside it.\n\nName layers in the HTML with data-kalka-name, never in a later call. Do not select, zoom, plan, save or compute a layout in a script unless the person asks. Ask with ask_user only what the request leaves open. Make tablet and phone versions with add_breakpoint only when asked.\n\nTo change an existing design, read it with get_selection or get_page_tree, then use batch_update, update_styles, edit_html or update_css_class, several layers per call. Classes in a <style> block become document classes that layers share.",
   "capabilities": {
@@ -22,7 +22,7 @@
                 "type": "integer",
                 "minimum": 0,
                 "description": "Levels of children to return, 0 for the selected layers alone (default: 1)",
-                "maximum": 1.7976931348623157e+308
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -51,9 +51,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -71,8 +69,8 @@
               {
                 "type": "number",
                 "description": "Levels of children to return, 0 for the layer alone (default: all)",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -90,9 +88,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id"
-        ],
+        "required": ["id"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -103,9 +99,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -163,11 +157,7 @@
             "description": "Variable name (color/primary), ID, or CSS custom property (--color-primary)"
           },
           "variable_match": {
-            "enum": [
-              "bound",
-              "unbound",
-              "any"
-            ],
+            "enum": ["bound", "unbound", "any"],
             "type": "string",
             "description": "With variable: bound layers (default), unbound layers holding its value, or both"
           },
@@ -177,7 +167,7 @@
                 "type": "number",
                 "minimum": 0,
                 "description": "How close values must be: for colors, distance in 0-255 RGB (default 1); for lengths, pixels (default 0.01)",
-                "maximum": 1.7976931348623157e+308
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -187,11 +177,7 @@
             ]
           },
           "within": {
-            "enum": [
-              "page",
-              "selection",
-              "document"
-            ],
+            "enum": ["page", "selection", "document"],
             "type": "string",
             "description": "Search the current page (default), the selected layers, or every page"
           },
@@ -237,9 +223,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -261,9 +245,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id"
-        ],
+        "required": ["id"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -274,9 +256,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -290,10 +270,7 @@
             "description": "Node ID"
           },
           "style": {
-            "enum": [
-              "inline",
-              "tailwind"
-            ],
+            "enum": ["inline", "tailwind"],
             "type": "string",
             "description": "CSS form",
             "default": "inline"
@@ -307,9 +284,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id"
-        ],
+        "required": ["id"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -320,9 +295,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -376,10 +349,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           },
           "delivery": {
-            "enum": [
-              "inline",
-              "url"
-            ],
+            "enum": ["inline", "url"],
             "type": "string",
             "description": "\"inline\" (default) returns the file in the response, plus a short-lived URL when the server has one; \"url\" returns only the URL and metadata, which keeps the response small and allows files too large to inline"
           }
@@ -395,9 +365,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ],
+        "kalka/capabilities": ["document:read"],
         "anthropic/alwaysLoad": true
       }
     },
@@ -429,9 +397,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id"
-        ],
+        "required": ["id"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -442,9 +408,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -466,8 +430,8 @@
               {
                 "type": "number",
                 "description": "Position among siblings (0 = first child). Omit to append at end.",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -481,8 +445,8 @@
               {
                 "type": "number",
                 "description": "X position of the root node",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -496,8 +460,8 @@
               {
                 "type": "number",
                 "description": "Y position of the root node",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -519,9 +483,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "jsx"
-        ],
+        "required": ["jsx"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -532,9 +494,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -561,8 +521,8 @@
               {
                 "type": "number",
                 "description": "Position among siblings (0 = first)",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -576,8 +536,8 @@
               {
                 "type": "number",
                 "description": "X position of the first layer",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -591,8 +551,8 @@
               {
                 "type": "number",
                 "description": "Y position of the first layer",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -614,9 +574,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "html"
-        ],
+        "required": ["html"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -627,9 +585,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ],
+        "kalka/capabilities": ["document:write"],
         "anthropic/alwaysLoad": true
       }
     },
@@ -661,11 +617,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id",
-          "find",
-          "replace"
-        ],
+        "required": ["id", "find", "replace"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -676,9 +628,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -696,8 +646,8 @@
               {
                 "type": "number",
                 "description": "X position",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -711,8 +661,8 @@
               {
                 "type": "number",
                 "description": "Y position",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -727,7 +677,7 @@
                 "type": "number",
                 "minimum": 1,
                 "description": "Width",
-                "maximum": 1.7976931348623157e+308
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -742,7 +692,7 @@
                 "type": "number",
                 "minimum": 1,
                 "description": "Height",
-                "maximum": 1.7976931348623157e+308
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -772,7 +722,7 @@
                 "type": "number",
                 "minimum": 0,
                 "description": "Corner radius",
-                "maximum": 1.7976931348623157e+308
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -790,20 +740,12 @@
             "description": "Text content (TEXT nodes)"
           },
           "text_direction": {
-            "enum": [
-              "AUTO",
-              "LTR",
-              "RTL"
-            ],
+            "enum": ["AUTO", "LTR", "RTL"],
             "type": "string",
             "description": "Text direction for TEXT nodes"
           },
           "flow_direction": {
-            "enum": [
-              "AUTO",
-              "LTR",
-              "RTL"
-            ],
+            "enum": ["AUTO", "LTR", "RTL"],
             "type": "string",
             "description": "Auto-layout flow direction for FRAME nodes"
           },
@@ -813,7 +755,7 @@
                 "type": "number",
                 "minimum": 1,
                 "description": "Font size",
-                "maximum": 1.7976931348623157e+308
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -850,9 +792,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id"
-        ],
+        "required": ["id"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -863,9 +803,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -897,10 +835,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id",
-          "styles"
-        ],
+        "required": ["id", "styles"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -911,9 +846,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -996,9 +929,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id"
-        ],
+        "required": ["id"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -1009,9 +940,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -1040,9 +969,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -1068,10 +995,7 @@
             "description": "CSS properties in kebab-case and their values"
           },
           "kind": {
-            "enum": [
-              "box",
-              "text"
-            ],
+            "enum": ["box", "text"],
             "type": "string",
             "description": "For a new class",
             "default": "box"
@@ -1085,10 +1009,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "name",
-          "styles"
-        ],
+        "required": ["name", "styles"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -1099,9 +1020,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -1111,12 +1030,7 @@
         "type": "object",
         "properties": {
           "action": {
-            "enum": [
-              "update_from_layer",
-              "reset_layer",
-              "rename",
-              "delete"
-            ],
+            "enum": ["update_from_layer", "reset_layer", "rename", "delete"],
             "type": "string"
           },
           "name": {
@@ -1144,9 +1058,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "action"
-        ],
+        "required": ["action"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -1157,9 +1069,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -1178,7 +1088,7 @@
                 "type": "number",
                 "minimum": 120,
                 "description": "Breakpoint width in px",
-                "maximum": 1.7976931348623157e+308
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -1200,10 +1110,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id",
-          "width"
-        ],
+        "required": ["id", "width"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -1214,9 +1121,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -1244,10 +1149,7 @@
                   "maxLength": 80
                 }
               },
-              "required": [
-                "from",
-                "to"
-              ],
+              "required": ["from", "to"],
               "additionalProperties": false
             },
             "description": "Links by screen ID, all on one page; linking two screens again changes the label"
@@ -1265,9 +1167,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "links"
-        ],
+        "required": ["links"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -1278,9 +1178,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -1294,10 +1192,7 @@
             "description": "Frame node ID"
           },
           "direction": {
-            "enum": [
-              "HORIZONTAL",
-              "VERTICAL"
-            ],
+            "enum": ["HORIZONTAL", "VERTICAL"],
             "type": "string",
             "description": "Layout direction (keeps current if omitted)"
           },
@@ -1307,7 +1202,7 @@
                 "type": "number",
                 "minimum": 0,
                 "description": "Gap between items (only changes if provided)",
-                "maximum": 1.7976931348623157e+308
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -1322,7 +1217,7 @@
                 "type": "number",
                 "minimum": 0,
                 "description": "Equal padding on all sides (only changes if provided)",
-                "maximum": 1.7976931348623157e+308
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -1337,7 +1232,7 @@
                 "type": "number",
                 "minimum": 0,
                 "description": "Horizontal padding",
-                "maximum": 1.7976931348623157e+308
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -1352,7 +1247,7 @@
                 "type": "number",
                 "minimum": 0,
                 "description": "Vertical padding",
-                "maximum": 1.7976931348623157e+308
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -1362,31 +1257,17 @@
             ]
           },
           "align": {
-            "enum": [
-              "MIN",
-              "CENTER",
-              "MAX",
-              "SPACE_BETWEEN"
-            ],
+            "enum": ["MIN", "CENTER", "MAX", "SPACE_BETWEEN"],
             "type": "string",
             "description": "Primary axis alignment (only changes if provided)"
           },
           "counter_align": {
-            "enum": [
-              "MIN",
-              "CENTER",
-              "MAX",
-              "STRETCH"
-            ],
+            "enum": ["MIN", "CENTER", "MAX", "STRETCH"],
             "type": "string",
             "description": "Cross axis alignment (only changes if provided)"
           },
           "flow_direction": {
-            "enum": [
-              "AUTO",
-              "LTR",
-              "RTL"
-            ],
+            "enum": ["AUTO", "LTR", "RTL"],
             "type": "string",
             "description": "Child flow direction for auto-layout. AUTO inherits from parent."
           },
@@ -1399,9 +1280,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id"
-        ],
+        "required": ["id"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -1412,9 +1291,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -1428,20 +1305,12 @@
             "description": "Child node ID"
           },
           "sizing_horizontal": {
-            "enum": [
-              "FIXED",
-              "HUG",
-              "FILL"
-            ],
+            "enum": ["FIXED", "HUG", "FILL"],
             "type": "string",
             "description": "Horizontal sizing mode"
           },
           "sizing_vertical": {
-            "enum": [
-              "FIXED",
-              "HUG",
-              "FILL"
-            ],
+            "enum": ["FIXED", "HUG", "FILL"],
             "type": "string",
             "description": "Vertical sizing mode"
           },
@@ -1451,7 +1320,7 @@
                 "type": "number",
                 "minimum": 0,
                 "description": "Flex grow factor (0 = fixed, 1 = grow)",
-                "maximum": 1.7976931348623157e+308
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -1461,22 +1330,12 @@
             ]
           },
           "align_self": {
-            "enum": [
-              "INHERIT",
-              "MIN",
-              "CENTER",
-              "MAX",
-              "STRETCH",
-              "BASELINE"
-            ],
+            "enum": ["INHERIT", "MIN", "CENTER", "MAX", "STRETCH", "BASELINE"],
             "type": "string",
             "description": "Self alignment override (cross-axis)"
           },
           "positioning": {
-            "enum": [
-              "AUTO",
-              "ABSOLUTE"
-            ],
+            "enum": ["AUTO", "ABSOLUTE"],
             "type": "string",
             "description": "ABSOLUTE to take node out of auto-layout flow"
           },
@@ -1489,9 +1348,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id"
-        ],
+        "required": ["id"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -1502,9 +1359,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -1523,7 +1378,7 @@
                 "type": "number",
                 "minimum": 0,
                 "description": "Corner radius for all corners",
-                "maximum": 1.7976931348623157e+308
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -1538,7 +1393,7 @@
                 "type": "number",
                 "minimum": 0,
                 "description": "Top-left radius",
-                "maximum": 1.7976931348623157e+308
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -1553,7 +1408,7 @@
                 "type": "number",
                 "minimum": 0,
                 "description": "Top-right radius",
-                "maximum": 1.7976931348623157e+308
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -1568,7 +1423,7 @@
                 "type": "number",
                 "minimum": 0,
                 "description": "Bottom-right radius",
-                "maximum": 1.7976931348623157e+308
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -1583,7 +1438,7 @@
                 "type": "number",
                 "minimum": 0,
                 "description": "Bottom-left radius",
-                "maximum": 1.7976931348623157e+308
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -1601,9 +1456,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id"
-        ],
+        "required": ["id"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -1614,9 +1467,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -1638,12 +1489,7 @@
             "description": "End color for gradient (if omitted, solid fill)"
           },
           "gradient": {
-            "enum": [
-              "top-bottom",
-              "bottom-top",
-              "left-right",
-              "right-left"
-            ],
+            "enum": ["top-bottom", "bottom-top", "left-right", "right-left"],
             "type": "string",
             "description": "Gradient direction"
           },
@@ -1656,10 +1502,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id",
-          "color"
-        ],
+        "required": ["id", "color"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -1670,9 +1513,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -1695,7 +1536,7 @@
                 "type": "number",
                 "minimum": 0.1,
                 "description": "Stroke weight",
-                "maximum": 1.7976931348623157e+308
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -1706,11 +1547,7 @@
             "default": 1
           },
           "align": {
-            "enum": [
-              "INSIDE",
-              "CENTER",
-              "OUTSIDE"
-            ],
+            "enum": ["INSIDE", "CENTER", "OUTSIDE"],
             "type": "string",
             "description": "Stroke alignment",
             "default": "INSIDE"
@@ -1724,10 +1561,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id",
-          "color"
-        ],
+        "required": ["id", "color"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -1738,9 +1572,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -1766,10 +1598,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id",
-          "text"
-        ],
+        "required": ["id", "text"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -1780,9 +1609,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -1796,49 +1623,27 @@
             "description": "Text node ID"
           },
           "align_horizontal": {
-            "enum": [
-              "LEFT",
-              "CENTER",
-              "RIGHT",
-              "JUSTIFIED"
-            ],
+            "enum": ["LEFT", "CENTER", "RIGHT", "JUSTIFIED"],
             "type": "string",
             "description": "Horizontal text alignment"
           },
           "align_vertical": {
-            "enum": [
-              "TOP",
-              "CENTER",
-              "BOTTOM"
-            ],
+            "enum": ["TOP", "CENTER", "BOTTOM"],
             "type": "string",
             "description": "Vertical text alignment"
           },
           "auto_resize": {
-            "enum": [
-              "NONE",
-              "WIDTH_AND_HEIGHT",
-              "HEIGHT",
-              "TRUNCATE"
-            ],
+            "enum": ["NONE", "WIDTH_AND_HEIGHT", "HEIGHT", "TRUNCATE"],
             "type": "string",
             "description": "Text auto-resize mode"
           },
           "direction": {
-            "enum": [
-              "AUTO",
-              "LTR",
-              "RTL"
-            ],
+            "enum": ["AUTO", "LTR", "RTL"],
             "type": "string",
             "description": "Text direction"
           },
           "text_decoration": {
-            "enum": [
-              "NONE",
-              "UNDERLINE",
-              "STRIKETHROUGH"
-            ],
+            "enum": ["NONE", "UNDERLINE", "STRIKETHROUGH"],
             "type": "string",
             "description": "Text decoration"
           },
@@ -1851,9 +1656,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id"
-        ],
+        "required": ["id"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -1864,9 +1667,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -1888,9 +1689,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id"
-        ],
+        "required": ["id"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -1901,9 +1700,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -1929,10 +1726,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id",
-          "parent_id"
-        ],
+        "required": ["id", "parent_id"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -1943,9 +1737,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -1964,7 +1756,7 @@
                 "type": "number",
                 "minimum": 1,
                 "description": "Width",
-                "maximum": 1.7976931348623157e+308
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -1979,7 +1771,7 @@
                 "type": "number",
                 "minimum": 1,
                 "description": "Height",
-                "maximum": 1.7976931348623157e+308
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -1997,11 +1789,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id",
-          "width",
-          "height"
-        ],
+        "required": ["id", "width", "height"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -2012,9 +1800,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -2036,9 +1822,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "operations"
-        ],
+        "required": ["operations"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -2049,9 +1833,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ],
+        "kalka/capabilities": ["document:write"],
         "anthropic/alwaysLoad": true
       }
     },
@@ -2074,9 +1856,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "requests"
-        ],
+        "required": ["requests"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -2087,10 +1867,7 @@
         "openWorldHint": true
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write",
-          "network:access"
-        ]
+        "kalka/capabilities": ["document:write", "network:access"]
       }
     },
     {
@@ -2118,9 +1895,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "query"
-        ],
+        "required": ["query"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -2131,10 +1906,7 @@
         "openWorldHint": true
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read",
-          "network:access"
-        ]
+        "kalka/capabilities": ["document:read", "network:access"]
       }
     },
     {
@@ -2157,9 +1929,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "family"
-        ],
+        "required": ["family"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -2170,10 +1940,7 @@
         "openWorldHint": true
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write",
-          "network:access"
-        ]
+        "kalka/capabilities": ["document:write", "network:access"]
       }
     },
     {
@@ -2199,8 +1966,8 @@
               {
                 "type": "number",
                 "description": "Step of the grid that sizes and gaps should follow (default: 8)",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -2214,8 +1981,8 @@
               {
                 "type": "number",
                 "description": "Levels of children to describe, 5 at most",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -2244,9 +2011,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -2269,7 +2034,7 @@
                 "type": "integer",
                 "minimum": 0,
                 "description": "Levels of children to compare (default: 10)",
-                "maximum": 1.7976931348623157e+308
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -2287,10 +2052,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "from",
-          "to"
-        ],
+        "required": ["from", "to"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -2301,9 +2063,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -2329,10 +2089,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "from",
-          "to"
-        ],
+        "required": ["from", "to"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -2343,9 +2100,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -2419,18 +2174,12 @@
             "description": "ID of the page to work on (default: the one that is open)"
           },
           "delivery": {
-            "enum": [
-              "inline",
-              "url"
-            ],
+            "enum": ["inline", "url"],
             "type": "string",
             "description": "\"inline\" (default) returns the file in the response, plus a short-lived URL when the server has one; \"url\" returns only the URL and metadata, which keeps the response small and allows files too large to inline"
           }
         },
-        "required": [
-          "from",
-          "to"
-        ],
+        "required": ["from", "to"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -2441,9 +2190,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -2465,9 +2212,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "expr"
-        ],
+        "required": ["expr"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -2478,9 +2223,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -2506,9 +2249,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "ids"
-        ],
+        "required": ["ids"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -2519,9 +2260,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -2557,9 +2296,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ],
+        "kalka/capabilities": ["document:read"],
         "anthropic/alwaysLoad": true
       }
     },
@@ -2582,9 +2319,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "text"
-        ],
+        "required": ["text"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -2595,9 +2330,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -2620,10 +2353,7 @@
                   "description": "Approximate height in pixels"
                 }
               },
-              "required": [
-                "name",
-                "height"
-              ],
+              "required": ["name", "height"],
               "additionalProperties": false
             },
             "description": "Every section of the page, in order from the top"
@@ -2637,9 +2367,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "sections"
-        ],
+        "required": ["sections"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -2650,9 +2378,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -2662,11 +2388,7 @@
         "type": "object",
         "properties": {
           "topic": {
-            "enum": [
-              "process",
-              "anti-slop",
-              "styles"
-            ],
+            "enum": ["process", "anti-slop", "styles"],
             "type": "string",
             "description": "A longer guide, for the work it names only"
           },
@@ -2690,9 +2412,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ],
+        "kalka/capabilities": ["document:read"],
         "anthropic/alwaysLoad": true
       }
     },
@@ -2738,9 +2458,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -2770,9 +2488,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "query"
-        ],
+        "required": ["query"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -2783,9 +2499,7 @@
         "openWorldHint": true
       },
       "_meta": {
-        "kalka/capabilities": [
-          "network:access"
-        ]
+        "kalka/capabilities": ["network:access"]
       }
     },
     {
@@ -2853,10 +2567,7 @@
                         "description": "Its creator and licence"
                       }
                     },
-                    "required": [
-                      "url",
-                      "label"
-                    ],
+                    "required": ["url", "label"],
                     "additionalProperties": false
                   },
                   "minItems": 1,
@@ -2864,9 +2575,7 @@
                   "description": "Pictures the person picks from, such as the photos find_references returned, passed as they came. The person may pick several, none, or send a picture of their own, which you then see."
                 }
               },
-              "required": [
-                "question"
-              ],
+              "required": ["question"],
               "additionalProperties": false
             },
             "minItems": 1,
@@ -2882,9 +2591,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "questions"
-        ],
+        "required": ["questions"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -2895,14 +2602,12 @@
         "openWorldHint": true
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
       "name": "get_comments",
-      "description": "Read the comment threads people pinned on layers and points of the design: who said what, on which layer, and whether a thread asks you (asks_agent). Annotations (notes for developers, with the layer properties they pin) and measurements kept on the canvas are threads too; read them before you build a layer in code. Threads waiting for an agent are yours once you read them: act on each, then answer with reply_to_comment, or ask your question there if you need a decision. Resolved threads are left out unless include_resolved.",
+      "description": "List the comment threads pinned on layers and points of the design: who wrote what, on which layer, and whether a thread waits for an agent (asks_agent). Annotations (notes for developers, with the layer properties they pin) and measurements kept on the canvas are listed too, and help when building a layer in code. Listing shows the threads that wait for an agent as in progress; reply_to_comment answers one. Resolved threads are left out unless include_resolved.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2925,14 +2630,12 @@
       },
       "annotations": {
         "title": "Get comments",
-        "readOnlyHint": true,
+        "readOnlyHint": false,
         "destructiveHint": false,
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -2960,10 +2663,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "thread_id",
-          "text"
-        ],
+        "required": ["thread_id", "text"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -2974,9 +2674,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -3003,9 +2701,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "thread_id"
-        ],
+        "required": ["thread_id"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -3016,9 +2712,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -3047,9 +2741,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -3068,10 +2760,7 @@
             "default": true
           },
           "status": {
-            "enum": [
-              "ready",
-              "completed"
-            ],
+            "enum": ["ready", "completed"],
             "type": "string",
             "description": "Defaults to ready"
           },
@@ -3084,9 +2773,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id"
-        ],
+        "required": ["id"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -3097,9 +2784,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -3128,9 +2813,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -3204,10 +2887,7 @@
                 }
               }
             },
-            "required": [
-              "title",
-              "chosen"
-            ],
+            "required": ["title", "chosen"],
             "additionalProperties": false
           },
           "component_usage": {
@@ -3233,9 +2913,7 @@
                 "description": "What it needs to stay accessible"
               }
             },
-            "required": [
-              "component_id"
-            ],
+            "required": ["component_id"],
             "additionalProperties": false
           },
           "document_id": {
@@ -3258,9 +2936,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -3275,7 +2951,7 @@
                 "type": "number",
                 "minimum": 1,
                 "description": "Levels to return, 1 for the top layers alone (default: all)",
-                "maximum": 1.7976931348623157e+308
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -3316,9 +2992,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -3336,7 +3010,7 @@
                 "type": "integer",
                 "minimum": 0,
                 "description": "Levels of children to include (0 = the nodes only, with a children count). Default: unlimited",
-                "maximum": 1.7976931348623157e+308
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -3377,9 +3051,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -3424,7 +3096,7 @@
                 "type": "integer",
                 "minimum": 1,
                 "description": "Max results of each kind per query. Default: 20",
-                "maximum": 1.7976931348623157e+308
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -3446,9 +3118,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "query"
-        ],
+        "required": ["query"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -3459,9 +3129,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -3490,9 +3158,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -3521,9 +3187,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -3549,9 +3213,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "ids"
-        ],
+        "required": ["ids"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -3562,9 +3224,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -3586,8 +3246,8 @@
               {
                 "type": "number",
                 "description": "How many layers to return (default: 1000)",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -3605,9 +3265,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "selector"
-        ],
+        "required": ["selector"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -3618,9 +3276,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -3634,11 +3290,7 @@
             "description": "Only components with this in their name, in any case"
           },
           "source": {
-            "enum": [
-              "all",
-              "document",
-              "libraries"
-            ],
+            "enum": ["all", "document", "libraries"],
             "type": "string",
             "description": "Where to look (default: all)",
             "default": "all"
@@ -3653,7 +3305,7 @@
                 "type": "integer",
                 "minimum": 0,
                 "description": "How many to return (default: 50)",
-                "maximum": 1.7976931348623157e+308
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -3682,9 +3334,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -3713,9 +3363,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -3729,14 +3377,7 @@
             "description": "What the component is for, in a few words; empty lists the whole library"
           },
           "category": {
-            "enum": [
-              "backgrounds",
-              "headlines",
-              "cards",
-              "buttons",
-              "hero-devices",
-              "separators"
-            ],
+            "enum": ["backgrounds", "headlines", "cards", "buttons", "hero-devices", "separators"],
             "type": "string",
             "description": "Only this category"
           },
@@ -3768,9 +3409,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "query"
-        ],
+        "required": ["query"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -3781,9 +3420,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -3813,8 +3450,8 @@
               {
                 "type": "number",
                 "description": "Position among siblings (0 = first)",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -3828,8 +3465,8 @@
               {
                 "type": "number",
                 "description": "X position in the parent, or on the page",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -3843,8 +3480,8 @@
               {
                 "type": "number",
                 "description": "Y position in the parent, or on the page",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -3876,10 +3513,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "library_id",
-          "asset_key"
-        ],
+        "required": ["library_id", "asset_key"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -3890,9 +3524,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -3914,9 +3546,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "page"
-        ],
+        "required": ["page"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -3927,9 +3557,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -3958,9 +3586,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -3989,9 +3615,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -4024,9 +3648,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -4059,9 +3681,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -4071,16 +3691,7 @@
         "type": "object",
         "properties": {
           "type": {
-            "enum": [
-              "FRAME",
-              "RECTANGLE",
-              "ELLIPSE",
-              "TEXT",
-              "LINE",
-              "STAR",
-              "POLYGON",
-              "SECTION"
-            ],
+            "enum": ["FRAME", "RECTANGLE", "ELLIPSE", "TEXT", "LINE", "STAR", "POLYGON", "SECTION"],
             "type": "string",
             "description": "What to draw"
           },
@@ -4089,8 +3700,8 @@
               {
                 "type": "number",
                 "description": "X position in the parent, or on the page",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -4104,8 +3715,8 @@
               {
                 "type": "number",
                 "description": "Y position in the parent, or on the page",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -4120,7 +3731,7 @@
                 "type": "number",
                 "minimum": 1,
                 "description": "Width in px",
-                "maximum": 1.7976931348623157e+308
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -4135,7 +3746,7 @@
                 "type": "number",
                 "minimum": 1,
                 "description": "Height in px",
-                "maximum": 1.7976931348623157e+308
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -4161,13 +3772,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "type",
-          "x",
-          "y",
-          "width",
-          "height"
-        ],
+        "required": ["type", "x", "y", "width", "height"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -4178,9 +3783,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -4202,8 +3805,8 @@
               {
                 "type": "number",
                 "description": "Max results per query (default: 5)",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -4225,9 +3828,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "queries"
-        ],
+        "required": ["queries"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -4238,9 +3839,7 @@
         "openWorldHint": true
       },
       "_meta": {
-        "kalka/capabilities": [
-          "network:access"
-        ]
+        "kalka/capabilities": ["network:access"]
       }
     },
     {
@@ -4266,8 +3865,8 @@
               {
                 "type": "number",
                 "description": "Icon size in pixels (default: 24)",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -4304,10 +3903,7 @@
         "openWorldHint": true
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write",
-          "network:access"
-        ]
+        "kalka/capabilities": ["document:write", "network:access"]
       }
     },
     {
@@ -4329,8 +3925,8 @@
               {
                 "type": "number",
                 "description": "Icon size in pixels (default: 24)",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -4348,9 +3944,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "names"
-        ],
+        "required": ["names"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -4361,9 +3955,7 @@
         "openWorldHint": true
       },
       "_meta": {
-        "kalka/capabilities": [
-          "network:access"
-        ]
+        "kalka/capabilities": ["network:access"]
       }
     },
     {
@@ -4389,9 +3981,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "ids"
-        ],
+        "required": ["ids"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -4402,9 +3992,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -4426,9 +4014,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id"
-        ],
+        "required": ["id"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -4439,9 +4025,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -4463,8 +4047,8 @@
               {
                 "type": "number",
                 "description": "Position among siblings (0 = first)",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -4478,8 +4062,8 @@
               {
                 "type": "number",
                 "description": "Left edge, in its parent",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -4493,8 +4077,8 @@
               {
                 "type": "number",
                 "description": "Top edge, in its parent",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -4512,9 +4096,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "component_id"
-        ],
+        "required": ["component_id"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -4525,9 +4107,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -4565,10 +4145,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "instance_ids",
-          "candidate_ids"
-        ],
+        "required": ["instance_ids", "candidate_ids"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -4579,9 +4156,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -4603,9 +4178,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id"
-        ],
+        "required": ["id"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -4616,9 +4189,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -4651,9 +4222,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -4714,9 +4283,7 @@
                               "type": "string"
                             }
                           },
-                          "required": [
-                            "property"
-                          ]
+                          "required": ["property"]
                         }
                       ]
                     }
@@ -4781,16 +4348,12 @@
                             "type": "string"
                           }
                         },
-                        "required": [
-                          "property"
-                        ]
+                        "required": ["property"]
                       }
                     ]
                   }
                 },
-                "required": [
-                  "kind"
-                ]
+                "required": ["kind"]
               },
               {
                 "type": "null"
@@ -4807,10 +4370,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id",
-          "behaviour"
-        ],
+        "required": ["id", "behaviour"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -4821,9 +4381,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -4845,9 +4403,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "name"
-        ],
+        "required": ["name"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -4858,9 +4414,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -4874,8 +4428,8 @@
               {
                 "type": "number",
                 "description": "X position in the parent, or on the page",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -4889,8 +4443,8 @@
               {
                 "type": "number",
                 "description": "Y position in the parent, or on the page",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -4924,8 +4478,8 @@
               {
                 "type": "number",
                 "description": "Thickness of the outline in px (default: 1)",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -4943,10 +4497,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "x",
-          "y"
-        ],
+        "required": ["x", "y"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -4957,9 +4508,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -4973,8 +4522,8 @@
               {
                 "type": "number",
                 "description": "X position in the parent, or on the page",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -4988,8 +4537,8 @@
               {
                 "type": "number",
                 "description": "Y position in the parent, or on the page",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -5004,7 +4553,7 @@
                 "type": "number",
                 "minimum": 1,
                 "description": "Width in px",
-                "maximum": 1.7976931348623157e+308
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -5019,7 +4568,7 @@
                 "type": "number",
                 "minimum": 1,
                 "description": "Height in px",
-                "maximum": 1.7976931348623157e+308
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -5045,12 +4594,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "x",
-          "y",
-          "width",
-          "height"
-        ],
+        "required": ["x", "y", "width", "height"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -5061,9 +4605,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -5093,8 +4635,8 @@
               {
                 "type": "number",
                 "description": "X position",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -5108,8 +4650,8 @@
               {
                 "type": "number",
                 "description": "Y position",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -5127,9 +4669,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "svg"
-        ],
+        "required": ["svg"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -5140,9 +4680,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -5182,8 +4720,8 @@
               {
                 "type": "number",
                 "description": "Shadow X offset",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -5198,8 +4736,8 @@
               {
                 "type": "number",
                 "description": "Shadow Y offset",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -5215,7 +4753,7 @@
                 "type": "number",
                 "minimum": 0,
                 "description": "Blur, texture or glass frost radius",
-                "maximum": 1.7976931348623157e+308
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -5230,8 +4768,8 @@
               {
                 "type": "number",
                 "description": "Shadow spread",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -5251,8 +4789,8 @@
               {
                 "type": "number",
                 "description": "Progressive blur radius at its start point, default 0",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -5322,11 +4860,7 @@
             ]
           },
           "noise_type": {
-            "enum": [
-              "MONOTONE",
-              "DUOTONE",
-              "MULTITONE"
-            ],
+            "enum": ["MONOTONE", "DUOTONE", "MULTITONE"],
             "type": "string",
             "description": "Noise grains",
             "default": "MONOTONE"
@@ -5340,8 +4874,8 @@
               {
                 "type": "number",
                 "description": "Grain size of a noise or texture, default 0.5",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -5404,8 +4938,8 @@
               {
                 "type": "number",
                 "description": "Depth of the glass edge in pixels, default 20",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -5419,8 +4953,8 @@
               {
                 "type": "number",
                 "description": "Angle the glass is lit from in degrees, default -45",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -5468,10 +5002,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id",
-          "type"
-        ],
+        "required": ["id", "type"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -5482,9 +5013,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -5521,10 +5050,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id",
-          "value"
-        ],
+        "required": ["id", "value"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -5535,9 +5061,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -5560,7 +5084,7 @@
                 "type": "number",
                 "minimum": 1,
                 "description": "Font size",
-                "maximum": 1.7976931348623157e+308
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -5582,9 +5106,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id"
-        ],
+        "required": ["id"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -5595,9 +5117,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -5623,10 +5143,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id",
-          "value"
-        ],
+        "required": ["id", "value"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -5637,9 +5154,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -5653,24 +5168,12 @@
             "description": "Node ID"
           },
           "horizontal": {
-            "enum": [
-              "MIN",
-              "CENTER",
-              "MAX",
-              "STRETCH",
-              "SCALE"
-            ],
+            "enum": ["MIN", "CENTER", "MAX", "STRETCH", "SCALE"],
             "type": "string",
             "description": "Horizontal constraint"
           },
           "vertical": {
-            "enum": [
-              "MIN",
-              "CENTER",
-              "MAX",
-              "STRETCH",
-              "SCALE"
-            ],
+            "enum": ["MIN", "CENTER", "MAX", "STRETCH", "SCALE"],
             "type": "string",
             "description": "Vertical constraint"
           },
@@ -5683,9 +5186,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id"
-        ],
+        "required": ["id"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -5696,9 +5197,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -5716,8 +5215,8 @@
               {
                 "type": "number",
                 "description": "Rotation angle in degrees",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -5735,10 +5234,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id",
-          "angle"
-        ],
+        "required": ["id", "angle"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -5749,9 +5245,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -5770,7 +5264,7 @@
                 "type": "number",
                 "minimum": 0,
                 "description": "Minimum width",
-                "maximum": 1.7976931348623157e+308
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -5785,7 +5279,7 @@
                 "type": "number",
                 "minimum": 0,
                 "description": "Maximum width",
-                "maximum": 1.7976931348623157e+308
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -5800,7 +5294,7 @@
                 "type": "number",
                 "minimum": 0,
                 "description": "Minimum height",
-                "maximum": 1.7976931348623157e+308
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -5815,7 +5309,7 @@
                 "type": "number",
                 "minimum": 0,
                 "description": "Maximum height",
-                "maximum": 1.7976931348623157e+308
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -5833,9 +5327,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id"
-        ],
+        "required": ["id"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -5846,9 +5338,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -5867,7 +5357,7 @@
                 "type": "number",
                 "minimum": 0,
                 "description": "Start character index",
-                "maximum": 1.7976931348623157e+308
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -5882,7 +5372,7 @@
                 "type": "number",
                 "minimum": 0,
                 "description": "End character index",
-                "maximum": 1.7976931348623157e+308
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -5901,7 +5391,7 @@
                 "type": "number",
                 "minimum": 1,
                 "description": "Font size",
-                "maximum": 1.7976931348623157e+308
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -5927,11 +5417,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id",
-          "start",
-          "end"
-        ],
+        "required": ["id", "start", "end"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -5942,9 +5428,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -5958,12 +5442,7 @@
             "description": "Node ID"
           },
           "mode": {
-            "enum": [
-              "NONE",
-              "WIDTH_AND_HEIGHT",
-              "HEIGHT",
-              "TRUNCATE"
-            ],
+            "enum": ["NONE", "WIDTH_AND_HEIGHT", "HEIGHT", "TRUNCATE"],
             "type": "string",
             "description": "What the box does when the text changes"
           },
@@ -5976,10 +5455,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id",
-          "mode"
-        ],
+        "required": ["id", "mode"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -5990,9 +5466,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -6036,10 +5510,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id",
-          "mode"
-        ],
+        "required": ["id", "mode"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -6050,9 +5521,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -6078,10 +5547,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id",
-          "value"
-        ],
+        "required": ["id", "value"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -6092,9 +5558,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -6108,11 +5572,7 @@
             "description": "Node ID"
           },
           "align": {
-            "enum": [
-              "INSIDE",
-              "CENTER",
-              "OUTSIDE"
-            ],
+            "enum": ["INSIDE", "CENTER", "OUTSIDE"],
             "type": "string",
             "description": "Stroke alignment"
           },
@@ -6125,10 +5585,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id",
-          "align"
-        ],
+        "required": ["id", "align"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -6139,9 +5596,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -6155,14 +5610,7 @@
             "description": "Node ID"
           },
           "width_profile": {
-            "enum": [
-              "uniform",
-              "wedge",
-              "taper",
-              "eye",
-              "rounded",
-              "pinch"
-            ],
+            "enum": ["uniform", "wedge", "taper", "eye", "rounded", "pinch"],
             "type": "string",
             "description": "Width profile preset"
           },
@@ -6190,9 +5638,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id"
-        ],
+        "required": ["id"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -6203,9 +5649,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -6223,12 +5667,7 @@
             "description": "Base64-encoded image bytes (PNG, JPEG, or WEBP)"
           },
           "scale_mode": {
-            "enum": [
-              "FILL",
-              "FIT",
-              "CROP",
-              "TILE"
-            ],
+            "enum": ["FILL", "FIT", "CROP", "TILE"],
             "type": "string",
             "description": "Image scale mode",
             "default": "FILL"
@@ -6242,10 +5681,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id",
-          "image_data"
-        ],
+        "required": ["id", "image_data"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -6256,9 +5692,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -6280,9 +5714,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id"
-        ],
+        "required": ["id"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -6293,9 +5725,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -6328,10 +5758,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id",
-          "reactions"
-        ],
+        "required": ["id", "reactions"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -6342,9 +5769,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -6367,10 +5792,7 @@
                   "minLength": 1
                 }
               },
-              "required": [
-                "node_id",
-                "name"
-              ],
+              "required": ["node_id", "name"],
               "additionalProperties": false
             },
             "description": "Flows in order, by the frame each starts at"
@@ -6384,9 +5806,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "flows"
-        ],
+        "required": ["flows"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -6397,9 +5817,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -6428,9 +5846,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -6452,9 +5868,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id"
-        ],
+        "required": ["id"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -6465,9 +5879,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -6485,8 +5897,8 @@
               {
                 "type": "number",
                 "description": "X position",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -6500,8 +5912,8 @@
               {
                 "type": "number",
                 "description": "Y position",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -6519,11 +5931,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id",
-          "x",
-          "y"
-        ],
+        "required": ["id", "x", "y"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -6534,9 +5942,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -6562,10 +5968,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id",
-          "name"
-        ],
+        "required": ["id", "name"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -6576,9 +5979,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -6604,9 +6005,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "ids"
-        ],
+        "required": ["ids"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -6617,9 +6016,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -6641,9 +6038,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id"
-        ],
+        "required": ["id"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -6654,9 +6049,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -6682,9 +6075,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "ids"
-        ],
+        "required": ["ids"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -6695,9 +6086,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -6723,9 +6112,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "ids"
-        ],
+        "required": ["ids"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -6736,9 +6123,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -6760,9 +6145,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id"
-        ],
+        "required": ["id"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -6773,9 +6156,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -6793,8 +6174,8 @@
               {
                 "type": "number",
                 "description": "Max depth to traverse",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -6812,9 +6193,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id"
-        ],
+        "required": ["id"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -6825,9 +6204,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -6849,9 +6226,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id"
-        ],
+        "required": ["id"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -6862,9 +6237,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -6882,8 +6255,8 @@
               {
                 "type": "number",
                 "description": "Max depth (default: unlimited)",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -6901,9 +6274,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id"
-        ],
+        "required": ["id"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -6914,9 +6285,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -6938,9 +6307,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id"
-        ],
+        "required": ["id"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -6951,9 +6318,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -6979,10 +6344,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id",
-          "jsx"
-        ],
+        "required": ["id", "jsx"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -6993,9 +6355,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -7013,11 +6373,7 @@
             "description": "Node IDs to arrange (default: all top-level children)"
           },
           "mode": {
-            "enum": [
-              "grid",
-              "row",
-              "column"
-            ],
+            "enum": ["grid", "row", "column"],
             "type": "string",
             "description": "Layout mode",
             "default": "grid"
@@ -7027,8 +6383,8 @@
               {
                 "type": "number",
                 "description": "Spacing between nodes (default: 40)",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -7043,7 +6399,7 @@
                 "type": "integer",
                 "minimum": 1,
                 "description": "Column count for grid mode (default: auto)",
-                "maximum": 1.7976931348623157e+308
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -7072,9 +6428,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -7118,9 +6472,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -7130,12 +6482,7 @@
         "type": "object",
         "properties": {
           "type": {
-            "enum": [
-              "COLOR",
-              "FLOAT",
-              "STRING",
-              "BOOLEAN"
-            ],
+            "enum": ["COLOR", "FLOAT", "STRING", "BOOLEAN"],
             "type": "string",
             "description": "Only variables of this type"
           },
@@ -7159,9 +6506,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -7190,9 +6535,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -7214,9 +6557,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id"
-        ],
+        "required": ["id"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -7227,9 +6568,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -7243,12 +6582,7 @@
             "description": "Part of the name, in any case"
           },
           "type": {
-            "enum": [
-              "COLOR",
-              "FLOAT",
-              "STRING",
-              "BOOLEAN"
-            ],
+            "enum": ["COLOR", "FLOAT", "STRING", "BOOLEAN"],
             "type": "string",
             "description": "Only variables of this type"
           },
@@ -7261,9 +6595,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "query"
-        ],
+        "required": ["query"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -7274,9 +6606,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -7294,12 +6624,7 @@
             "description": "Name for the variable; slashes make groups, as in color/text/muted"
           },
           "type": {
-            "enum": [
-              "COLOR",
-              "FLOAT",
-              "STRING",
-              "BOOLEAN"
-            ],
+            "enum": ["COLOR", "FLOAT", "STRING", "BOOLEAN"],
             "type": "string",
             "description": "What it holds"
           },
@@ -7316,11 +6641,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "collection_id",
-          "name",
-          "type"
-        ],
+        "required": ["collection_id", "name", "type"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -7331,9 +6652,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -7363,11 +6682,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id",
-          "value",
-          "mode"
-        ],
+        "required": ["id", "value", "mode"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -7378,9 +6693,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -7402,9 +6715,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id"
-        ],
+        "required": ["id"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -7415,9 +6726,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -7447,11 +6756,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "variable_id",
-          "node_id",
-          "field"
-        ],
+        "required": ["variable_id", "node_id", "field"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -7462,9 +6767,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -7490,10 +6793,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "node_id",
-          "field"
-        ],
+        "required": ["node_id", "field"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -7504,9 +6804,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -7528,9 +6826,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id"
-        ],
+        "required": ["id"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -7541,9 +6837,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -7565,9 +6859,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "name"
-        ],
+        "required": ["name"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -7578,9 +6870,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -7602,9 +6892,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id"
-        ],
+        "required": ["id"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -7615,9 +6903,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -7643,9 +6929,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "ids"
-        ],
+        "required": ["ids"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -7656,9 +6940,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -7684,9 +6966,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "ids"
-        ],
+        "required": ["ids"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -7697,9 +6977,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -7725,9 +7003,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "ids"
-        ],
+        "required": ["ids"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -7738,9 +7014,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -7766,9 +7040,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "ids"
-        ],
+        "required": ["ids"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -7779,9 +7051,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -7803,9 +7073,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id"
-        ],
+        "required": ["id"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -7816,9 +7084,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -7844,10 +7110,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id",
-          "path"
-        ],
+        "required": ["id", "path"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -7858,9 +7121,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -7878,8 +7139,8 @@
               {
                 "type": "number",
                 "description": "How many times as large, such as 0.5 for half",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -7897,10 +7158,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id",
-          "factor"
-        ],
+        "required": ["id", "factor"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -7911,9 +7169,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -7927,10 +7183,7 @@
             "description": "Node ID"
           },
           "axis": {
-            "enum": [
-              "horizontal",
-              "vertical"
-            ],
+            "enum": ["horizontal", "vertical"],
             "type": "string",
             "description": "horizontal swaps left and right, vertical top and bottom"
           },
@@ -7943,10 +7196,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id",
-          "axis"
-        ],
+        "required": ["id", "axis"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -7957,9 +7207,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -7977,8 +7225,8 @@
               {
                 "type": "number",
                 "description": "Distance to the right",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -7992,8 +7240,8 @@
               {
                 "type": "number",
                 "description": "Distance down",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -8011,11 +7259,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id",
-          "dx",
-          "dy"
-        ],
+        "required": ["id", "dx", "dy"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -8026,9 +7270,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -8057,9 +7299,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -8073,8 +7313,8 @@
               {
                 "type": "number",
                 "description": "X of the point to center on",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -8088,8 +7328,8 @@
               {
                 "type": "number",
                 "description": "Y of the point to center on",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -8104,7 +7344,7 @@
                 "type": "number",
                 "minimum": 0.01,
                 "description": "Zoom, 1 being actual size",
-                "maximum": 1.7976931348623157e+308
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -8122,11 +7362,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "x",
-          "y",
-          "zoom"
-        ],
+        "required": ["x", "y", "zoom"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -8137,9 +7373,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -8176,9 +7410,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -8204,10 +7436,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           },
           "delivery": {
-            "enum": [
-              "inline",
-              "url"
-            ],
+            "enum": ["inline", "url"],
             "type": "string",
             "description": "\"inline\" (default) returns the file in the response, plus a short-lived URL when the server has one; \"url\" returns only the URL and metadata, which keeps the response small and allows files too large to inline"
           }
@@ -8223,9 +7452,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -8243,11 +7470,7 @@
             "description": "Node IDs to export. Omit to export all top-level nodes on the current page."
           },
           "format": {
-            "enum": [
-              "PNG",
-              "JPG",
-              "WEBP"
-            ],
+            "enum": ["PNG", "JPG", "WEBP"],
             "type": "string",
             "description": "Image format",
             "default": "PNG"
@@ -8293,10 +7516,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           },
           "delivery": {
-            "enum": [
-              "inline",
-              "url"
-            ],
+            "enum": ["inline", "url"],
             "type": "string",
             "description": "\"inline\" (default) returns the file in the response, plus a short-lived URL when the server has one; \"url\" returns only the URL and metadata, which keeps the response small and allows files too large to inline"
           }
@@ -8312,9 +7532,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -8328,8 +7546,8 @@
               {
                 "type": "number",
                 "description": "How many entries to return (default: 30)",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -8348,8 +7566,8 @@
               {
                 "type": "number",
                 "description": "How far apart colors of a group may be, from 0 to 50 (default: 15)",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -8378,9 +7596,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -8394,8 +7610,8 @@
               {
                 "type": "number",
                 "description": "How many entries to return (default: 30)",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -8406,11 +7622,7 @@
             "default": 30
           },
           "group_by": {
-            "enum": [
-              "family",
-              "size",
-              "weight"
-            ],
+            "enum": ["family", "size", "weight"],
             "type": "string",
             "description": "Count by this property alone instead"
           },
@@ -8434,9 +7646,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -8446,11 +7656,7 @@
         "type": "object",
         "properties": {
           "preset": {
-            "enum": [
-              "recommended",
-              "strict",
-              "accessibility"
-            ],
+            "enum": ["recommended", "strict", "accessibility"],
             "type": "string",
             "description": "Set of rules: recommended, strict, or accessibility for contrast, touch targets and text size only (default: recommended)",
             "default": "recommended"
@@ -8498,8 +7704,8 @@
               {
                 "type": "number",
                 "description": "How many entries to return (default: 30)",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -8529,9 +7735,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -8541,11 +7745,7 @@
         "type": "object",
         "properties": {
           "preset": {
-            "enum": [
-              "recommended",
-              "strict",
-              "accessibility"
-            ],
+            "enum": ["recommended", "strict", "accessibility"],
             "type": "string",
             "description": "Set of rules: recommended, strict, or accessibility for contrast, touch targets and text size only (default: recommended)",
             "default": "recommended"
@@ -8613,9 +7813,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -8630,8 +7828,8 @@
                 "type": "number",
                 "exclusiveMinimum": 0,
                 "description": "Step of the spacing grid, in px (default: 8)",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -8660,9 +7858,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -8676,8 +7872,8 @@
               {
                 "type": "number",
                 "description": "How many layers alike make a group (default: 2)",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -8691,8 +7887,8 @@
               {
                 "type": "number",
                 "description": "Skip layers narrower or lower than this, in px (default: 30)",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -8706,8 +7902,8 @@
               {
                 "type": "number",
                 "description": "How many groups to return, largest first (default: 20)",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -8736,9 +7932,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -8756,13 +7950,7 @@
             "description": "Page to check, by name (default: the current page)"
           },
           "scope": {
-            "enum": [
-              "all",
-              "same-parent",
-              "cross-parent",
-              "top-level",
-              "inside-parent"
-            ],
+            "enum": ["all", "same-parent", "cross-parent", "top-level", "inside-parent"],
             "type": "string",
             "description": "Layers to compare with each other: all, same-parent, cross-parent, top-level, inside-parent (default: all)",
             "default": "all"
@@ -8788,12 +7976,7 @@
             "description": "Kinds of finding, separated by commas: sibling-overlap, parent-overflow, overlay"
           },
           "severity": {
-            "enum": [
-              "critical",
-              "major",
-              "minor",
-              "info"
-            ],
+            "enum": ["critical", "major", "minor", "info"],
             "type": "string",
             "description": "The least serious finding to report: critical, major, minor, info (default: info)",
             "default": "info"
@@ -8803,8 +7986,8 @@
               {
                 "type": "number",
                 "description": "Leave out findings smaller than this, in px² (default: 0)",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -8818,8 +8001,8 @@
               {
                 "type": "number",
                 "description": "Leave out findings that cover less of the smaller layer, from 0 to 1 (default: 0)",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -8833,8 +8016,8 @@
               {
                 "type": "number",
                 "description": "How many findings to return, worst first (default: 100)",
-                "minimum": -1.7976931348623157e+308,
-                "maximum": 1.7976931348623157e+308
+                "minimum": -1.7976931348623157e308,
+                "maximum": 1.7976931348623157e308
               },
               {
                 "type": "string",
@@ -8860,9 +8043,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -8888,10 +8069,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "id",
-          "attributes"
-        ],
+        "required": ["id", "attributes"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -8902,9 +8080,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -8936,9 +8112,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "patch"
-        ],
+        "required": ["patch"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -8949,9 +8123,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -8961,11 +8133,7 @@
         "type": "object",
         "properties": {
           "format": {
-            "enum": [
-              "css",
-              "tailwind",
-              "dtcg"
-            ],
+            "enum": ["css", "tailwind", "dtcg"],
             "type": "string",
             "description": "What to write: a CSS stylesheet, a Tailwind v4 theme, or W3C design token files (default: css)",
             "default": "css"
@@ -8975,12 +8143,7 @@
             "description": "Only collections with this in their name, in any case"
           },
           "type": {
-            "enum": [
-              "COLOR",
-              "FLOAT",
-              "STRING",
-              "BOOLEAN"
-            ],
+            "enum": ["COLOR", "FLOAT", "STRING", "BOOLEAN"],
             "type": "string",
             "description": "Only variables of this type"
           },
@@ -9004,9 +8167,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -9027,10 +8188,7 @@
                   "type": "string"
                 }
               },
-              "required": [
-                "path",
-                "text"
-              ]
+              "required": ["path", "text"]
             },
             "minItems": 1,
             "description": "The files, with their paths: a folder name becomes a collection name"
@@ -9054,9 +8212,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "files"
-        ],
+        "required": ["files"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -9067,9 +8223,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -9102,9 +8256,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -9124,11 +8276,7 @@
             "description": "The layer the problem is on"
           },
           "severity": {
-            "enum": [
-              "blocking",
-              "important",
-              "minor"
-            ],
+            "enum": ["blocking", "important", "minor"],
             "type": "string",
             "description": "blocking: the task fails; important: worth fixing; minor: polish"
           },
@@ -9153,13 +8301,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "review_id",
-          "layer_id",
-          "severity",
-          "problem",
-          "fix"
-        ],
+        "required": ["review_id", "layer_id", "severity", "problem", "fix"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -9170,9 +8312,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -9205,11 +8345,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "review_id",
-          "score",
-          "summary"
-        ],
+        "required": ["review_id", "score", "summary"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -9220,9 +8356,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -9242,9 +8376,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -9273,10 +8405,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read",
-          "filesystem:write"
-        ]
+        "kalka/capabilities": ["document:read", "filesystem:write"]
       }
     },
     {
@@ -9286,11 +8415,7 @@
         "type": "object",
         "properties": {
           "unsaved": {
-            "enum": [
-              "error",
-              "save",
-              "discard"
-            ],
+            "enum": ["error", "save", "discard"],
             "type": "string",
             "description": "Changes that are not saved: save them, discard them, or refuse (error)"
           },
@@ -9314,10 +8439,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write",
-          "filesystem:write"
-        ]
+        "kalka/capabilities": ["document:write", "filesystem:write"]
       }
     },
     {
@@ -9335,9 +8457,7 @@
             "description": "ID of the page to work on (default: the one that is open)"
           }
         },
-        "required": [
-          "document_id"
-        ],
+        "required": ["document_id"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -9348,9 +8468,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:read"
-        ]
+        "kalka/capabilities": ["document:read"]
       }
     },
     {
@@ -9379,9 +8497,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -9410,9 +8526,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "document:write"
-        ]
+        "kalka/capabilities": ["document:write"]
       }
     },
     {
@@ -9432,9 +8546,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "settings:read"
-        ]
+        "kalka/capabilities": ["settings:read"]
       }
     },
     {
@@ -9454,9 +8566,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "settings:read"
-        ]
+        "kalka/capabilities": ["settings:read"]
       }
     },
     {
@@ -9474,9 +8584,7 @@
             "description": "The settings to change, such as {\"appearance\":{\"theme\":\"dark\"},\"ai\":{\"thinkingLevel\":\"low\"}}. A key or value that does not exist is refused."
           }
         },
-        "required": [
-          "settings"
-        ],
+        "required": ["settings"],
         "additionalProperties": false,
         "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
@@ -9487,9 +8595,7 @@
         "openWorldHint": false
       },
       "_meta": {
-        "kalka/capabilities": [
-          "settings:write"
-        ]
+        "kalka/capabilities": ["settings:write"]
       }
     },
     {
