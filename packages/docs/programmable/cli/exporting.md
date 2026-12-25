@@ -84,6 +84,7 @@ Screens become pages as they do for Astro, at `/pages/pricing` for `Pricing`. A 
 - The parts of a page are sections. Their words, links and pictures are settings of the theme editor, up to 40 for each section.
 - A component or a card that is repeated side by side becomes blocks, which a merchant can add, move and remove.
 - Sections that are deep inside a page stay where the design has them: they can be changed, but not moved. So does a page whose CSS depends on what is beside each part.
+- Tabs, accordions, menus and the other controls work as they do in an Astro site, run by `assets/controls.js` when the design has any.
 - Products, collections, the cart, the blog and search have plain templates to start from, in the type of the design and styled in `assets/store.css`. They show the store's own products, not the ones drawn in the design.
 
 `--page`, `--node`, `--fonts` and `--overwrite` work as for Astro.
