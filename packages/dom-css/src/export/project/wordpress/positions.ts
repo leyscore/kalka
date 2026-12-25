@@ -2,6 +2,7 @@ import {
   generate,
   parse,
   toPlainObject,
+  // eslint-disable-next-line kalka/no-mixed-case-acronym-identifiers -- Upstream export spelling.
   type CssNodePlain as CSSNodePlain,
   type SelectorPlain as Selector
 } from 'css-tree'
