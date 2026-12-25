@@ -1,6 +1,6 @@
 import { computed, reactive, shallowRef, watch } from 'vue'
 
-import type { Editor, InstanceState } from '@kalka/core/editor'
+import { controlState, type Editor, type InstanceState } from '@kalka/core/editor'
 import { behaviourControls, drawnOn, ControlRoles, type ControlModel } from '@kalka/dom-css/export'
 import { numberSettings, type BehaviourKind, type InteractionState } from '@kalka/scene-graph'
 
@@ -97,27 +97,11 @@ function shownAs(control: ControlModel, state: ControlState): InteractionState {
 
 /** The variants and properties that draw a control as it is now. */
 function drawnAs(control: ControlModel, state: ControlState): InstanceState {
-  const drawn = {
-    variants: {} as Record<string, string>,
-    prefer: {} as Record<string, string>,
-    properties: {} as Record<string, string>,
-    reveal: control.reveal
-  }
   const isField = FIELDS.has(control.kind)
-  for (const id of Object.keys(control.booleans)) {
-    const { property, binding } = control.booleans[id]
-    const isOn = id === 'filled' && isField ? Boolean(state.texts.value) : state.booleans[id]
-    if (isOn === undefined) continue
-    const variant = isOn ? binding.on : binding.off
-    if (property.type === 'BOOLEAN') drawn.properties[property.id] = String(isOn)
-    else if (variant) drawn.variants[property.name] = variant
-  }
-  if (control.states) {
-    const { name, values } = control.states
-    const value = values[shownAs(control, state)] ?? control.states.rest
-    if (value) drawn.prefer[name] = value
-  }
-  return drawn
+  const booleans = isField
+    ? { ...state.booleans, filled: Boolean(state.texts.value) }
+    : state.booleans
+  return controlState(control, booleans, shownAs(control, state))
 }
 
 /**

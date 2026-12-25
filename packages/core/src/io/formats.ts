@@ -238,6 +238,8 @@ function projectFormat<Id extends SiteFramework>(id: Id, label: string): IOForma
 }
 
 export const astroFormat = projectFormat('astro', 'Astro')
+export const reactFormat = projectFormat('react', 'React')
+export const shopifyFormat = projectFormat('shopify', 'Shopify')
 
 /** Every format, in the order that lists show them. */
 export const BUILTIN_IO_FORMATS = [
@@ -253,7 +255,9 @@ export const BUILTIN_IO_FORMATS = [
   jsxFormat,
   tailwindJSXFormat,
   htmlFormat,
-  astroFormat
+  astroFormat,
+  reactFormat,
+  shopifyFormat
 ] as const
 
 export type BuiltinIOFormatId = (typeof BUILTIN_IO_FORMATS)[number]['id']

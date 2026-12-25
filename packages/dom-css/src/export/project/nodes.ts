@@ -1,3 +1,4 @@
+import { uniq } from 'es-toolkit/array'
 import { mapValues } from 'es-toolkit/object'
 import { parse, type DefaultTreeAdapterTypes } from 'parse5'
 
@@ -74,6 +75,12 @@ export function* everyNode(nodes: readonly ProjectNode[]): Generator<ProjectNode
   }
 }
 
+/** The components that some markup uses, by name and in order. */
+export const componentsIn = (nodes: readonly ProjectNode[]): string[] =>
+  uniq(
+    [...everyNode(nodes)].flatMap((node) => (node.type === 'use' ? node.component : []))
+  ).toSorted()
+
 export function countElements(nodes: readonly ProjectNode[]): number {
   let count = 0
   for (const { type } of everyNode(nodes)) if (type === 'element' || type === 'use') count++
@@ -83,6 +90,10 @@ export function countElements(nodes: readonly ProjectNode[]): number {
 /** An attribute's value when it is words, and nothing when a prop decides. */
 export const plainValue = (value: ProjectValue | undefined): string | undefined =>
   typeof value === 'string' ? value : undefined
+
+/** What an element has for an attribute, if it has it. */
+export const attributeOf = ({ attributes }: ProjectElement, name: string) =>
+  Object.hasOwn(attributes, name) ? attributes[name] : undefined
 
 /** Takes the ids of layers off, once nothing goes by them any more. */
 export function withoutLayers(node: ProjectNode): ProjectNode {

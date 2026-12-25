@@ -64,11 +64,11 @@ document, and an object with the shape of `BindingProvider` can bring tokens fro
 
 Opening or focusing a bound field changes nothing. Its `policy` applies from the first new value:
 
-| Policy | What an edit does |
-| --- | --- |
-| `detach-on-edit` | The layer keeps the new value and stops following the variable. This is the default. |
-| `edit-variable` | The variable itself changes, in the mode of the layer. |
-| `readonly-when-bound` | Nothing, until the binding is removed. |
+| Policy                | What an edit does                                                                    |
+| --------------------- | ------------------------------------------------------------------------------------ |
+| `detach-on-edit`      | The layer keeps the new value and stops following the variable. This is the default. |
+| `edit-variable`       | The variable itself changes, in the mode of the layer.                               |
+| `readonly-when-bound` | Nothing, until the binding is removed.                                               |
 
 ## Where icons come from
 

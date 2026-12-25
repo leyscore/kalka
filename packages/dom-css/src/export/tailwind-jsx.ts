@@ -1,15 +1,14 @@
 import { compact } from 'es-toolkit/array'
 import { omit } from 'es-toolkit/object'
-import { camelCase } from 'es-toolkit/string'
 
-import { es, jsx, type SyntaxNode } from '@kalka/emit'
+import { jsx, type SyntaxNode } from '@kalka/emit'
 import type { SceneGraph } from '@kalka/scene-graph'
 
-import { parseStyleDeclarations } from '../import/declarations'
 import type { DesignDocument, DesignElement, DesignNode } from '../types'
 import { isFlag, joinClasses } from './markup-text'
 import { prettyCSS } from './pretty'
 import { layerProjection, type EngineDrawing } from './projection'
+import { reactName, startingName, styleObject } from './react-attributes'
 import { tidyDesignDocument } from './tidy'
 import { writtenLayerDocument } from './utilities/layer'
 import { styleUtilities } from './utilities/names'
@@ -30,54 +29,6 @@ interface PrintedJSX {
   /** The id of each element's layer, or null where none is behind it. */
   layerIds: (string | null)[]
 }
-
-/** The attributes React names after the DOM property rather than the attribute. */
-const REACT_NAMES = new Map([
-  ['class', 'className'],
-  ['for', 'htmlFor'],
-  ['xlink:href', 'xlinkHref']
-])
-
-/** The attributes of HTML that are several words, which React writes in camel case. */
-const CAMEL = new Map(
-  (
-    'accessKey allowFullScreen autoCapitalize autoComplete autoFocus autoPlay cellPadding ' +
-    'cellSpacing charSet colSpan contentEditable crossOrigin dateTime encType enterKeyHint ' +
-    'fetchPriority formAction formEncType formMethod formNoValidate formTarget frameBorder ' +
-    'hrefLang inputMode itemProp itemScope itemType marginHeight marginWidth maxLength minLength ' +
-    'noValidate playsInline popoverTarget popoverTargetAction readOnly referrerPolicy rowSpan ' +
-    'spellCheck srcDoc srcLang srcSet tabIndex useMap'
-  )
-    .split(' ')
-    .map((name) => [name.toLowerCase(), name])
-)
-
-/** What a control starts with, which React only leaves to the reader under another name. */
-function startingName(tag: string, name: string): string {
-  if (name === 'checked') return 'defaultChecked'
-  return name === 'value' && ['input', 'textarea', 'select'].includes(tag) ? 'defaultValue' : name
-}
-
-/** The CSS of a `style` attribute as the object React takes. */
-function styleObject(css: string): SyntaxNode {
-  const said = Object.entries(parseStyleDeclarations(css))
-  return jsx.container(
-    es.object(
-      said.map(([name, value]) => [
-        name.startsWith('--') ? name : camelCase(name),
-        es.string(value)
-      ])
-    )
-  )
-}
-
-/** An attribute as React spells it: `fill-rule` in camel case, but not data and ARIA ones. */
-const reactName = (name: string) =>
-  REACT_NAMES.get(name) ??
-  CAMEL.get(name) ??
-  (/^(data|aria)-/.test(name)
-    ? name
-    : name.replaceAll(/[-:]([a-z])/g, (_, letter: string) => letter.toUpperCase()))
 
 const wordsIn = (node: DesignNode): string =>
   node.type === 'text' ? node.text : node.children.map(wordsIn).join('')
@@ -130,7 +81,7 @@ class JSXPrinter {
   }
 
   #attribute(tag: string, name: string, value: string): SyntaxNode {
-    if (name === 'style') return jsx.attribute(name, styleObject(value))
+    if (name === 'style') return jsx.attribute(name, jsx.container(styleObject(value)))
     // The classes stay as Tailwind reads them in the source, where `\\_` would be another one.
     const isPlain = name === 'class' && !/["\r\n]|&#?\w+;/.test(value)
     if (isPlain) return jsx.attribute('className', jsx.quoted(value))

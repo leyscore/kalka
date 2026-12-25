@@ -10,7 +10,9 @@ export const EXPORT_FORMAT_IDS = [
   'pdf',
   'pptx',
   'html',
-  'astro'
+  'astro',
+  'react',
+  'shopify'
 ] as const
 
 export type ExportFormatId = (typeof EXPORT_FORMAT_IDS)[number]

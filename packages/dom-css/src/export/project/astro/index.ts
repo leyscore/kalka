@@ -1,12 +1,12 @@
 import type { ExportHTMLFile } from '#dom-css/export/bundle'
 import { moduleNode } from '#dom-css/export/source'
 import dedent from 'dedent'
-import { uniq } from 'es-toolkit/array'
 
 import { astro, es } from '@kalka/emit'
 import { INLINE_HTML_TAGS, isHTMLTag } from '@kalka/scene-graph'
 
-import { everyNode } from '../nodes'
+import { jsonFile, resourceFiles, textFile } from '../files'
+import { componentsIn } from '../nodes'
 import type { ProjectComponent, ProjectNode, ProjectPage, ProjectProp, SiteProject } from '../types'
 import { attributesOf, markupOf, onLines } from './markup'
 
@@ -16,6 +16,7 @@ const NODE_VERSION = '>=22.12.0'
 
 const LAYOUT = 'Layout'
 const COMPONENTS = 'components'
+const CONTROLS_SCRIPT = 'scripts/controls.js'
 
 const IMPORT = es.parseModule("import $Name from '$path'")
 const IMPORT_STYLES = es.parseModule("import '$path'")
@@ -26,12 +27,8 @@ const importOf = (name: string, path: string) =>
 const importStyles = (path: string) => es.fill(IMPORT_STYLES, { $path: es.string(path) }).body
 
 /** The imports of the components some markup uses, from a file in a folder of `src`. */
-function componentImports(nodes: readonly ProjectNode[], from: string): es.SyntaxNode[] {
-  const used = [...everyNode(nodes)].flatMap((node) => (node.type === 'use' ? node.component : []))
-  return uniq(used)
-    .toSorted()
-    .flatMap((name) => importOf(name, `${from}/${name}.astro`))
-}
+const componentImports = (nodes: readonly ProjectNode[], from: string): es.SyntaxNode[] =>
+  componentsIn(nodes).flatMap((name) => importOf(name, `${from}/${name}.astro`))
 
 const TYPES = { text: 'string', flag: 'boolean' } as const
 
@@ -122,7 +119,7 @@ class AstroWriter {
   }
 
   layout(): ExportHTMLFile {
-    const { layout, pages, fontCSS } = this.#site
+    const { layout, pages, fontCSS, script: controls } = this.#site
     const options = pages.map(({ slug }) => slug)
     const props: ProjectProp[] = [{ name: 'title', type: 'text', optional: false }]
     if (layout.usesPage) props.push({ name: 'page', type: 'choice', optional: false, options })
@@ -150,7 +147,12 @@ class AstroWriter {
       line,
       astro.element('head', [], [...head.flatMap((node) => [line, node]), line]),
       line,
-      astro.element('body', attributesOf(layout.body), this.#markup(layout.tree)),
+      astro.element('body', attributesOf(layout.body), [
+        ...this.#markup(layout.tree),
+        ...(controls
+          ? [line, astro.element('script', [{ name: 'src', value: `../${CONTROLS_SCRIPT}` }]), line]
+          : [])
+      ]),
       line
     ])
     return this.#file(`src/layouts/${LAYOUT}.astro`, script, [{ type: 'doctype' }, line, root])
@@ -174,10 +176,8 @@ const CONFIG = dedent`
   })
 `
 
-const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`
-
 function packageFile({ name }: SiteProject): ExportHTMLFile {
-  const content = json({
+  return jsonFile('package.json', {
     name,
     type: 'module',
     version: '0.0.1',
@@ -186,7 +186,6 @@ function packageFile({ name }: SiteProject): ExportHTMLFile {
     scripts: { dev: 'astro dev', build: 'astro build', preview: 'astro preview' },
     dependencies: { astro: ASTRO_VERSION }
   })
-  return { path: 'package.json', content }
 }
 
 function readme({ name, pages }: SiteProject): string {
@@ -204,29 +203,20 @@ function readme({ name, pages }: SiteProject): string {
 /** A site as an Astro project, ready for `npm install` and `npm run dev`. */
 export function astroProject(site: SiteProject): ExportHTMLFile[] {
   const writer = new AstroWriter(site)
-  const text = (path: string, content: string) => ({ path, content: `${content.trim()}\n` })
   return [
     packageFile(site),
-    text('astro.config.mjs', CONFIG),
-    {
-      path: 'tsconfig.json',
-      content: json({
-        extends: 'astro/tsconfigs/strict',
-        include: ['.astro/types.d.ts', '**/*'],
-        exclude: ['dist']
-      })
-    },
-    text('.gitignore', 'node_modules/\ndist/\n.astro/\n.env'),
-    text('README.md', readme(site)),
+    textFile('astro.config.mjs', CONFIG),
+    jsonFile('tsconfig.json', {
+      extends: 'astro/tsconfigs/strict',
+      include: ['.astro/types.d.ts', '**/*'],
+      exclude: ['dist']
+    }),
+    textFile('.gitignore', 'node_modules/\ndist/\n.astro/\n.env'),
+    textFile('README.md', readme(site)),
     ...site.pages.map((page) => writer.page(page)),
     writer.layout(),
     ...site.components.map((component) => writer.component(component)),
-    text('src/styles/global.css', site.css),
-    ...site.pages
-      .filter(({ css }) => css)
-      .map(({ slug, css }) => text(`src/styles/${slug}.css`, css)),
-    ...(site.fontCSS ? [text('src/styles/fonts.css', site.fontCSS)] : []),
-    ...site.fonts.map(({ path, content }) => ({ path: `src/styles/${path}`, content })),
-    ...site.assets.map(({ path, content }) => ({ path: `public/${path}`, content }))
+    ...(site.script ? [textFile(`src/${CONTROLS_SCRIPT}`, site.script)] : []),
+    ...resourceFiles(site)
   ]
 }

@@ -297,7 +297,7 @@ kalka eval [file] [options]
 
 ## export
 
-Export a document to fig, png, jpg, webp, svg, pdf, pptx, jsx, tailwind-jsx, html, astro, or storybook.
+Export a document to fig, png, jpg, webp, svg, pdf, pptx, jsx, tailwind-jsx, html, astro, react, shopify, or storybook.
 
 ```sh
 kalka export [file] [options]
@@ -306,22 +306,22 @@ kalka export [file] [options]
 | Option | What it does |
 | --- | --- |
 | `file` | Document file path (omit to connect to running app); for storybook, several files or a quoted glob |
-| `--output`, `-o` | Output file path (default: &lt;name>.&lt;format>); for astro, a directory or a .zip (default: &lt;name>-astro); for storybook, a directory (default: &lt;name>-stories) |
-| `--format`, `-f` | Export format: fig, png, jpg, webp, svg, pdf, pptx, jsx, tailwind-jsx, html, astro, storybook (default: png) |
+| `--output`, `-o` | Output file path (default: &lt;name>.&lt;format>); for astro, react and shopify, a directory or a .zip (default: &lt;name>-&lt;format>); for storybook, a directory (default: &lt;name>-stories) |
+| `--format`, `-f` | Export format: fig, png, jpg, webp, svg, pdf, pptx, jsx, tailwind-jsx, html, astro, react, shopify, storybook (default: png) |
 | `--scale`, `-s` | Export scale (default: 1) |
 | `--quality`, `-q` | Quality 0-100 for JPG/WEBP (default: 90) |
-| `--page` | Export a specific page by name (FIG, PPTX, Astro, and Storybook default to the whole document) |
+| `--page` | Export a specific page by name (FIG, PPTX, Astro, React, Shopify, and Storybook default to the whole document) |
 | `--node` | Export a specific node by ID (cannot be combined with --page) |
 | `--style` | JSX style: kalka or tailwind (default: kalka) |
 | `--html` | HTML output mode: fragment or standalone (default: fragment) |
 | `--css` | HTML CSS output: inline or tailwind (default: inline) |
 | `--assets` | HTML assets: external writes images, and the CSS of a standalone page, as files in &lt;name>.assets/; inline writes one file with images embedded (default: external) |
-| `--fonts` | HTML, Astro and Storybook font files: assets or none (default: none for HTML, assets for the others) |
+| `--fonts` | HTML, Astro, React, Shopify and Storybook font files: assets or none (default: none for HTML, assets for the others) |
 | `--reset` | HTML base styles: inline, file (reset.css), or none (default: inline) |
 | `--no-pretty` | Indent HTML and CSS; --no-pretty writes them compact (default: true) |
 | `--framework` | Storybook framework: react, vue, or html (default: react) |
 | `--no-design-images` | Storybook: render each variant to PNG for the Design panel (default: true) |
-| `--overwrite` | Astro: write into a directory that already has files |
+| `--overwrite` | Astro, React and Shopify: write into a directory that already has files |
 | `--watch` | Storybook: re-export whenever the document changes |
 | `--beside` | Storybook: write each document's stories into the document's own folder |
 | `--rules` | Storybook: rules file for which stories each component gets and its title (default: kalka.stories.json when present) |

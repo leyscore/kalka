@@ -34,6 +34,15 @@ export interface MediaStyle {
   style: DesignStyleDeclaration
 }
 
+/** What an element changes about its style while a control it is in, or it itself, is in a state. */
+export interface StateStyle {
+  /** When it applies, with `&` for the element: `.switch[data-state="checked"] &`. */
+  selector: string
+  style: DesignStyleDeclaration
+  /** Only in windows up to this many pixels wide. */
+  maxWidth?: number
+}
+
 export interface DesignElement extends Rendered {
   type: 'element'
   tagName: string
@@ -43,6 +52,8 @@ export interface DesignElement extends Rendered {
   /** What it ends up with once stylesheets and inheritance have had their say. */
   computedStyle?: DesignStyleDeclaration
   mediaStyles?: MediaStyle[]
+  /** For an export with a stylesheet, those with fewer conditions first. */
+  stateStyles?: StateStyle[]
   children: DesignNode[]
   /** The layer it was made from, in an export. */
   sourceSceneNode?: SceneNode

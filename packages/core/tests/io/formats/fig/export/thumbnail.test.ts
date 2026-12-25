@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
-import { unzipSync } from 'fflate'
 
 import { FIXTURES } from '#core-tests/helpers/fig/fixtures'
+import { unzipSync } from 'fflate'
 
 import { exportFigFile, initCodec, parseFigFile } from '@kalka/core'
 import type { NodeRasterizer, NodeRasterRequest } from '@kalka/core/io'

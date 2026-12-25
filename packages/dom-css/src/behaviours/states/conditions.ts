@@ -24,7 +24,7 @@ const ON_STATES = new Map([
 ])
 
 /** In these the keyboard focus goes to a thumb or an input, not to the root. */
-const FOCUSED_INSIDE: ReadonlySet<BehaviourKind> = new Set([
+export const FOCUSED_INSIDE: ReadonlySet<BehaviourKind> = new Set([
   'slider',
   'textField',
   'textarea',
