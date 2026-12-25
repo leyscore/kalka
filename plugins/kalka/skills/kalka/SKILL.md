@@ -89,6 +89,7 @@ kalka export design.fig -f fig -o roundtrip.fig
 kalka export design.fig -f jsx -o component.jsx
 kalka export design.fig -f jsx --style tailwind -o component.tsx
 kalka export design.fig -f astro -o site    # every screen as a page of an Astro project, components included
+kalka export design.fig -f shopify -o theme.zip  # every screen as a page of a Shopify theme
 kalka export design.pen -f storybook -o src/stories --watch  # stories + design images per component, re-exported on save
 kalka export 'src/**/*.pen' -f storybook --beside  # stories next to each design file
 kalka export design.fig --thumbnail --width 1920 --height 1080

@@ -33,6 +33,15 @@ describe('the screens of a site', () => {
     expect(slugs).toEqual(['index', 'русский', '日本語'])
   })
 
+  test('are named in plain letters where a framework takes no others', () => {
+    const graph = new SceneGraph()
+    const canvas = graph.getPages()[0].id
+    for (const name of ['Home', 'Tarifs & Équipe', '日本語']) screenOn(graph, canvas, name)
+    const addresses = { isLatin: true, route: (slug: string) => `/pages/${slug}` }
+    const routes = siteScreens(graph, DOCUMENT, addresses).map(({ route }) => route)
+    expect(routes).toEqual(['/', '/pages/tarifs-equipe', '/pages/page'])
+  })
+
   test('are linked by what the prototype says, the one called Home being at /', () => {
     const graph = new SceneGraph()
     const canvas = graph.getPages()[0].id
@@ -59,6 +68,22 @@ test('a drawn document becomes a project named after it, with a page for each sc
   expect(JSON.parse(text('package.json')).name).toBe('ete-2026')
   expect(text('src/pages/index.astro')).toContain('Weather &#123;now&#125;')
   expect(text('src/pages/plans.astro')).toContain('title="Plans"')
+})
+
+test('a Shopify theme links its pages where a store has them', async () => {
+  const graph = new SceneGraph()
+  const canvas = graph.getPages()[0].id
+  const home = screenOn(graph, canvas, 'Home')
+  const plans = screenOn(graph, canvas, 'Plans')
+  const button = graph.createNode('FRAME', home.id, {
+    name: 'Go',
+    reactions: [createPrototypeReaction(plans.id)]
+  })
+  graph.createNode('TEXT', button.id, { name: 'Label', text: 'See the plans' })
+  const files = await exportSite(graph, DOCUMENT, 'shopify', { fonts: false })
+  const written = files.map(({ content }) => String(content)).join('')
+  expect(files.map(({ path }) => path)).toContain('layout/theme.liquid')
+  expect(written).toContain('"/pages/plans"')
 })
 
 test('a document without a layer has no site', () => {

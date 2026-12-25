@@ -40,6 +40,15 @@ const toggle = vue.element('SwitchRoot', [
 vue.printTemplate(toggle) // <SwitchRoot v-model="sound" class="toggle" />
 ```
 
+`liquid` writes Shopify's `.liquid` files. Words are never read as Liquid, and what its tags cannot quote has to be captured first (`isQuotable`):
+
+```ts
+import { liquid } from '@kalka/emit'
+
+const title = liquid.output(liquid.variable('title'), { name: 'escape' })
+liquid.printFile({ template: [liquid.element('b', [], [title])] }) // <b>{{ title | escape }}</b>
+```
+
 `astro` writes `.astro` files: a script between `---` fences and a template, where words are never read as code:
 
 ```ts
