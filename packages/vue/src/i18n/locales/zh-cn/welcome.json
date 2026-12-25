@@ -167,5 +167,10 @@
   "sourceOther": "其他",
   "sourceIntro": "这能帮助我们了解在哪里分享新动态。",
   "useKey": "使用 API 密钥",
-  "ideasHint": "如果都不选，我会在网上搜索。你可以在设置的 MCP 中或聊天输入框下方更改。"
+  "ideasHint": "如果都不选，我会在网上搜索。你可以在设置的 MCP 中或聊天输入框下方更改。",
+  "newProjectHint": "先写简报，再列出页面和区块",
+  "existingFolder": "打开现有文件夹",
+  "existingFolderHint": "继续这台电脑上的项目",
+  "existingFile": "打开现有文件",
+  "existingFileHint": "继续 Kalka 或 Figma 文件"
 }

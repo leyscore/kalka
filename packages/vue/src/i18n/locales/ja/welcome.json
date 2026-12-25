@@ -167,5 +167,10 @@
   "sourceOther": "その他",
   "sourceIntro": "新しい情報をどこで伝えるかの参考にします。",
   "useKey": "API キーを使う",
-  "ideasHint": "何も選ばなければウェブで探します。設定の MCP、またはチャット欄の下で変更できます。"
+  "ideasHint": "何も選ばなければウェブで探します。設定の MCP、またはチャット欄の下で変更できます。",
+  "newProjectHint": "まずブリーフ、次にページとセクション",
+  "existingFolder": "既存のフォルダーを開く",
+  "existingFolderHint": "このコンピューターのプロジェクトを続ける",
+  "existingFile": "既存のファイルを開く",
+  "existingFileHint": "Kalka や Figma のファイルを続ける"
 }

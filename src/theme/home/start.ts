@@ -18,6 +18,19 @@ export const homeHero = {
   })
 } as const
 
+/** Under the question: a new project, or one there is already, side by side. */
+export const homeProject = tv({
+  slots: {
+    root: 'grid w-full max-w-[760px] gap-2 sm:grid-cols-2',
+    choice:
+      'flex min-w-0 cursor-pointer items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-left transition-colors outline-none hover:border-separator hover:bg-card-hover focus-visible:ring-2 focus-visible:ring-panel-focus',
+    icon: 'size-5 shrink-0 text-muted',
+    words: 'flex min-w-0 flex-col gap-0.5',
+    name: 'text-sm font-semibold text-surface',
+    hint: 'text-xs text-muted'
+  }
+})
+
 /** The request to the agent: the chat's field, larger, with what a pasted link can become. */
 export const homePrompt = tv({
   slots: {

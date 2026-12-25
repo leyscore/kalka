@@ -2,11 +2,20 @@ import { compact, omit, uniq } from 'es-toolkit'
 import * as v from 'valibot'
 
 import type { SceneGraph } from './index'
+import {
+  PROJECT_KINDS,
+  PROJECT_PLAN_LIMITS,
+  projectKindName,
+  projectPageSchema,
+  projectPagesText,
+  type ProjectKind,
+  type ProjectPage
+} from './project-plan'
 import { randomHex } from './random'
 
 /**
- * What a project's agents know about it: the brief, the rules they must respect, the decisions
- * taken along the way, the references the design follows, and how each component is meant to be
+ * What a project's agents know about it: the brief, the pages planned, the rules they must
+ * respect, the decisions taken along the way, the references the design follows, and how each component is meant to be
  * used. It lives on the document's root, is saved with the document (a Kalka folder keeps it in
  * `kalka.json`, readable in Git), and is changed outside the undo history, as comments are: a
  * design undo never takes back a rule or a decision.
@@ -27,6 +36,8 @@ export const PROJECT_REFERENCE_KINDS = ['site', 'image', 'link'] as const
 export type ProjectReferenceKind = (typeof PROJECT_REFERENCE_KINDS)[number]
 
 export interface ProjectBrief {
+  /** What it is, in a sentence or two. */
+  about: string
   /** Who the design is for. */
   audience: string
   /** The problem it solves for them. */
@@ -81,7 +92,11 @@ export interface ComponentUsage {
 }
 
 export interface ProjectMemory {
+  /** What kind of thing is made, once someone said. */
+  kind: ProjectKind | null
   brief: ProjectBrief
+  /** The pages to draw, in order. */
+  pages: ProjectPage[]
   rules: ProjectRule[]
   /** Oldest first, as a journal. */
   decisions: ProjectDecision[]
@@ -106,7 +121,10 @@ const text = (max: number = PROJECT_MEMORY_LIMITS.text) =>
 const id = v.pipe(v.string(), v.nonEmpty(), v.maxLength(64))
 const time = v.pipe(v.number(), v.finite())
 
+const EMPTY_BRIEF: ProjectBrief = { about: '', audience: '', problem: '', goal: '' }
+
 const briefSchema = v.object({
+  about: v.optional(text(), ''),
   audience: v.optional(text(), ''),
   problem: v.optional(text(), ''),
   goal: v.optional(text(), '')
@@ -160,7 +178,10 @@ function lenientList<T extends { id: string }>(schema: v.GenericSchema<unknown, 
 
 /** A stored memory, from a file or a peer: what does not read is dropped, never the whole. */
 export const projectMemorySchema: v.GenericSchema<unknown, ProjectMemory> = v.object({
-  brief: v.optional(briefSchema, { audience: '', problem: '', goal: '' }),
+  // A kind only a newer Kalka knows reads as none, and the rest of the memory stays.
+  kind: v.fallback(v.nullable(v.picklist(PROJECT_KINDS)), null),
+  brief: v.optional(briefSchema, EMPTY_BRIEF),
+  pages: lenientList(projectPageSchema, PROJECT_PLAN_LIMITS.pages),
   rules: lenientList(ruleSchema, PROJECT_MEMORY_LIMITS.rules),
   decisions: lenientList(decisionSchema, PROJECT_MEMORY_LIMITS.decisions),
   references: lenientList(referenceSchema, PROJECT_MEMORY_LIMITS.references),
@@ -179,7 +200,9 @@ export const projectMemorySchema: v.GenericSchema<unknown, ProjectMemory> = v.ob
 
 export function emptyProjectMemory(): ProjectMemory {
   return {
-    brief: { audience: '', problem: '', goal: '' },
+    kind: null,
+    brief: { ...EMPTY_BRIEF },
+    pages: [],
     rules: [],
     decisions: [],
     references: [],
@@ -198,7 +221,9 @@ export function projectMemoryOf(graph: SceneGraph): ProjectMemory {
 /** Whether a memory says anything at all. */
 export function isProjectMemoryEmpty(memory: ProjectMemory): boolean {
   return (
+    memory.kind === null &&
     !hasBrief(memory.brief) &&
+    memory.pages.length === 0 &&
     memory.rules.length === 0 &&
     memory.decisions.length === 0 &&
     memory.references.length === 0 &&
@@ -207,7 +232,7 @@ export function isProjectMemoryEmpty(memory: ProjectMemory): boolean {
 }
 
 export function hasBrief(brief: ProjectBrief): boolean {
-  return Boolean(brief.audience.trim() || brief.problem.trim() || brief.goal.trim())
+  return Object.values(brief).some((value: string) => value.trim() !== '')
 }
 
 export function hasComponentUsage(usage: ComponentUsage | undefined): boolean {
@@ -233,6 +258,18 @@ export function setProjectBrief(graph: SceneGraph, brief: Partial<ProjectBrief>)
     ...memory,
     brief: { ...memory.brief, ...brief }
   })).brief
+}
+
+export function setProjectKind(graph: SceneGraph, kind: ProjectKind | null): void {
+  updateProjectMemory(graph, (memory) => ({ ...memory, kind }))
+}
+
+/** Replaces the plan: its pages, in order, each with its sections. */
+export function setProjectPages(graph: SceneGraph, pages: readonly ProjectPage[]): void {
+  updateProjectMemory(graph, (memory) => ({
+    ...memory,
+    pages: pages.slice(0, PROJECT_PLAN_LIMITS.pages)
+  }))
 }
 
 /** Adds a rule of one line; a blank one or one already there adds nothing and returns null. */
@@ -455,14 +492,14 @@ function day(at: number): string {
 }
 
 export interface ProjectMemorySection {
-  /** `Brief`, `Rules`, `Decisions`, `References`, `How to use the components`. */
+  /** `Brief`, `Pages`, `Rules`, `Decisions`, `References`, `How to use the components`. */
   title: string
   text: string
 }
 
 /**
  * The memory as Markdown sections, the same for an agent and for the file a Kalka folder keeps
- * beside its instructions: the brief, the rules, the decisions newest last, the references and
+ * beside its instructions: the brief, the pages with their sections, the rules, the decisions newest last, the references and
  * how each component is used. Sections with nothing to say are left out.
  */
 export function projectMemorySections(
@@ -470,15 +507,19 @@ export function projectMemorySections(
   options: ProjectMarkdownOptions
 ): ProjectMemorySection[] {
   const sections: ProjectMemorySection[] = []
-  const { brief } = memory
-  if (hasBrief(brief)) {
+  const { brief, kind } = memory
+  if (kind || hasBrief(brief)) {
     const lines = compact([
+      kind && `- It is ${projectKindName(kind)}`,
+      brief.about.trim() && `- What it is: ${brief.about.trim()}`,
       brief.audience.trim() && `- Who it is for: ${brief.audience.trim()}`,
       brief.problem.trim() && `- The problem it solves: ${brief.problem.trim()}`,
       brief.goal.trim() && `- What it should make them do: ${brief.goal.trim()}`
     ])
     sections.push({ title: 'Brief', text: lines.join('\n') })
   }
+  if (memory.pages.length > 0)
+    sections.push({ title: 'Pages', text: projectPagesText(memory.pages) })
   if (memory.rules.length > 0) {
     sections.push({ title: 'Rules', text: memory.rules.map((rule) => `- ${rule.text}`).join('\n') })
   }

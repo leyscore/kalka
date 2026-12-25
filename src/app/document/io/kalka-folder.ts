@@ -131,7 +131,7 @@ export async function readKalkaFolderAsFile(folder: string): Promise<File> {
  * Where a save writes the folder's files before any of them replaces the last save's. It is
  * hidden, so listing, opening and git leave it out.
  */
-const STAGING_FOLDER = '.kalka-save'
+export const STAGING_FOLDER = '.kalka-save'
 /**
  * Written once every file of a save is staged, listing them all: from then on the save is
  * finished, not dropped, and the list says which earlier pages, images and fonts it no longer has.

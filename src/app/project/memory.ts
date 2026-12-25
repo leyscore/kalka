@@ -26,9 +26,10 @@ export function readProjectMemory(store: EditorStore): ProjectMemory {
   return projectMemoryOf(toRaw(store.graph))
 }
 
-/** What the chat's line says Kalka knows: whether there is a brief, and how many rules and decisions. */
+/** What the chat's line says Kalka knows: whether there is a brief, and how many pages, rules and decisions. */
 export interface ProjectKnowledge {
   brief: boolean
+  pages: number
   rules: number
   decisions: number
   references: number
@@ -38,6 +39,7 @@ export interface ProjectKnowledge {
 export function projectKnowledge(memory: ProjectMemory): ProjectKnowledge {
   return {
     brief: hasBrief(memory.brief),
+    pages: memory.pages.length,
     rules: memory.rules.length,
     decisions: memory.decisions.length,
     references: memory.references.length,

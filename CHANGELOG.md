@@ -4,6 +4,8 @@
 
 ### Added
 
+- Begin with a project: Home now offers a new project or an existing folder first. A new project asks what it is and who it is for, then lists its pages with their sections, from the usual ones of a website, a shop, a web app or a mobile app. A folder that holds no Kalka project offers to begin one with its name.
+- Plan the pages of a project in the Project panel: add, rename and reorder pages and sections, have them suggested from the brief, then draw the missing ones with the agent or begin with an empty screen. Agents read the plan before they draw, and write it with `update_project_memory`.
 - Export a whole document as an Astro project, ready for `npm install` and `npm run dev`: each screen is a page, what the pages share is a layout, and the components and repeated cards are Astro components with props. Pick Astro in the Export section, which gives a zip, or run `kalka export design.fig -f astro`.
 - Export a whole document as a WordPress block theme, in a zip to upload under Appearance, Themes. Activating it creates the pages of the design. Their texts, links and images can be edited in WordPress, and the header and footer are template parts. Pick WordPress in the Export section, or run `kalka export design.fig -f wordpress`.
 - Export a whole document as a React project on TanStack Start, to run as it is or to go on with in Lovable and v0: each screen is a route, and the components are typed React components. Pick React in the Export section, which gives a zip, or run `kalka export design.fig -f react`.

@@ -24,8 +24,10 @@ export const projectPanel = tv({
     label: 'text-2xs font-medium text-muted',
     textarea:
       'w-full resize-none bg-transparent text-xs leading-relaxed text-surface outline-none placeholder:text-faint',
+    /** A choice among a few, as plain as the text areas around it. */
+    select: 'h-5 border-none bg-transparent p-0 text-xs shadow-none hover:bg-transparent',
     /** A small action that reads as a button: a grey pill with an icon and a verb. */
-    pill: 'flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-group px-2.5 text-2xs font-medium text-surface outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-panel-focus',
+    pill: 'flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-group px-2.5 text-2xs font-medium text-surface outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-panel-focus disabled:cursor-default',
     agent: 'mt-2 self-start',
     row: 'group/row flex min-h-7 items-start gap-1 px-3 py-2 text-xs text-surface hover:bg-hover',
     rowText: 'min-w-0 flex-1 cursor-text leading-relaxed break-words',

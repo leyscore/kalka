@@ -5,8 +5,8 @@ import type { VariantMutationResult } from '@kalka/core/editor'
 import { usePanelMessages } from '@kalka/vue'
 
 import DraftField from '@/components/properties/fields/DraftField.vue'
-import ReorderList from '@/components/properties/item-list/ReorderList.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
+import ReorderList from '@/components/ui/list/ReorderList.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 
 /**

@@ -5,7 +5,7 @@ import type { ComponentPropertyType } from '@kalka/scene-graph'
 import { useComponentPropertyAuthoring, usePanelMessages } from '@kalka/vue'
 import type { ComponentBinding } from '@kalka/vue'
 
-import ReorderList from '@/components/properties/item-list/ReorderList.vue'
+import ReorderList from '@/components/ui/list/ReorderList.vue'
 import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
 

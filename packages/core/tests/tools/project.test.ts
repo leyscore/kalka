@@ -48,6 +48,25 @@ describe('project memory tools', () => {
     expect(text).toContain('Photo hero')
   })
 
+  test('an agent writes the plan of pages whole, and one that stays keeps its id', async () => {
+    const graph = new SceneGraph()
+    const figma = new FigmaAPI(graph)
+    const update = tool('update_project_memory')
+    await update.execute(figma, { kind: 'website', pages: [{ name: 'Home', sections: ['Hero'] }] })
+    const [home] = projectMemoryOf(graph).pages
+    const written = await update.execute(figma, {
+      pages: [
+        { name: 'About', sections: [] },
+        { name: 'Home', sections: ['Hero', 'Footer'] }
+      ]
+    })
+    expect(written).toMatchObject({ pages: 2 })
+    const memory = projectMemoryOf(graph)
+    expect(memory.kind).toBe('website')
+    expect(memory.pages.map(({ name }) => name)).toEqual(['About', 'Home'])
+    expect(memory.pages[1]?.id).toBe(home?.id ?? '')
+  })
+
   test('usage is written only for a component', async () => {
     const graph = new SceneGraph()
     const figma = new FigmaAPI(graph)

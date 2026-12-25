@@ -186,5 +186,10 @@ export const welcome = {
     'Pages in HTML, a stylesheet, design tokens, images, and instructions for your agents. Open a file to read it. It stays yours, with or without Kalka.',
   tourHistoryTitle: 'Go back in time',
   tourHistoryBody:
-    'Record a version when something works. Connect GitHub once and every version is kept online too.'
+    'Record a version when something works. Connect GitHub once and every version is kept online too.',
+  newProjectHint: 'The brief first, then the pages and their sections',
+  existingFolder: 'Open an existing folder',
+  existingFolderHint: 'Go on with a project on this computer',
+  existingFile: 'Open an existing file',
+  existingFileHint: 'Go on with a Kalka or Figma file'
 } as const

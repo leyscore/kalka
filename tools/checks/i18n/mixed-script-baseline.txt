@@ -292,6 +292,7 @@ ja:panels.versionsUntracked
 ja:panels.xAxis
 ja:panels.yAxis
 ja:project.decisionsEmpty
+ja:project.folderHasNoProject
 ja:project.intro
 ja:project.invalidLink
 ja:project.knows
@@ -368,6 +369,7 @@ ja:welcome.aiAsk
 ja:welcome.aiNone
 ja:welcome.claudeIntro
 ja:welcome.connectMCP
+ja:welcome.existingFileHint
 ja:welcome.helloTitle
 ja:welcome.ideasHint
 ja:welcome.importClaudeDesign
@@ -703,6 +705,8 @@ zh-cn:panels.versionsUntracked
 zh-cn:panels.xAxis
 zh-cn:panels.yAxis
 zh-cn:project.decisionsEmpty
+zh-cn:project.folderHasNoProject
+zh-cn:project.folderHasNoProjectHint
 zh-cn:project.intro
 zh-cn:project.invalidLink
 zh-cn:project.knows
@@ -780,6 +784,7 @@ zh-cn:welcome.aiAsk
 zh-cn:welcome.aiNone
 zh-cn:welcome.claudeIntro
 zh-cn:welcome.connectMCP
+zh-cn:welcome.existingFileHint
 zh-cn:welcome.helloTitle
 zh-cn:welcome.ideasHint
 zh-cn:welcome.importClaudeDesign

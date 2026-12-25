@@ -104,7 +104,12 @@ de:panels.slots
 de:panels.textCaseOriginal
 de:panels.versionsBranches
 de:project.briefProblem
+de:project.kindWebsite
 de:project.linkPlaceholder
+de:project.projectName
+de:project.sectionHero
+de:project.sectionNavigation
+de:project.sectionTeam
 de:project.sourceAgent
 de:project.sourceReview
 de:prototype.animation
@@ -393,8 +398,15 @@ fr:panels.versionsBranches
 fr:panels.versionsBurst
 fr:project.brief
 fr:project.image
+fr:project.kind
 fr:project.knowsBrief
 fr:project.linkPlaceholder
+fr:project.pageContact
+fr:project.pages
+fr:project.section
+fr:project.sectionDescription
+fr:project.sectionNavigation
+fr:project.sectionServices
 fr:project.sourceAgent
 fr:project.sourceVersions
 fr:prototype.action
@@ -526,6 +538,8 @@ it:panels.shader
 it:project.brief
 it:project.knowsBrief
 it:project.linkPlaceholder
+it:project.pageHome
+it:project.sectionHero
 it:prototype.animationZoom
 it:prototype.design
 it:prototype.easeIn

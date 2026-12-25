@@ -13,8 +13,10 @@ import {
   restoreProjectRule,
   setComponentUsage,
   setProjectBrief,
+  setProjectKind,
   type ComponentUsage,
-  type ProjectBrief
+  type ProjectBrief,
+  type ProjectKind
 } from '@kalka/scene-graph'
 import { useProjectMessages } from '@kalka/vue'
 
@@ -93,6 +95,12 @@ export function useProject(store: EditorStore) {
   function setBrief(field: keyof ProjectBrief, value: string): void {
     if (memory.value.brief[field] === value) return
     setProjectBrief(graph(), { [field]: value })
+    changed()
+  }
+
+  function setKind(kind: ProjectKind): void {
+    if (memory.value.kind === kind) return
+    setProjectKind(graph(), kind)
     changed()
   }
 
@@ -211,6 +219,7 @@ export function useProject(store: EditorStore) {
     undoRemoval,
     exists,
     setBrief,
+    setKind,
     fillBriefWithAgent,
     addRule,
     editRule,
