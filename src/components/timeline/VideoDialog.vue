@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
+import { computed, onScopeDispose, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
 import { useCommonMessages, useMotionMessages } from '@kalka/vue'
 
@@ -20,6 +20,7 @@ import AppDialog from '@/components/ui/dialog/AppDialog.vue'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
 import AppProgress from '@/components/ui/feedback/AppProgress.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
+import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
 import { videoDialog } from '@/theme/timeline'
 
 /** Makes a video or a GIF of a frame's animations. Closing it stops one being drawn. */
@@ -65,6 +66,27 @@ watch(format, (chosen) => {
 })
 onScopeDispose(() => making.value?.abort())
 
+/** The frame plays in the dialog as its video will, except while the video is being made. */
+const film = useTemplateRef<HTMLCanvasElement>('film')
+/** Wide enough for the dialog on a dense screen. */
+const PREVIEW_WIDTH = 720
+watch(film, async (canvas, _before, onCleanup) => {
+  if (!canvas) return
+  const playing = new AbortController()
+  onCleanup(() => playing.abort())
+  const { previewVideo } = await loadVideo()
+  if (playing.signal.aborted) return
+  const request = {
+    graph: store.graph,
+    nodeId: frame.id,
+    scale: Math.min(1, PREVIEW_WIDTH / frame.width)
+  }
+  const { signal } = playing
+  await previewVideo(request, canvas, { length: () => length.value, signal }).catch((error) =>
+    console.warn('[video] The preview could not play.', error)
+  )
+})
+
 const formatOptions = computed(() =>
   formats.value.map((value) => ({ value, label: VIDEO_FILES[value].label }))
 )
@@ -77,6 +99,9 @@ const sizeOptions = computed(() =>
 const rateOptions = computed(() =>
   FRAME_RATES[format.value].map((value) => ({ value, label: String(value) }))
 )
+function chooseFormat(chosen: string) {
+  format.value = formats.value.find((known) => known === chosen) ?? format.value
+}
 const percent = computed(() => Math.round((drawn.value ?? 0) * 100))
 
 async function make() {
@@ -127,9 +152,17 @@ async function make() {
       :label="words.making({ percent: String(percent) })"
     />
     <template v-else>
+      <div :class="ui.stage()">
+        <canvas ref="film" :class="ui.film()" />
+      </div>
       <div :class="ui.fields()">
         <span :class="ui.label()">{{ words.format }}</span>
-        <AppSelect v-model="format" :options="formatOptions" :label="words.format" />
+        <SegmentedControl
+          :model-value="format"
+          :options="formatOptions"
+          :label="words.format"
+          @change="chooseFormat"
+        />
         <span :class="ui.label()">{{ words.size }}</span>
         <AppSelect v-model="scale" :options="sizeOptions" :label="words.size" />
         <span :class="ui.label()">{{ words.frameRate }}</span>

@@ -9,8 +9,10 @@ import NumberField from '@/components/inputs/NumberField.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import { timeline as timelineTheme } from '@/theme/timeline'
 
+import { laneCurve } from './curve'
 import { dragTime } from './drag'
 import { across, seconds, useTimeline } from './timeline'
+import TimelineCurve from './TimelineCurve.vue'
 
 /**
  * One property of the selected layer: its value at the playhead, which sets a key there when it is
@@ -42,13 +44,7 @@ const numbers = computed(() =>
 )
 const isKeyHere = computed(() => keys.value.some(({ time }) => time === now.value))
 
-/** The line from the first key to the last. */
-const span = computed(() => {
-  const start = keys.value.at(0)?.time ?? 0
-  const end = keys.value.at(-1)?.time ?? 0
-  const { value: length } = timeline.length
-  return { left: across(start, length), width: across(end - start, length) }
-})
+const curve = computed(() => laneCurve(trackOf(layer.tracks, property)))
 
 function setNumber(index: number, number: number) {
   const changed = value.value.map((part, at) => (at === index ? number / field.value.shows : part))
@@ -89,7 +85,12 @@ function press(event: KeyboardEvent, key: MotionKey) {
 </script>
 
 <template>
-  <div :class="[ui.line(), ui.property()]" data-slot="timeline-property" :data-property="property">
+  <div
+    :class="[ui.line(), ui.property()]"
+    data-slot="timeline-property"
+    :data-property="property"
+    :data-still="keys.length === 0 || undefined"
+  >
     <div :class="ui.setting()">
       <span :class="ui.settingName()">{{ name }}</span>
       <NumberField
@@ -106,6 +107,7 @@ function press(event: KeyboardEvent, key: MotionKey) {
         @commit="setNumber(index, $event)"
       />
       <IconButton
+        :class="ui.toggle()"
         :label="isKeyHere ? words.removeKey({ property: name }) : words.addKey({ property: name })"
         :active="isKeyHere"
         @click="toggleKey"
@@ -115,7 +117,12 @@ function press(event: KeyboardEvent, key: MotionKey) {
       </IconButton>
     </div>
     <div data-slot="lane" :class="ui.lane()">
-      <span v-if="keys.length > 1" :class="ui.span()" :style="span" />
+      <TimelineCurve
+        v-if="curve.path"
+        :class="ui.curve()"
+        :path="curve.path"
+        :length="timeline.length.value"
+      />
       <button
         v-for="(key, index) in keys"
         :key="index"
@@ -124,7 +131,10 @@ function press(event: KeyboardEvent, key: MotionKey) {
         :data-selected="isChosen(key) || undefined"
         :aria-label="words.keyAt({ property: name, time: seconds(key.time) })"
         :class="ui.key()"
-        :style="{ left: across(key.time, timeline.length.value) }"
+        :style="{
+          left: across(key.time, timeline.length.value),
+          top: `${curve.heights[index]}%`
+        }"
         @click="choose(key)"
         @pointerdown="drag($event, key)"
         @keydown="press($event, key)"

@@ -1,5 +1,6 @@
 import { computeContentBounds } from '@kalka/core/io'
 import type { SceneGraph } from '@kalka/scene-graph'
+import type { Size } from '@kalka/scene-graph/primitives'
 
 import { safeFileName } from '../bundle'
 import { deliverFile } from '../deliver'
@@ -7,7 +8,7 @@ import { pageOf } from '../dom-raster'
 import { isChromium } from '../in-page'
 import { frameEncoder } from './encode'
 import { VIDEO_FILES, videoSize, type VideoFormat } from './formats'
-import { withFrames } from './frames'
+import { withFrames, type DrawFrame } from './frames'
 
 /** Whether this browser can draw a page frame by frame. */
 export const canMakeVideos = isChromium
@@ -27,9 +28,11 @@ export interface VideoRequest {
   onProgress?: (share: number) => void
 }
 
-/** Films a frame's animations into a video file; null when this browser cannot make it. */
-export async function makeVideo(request: VideoRequest): Promise<Uint8Array<ArrayBuffer> | null> {
-  const { graph, nodeId, format, rate, scale, length, signal, onProgress } = request
+/** Lays a frame out to be drawn at any time; null when this browser cannot. */
+async function filmed<T>(
+  { graph, nodeId, scale }: Pick<VideoRequest, 'graph' | 'nodeId' | 'scale'>,
+  use: (draw: DrawFrame, canvasSize: Size) => Promise<T>
+): Promise<T | null> {
   const frame = graph.getNode(nodeId)
   const page = canMakeVideos() ? await pageOf({ graph, nodeIds: [nodeId] }, scale, true) : null
   const drawn = computeContentBounds(graph, [nodeId])
@@ -38,9 +41,15 @@ export async function makeVideo(request: VideoRequest): Promise<Uint8Array<Array
   const { x, y } = graph.getAbsolutePosition(nodeId)
   const { width, height } = frame
   const part = { x: x - drawn.minX, y: y - drawn.minY, width, height }
-  return withFrames(page, part, async (draw) => {
+  return withFrames(page, part, (draw) => use(draw, videoSize(frame, scale)))
+}
+
+/** Films a frame's animations into a video file; null when this browser cannot make it. */
+export async function makeVideo(request: VideoRequest): Promise<Uint8Array<ArrayBuffer> | null> {
+  const { format, rate, length, signal, onProgress } = request
+  return filmed(request, async (draw, size) => {
     const canvas = document.createElement('canvas')
-    Object.assign(canvas, videoSize(frame, scale))
+    Object.assign(canvas, size)
     // A GIF reads every frame back.
     const context = canvas.getContext('2d', { willReadFrequently: format === 'gif' })
     const encoder = context && (await frameEncoder(format, { canvas, context, rate }))
@@ -57,6 +66,24 @@ export async function makeVideo(request: VideoRequest): Promise<Uint8Array<Array
     } catch (error) {
       await encoder.cancel()
       throw error
+    }
+  })
+}
+
+/** Plays a frame in `canvas` over and over, as its video will be, until `signal` stops it. */
+export async function previewVideo(
+  request: Pick<VideoRequest, 'graph' | 'nodeId' | 'scale'>,
+  canvas: HTMLCanvasElement,
+  { length, signal }: { length: () => number; signal: AbortSignal }
+): Promise<void> {
+  await filmed(request, async (draw, size) => {
+    const context = canvas.getContext('2d')
+    if (!context) return
+    Object.assign(canvas, size)
+    const start = performance.now()
+    while (!signal.aborted) {
+      await draw((performance.now() - start) % length(), context)
+      await new Promise(requestAnimationFrame)
     }
   })
 }

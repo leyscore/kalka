@@ -43,7 +43,7 @@ export const timeline = tv(
         'pointer-events-none absolute inset-y-0 z-20 w-px bg-accent before:absolute before:top-0 before:-left-1 before:h-3 before:w-[9px] before:rounded-b-[4px] before:bg-accent',
       playheadLane:
         'pointer-events-none absolute inset-y-0 right-3 left-[calc(var(--timeline-names)+12px)]',
-      layer: 'group/layer h-8 data-selected:bg-accent/10',
+      layer: 'group/layer h-8 data-selected:bg-panel-field/60',
       name: [
         row,
         clipped,
@@ -54,18 +54,24 @@ export const timeline = tv(
       bar: [
         row,
         focusRing,
-        'absolute inset-y-1.5 min-w-2 cursor-grab touch-none rounded-[5px] bg-accent/25 px-2 text-3xs text-surface hover:bg-accent/35 active:cursor-grabbing'
+        'absolute inset-y-1.5 min-w-2 cursor-grab touch-none rounded-full bg-panel-field px-2.5 text-3xs text-muted transition-colors hover:bg-panel-field-hover hover:text-surface active:cursor-grabbing group-data-selected/layer:bg-accent group-data-selected/layer:text-white'
       ],
       barLabel: 'truncate',
-      barEnd: 'absolute inset-y-0 right-0 w-2 cursor-ew-resize rounded-r-[5px] hover:bg-accent/60',
-      property: 'h-8',
+      barEnd:
+        'absolute inset-y-0 right-0 w-2.5 cursor-ew-resize rounded-r-full hover:bg-surface/20',
+      property: 'group/property h-8',
       setting: [row, 'gap-1.5 border-r border-hairline pr-2 pl-3'],
-      settingName: [fills, 'truncate text-2xs text-muted'],
-      number: 'w-16',
-      span: 'absolute top-1/2 h-px bg-accent/50',
+      settingName: [fills, 'truncate text-2xs text-surface group-data-still/property:text-muted'],
+      // The numbers read as text until someone goes for one.
+      number:
+        'w-16 bg-transparent group-data-still/property:text-muted group-hover/property:bg-panel-field',
+      toggle:
+        'group-data-still/property:opacity-0 group-hover/property:opacity-100 focus-visible:opacity-100',
+      curve:
+        'pointer-events-none absolute inset-0 size-full overflow-visible fill-none stroke-accent/70 stroke-[1.5]',
       key: [
         focusRing,
-        'absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rotate-45 cursor-grab touch-none rounded-[2px] border border-accent bg-panel hover:scale-125 focus-visible:ring-2 active:cursor-grabbing data-selected:bg-accent'
+        'absolute size-2 -translate-x-1/2 -translate-y-1/2 rotate-45 cursor-grab touch-none rounded-[2px] bg-accent ring-2 ring-panel transition-transform hover:scale-125 active:cursor-grabbing data-selected:scale-125 data-selected:bg-surface'
       ],
       hint: [labelText, 'px-3 py-2 text-muted']
     },
@@ -76,6 +82,9 @@ export const timeline = tv(
 /** The dialog that makes a video of a frame. */
 export const videoDialog = tv({
   slots: {
+    // The frame as it will play, on a quiet ground whatever its shape.
+    stage: 'mb-4 flex h-52 items-center justify-center overflow-hidden rounded-lg bg-canvas p-4',
+    film: 'max-h-full max-w-full rounded-sm shadow-lg',
     fields: 'grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 text-xs',
     label: 'text-muted',
     note: 'pt-3 text-2xs text-muted'

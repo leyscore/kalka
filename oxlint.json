@@ -408,7 +408,8 @@
         "src/components/chat/AgentCreature.vue",
         "src/components/presence/AgentGhostFrames.vue",
         "src/components/prototype/action/EasingEditor.vue",
-        "src/components/prototype/FlowMapArrows.vue"
+        "src/components/prototype/FlowMapArrows.vue",
+        "src/components/timeline/TimelineCurve.vue"
       ],
       "rules": {
         "kalka/no-raw-svg-in-app-vue-templates": "off"

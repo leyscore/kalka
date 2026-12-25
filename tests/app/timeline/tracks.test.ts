@@ -62,7 +62,6 @@ describe('what the timeline shows', () => {
   test('a preset has the keys it amounts to, and a video lasts longer than it', () => {
     const graph = new SceneGraph()
     const page = graph.getPages()[0]
-    if (!page) throw new Error('no page')
     const screen = graph.createNode('FRAME', page.id)
     const card = graph.createNode('FRAME', screen.id, {
       style: { animation: 'kalka-zoom 900ms cubic-bezier(0.18, 0.8, 0.44, 1) 300ms both' }

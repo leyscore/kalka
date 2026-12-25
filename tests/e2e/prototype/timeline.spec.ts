@@ -117,8 +117,7 @@ test('a frame exports as a GIF of its own size', async () => {
 
   await timeline.getByRole('button', { name: 'Export video' }).click()
   const dialog = page.getByRole('dialog', { name: 'Export video' })
-  await dialog.getByLabel('Format').click()
-  await page.getByRole('option', { name: 'GIF' }).click()
+  await dialog.getByRole('button', { name: 'GIF' }).click()
   const downloaded = page.waitForEvent('download')
   await dialog.getByRole('button', { name: 'Export video' }).click()
   const file = await downloaded
