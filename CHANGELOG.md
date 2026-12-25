@@ -10,6 +10,7 @@
 - One OpenRouter key generates images with every model offered, and SVGs with Recraft's. The key your chat already uses works without being typed again. When a model runs at several services, the dialog lets you choose who is paid, and in the app of Kalka Cloud your workspace's AI credits can pay, with the price told in credits. Settings › Images and photos lists the key of every service in one place, and the models are chosen there directly.
 - Generate an image from words: More tools › Generate image, or the Object menu, asks what to show, in which shape and with which model (Nano Banana 3, GPT Image 2.6 Sunburst, Seedream 5.5, FLUX.3 Klein, Recraft V4.1 or V4.1 Flash V2), says about what it costs, and puts the image on the canvas. You use your own OpenRouter, fal.ai or Recraft key, the same as for SVGs.
 - Generate an SVG from words: More tools › Generate SVG, or the Object menu, asks what to draw and with which model (Quiver Arrow 2.5 and Arrow 2.5 Telos, Recraft V4.1 Vector and Pro, or Ideogram Vector), says about what it costs, and puts the drawing on the canvas as layers you can edit. You use your own key, kept in Settings › Images and photos. Quiver can also turn an image into vectors.
+
 ### Changed
 
 - Claude Code, Codex and Gemini CLI stop after 15 minutes with nothing to do in the chat, which frees 200 MB of memory or more. They start again as you write and go on with the same session, so they remember the whole conversation.
