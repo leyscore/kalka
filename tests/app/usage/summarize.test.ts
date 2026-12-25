@@ -2,7 +2,13 @@ import { describe, expect, test } from 'bun:test'
 
 import { lastDays } from '@/app/usage/days'
 import type { UsageRow } from '@/app/usage/ledger'
-import { groupUsage, totalUsage, usageByDay, type PriceOf } from '@/app/usage/summarize'
+import {
+  groupUsage,
+  onSubscription,
+  totalUsage,
+  usageByDay,
+  type PriceOf
+} from '@/app/usage/summarize'
 
 const PRICE = { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5 }
 const priced: PriceOf = ({ model }) => (model === 'priced' ? PRICE : null)
@@ -35,6 +41,11 @@ describe('what the AI used', () => {
     expect(totalUsage([row({ model: 'other' })], priced).cost).toBeNull()
     // A subscription is not billed by the token.
     expect(totalUsage([row({ provider: 'acp:codex' })], priced).cost).toBeNull()
+  })
+
+  test('images made with a ChatGPT plan are on a subscription, those of a key are not', () => {
+    expect(onSubscription({ provider: 'chatgpt' })).toBe(true)
+    expect(onSubscription({ provider: 'openrouter' })).toBe(false)
   })
 
   test('says how much was read from the cache, unless nothing was read', () => {

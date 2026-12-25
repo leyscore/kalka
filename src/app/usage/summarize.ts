@@ -26,9 +26,12 @@ export interface UsageGroup extends UsageTotals {
   share: number
 }
 
-/** The agents that run on this computer work on a subscription; the others on an API key. */
+/**
+ * The agents that run on this computer work on a subscription, as images made with a ChatGPT plan
+ * do; the others on an API key.
+ */
 export function onSubscription({ provider }: Pick<UsageRow, 'provider'>): boolean {
-  return provider.startsWith('acp:') || provider.startsWith('harness:')
+  return provider === 'chatgpt' || provider.startsWith('acp:') || provider.startsWith('harness:')
 }
 
 const tokensOf = ({ input, output }: UsageRow) => input + output
