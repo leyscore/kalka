@@ -4,7 +4,7 @@ import { countBy } from 'es-toolkit/array'
 import { liquid } from '@kalka/emit'
 import { INLINE_HTML_TAGS, isHTMLTag } from '@kalka/scene-graph'
 
-import { namingClass } from '../names'
+import { headingWords, ownName } from '../names'
 import { countElements, everyNode, isBlank } from '../nodes'
 import type {
   ProjectComponent,
@@ -163,14 +163,14 @@ class ThemeWriter {
     )
   }
 
-  /** One node of a page or of the layout as a section of its own. */
-  #ownSection(node: ProjectNode): SectionSource | null {
+  /** One node of a page or of the layout as a section of its own, which `place` can name. */
+  #ownSection(node: ProjectNode, place?: string): SectionSource | null {
     const component = this.#plainComponent(node)
     const [root] = component?.tree ?? [node]
     if (root.type !== 'element') return null
     const box = boxOf(root)
-    const own = FRAME_TAGS.has(root.tag) ? undefined : namingClass(root)
-    const name = component?.name ?? own ?? root.tag
+    const own = FRAME_TAGS.has(root.tag) ? root.tag : (ownName(root) ?? headingWords(root))
+    const name = component?.name ?? own ?? place ?? root.tag
     if (!box && !component) return null
     return {
       name,
@@ -235,8 +235,9 @@ class ThemeWriter {
     const shown = nodes.filter(isShown)
     if (shown.length === 0) return null
     const rules = new PlacedRules(css)
+    const place = slug === HOME ? 'home' : slug
     const loose = (group: ProjectNode[]): SectionSource => ({
-      name: `${slug === HOME ? 'home' : slug} content`,
+      name: `${place} content`,
       box: null,
       nodes: group,
       roots: group.filter(isShown).map((node) => rootOf(node, this.#theme.components))
@@ -250,7 +251,7 @@ class ThemeWriter {
         group = []
       }
       for (const node of nodes) {
-        const own = this.#ownSection(node)
+        const own = this.#ownSection(node, place)
         if (!own) {
           group.push(node)
           continue
