@@ -2,9 +2,7 @@
 
 Turns [Kalka](https://kalka.design) layers into HTML, CSS, Tailwind, React, Vue and Storybook, and HTML, JSX and Tailwind into layers. The app uses it to export, to import a page, and to show working controls in preview.
 
-```sh
-bun add @kalka/dom-css @kalka/scene-graph
-```
+This package is not on npm yet: use it from a clone of the [repository](https://github.com/leyscore/kalka), after `bun install` and `bun run build:packages`.
 
 ## HTML to layers
 

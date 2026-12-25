@@ -109,7 +109,11 @@ describe('the programs the desktop shell may start', () => {
 
     const installers = allowed.filter(({ name }) => name.endsWith('npm'))
     expect(installers).toHaveLength(2)
-    for (const other of ['left-pad', '@kalka/mcp', '@kalka/mcp@0.15.1 & calc'])
+    for (const other of [
+      'left-pad',
+      '@kalka-design/mcp-http',
+      '@kalka-design/mcp-http@0.15.1 & calc'
+    ])
       for (const system of [MAC, WINDOWS]) {
         const { command, args } = resolvePlatformCommand('npm', npmInstallArgs(other), system)
         const npm = installers.find(({ name }) => name === command)

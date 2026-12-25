@@ -1,7 +1,7 @@
 name: MCP
 
 # Every published release ships Kalka's MCP server outside the app too: the `.mcpb` bundle on the
-# release, the `@kalka-design/mcp` npm package, and the entry in the official MCP Registry
+# release, the `@kalka-design/mcp` and `@kalka-design/mcp-http` npm packages, and the entry in the official MCP Registry
 # (io.github.leyscore/kalka). Run it by hand with a tag to publish that release again: a manual run
 # builds the branch it runs on, which must carry the tag's version (for a tag cut before this
 # workflow existed, run it on main).
@@ -69,9 +69,20 @@ jobs:
               echo "$name@$version is already on npm"
             else
               npm pkg set "name=$name"
+              if [ "$name" = kalka-mcp ]; then npm pkg set "description=Moved to @kalka-design/mcp, which has the same versions."; fi
               npm publish --provenance --access public --tag latest
             fi
           done
+
+      - name: Publish the HTTP server to npm
+        working-directory: electron/dist/mcp/npm-http
+        run: |
+          version="$(jq -r .version package.json)"
+          if npm view "@kalka-design/mcp-http@$version" version >/dev/null 2>&1; then
+            echo "@kalka-design/mcp-http@$version is already on npm"
+          else
+            npm publish --provenance --access public --tag latest
+          fi
 
       # The registry checks the npm package's mcpName, so it waits until npm serves the version.
       - name: Publish to the MCP Registry

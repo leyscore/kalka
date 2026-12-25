@@ -1,4 +1,4 @@
-# @kalka/harness
+# Kalka Harness
 
 Runs a coding agent for the chat of [Kalka](https://kalka.design)'s desktop app. The app starts `kalka-harness` and talks to it over stdin and stdout, one JSON message a line.
 
@@ -9,7 +9,7 @@ The agent is Pi, driven by the AI SDK's harness. It works in a small shell and a
 - Opens sessions, sends what the agent says as it comes, and stops when told to. This part does not know which agent it runs.
 - Keeps what an agent needs to resume, up to a limit, without reading it. A file is replaced whole or not at all.
 
-Install it with `npm install -g @kalka/harness`; it does not come with the app. It needs Node 22.15 or later, or Bun, because part of Pi is published as TypeScript, which it has Node strip as it loads. The app gives it the keys when it starts, and they are never written to disk.
+Install it with `npm install -g @kalka-design/harness`; it does not come with the app. It needs Node 22.15 or later, or Bun, because part of Pi is published as TypeScript, which it has Node strip as it loads. The app gives it the keys when it starts, and they are never written to disk.
 
 ## Local sandbox limitation
 

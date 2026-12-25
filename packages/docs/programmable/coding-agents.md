@@ -47,7 +47,7 @@ It needs nothing more. Run `gemini` once to sign in.
 Pi does not speak ACP, so Kalka reaches it through its Harness companion, which runs on Node.js 22.15 or later, or on Bun. One click in guided setup installs it. By hand, install the version that your app has:
 
 ```sh
-npm install -g @kalka/harness
+npm install -g @kalka-design/harness
 ```
 
 There is no key to give: Kalka works with the providers you are signed in to in Pi, and with Pi's default model. In `pi`, `/login` signs you in and `/model` sets that default. For a different model in Kalka only, write `provider/model` in the settings of the Pi model. You may also save an [AI Gateway](https://vercel.com/ai-gateway) key; Pi then goes through the gateway and leaves your sign-ins aside.

@@ -6,8 +6,8 @@ const BIN = '/test/bin'
 const PROGRAMS: Record<string, string> = {
   '@agentclientprotocol/claude-agent-acp': 'claude-agent-acp',
   '@agentclientprotocol/codex-acp': 'codex-acp',
-  '@kalka/harness': 'kalka-harness',
-  '@kalka/mcp': 'kalka-mcp-http'
+  '@kalka-design/harness': 'kalka-harness',
+  '@kalka-design/mcp-http': 'kalka-mcp-http'
 }
 
 const nameOf = (target: string) => target.replace(/(?<=.)@.*$/, '')
@@ -19,8 +19,8 @@ const nameOf = (target: string) => target.replace(/(?<=.)@.*$/, '')
 export class FakeComputer implements AgentComputer {
   readonly programs: Set<string>
   readonly versions: Record<string, string | null> = {
-    '@kalka/harness': '0.0.0',
-    '@kalka/mcp': '0.0.0'
+    '@kalka-design/harness': '0.0.0',
+    '@kalka-design/mcp-http': '0.0.0'
   }
   /** Where a program is found, when not with the others. */
   readonly paths: Record<string, string> = {}
