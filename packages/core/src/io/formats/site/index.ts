@@ -12,7 +12,8 @@ import {
   type DesignNode,
   type DesignStyleDeclaration,
   type SitePageSource,
-  type SiteProject
+  type SiteProject,
+  wordpressTheme
 } from '@kalka/dom-css/export'
 import {
   normalizeLabel,
@@ -30,11 +31,12 @@ import { resolveHTMLImageReferences } from '#core/tools/html/images'
 import { siteLinks, siteScreens, type SiteScreen } from './screens'
 
 /** The frameworks that a document can be exported to as a project. */
-export const SITE_FRAMEWORKS = ['astro'] as const
+export const SITE_FRAMEWORKS = ['astro', 'wordpress'] as const
 export type SiteFramework = (typeof SITE_FRAMEWORKS)[number]
 
 const WRITERS: Record<SiteFramework, (site: SiteProject) => ExportAsset[]> = {
-  astro: astroProject
+  astro: astroProject,
+  wordpress: wordpressTheme
 }
 
 const MARKED = new RegExp(` ${WRITTEN_ELEMENT_ATTR}="(\\d+)"`, 'g')
@@ -131,12 +133,22 @@ export async function exportSite(
 /** A fixed date for every entry, so that the same site gives the same bytes. */
 const ENTRY_DATE = new Date(Date.UTC(2026, 0, 1))
 
-/** The files of a project as one archive. */
-export function zipSite(files: readonly ExportAsset[]): Uint8Array {
+/** Whether an archive holds the project in a folder of its name, as WordPress installs a theme. */
+const IN_FOLDER: ReadonlySet<SiteFramework> = new Set<SiteFramework>(['wordpress'])
+
+/** A document as a project of a framework, in one archive. */
+export async function exportSiteArchive(
+  graph: SceneGraph,
+  target: ExportTarget,
+  framework: SiteFramework,
+  options: SiteExportOptions = {}
+): Promise<Uint8Array> {
+  const files = await exportSite(graph, target, framework, options)
+  const folder = IN_FOLDER.has(framework) ? `${packageName(options.name ?? '')}/` : ''
   const entries: Zippable = {}
   for (const { path, content } of files) {
     const bytes = typeof content === 'string' ? new TextEncoder().encode(content) : content
-    entries[path] = [bytes, { mtime: ENTRY_DATE }]
+    entries[folder + path] = [bytes, { mtime: ENTRY_DATE }]
   }
   return zipSync(entries)
 }

@@ -230,14 +230,15 @@ function projectFormat<Id extends SiteFramework>(id: Id, label: string): IOForma
     category: 'project',
     file: ['zip', 'application/zip'],
     async export({ graph, target, fileName }) {
-      const { exportSite, zipSite } = await import('./formats/site')
+      const { exportSiteArchive } = await import('./formats/site')
       const name = fileName?.replace(/\.zip$/i, '')
-      return zipSite(await exportSite(graph, target, id, { name }))
+      return exportSiteArchive(graph, target, id, { name })
     }
   })
 }
 
 export const astroFormat = projectFormat('astro', 'Astro')
+export const wordpressFormat = projectFormat('wordpress', 'WordPress')
 
 /** Every format, in the order that lists show them. */
 export const BUILTIN_IO_FORMATS = [
@@ -253,7 +254,8 @@ export const BUILTIN_IO_FORMATS = [
   jsxFormat,
   tailwindJSXFormat,
   htmlFormat,
-  astroFormat
+  astroFormat,
+  wordpressFormat
 ] as const
 
 export type BuiltinIOFormatId = (typeof BUILTIN_IO_FORMATS)[number]['id']

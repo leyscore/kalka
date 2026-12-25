@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 
+import { unzipSync } from 'fflate'
+
 import { createPrototypeReaction, SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
-import { exportSite } from '#core/io/formats/site'
+import { exportSite, exportSiteArchive } from '#core/io/formats/site'
 import { siteLinks, siteScreens } from '#core/io/formats/site/screens'
 
 const DOCUMENT = { scope: 'document' } as const
@@ -59,6 +61,17 @@ test('a drawn document becomes a project named after it, with a page for each sc
   expect(JSON.parse(text('package.json')).name).toBe('ete-2026')
   expect(text('src/pages/index.astro')).toContain('Weather &#123;now&#125;')
   expect(text('src/pages/plans.astro')).toContain('title="Plans"')
+})
+
+test('a WordPress theme is zipped in a folder of its name, as WordPress installs it', async () => {
+  const graph = new SceneGraph()
+  screenOn(graph, graph.getPages()[0].id, 'Home')
+  const options = { name: 'Été 2026', fonts: false }
+  const paths = Object.keys(
+    unzipSync(await exportSiteArchive(graph, DOCUMENT, 'wordpress', options))
+  )
+  expect(paths).toContain('ete-2026/style.css')
+  expect(paths.every((path) => path.startsWith('ete-2026/'))).toBe(true)
 })
 
 test('a document without a layer has no site', () => {

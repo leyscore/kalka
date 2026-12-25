@@ -1,6 +1,6 @@
 ---
 title: Exporting
-description: Turn a design into images, PDF, PowerPoint, .fig, HTML, an Astro site, JSX or design tokens from a terminal.
+description: Turn a design into images, PDF, PowerPoint, .fig, HTML, an Astro site, a WordPress theme, JSX or design tokens from a terminal.
 ---
 
 # Exporting
@@ -67,6 +67,25 @@ Each large frame is a page, at an address made of its name: `Pricing` is `/prici
 - The CSS all pages share is in `src/styles/global.css`, and the rest in a file for each page. Images go in `public/images`, and fonts in `src/styles/fonts` unless `--fonts none` leaves them out.
 
 A folder that already has files is left alone unless you pass `--overwrite`, which replaces the files of the export and keeps the others. In the app, pick Astro in the Export section: the frames selected, or those of the page, come as one zip.
+
+## WordPress
+
+`-f wordpress` writes the whole document as a block theme:
+
+```sh
+kalka export site.kalka -f wordpress -o site.zip  # to upload in Appearance > Themes
+kalka export site.kalka -f wordpress              # a folder, for wp-content/themes
+```
+
+Frames become pages as they do for [Astro](#astro). Activating the theme makes these pages in WordPress and has the home page of the design be that of the site, unless you had chosen one. A page you already have at the same address stays as it is, and the one of the design waits as a draft.
+
+- Texts, links and images are edited in Pages, right on the design. What no block can edit, such as drawings, videos, tables and the fields of forms, is an HTML block.
+- The blocks are those of WordPress where these draw the design exactly: groups, headings, paragraphs and lists. An element with styles or a link of its own is a block of the theme, which saves plain HTML, so it stays on the site if you change themes.
+- The header, the footer and whatever else all pages share are template parts, edited once in Appearance > Editor. The link to the page shown is marked on each page.
+- Every section of a page is a pattern, to use again in other pages.
+- Posts, archives and the page for a wrong address have plain templates inside the same header and footer.
+
+Forms are drawn but sent nowhere: that takes a plugin or code of yours. The theme asks for WordPress 6.7 and PHP 7.4.
 
 ## JSX {#jsx-export}
 

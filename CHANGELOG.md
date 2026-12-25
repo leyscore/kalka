@@ -5,6 +5,7 @@
 ### Added
 
 - Export a whole document as an Astro project, ready for `npm install` and `npm run dev`: each screen is a page, what the pages share is a layout, and the components and repeated cards are Astro components with props. Pick Astro in the Export section, which gives a zip, or run `kalka export design.fig -f astro`.
+- Export a whole document as a WordPress block theme, in a zip to upload under Appearance, Themes. Activating it makes the pages of the design, their texts, links and images can be edited in WordPress, and the header and footer are template parts. Pick WordPress in the Export section, or run `kalka export design.fig -f wordpress`.
 
 ## 0.3.1 — 2026-12-25
 

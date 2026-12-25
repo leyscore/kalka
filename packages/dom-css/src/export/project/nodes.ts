@@ -2,7 +2,7 @@ import { mapValues } from 'es-toolkit/object'
 import { parse, type DefaultTreeAdapterTypes } from 'parse5'
 
 import { SOURCE_ID_ATTR } from '../tidy/attributes'
-import type { ProjectElement, ProjectNode, ProjectValue } from './types'
+import type { ChosenValue, ProjectElement, ProjectNode, ProjectValue } from './types'
 
 type ParsedNode = DefaultTreeAdapterTypes.ChildNode
 type ParsedElement = DefaultTreeAdapterTypes.Element
@@ -83,6 +83,10 @@ export function countElements(nodes: readonly ProjectNode[]): number {
 /** An attribute's value when it is words, and nothing when a prop decides. */
 export const plainValue = (value: ProjectValue | undefined): string | undefined =>
   typeof value === 'string' ? value : undefined
+
+/** Whether a prop chooses the value. */
+export const isChosen = (value: ProjectValue): value is ChosenValue =>
+  typeof value !== 'string' && 'by' in value
 
 /** Takes the ids of layers off, once nothing goes by them any more. */
 export function withoutLayers(node: ProjectNode): ProjectNode {
