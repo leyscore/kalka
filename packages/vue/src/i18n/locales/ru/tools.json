@@ -15,5 +15,7 @@
   "pencil": "Карандаш",
   "scale": "Масштаб",
   "shapeBuilder": "Конструктор фигур",
-  "variableWidth": "Переменная ширина"
+  "variableWidth": "Переменная ширина",
+  "linkScreens": "Связать экраны",
+  "arrowLabel": "Подпись стрелки"
 }

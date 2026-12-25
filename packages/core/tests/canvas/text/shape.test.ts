@@ -6,6 +6,7 @@ import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
 import { withFigExportRuntime } from '#core/canvas/text/shape'
 import { getCanvasKit } from '#core/canvaskit'
+import { fontManager } from '#core/text/font/manager'
 import { getGlyphOutlineMetricsSync } from '#core/text/opentype'
 
 const FAMILY = 'Lettering'
@@ -38,6 +39,28 @@ async function shaped(...text: Parameters<typeof saved>) {
   if (!result) throw new Error('Nothing is saved for this text')
   return result
 }
+
+test('a renderer that closes while a file is written takes no glyphs away', async () => {
+  const ck = await getCanvasKit()
+  const graph = new SceneGraph()
+  const layer = graph.createNode('TEXT', graph.getPages()[0].id, {
+    text: 'Halfway',
+    fontFamily: FAMILY,
+    width: WIDTH
+  })
+  const ofRenderer = ck.TypefaceFontProvider.Make()
+  fontManager.attachProvider(ck, ofRenderer)
+
+  await withFigExportRuntime(graph, ck, async ({ shapeText }) => {
+    const before = shapeText(layer)
+    fontManager.detachProvider(ofRenderer)
+    ofRenderer.delete()
+
+    expect(before?.glyphs).toHaveLength('Halfway'.length)
+    expect(shapeText(layer)).toEqual(before)
+  })
+  expect(fontManager.providerFor(ck)).toBeNull()
+})
 
 describe('what a file saves of a text', () => {
   test('is in lines no wider than its box, one under the other', async () => {

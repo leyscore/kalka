@@ -617,7 +617,9 @@
     "What it can do": "Was er tun kann",
     "and": "und",
     "Webhook URL": "Webhook-URL",
-    "Set it up": "Einrichten"
+    "Set it up": "Einrichten",
+    "Sign-in stopped": "Anmeldung abgebrochen",
+    "What happened": "Was passiert ist"
   },
   "server": {
     "Sign in again.": "Melde dich noch einmal an.",
@@ -684,12 +686,14 @@
     "The mail server closed the connection.": "Der Mailserver hat die Verbindung geschlossen.",
     "Email is not configured on this server.": "Auf diesem Server ist keine E-Mail eingerichtet.",
     "Invalid email header.": "Ungültiger E-Mail-Header.",
-    "This sign-in link is malformed. Start again from Kalka.": "Dieser Anmeldelink ist fehlerhaft. Beginne in Kalka von vorn.",
-    "This sign-in was started in another browser, or has expired. Start again from Kalka.": "Diese Anmeldung wurde in einem anderen Browser begonnen oder ist abgelaufen. Fang in Kalka neu an.",
+    "This sign-in link is malformed. Start again from Kalka.": "Dieser Anmeldelink ist fehlerhaft. Starte erneut in Kalka.",
+    "This sign-in was started in another browser, or has expired. Start again from Kalka.": "Diese Anmeldung wurde in einem anderen Browser gestartet oder ist abgelaufen. Starte erneut in Kalka.",
     "This sign-in link is not valid. Start again from your agent.": "Dieser Anmeldelink ist nicht gültig. Beginne in deinem Agent von vorn.",
     "This sign-in link is not valid.": "Dieser Anmeldelink ist ungültig.",
     "Remote agents are turned off on this server.": "Remote-Agents sind auf diesem Server ausgeschaltet.",
     "This account cannot sign in.": "Dieses Konto kann sich nicht anmelden.",
-    "This ticket is invalid or has expired.": "Dieses Ticket ist ungültig oder abgelaufen."
+    "This ticket is invalid or has expired.": "Dieses Ticket ist ungültig oder abgelaufen.",
+    "This sign-in expired or was already used. Start again from Kalka.": "Diese Anmeldung ist abgelaufen oder wurde bereits verwendet. Starte erneut in Kalka.",
+    "This sign-in was not started from Kalka or an allowed address (KALKA_APP_ORIGINS).": "Diese Anmeldung wurde nicht aus Kalka oder von einer erlaubten Adresse (KALKA_APP_ORIGINS) gestartet."
   }
 }

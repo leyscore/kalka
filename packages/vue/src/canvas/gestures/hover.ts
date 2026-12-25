@@ -30,6 +30,8 @@ interface HoverOptions {
   cursor: Ref<string | null>
   /** The cursor over a ruler or a guide, which it lights. */
   guideCursor: (sx: number, sy: number) => string | null
+  /** The cursor over what the Link screens tool takes, which it shows. */
+  arrowCursor: (at: CanvasPress) => string | null
   isEnabled: () => boolean
   isDragging: () => boolean
 }
@@ -111,6 +113,7 @@ export function createCanvasHover(options: HoverOptions) {
       cursor.value = textOnPathCursor(cx, cy, editor, hitFns, cursor.value)
       updateNodeEditHover(editor, cx, cy)
       if (editor.state.activeTool === 'SELECT') hoverSelection(at)
+      if (editor.state.activeTool === 'CONNECT') cursor.value = options.arrowCursor(at)
     },
     leave,
     setKey(code: string, isDown: boolean) {

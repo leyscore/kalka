@@ -3,6 +3,7 @@ import type { Ref } from 'vue'
 import type { Editor } from '@kalka/core/editor'
 
 import { startManualOverlayDrag } from '#vue/canvas/prototype-overlay'
+import type { PointerCoords } from '#vue/shared/input/geometry'
 import type { DragPrototypeLink, DragState } from '#vue/shared/input/types'
 
 /** Screen pixels between a layer's right edge and its connection handle, and the handle's reach. */
@@ -72,29 +73,26 @@ function edgeSpeed(at: number, extent: number): number {
  * view can be reached; the connection follows the pointer over the moving canvas. It stops when
  * the pointer leaves the edge or the connection is dropped.
  */
-export function createPrototypeLinkPan(editor: Editor, canvas: Ref<HTMLElement | null>) {
+export function createLinkPan(editor: Editor, canvas: Ref<HTMLElement | null>) {
   let frame = 0
-  let pointer: { drag: DragPrototypeLink; sx: number; sy: number } | null = null
+  let pointer: { sx: number; sy: number; follow: (cx: number, cy: number) => void } | null = null
 
   function step() {
     frame = 0
-    if (!pointer || !editor.state.prototypeLink) return
+    if (!pointer || !(editor.state.prototypeLink ?? editor.state.screenArrowDrag)) return
     const dx = edgeSpeed(pointer.sx, canvas.value?.clientWidth ?? 0)
     const dy = edgeSpeed(pointer.sy, canvas.value?.clientHeight ?? 0)
     if (dx === 0 && dy === 0) return
     editor.pan(dx, dy)
     const { x, y } = editor.screenToCanvas(pointer.sx, pointer.sy)
-    movePrototypeLink(editor, pointer.drag, x, y)
+    pointer.follow(x, y)
     frame = requestAnimationFrame(step)
   }
 
-  /**
-   * The pointer moved while connecting, to screen point (`sx`, `sy`) of the canvas and canvas
-   * point (`cx`, `cy`).
-   */
-  function move(drag: DragPrototypeLink, sx: number, sy: number, cx: number, cy: number) {
-    movePrototypeLink(editor, drag, cx, cy)
-    pointer = { drag, sx, sy }
+  /** The pointer moved while connecting; `follow` takes the connection to a canvas point. */
+  function move({ sx, sy, cx, cy }: PointerCoords, follow: (cx: number, cy: number) => void) {
+    follow(cx, cy)
+    pointer = { sx, sy, follow }
     if (!frame) frame = requestAnimationFrame(step)
   }
 

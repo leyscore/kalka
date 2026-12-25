@@ -4,10 +4,17 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="light dark" />
     <title>Kalka</title>
+    <link rel="stylesheet" href="/oauth/page.css" />
     <script src="/oauth/openrouter.js" defer></script>
+    <script src="/oauth/page.js" defer></script>
   </head>
-  <body style="font: 14px system-ui, sans-serif; margin: 3rem auto; max-width: 28rem; text-align: center">
-    <p>You can close this window and return to Kalka.</p>
+  <body data-state="done">
+    <main>
+      <svg class="mark" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="22" fill="#2f5bea" /><path d="M14 14h22v72H14zM40 50 86 14v36zM40 50a46 36 0 0 0 46 36V50z" fill="#efefec" /></svg>
+      <h1 id="title">Signed in</h1>
+      <p id="text">You can close this tab and go back to Kalka.</p>
+    </main>
   </body>
 </html>

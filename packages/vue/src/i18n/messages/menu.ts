@@ -150,6 +150,7 @@ export const menu = {
   renameDuplicatedLayers: 'Rename duplicated layers',
   nudgeAmount: 'Nudge amount…',
   layoutGrids: 'Layout grids',
+  screenArrows: 'Arrows between screens',
   resetPanelWidths: 'Reset panel widths',
   aboutKalka: 'About Kalka',
   aboutVersion: 'Version',

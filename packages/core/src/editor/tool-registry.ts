@@ -18,6 +18,7 @@ const TOOL_KEYS: Partial<Record<Tool, string>> = {
   PENCIL: 'Shift+P',
   SHAPE_BUILDER: 'Shift+M',
   VARIABLE_WIDTH: 'Shift+W',
+  CONNECT: 'X',
   HAND: 'H'
 }
 
@@ -39,5 +40,6 @@ export const EDITOR_TOOLS = [
   button('FRAME', ['SECTION']),
   button('RECTANGLE', ['LINE', 'ARROW', 'ELLIPSE', 'POLYGON', 'STAR', 'SHAPE_BUILDER']),
   button('PEN', ['PENCIL', 'VARIABLE_WIDTH']),
-  button('TEXT')
+  button('TEXT'),
+  button('CONNECT', [], 'Link screens')
 ]

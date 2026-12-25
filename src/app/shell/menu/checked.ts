@@ -14,6 +14,7 @@ export interface MenuCheckSource {
     snappingPreferences: SnappingPreferences
     showPixelGrid?: boolean
     showLayoutGrids?: boolean
+    showScreenArrows?: boolean
     documentColorSpace?: string
     keepToolSelected?: boolean
     renameDuplicates?: boolean
@@ -37,7 +38,7 @@ const snapping =
   ({ state }) =>
     state.snappingPreferences[target]
 
-/** When each check item is ticked. The grids show unless turned off; the rest are off until on. */
+/** When each check item is ticked. The grids and the arrows show unless turned off; the rest are off until on. */
 const MENU_CHECKS: Partial<Record<string, MenuCheck>> = {
   autosave: ({ state }) => state.autosaveEnabled,
   'color-profile-srgb': colorProfile('srgb'),
@@ -45,6 +46,7 @@ const MENU_CHECKS: Partial<Record<string, MenuCheck>> = {
   'view-rulers': ({ state }) => state.showRulers,
   'view-pixel-grid': ({ state }) => state.showPixelGrid ?? true,
   'view-layout-grids': ({ state }) => state.showLayoutGrids ?? true,
+  'view-screen-arrows': ({ state }) => state.showScreenArrows ?? true,
   'view-multiplayer-cursors': ({ state }) => state.showRemoteCursors,
   'view-design-issues': (source) => source.designIssuesOnCanvas,
   'theme-light': theme('light'),

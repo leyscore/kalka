@@ -226,6 +226,8 @@ export interface PaintLayersOptions {
   css: FieldCSS
   /** What the layer's fields give already, before what this adds. */
   style: DesignStyleDeclaration
+  /** Whether the layer's element is an `<img>`; told by the layer when left out. */
+  isPicture?: boolean
   /** Draws the layers patterns repeat; without it patterns are left out. */
   vectorElement?: VectorElementRenderer
 }
@@ -239,10 +241,9 @@ export interface PaintLayersOptions {
 export function paintLayers(
   graph: SceneGraph,
   layer: SceneNode,
-  { css, style, vectorElement }: PaintLayersOptions
+  { css, style, vectorElement, isPicture = defaultTagForNode(layer) === 'img' }: PaintLayersOptions
 ): DesignStyleDeclaration | undefined {
   const shown = layer.fills.filter(isShown)
-  const isPicture = defaultTagForNode(layer) === 'img'
   if (isPicture && shown.length === 1 && drawsImage(shown[0]))
     return lonePicture(graph, layer, shown[0], style)
 

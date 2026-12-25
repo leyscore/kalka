@@ -15,5 +15,7 @@
   "pencil": "Crayon",
   "scale": "Mise à l'échelle",
   "shapeBuilder": "Générateur de formes",
-  "variableWidth": "Largeur variable"
+  "variableWidth": "Largeur variable",
+  "linkScreens": "Relier des écrans",
+  "arrowLabel": "Texte de la flèche"
 }

@@ -1,4 +1,5 @@
-import { CLIENT_CSS, CLIENT_JS, CONSOLE_JS, ICONS_JS, KIT_CSS, KIT_JS, TEXTS_JS, TEXTS_VERSION } from './console/bundle'
+import { CLIENT_CSS, CLIENT_JS, CONSOLE_JS, ICONS_JS, KIT_CSS, KIT_JS, STOPPED_JS, TEXTS_JS, TEXTS_VERSION } from './console/bundle'
+import type { SignInStop } from './ee/types'
 
 /** The Kalka K on its blue tile, for the browser tab. */
 const ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#2F5BEA"/><svg x="14" y="14" width="72" height="72" viewBox="14 14 72 72"><rect x="14" y="14" width="22" height="72" fill="#EFEFEC"/><path d="M40 50 L86 14 L86 50 Z" fill="#EFEFEC"/><path d="M40 50 A46 36 0 0 0 86 86 L86 50 Z" fill="#EFEFEC"/></svg></svg>`
@@ -75,4 +76,53 @@ export function clientPage(
 <script>${safe(CLIENT_JS)}</script>
 </body>
 </html>`
+}
+
+/** What the member reads for each reason, translated by the page (src/console/<language>.json). */
+const SIGN_IN_STOPS: Record<SignInStop, string> = {
+  malformed: 'This sign-in link is malformed. Start again from Kalka.',
+  elsewhere: 'This sign-in was started in another browser, or has expired. Start again from Kalka.',
+  expired: 'This sign-in expired or was already used. Start again from Kalka.',
+  return: 'This sign-in was not started from Kalka or an allowed address (KALKA_APP_ORIGINS).'
+}
+
+/**
+ * The page a browser sign-in stops on, drawn with the console kit so it reads in the member's
+ * language. A `problem` comes from the enterprise module and is shown as it is.
+ */
+export function signInStoppedPage(reason: SignInStop | { problem: string }): Response {
+  const message = typeof reason === 'string' ? SIGN_IN_STOPS[reason] : reason.problem
+  const safe = (text: string) => text.replaceAll('</', '<\\/')
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<script>${THEME_BOOT}</script>
+<title>Kalka</title>
+<link rel="icon" href="data:image/svg+xml,${encodeURIComponent(ICON)}">
+<link rel="preload" href="/assets/geist.woff2" as="font" type="font/woff2" crossorigin>
+<style>${safe(KIT_CSS)}</style>
+</head>
+<body>
+<div id="console"><h1>Sign-in stopped</h1><p>${escapeHtml(message)}</p></div>
+<script>window.KALKA_SIGN_IN=${JSON.stringify({ message }).replaceAll('<', '\\u003c')}</script>
+<script>${safe(ICONS_JS)}</script>
+<script>${LANGUAGE_BOOT}</script>
+<script>${safe(KIT_JS)}</script>
+<script>${safe(STOPPED_JS)}</script>
+</body>
+</html>`
+  return new Response(html, {
+    status: 400,
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'Content-Security-Policy':
+        "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; frame-ancestors 'none'",
+      'Referrer-Policy': 'no-referrer'
+    }
+  })
 }

@@ -20,6 +20,7 @@ import { createPageActions } from '#core/editor/pages'
 import { createPlayActions } from '#core/editor/play/actions'
 import { createPrototypeActions } from '#core/editor/play/connections'
 import { createSampleDataActions } from '#core/editor/sample-data'
+import { createScreenArrowActions } from '#core/editor/screen-arrows'
 import { createSelectionActions } from '#core/editor/selection'
 import { createShapeActions } from '#core/editor/shapes'
 import { createSharedStyleActions } from '#core/editor/shared-styles'
@@ -60,6 +61,7 @@ export function createEditorActions(ctx: EditorContext) {
     ...createAlignmentActions(ctx),
     ...createPlayActions(ctx),
     ...createPrototypeActions(ctx, updateNodeWithUndo),
+    ...createScreenArrowActions(ctx),
     ...createVectorizeActions(ctx),
     ...createIconActions(ctx),
     ...variables,

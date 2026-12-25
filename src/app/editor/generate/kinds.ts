@@ -1,4 +1,5 @@
 import type { EditorStore } from '@/app/editor/active-store'
+import { pointInMiddle } from '@/app/editor/canvas/middle'
 
 import { imageModels } from './image-models'
 import type { ModelChoice } from './models'
@@ -20,18 +21,19 @@ const KINDS: Record<GeneratedKind, Kind> = {
     choice: svgModels,
     noun: 'SVG',
     place(store, drawn, name) {
-      const { x, y } = store.viewportCanvasCenter()
+      const { x, y } = pointInMiddle(store)
       const markup = new TextDecoder().decode(drawn)
-      return store.pasteSVG(markup, x, y, { name, label: 'Generate SVG', transparent: true })
+      const look = { name, transparent: true }
+      return store.pasteSVG(markup, x, y, { ...look, label: 'Generate SVG', inView: true })
     }
   },
   image: {
     choice: imageModels,
     noun: 'image',
     place(store, drawn, name) {
-      const { x, y } = store.viewportCanvasCenter()
+      const { x, y } = pointInMiddle(store)
       const file = new File([drawn], `${name}.png`, { type: 'image/png' })
-      return store.placeFiles([file], x, y, 'Generate image')
+      return store.placeFiles([file], x, y, { label: 'Generate image', inView: true })
     }
   }
 }

@@ -4,3 +4,6 @@ const channel = new BroadcastChannel('kalka:server-oauth')
 channel.postMessage(window.location.search)
 channel.close()
 window.close()
+// Seen only when the browser keeps the window open.
+if (!new URLSearchParams(window.location.search).get('code'))
+  document.body.dataset.state = 'stopped'
