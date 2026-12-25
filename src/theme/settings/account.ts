@@ -20,7 +20,8 @@ export const accountCard = tv({
 
 export const accountProfile = tv({
   slots: {
-    root: 'grid overflow-hidden rounded-2xl border border-hairline bg-group md:grid-cols-[minmax(0,1fr)_280px]',
+    /** Side by side while the page is wide enough for both, whatever the sidebar takes of the window. */
+    root: 'grid overflow-hidden rounded-2xl border border-hairline bg-group @[640px]/settings:grid-cols-[minmax(0,1fr)_280px]',
     person: 'flex items-start gap-4 p-5',
     avatar:
       'group relative size-16 shrink-0 cursor-pointer overflow-hidden rounded-full border-0 bg-transparent p-0 shadow-[inset_0_0_0_1px_rgb(0_0_0/0.08)] outline-none focus-visible:ring-2 focus-visible:ring-accent',
@@ -30,12 +31,13 @@ export const accountProfile = tv({
     fields: 'flex min-w-0 flex-1 flex-col gap-1.5',
     label: 'text-xs font-medium text-surface',
     hint: 'm-0 text-2xs leading-relaxed text-muted',
-    actions: 'mt-1.5 flex flex-wrap gap-1',
+    /** Moved left by the buttons' padding, so their icons line up with the field above. */
+    actions: 'mt-1.5 -ml-2 flex flex-wrap gap-1',
     action:
-      'inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-transparent px-2 text-xs text-surface transition-colors outline-none hover:bg-panel-field focus-visible:ring-2 focus-visible:ring-accent',
+      'inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-transparent px-2 text-xs text-surface transition-colors outline-none hover:bg-panel-field focus-visible:ring-2 focus-visible:ring-accent',
     error: 'm-0 text-2xs text-error',
     preview:
-      'relative min-h-[148px] border-t border-hairline bg-canvas [background-image:radial-gradient(rgb(127_127_127/0.22)_1px,transparent_1px)] [background-size:14px_14px] md:border-t-0 md:border-l',
+      'relative min-h-[148px] border-t border-hairline bg-canvas [background-image:radial-gradient(rgb(127_127_127/0.22)_1px,transparent_1px)] [background-size:14px_14px] @[640px]/settings:border-t-0 @[640px]/settings:border-l',
     previewLabel:
       'absolute top-3 left-4 font-mono text-3xs font-medium tracking-[0.08em] text-muted uppercase',
     cursor: 'absolute top-[58px] left-[72px] flex items-start',

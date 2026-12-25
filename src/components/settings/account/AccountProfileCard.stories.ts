@@ -32,7 +32,7 @@ const meta = {
       name: ref(args.name),
       image: pixelAvatarURL(args.guestName, colorToCSS(args.color))
     }),
-    template: `<div class="w-full max-w-[760px]">
+    template: `<div class="w-full max-w-[760px] @container/settings">
       <AccountProfileCard
         v-model="name"
         :guest-name="args.guestName"
