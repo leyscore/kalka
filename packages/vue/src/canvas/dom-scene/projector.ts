@@ -1,3 +1,4 @@
+import type { CarriedLayers } from '@kalka/core/editor'
 import {
   LAYER_ID_ATTR,
   artboardAttributes,
@@ -20,6 +21,7 @@ import {
   type SceneNode
 } from '@kalka/scene-graph'
 import { blendModeToCSS } from '@kalka/scene-graph/css-model'
+import type { Vector } from '@kalka/scene-graph/primitives'
 
 import { buildNode, isElementNode, patchAttributes, setAttribute } from './build'
 import { deviceScale, HAIRLINE_SCALE, setDeviceScale } from './device-scale'
@@ -38,7 +40,7 @@ import type { ArtboardOverview } from './overview'
 import { PatternUsers } from './patterns'
 import { readShifts } from './shifts'
 import { ArtboardSlot } from './slot'
-import { ArtboardSlots, type ArtboardSlotsHost, type ProjectorView } from './slots'
+import { ArtboardSlots, LIVE_IFRAMES, type ArtboardSlotsHost, type ProjectorView } from './slots'
 import { RestingSurface } from './surface'
 import type { ThumbnailCache } from './thumbnails'
 import { isLive, type ArtboardTier } from './tiers'
@@ -348,6 +350,8 @@ export class DomSceneProjector {
   private activeArtboards(): ReadonlySet<string> {
     const active = new Set<string>()
     for (const id of this.options.activeLayers?.() ?? []) {
+      // More than can be live at once are not told apart: which ones they are goes unread.
+      if (active.size > LIVE_IFRAMES) break
       const artboard = this.artboardIdOf(id)
       if (artboard) active.add(artboard)
     }
@@ -617,6 +621,27 @@ export class DomSceneProjector {
     this.moved.clear()
   }
 
+  /** Layers last drawn away from their place in the world, which a drag moves without them. */
+  private held: ReadonlySet<string> | null = null
+
+  /**
+   * Keeps the layers a drag of the rest of the page leaves behind where they are on screen: the
+   * world moves with what is dragged, so they move the other way in it.
+   */
+  private holdStill(carried: CarriedLayers | null): void {
+    const held = carried?.held ?? null
+    for (const id of this.held ?? []) if (!held?.has(id)) this.placeAside(id, { x: 0, y: 0 })
+    if (carried) for (const id of held ?? []) this.placeAside(id, { x: carried.dx, y: carried.dy })
+    this.held = held
+  }
+
+  private placeAside(id: string, by: Vector): void {
+    const node = this.graph.getNode(id)
+    if (!node) return
+    const { x, y } = artboardOrigin(this.graph, node)
+    this.artboards.get(id)?.moveTo({ x: x - by.x, y: y - by.y })
+  }
+
   /** Patches the dirty layers of live artboards; those of sleeping ones only date their stand-ins. */
   private patchDirty(touched: Set<string>): void {
     const ids = [...this.dirty]
@@ -680,9 +705,10 @@ export class DomSceneProjector {
     return true
   }
 
-  /** Draws what changed, with what is worked in open. */
-  draw(): void {
+  /** Draws what changed, with what is worked in open, around what a drag carries. */
+  draw(carried: CarriedLayers | null = null): void {
     if (this.needsFlush) this.flush()
+    this.holdStill(carried)
     this.syncOpened()
   }
 

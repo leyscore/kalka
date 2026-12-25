@@ -15,6 +15,7 @@ import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 import { WHITE } from '@kalka/scene-graph'
 import type { Color } from '@kalka/scene-graph/primitives'
 
+import { viewOf } from '#vue/canvas/svg-overlay/draw'
 import type { OverlayContext } from '#vue/canvas/svg-overlay/layers/selection'
 import { COMPONENT_PURPLE } from '#vue/canvas/svg-overlay/look'
 import { css, type MeasureText, type OverlayShape } from '#vue/canvas/svg-overlay/shapes'
@@ -30,14 +31,22 @@ export interface LabelContext extends OverlayContext {
   viewportSize: { width: number; height: number }
 }
 
-/** The part of the page in view, in world units, widened by how far labels reach. */
-function visibleWorld(context: LabelContext) {
-  const { panX, panY, zoom } = context.view
+/**
+ * The part of the page in view, in world units, widened by how far labels reach. It takes in what
+ * the view of the layers a drag leaves behind shows too.
+ */
+function visibleWorld({ view, held, viewportSize }: LabelContext) {
+  const { zoom } = view
+  const views = held && held.ids.size > 0 ? [view, held.view] : [view]
+  const xs = views.map(({ panX }) => -panX / zoom)
+  const ys = views.map(({ panY }) => -panY / zoom)
+  const x = Math.min(...xs)
+  const y = Math.min(...ys)
   const viewport = {
-    x: -panX / zoom,
-    y: -panY / zoom,
-    w: context.viewportSize.width / zoom,
-    h: context.viewportSize.height / zoom
+    x,
+    y,
+    w: Math.max(...xs) - x + viewportSize.width / zoom,
+    h: Math.max(...ys) - y + viewportSize.height / zoom
   }
   return labelViewport(viewport, zoom)
 }
@@ -103,7 +112,7 @@ export function frameTitlesLayer(context: LabelContext): OverlayShape[] {
     const highlighted = selectedIds.has(node.id) || overlays.hoveredNodeId === node.id
     shapes.push({
       type: 'group',
-      matrix: labelScreenMatrix(placement, view),
+      matrix: labelScreenMatrix(placement, viewOf(context, node)),
       children: [labelText(context, node.name, layout, highlighted ? css(SELECTION_COLOR) : muted)]
     })
   }
@@ -140,7 +149,10 @@ export function sectionTitlesLayer(context: LabelContext): OverlayShape[] {
     const tag = { type: 'rect', x, y, width: w, height: h, rx: TITLE_RADIUS } as const
     shapes.push({
       type: 'group',
-      matrix: labelScreenMatrix(labelTransform(node, graph, overlays.rotationPreview), view),
+      matrix: labelScreenMatrix(
+        labelTransform(node, graph, overlays.rotationPreview),
+        viewOf(context, node)
+      ),
       children: [
         { ...tag, fill: css(background) },
         ...(overlays.hoveredNodeId === node.id ? [{ ...tag, fill: css(foreground, 0.08) }] : []),
@@ -191,7 +203,10 @@ export function componentLabelsLayer(context: LabelContext): OverlayShape[] {
         : [{ type: 'polygon', points: diamond(cx, cy, radius), fill: color }]
     shapes.push({
       type: 'group',
-      matrix: labelScreenMatrix(labelTransform(node, graph, overlays.rotationPreview), view),
+      matrix: labelScreenMatrix(
+        labelTransform(node, graph, overlays.rotationPreview),
+        viewOf(context, node)
+      ),
       children: [...icons, labelText(context, node.name, layout, color)]
     })
   }

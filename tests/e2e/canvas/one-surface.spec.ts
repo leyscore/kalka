@@ -85,13 +85,12 @@ test('artboards drawn on one surface stay in order around a live one', async ({ 
     expect((await artboardDrawing(page, id)).rendered).toBe(false)
   await expectStacked(page)
 
-  // Working in the middle one wakes it: what lies over it goes back above it.
+  // Working in the middle one wakes it: what lies over it is drawn above it, still on a surface.
   await selectOnly(page, [middle])
   await expect.poll(async () => (await artboardDrawing(page, middle)).painted).toBe(true)
-  await expect.poll(async () => (await artboardDrawing(page, front)).rendered).toBe(true)
-  expect((await artboardDrawing(page, back)).rendered).toBe(false)
+  await expectStacked(page)
+  for (const id of [back, front]) expect((await artboardDrawing(page, id)).rendered).toBe(false)
   await selectOnly(page, [])
-  await expect.poll(async () => (await artboardDrawing(page, front)).rendered).toBe(false)
   await expectStacked(page)
 })
 

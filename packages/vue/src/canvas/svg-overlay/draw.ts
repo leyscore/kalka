@@ -10,6 +10,14 @@ export interface Placing {
   graph: SceneGraph
   view: ViewportTransform
   overlays: Pick<RenderOverlays, 'rotationPreview'>
+  /** Page children seen from another view than the rest, with all they hold. */
+  held?: { ids: ReadonlySet<string>; view: ViewportTransform }
+}
+
+/** The view a layer is drawn from: a drag of the page leaves its locked layers where they are. */
+export function viewOf({ graph, view, held }: Placing, node: SceneNode): ViewportTransform {
+  if (!held || held.ids.size === 0) return view
+  return graph.closest(node.id, ({ id }) => held.ids.has(id)) ? held.view : view
 }
 
 /** A line runs along one axis and stands at a position on the other. */
@@ -62,14 +70,14 @@ export function nodeBox({ width, height }: SceneNode, paint: Paint & { rx?: numb
 
 /** What `draw` makes of each layer in the layer's own coordinates, placed where it is on screen. */
 export function onNodes(
-  { graph, view, overlays }: Placing,
+  placing: Placing,
   nodes: Iterable<SceneNode>,
   draw: (node: SceneNode) => OverlayShape[]
 ): OverlayShape[] {
-  const geometry = createSceneGeometry(graph, overlays.rotationPreview)
+  const geometry = createSceneGeometry(placing.graph, placing.overlays.rotationPreview)
   return Array.from(nodes, (node) => ({
     type: 'group',
-    matrix: geometry.screenMatrix(node, view),
+    matrix: geometry.screenMatrix(node, viewOf(placing, node)),
     children: draw(node)
   }))
 }

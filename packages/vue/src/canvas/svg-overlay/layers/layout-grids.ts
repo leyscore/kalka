@@ -2,6 +2,7 @@ import { hasLayoutGrids, layoutGridPaints, PageIndex } from '@kalka/core/canvas'
 import { createSceneGeometry } from '@kalka/core/geometry'
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
+import { viewOf } from '#vue/canvas/svg-overlay/draw'
 import type { OverlayContext } from '#vue/canvas/svg-overlay/layers/selection'
 import { css, type OverlayShape } from '#vue/canvas/svg-overlay/shapes'
 
@@ -67,7 +68,7 @@ export function layoutGridsLayer(
   const geometry = createSceneGeometry(context.graph, context.overlays.rotationPreview)
   return frames.map((node) => ({
     type: 'group',
-    matrix: geometry.screenMatrix(node, context.view),
+    matrix: geometry.screenMatrix(node, viewOf(context, node)),
     children: layoutGridPaints(node).flatMap(({ color, rects }) =>
       rects.map(([x, y, width, height]) => ({
         type: 'rect',

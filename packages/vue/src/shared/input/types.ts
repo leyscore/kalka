@@ -132,8 +132,11 @@ export interface DragMove {
   dragging: boolean
   /** How far the layers are shown from where they were, snapping included. */
   offset: Vector
-  /** All the page holds moves together, so the canvas carries it as one until the drop. */
-  carries?: boolean
+  /**
+   * All the page shows but locked layers moves together, so the canvas carries it as one until the
+   * drop: the locked layers it leaves behind, or false when each layer is shown moving.
+   */
+  carries?: ReadonlySet<string> | false
   /** The selection that copies were made of, when Option made copies. */
   copiedFrom?: ReadonlySet<string>
   /** The auto layout frame the layer is reordered in, until it is dragged out of it. */
