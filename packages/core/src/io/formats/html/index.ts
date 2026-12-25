@@ -66,10 +66,13 @@ function writtenUtilities(
 }
 
 /** What every layer of a page is written with. */
-type Projection = Pick<ProjectionOptions, 'includeSourceIds' | 'fontFallbacks' | 'hairlineScale'>
+type Projection = Pick<
+  ProjectionOptions,
+  'includeSourceIds' | 'fontFallbacks' | 'hairlineScale' | 'tokens'
+>
 
 /** The given layers as one page. */
-function pageDocument(
+export function pageDocument(
   graph: SceneGraph,
   nodeIds: readonly string[],
   projection: Projection

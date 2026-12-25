@@ -63,7 +63,8 @@ Each large frame is a page, at an address made of its name: `Pricing` is `/prici
 
 - What all pages have around them, such as the header and the footer, goes in `src/layouts/Layout.astro`, with the link to the page itself marked on each page.
 - The components of the document become Astro components, with props for what differs between their instances. So do the cards and rows a page repeats, and each section has its file.
-- Prototype links become links between the pages.
+- Prototype links become links between the pages. A frame that opens over a screen, such as a menu or a dialog, becomes a popover of the page, not a page of its own.
+- Components with a [behaviour](../../development/behaviours-and-preview) work: switches, checkboxes, radios, toggles, tabs, accordions, sliders and fields are the HTML elements they stand for, and look as their variants do when hovered, focused, pressed or on. One small script, `src/scripts/controls.js`, runs them, and only sites that need it have it.
 - The CSS all pages share is in `src/styles/global.css`, and the rest in a file for each page. Images go in `public/images`, and fonts in `src/styles/fonts` unless `--fonts none` leaves them out.
 
 A folder that already has files is left alone unless you pass `--overwrite`, which replaces the files of the export and keeps the others. In the app, pick Astro in the Export section: the frames selected, or those of the page, come as one zip.

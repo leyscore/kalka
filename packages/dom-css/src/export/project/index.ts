@@ -34,6 +34,8 @@ export interface SiteSource {
   name: string
   graph: SceneGraph
   pages: SitePageSource[]
+  /** What runs the controls of the pages, if they have any. */
+  script?: string
   /** Fonts the pages use, in a folder `fonts/`. */
   fonts: WebFontFaceAsset[]
   /** Where a click on a layer leads, by the layer's id. */
@@ -141,6 +143,7 @@ export async function siteProject(source: SiteSource): Promise<SiteProject> {
     })),
     components: usedComponents(components, [shell.tree, ...shell.contents]),
     css: sheets.shared,
+    script: source.script ?? '',
     fontCSS: printedCSS(await fontFaceStylesheet(fonts, { from: '' }), true),
     fonts: files,
     assets: images

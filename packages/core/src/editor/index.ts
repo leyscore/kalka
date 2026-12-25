@@ -27,6 +27,7 @@ export type { PreparedVideo } from './clipboard/assets'
 export { pastedPropertyChanges } from './clipboard/paste/properties'
 export { defaultPropertiesOf, type DefaultLayerProperties } from './shapes/default-properties'
 export { resolvePasteTarget } from './clipboard/paste/target'
+export { controlState } from './play/controls'
 export { playIslandRoots } from './play/islands'
 export { resolvePlayState, type InstanceState } from './play/states'
 export {

@@ -9,6 +9,9 @@ import {
 
 import type { ExportTarget } from '#core/io/types'
 
+import { freeSlug, KIND_OF_FRAME, slugOf, wordsOf } from './names'
+import { overlaysOf, siteOverlays } from './overlays'
+
 /** Smaller than this, a frame beside the screens is a part or a note, not a page. */
 const SMALLEST_SCREEN = { width: 320, height: 240 }
 
@@ -20,37 +23,11 @@ export interface SiteScreen {
   route: string
 }
 
-/** Words that say what kind of frame a screen is, and nothing of the page it draws. */
-const KIND_OF_FRAME = /\b(?:page|screen|desktop|ecran|web)\b/g
-
-/** Lowercase words, without the accents of Latin letters, which other alphabets need. */
-const wordsOf = (name: string) =>
-  name
-    .normalize('NFKD')
-    .replaceAll(/(\p{Script=Latin})\p{M}+/gu, '$1')
-    .normalize('NFC')
-    .toLowerCase()
-    .replaceAll(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
-    .trim()
-
 /** What a screen is called: its name, or its canvas page's when it only says it is a screen. */
 function screenName(graph: SceneGraph, { name, parentId }: SceneNode, isOnly: boolean): string {
   const page = parentId ? graph.getNode(parentId) : undefined
   const saysMore = wordsOf(name).replaceAll(KIND_OF_FRAME, '').trim() !== ''
   return (saysMore || isOnly || page?.type !== 'CANVAS' ? name : page.name).trim()
-}
-
-function slugOf(name: string): string {
-  const words = wordsOf(name)
-  const own = words.replaceAll(KIND_OF_FRAME, ' ').trim() || words
-  return own.split(/ +/).join('-') || 'page'
-}
-
-function freeSlug(base: string, taken: Set<string>): string {
-  let slug = base
-  for (let copy = 2; taken.has(slug); copy++) slug = `${base}-${copy}`
-  taken.add(slug)
-  return slug
 }
 
 /** The layers that a target means as pages: those named, or the screens of its canvas pages. */
@@ -69,9 +46,24 @@ function screenLayers(graph: SceneGraph, target: ExportTarget): SceneNode[] {
   return screens.length > 0 ? screens : frames
 }
 
+/** The screens of a target, without the frames that only open over another of them. */
+function pageLayers(graph: SceneGraph, target: ExportTarget): SceneNode[] {
+  const layers = screenLayers(graph, target)
+  const overlays = siteOverlays(graph)
+  const opened = new Set(
+    layers
+      .filter(({ id }) => !overlays.frames.has(id))
+      .flatMap(({ id }) => overlaysOf(overlays, id))
+  )
+  const isReached = ({ id, parentId }: SceneNode) =>
+    parentId !== null &&
+    prototypeFlowMap(graph, parentId).links.some(({ to, overlay }) => to === id && !overlay)
+  return layers.filter((layer) => !opened.has(layer.id) || isReached(layer))
+}
+
 /** The screens to make a site of, each with its address. The one a prototype starts at is `/`. */
 export function siteScreens(graph: SceneGraph, target: ExportTarget): SiteScreen[] {
-  const layers = screenLayers(graph, target)
+  const layers = pageLayers(graph, target)
   const starts = new Set(
     layers.flatMap(({ parentId }) => (parentId ? (startScreen(graph, parentId)?.id ?? []) : []))
   )

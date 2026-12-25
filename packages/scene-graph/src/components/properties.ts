@@ -67,11 +67,15 @@ export function resolveComponentPropertyValue(graph: SceneGraph, value: string):
   return found ?? null
 }
 
-/** The layers of an instance that a property sets. Throws when a source has two copies in it. */
+/**
+ * The layers of an instance that a property sets. Throws when a source has two copies in it, since
+ * a change could go to the wrong one; to only read them, `strict` can be false.
+ */
 export function findComponentPropertyTargets(
   graph: SceneGraph,
   instance: SceneNode,
-  propertyId: string
+  propertyId: string,
+  { strict = true }: { strict?: boolean } = {}
 ): ComponentPropertyTarget[] {
   const targets: ComponentPropertyTarget[] = []
   const collect = (source: SceneNode, node: SceneNode) => {
@@ -81,7 +85,7 @@ export function findComponentPropertyTargets(
     if (reference) targets.push({ node, field: reference.field, source })
     return true
   }
-  walkInstanceSources(graph, instance, collect, true)
+  walkInstanceSources(graph, instance, collect, strict)
   return targets
 }
 
