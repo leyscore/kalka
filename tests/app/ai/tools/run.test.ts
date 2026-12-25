@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 
 import { createToolLoopTransport } from '@/app/ai/chat/tool-loop'
+import { currentQuestions } from '@/app/ai/questions/queue'
 import { currentRun, dropLane, endRun, markRunPreview, runPageId, startRun } from '@/app/ai/tools'
 import { aiToolOverrides } from '@/app/ai/tools/preferences'
 import { markRunWork, runUndoEntries } from '@/app/ai/tools/run'
@@ -88,6 +89,21 @@ test('a reply counts only the edits it made as its own', async () => {
   await reply([['delete_node', { id: 'missing' }]])
   expect(store.undo.peekUndo()).toBe(deletion)
   expect(runUndoEntries(store)).toEqual([])
+})
+
+test('a question leaves the screen when the reply that asked it is stopped', async () => {
+  offer('ask_user')
+  const model = scriptedModel((step) =>
+    step === 0 ? [calls('ask', 'ask_user', { questions: [{ question: 'Which one?' }] })] : undefined
+  )
+  const stop = new AbortController()
+  const { signal } = stop
+  const reading = readToEnd(await send(chatWith(model), 'Draw', { signal }), signal)
+  while (!currentQuestions.value) await Bun.sleep(1)
+
+  stop.abort()
+  await reading.catch(() => undefined)
+  expect(currentQuestions.value).toBeNull()
 })
 
 describe('the page a reply works on', () => {

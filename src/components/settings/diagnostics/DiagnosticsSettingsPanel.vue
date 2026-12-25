@@ -12,7 +12,7 @@ import {
 } from '@/app/diagnostics/settings'
 import { useDiagnosticsReport } from '@/app/diagnostics/settings/report'
 import { toast } from '@/app/shell/ui'
-import { clearUsage } from '@/app/usage'
+import { clearUsage, usageRows } from '@/app/usage'
 import SettingsGroup from '@/components/settings/layout/SettingsGroup.vue'
 import SettingsRow from '@/components/settings/layout/SettingsRow.vue'
 import SettingsSection from '@/components/settings/layout/SettingsSection.vue'
@@ -45,6 +45,10 @@ async function prune(limit: number): Promise<void> {
   await measureRecorded()
 }
 
+/** Clearing takes the usage too, which is counted even while no event is recorded. */
+const nothingToClear = computed(
+  () => recordedSize.value.events === 0 && usageRows.value.length === 0
+)
 const confirmingClear = ref(false)
 async function clear(): Promise<void> {
   await report.clear()
@@ -99,7 +103,7 @@ async function clear(): Promise<void> {
         <AppButton
           size="xs"
           color="error"
-          :disabled="recordedSize.events === 0"
+          :disabled="nothingToClear"
           @click="confirmingClear = true"
         >
           <template #leading><icon-hugeicons-delete-02 /></template>

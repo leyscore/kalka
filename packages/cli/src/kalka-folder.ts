@@ -1,7 +1,8 @@
-import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join, relative, sep } from 'node:path'
 
 import {
+  KALKA_PROJECT_FILE,
   keepUnchangedKalkaFiles,
   writeKalkaFolder,
   type KalkaFile
@@ -10,6 +11,9 @@ import type { SceneGraph } from '@kalka/scene-graph'
 
 /** A file by its path inside a folder, with `/` between the parts. */
 type FolderFile = Pick<KalkaFile, 'path'> & { content: string | Uint8Array }
+
+/** The file of a page, which a folder is read from even when `project.json` does not name it. */
+const PAGE_FILE = /^pages\/[^/]+\.html$/
 
 export async function isFolder(path: string): Promise<boolean> {
   const stats = await stat(path).catch(() => null)
@@ -42,7 +46,8 @@ export async function writeFolderFiles(
 
 /**
  * Saves a document as a Kalka folder. In a folder that exists, what the document did not change
- * keeps its bytes, hand edits included, and a file that is already right is not written.
+ * keeps its bytes, hand edits included, and a file that is already right is not written. As in the
+ * app, the file of a page that is gone or renamed goes too: it would be read back as one more page.
  */
 export async function saveKalkaFolder(folder: string, graph: SceneGraph): Promise<void> {
   const files = await writeKalkaFolder(graph)
@@ -53,5 +58,12 @@ export async function saveKalkaFolder(folder: string, graph: SceneGraph): Promis
     const current = onDisk.get(path)
     return !current || !Buffer.from(current).equals(Buffer.from(content))
   })
-  return writeFolderFiles(folder, changed)
+  await writeFolderFiles(folder, changed)
+  if (!onDisk.has(KALKA_PROJECT_FILE)) return
+  // Without case: a disk that ignores it has one file under both names.
+  const written = new Set(files.map(({ path }) => path.toLowerCase()))
+  const gone = [...onDisk.keys()].filter(
+    (path) => PAGE_FILE.test(path) && !written.has(path.toLowerCase())
+  )
+  for (const path of gone) await rm(join(folder, ...path.split('/')))
 }

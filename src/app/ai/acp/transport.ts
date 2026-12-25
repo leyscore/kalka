@@ -7,7 +7,7 @@ import type {
   SessionUpdate
 } from '@agentclientprotocol/sdk'
 import type { ChatTransport, UIMessage, UIMessageChunk } from 'ai'
-import { compact, noop } from 'es-toolkit'
+import { compact, debounce, noop } from 'es-toolkit'
 import { isValid } from 'js-base64'
 
 import type { ACPAgentDef } from '@kalka/core/constants'
@@ -37,11 +37,18 @@ import { otherKalkaServers, ownProgram, refuseOwnProgram } from './own-program'
 import { requestPermissionFromUser } from './permission'
 import { clearReplyHTML, createReplyHTMLReader, type ReplyHTMLPreview } from './reply-html'
 import REPLY_HTML_GUIDE from './reply-html.md?raw'
+import { openSession, type RestingSession } from './resume'
 import { sessionModeFor, standingAnswer } from './rights'
 import { createAgentSettings, type AgentSettings, type AgentSettingsOptions } from './settings'
 
 /** How much of an earlier conversation a new agent session is given, from its end. */
 const TRANSCRIPT_MAX_CHARS = 16_000
+
+/**
+ * How long an agent stays up with nothing to do. At rest, Claude Code and its adapter hold about
+ * 200 MB; it starts again as the person writes, and goes on with the same session.
+ */
+const REST_AFTER_MS = 15 * 60_000
 
 const IMAGE_DATA_URL = /^data:(image\/[\w.+-]+);base64,(.+)$/
 
@@ -134,7 +141,9 @@ export function promptStream(
     }
 
     function count(usage: PromptResponse['usage']): void {
-      const cost = spent === null ? null : Math.max(0, spent - (session.spent ?? 0))
+      const before = session.spent ?? 0
+      // A total under the last one started again from zero, as after some agents restart.
+      const cost = spent === null || spent < before ? spent : spent - before
       session.spent = spent ?? session.spent
       session.onUsage?.({
         replies: 1,
@@ -293,6 +302,12 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
   /** The agent's process, from the moment it runs. */
   private child: TauriChild | null = null
   private destroying = false
+  /** The session of an agent stopped while it had nothing to do, for the next one to go on with. */
+  private resting: RestingSession | null = null
+  /** Whether the agent was stopped at rest and has not started since. */
+  private asleep = false
+  /** Counts the quiet time again from now. */
+  private readonly restLater = debounce(() => this.rest(), REST_AFTER_MS)
 
   constructor(options: ACPChatTransportOptions) {
     const { agentDef, cwd = '.', onError, onUsage, replyHTML, documentState } = options
@@ -313,6 +328,7 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
     ReadableStream<UIMessageChunk>
   > {
     const session = this.session ?? (await unlessAborted(this.firstSession(), abortSignal))
+    this.restLater()
     if (!abortSignal?.aborted) {
       const ready = whileRunning(session.connection, session.settings.apply())
       await unlessAborted(ready, abortSignal)
@@ -328,6 +344,7 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
     // A message stopped before the agent was asked leaves it still to be told.
     session.briefed ||= !abortSignal?.aborted
     session.reply = new AbortController()
+    session.reply.signal.addEventListener('abort', () => this.restLater(), { once: true })
     return stampRunTimes(
       promptStream(
         session,
@@ -368,10 +385,29 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
 
   /**
    * The person chose another model or effort. The agent changes at once, so what the new model
-   * offers shows; one that is replying changes before the next message.
+   * offers shows; one that is replying changes before the next message, and one at rest starts.
    */
   choiceChanged(): void {
+    this.wake()
     if (this.session && !this.session.onUpdate) void this.session.settings.apply()
+  }
+
+  /** Starts an agent that was stopped at rest, as the person writes again. */
+  wake(): void {
+    if (this.asleep) this.warm()
+  }
+
+  /** Stops an agent that has had nothing to do for a while, and keeps its session for later. */
+  private rest(): void {
+    const { session } = this
+    if (!session || session.onUpdate) return
+    session.stopping = true
+    this.session = null
+    this.child = null
+    this.asleep = true
+    // One that was never asked anything has nothing to go back to.
+    if (session.briefed) this.resting = { sessionId: session.sessionId, spent: session.spent }
+    session.child.kill().catch(noop)
   }
 
   async reconnectToStream(): Promise<null> {
@@ -381,6 +417,7 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
   /** Stops the agent at once, also one that is still starting. */
   async destroy(): Promise<void> {
     this.destroying = true
+    this.restLater.cancel()
     if (this.session) this.session.stopping = true
     this.session = null
     await this.child?.kill()
@@ -392,8 +429,13 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
   }
 
   private start(): Promise<ACPSession> {
+    this.asleep = false
     this.starting ??= this.startWithLatest()
-      .then((session) => (this.session = session))
+      .then((session) => {
+        this.session = session
+        this.restLater()
+        return session
+      })
       .finally(() => {
         this.starting = null
       })
@@ -426,6 +468,7 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
       otherKalka: await otherKalkaServers(agentDef.id)
     })
     let session: ACPSession | null = null
+    const stopping = () => this.destroying || session?.stopping === true
     const { connection, child, initialized } = await openACPConnection({
       agentDef,
       env: { ...env, ...program },
@@ -439,7 +482,7 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
           session?.onUpdate?.(params)
         }
       },
-      destroying: () => this.destroying,
+      destroying: stopping,
       onSpawn: (child) => {
         this.child = child
       },
@@ -449,13 +492,19 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
         this.child = null
       }
     })
-    const starting = { agentDef, child, destroying: () => this.destroying }
-    const { sessionId, modes, models, configOptions } = await startStep(starting, () =>
-      whileRunning(
+    const starting = { agentDef, child, destroying: stopping }
+    // Tried once: an agent that fails on it starts anew the next time, with the talk as text.
+    const { resting } = this
+    this.resting = null
+    const opened = await startStep(starting, () =>
+      openSession({
         connection,
-        connection.newSession({ cwd, mcpServers, ...(meta && { _meta: meta }) })
-      )
+        capabilities: initialized.agentCapabilities,
+        request: { cwd, mcpServers, ...(meta && { _meta: meta }) },
+        resting
+      })
     )
+    const { sessionId, modes, models, configOptions, resumed } = opened
     const modeId = sessionModeFor(agentDef.id, rights.access, modes?.availableModes ?? [])
     if (modeId && modeId !== modes?.currentModeId) {
       await startStep(starting, () =>
@@ -477,7 +526,8 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
       onUsage: this.onUsage,
       settings,
       readsImages: initialized.agentCapabilities?.promptCapabilities?.image === true,
-      briefed: false
+      briefed: resumed,
+      ...(resumed && { spent: resting?.spent })
     }
     return session
   }

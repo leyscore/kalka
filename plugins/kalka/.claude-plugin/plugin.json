@@ -15,7 +15,7 @@
   "mcpServers": {
     "kalka": {
       "command": "npx",
-      "args": ["-y", "kalka-mcp@0.3.0"]
+      "args": ["-y", "@kalka-design/mcp@0.3.0"]
     }
   }
 }

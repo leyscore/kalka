@@ -41,8 +41,8 @@ const AGENT_EXECUTABLES = [
   'npm'
 ]
 const COMPANION_PACKAGES: [string, string][] = [
-  ['kalka-mcp-http', '@kalka/mcp'],
-  ['kalka-harness', '@kalka/harness']
+  ['kalka-mcp-http', '@kalka-design/mcp-http'],
+  ['kalka-harness', '@kalka-design/harness']
 ]
 
 /** Where npm, bun, Homebrew and version managers put global programs. */

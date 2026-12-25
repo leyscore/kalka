@@ -134,7 +134,7 @@ describe('a server that starts', () => {
 describe('a server that does not start says why', () => {
   test('when nothing could be started', async () => {
     const { service, state, world } = computer({ startsNothing: true })
-    world.startFailure = { code: 'not-installed', detail: '@kalka/mcp' }
+    world.startFailure = { code: 'not-installed', detail: '@kalka-design/mcp-http' }
     expect((await service.start(editor)).ok).toBe(false)
     expect(state).toMatchObject({ status: 'error', failure: world.startFailure })
   })

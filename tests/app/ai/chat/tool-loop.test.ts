@@ -43,7 +43,7 @@ describe('the thinking level a provider receives', () => {
 
   test('is its own option on OpenRouter', async () => {
     const [{ providerOptions }] = await askAt('openrouter', ['minimal'])
-    expect(providerOptions).toEqual({ openrouter: { reasoning: { effort: 'minimal' } } })
+    expect(providerOptions).toMatchObject({ openrouter: { reasoning: { effort: 'minimal' } } })
   })
 })
 

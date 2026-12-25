@@ -10,7 +10,13 @@ import { fileURLToPath } from 'node:url'
 import * as v from 'valibot'
 
 import { packMCPBundle } from './mcp-bundle'
-import { MCP_NPM_ENTRY, mcpNpmManifest, mcpRegistryServer } from './mcp-publish'
+import {
+  MCP_HTTP_NPM_ENTRY,
+  MCP_NPM_ENTRY,
+  mcpHTTPNpmManifest,
+  mcpNpmManifest,
+  mcpRegistryServer
+} from './mcp-publish'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const outdir = join(root, 'electron', 'dist', 'mcp')
@@ -43,20 +49,23 @@ const result = await Bun.build({
 })
 if (!result.success) fail(result.logs)
 
-// The extension runs outside the app, so its bridge is one file with nothing to resolve.
-const bridge = await Bun.build({
-  entrypoints: [join(root, 'packages/mcp/src/stdio.ts')],
-  target: 'node',
-  format: 'esm',
-  minify: true,
-  plugins: [cssTreeDist]
-})
-if (!bridge.success) fail(bridge.logs)
+/** What runs outside the app is one file with nothing to resolve. */
+async function oneFile(entry: string) {
+  const built = await Bun.build({
+    entrypoints: [join(root, 'packages/mcp/src', entry)],
+    target: 'node',
+    format: 'esm',
+    minify: true,
+    plugins: [cssTreeDist]
+  })
+  if (!built.success) fail(built.logs)
+  return new Uint8Array(await built.outputs[0].arrayBuffer())
+}
 const app = v.parse(
   v.pipe(v.string(), v.parseJson(), v.object({ version: v.string(), description: v.string() })),
   await readFile(join(root, 'electron', 'package.json'), 'utf8')
 )
-const server = new Uint8Array(await bridge.outputs[0].arrayBuffer())
+const server = await oneFile('stdio.ts')
 const bundle = packMCPBundle({
   ...app,
   server,
@@ -64,14 +73,36 @@ const bundle = packMCPBundle({
 })
 await writeFile(join(outdir, 'kalka.mcpb'), bundle)
 
-// The same bridge as the npm package, and the registry entry for this release, both published
-// by .github/workflows/mcp.yml; the app itself uses neither.
-const npmdir = join(outdir, 'npm')
-await mkdir(join(npmdir, dirname(MCP_NPM_ENTRY)), { recursive: true })
-await writeFile(join(npmdir, MCP_NPM_ENTRY), server, { mode: 0o755 })
-await writeFile(join(npmdir, 'package.json'), json(mcpNpmManifest(app.version)))
-await copyFile(join(root, 'electron', 'scripts', 'mcp-npm', 'README.md'), join(npmdir, 'README.md'))
-await copyFile(join(root, 'LICENSE'), join(npmdir, 'LICENSE'))
+// The same bridge and the server as npm packages, and the registry entry for this release, all
+// published by .github/workflows/mcp.yml; the app itself uses none of them.
+async function writeNpmPackage(
+  folder: string,
+  {
+    entry,
+    code,
+    manifest,
+    readme
+  }: { entry: string; code: Uint8Array; manifest: unknown; readme: string }
+) {
+  const npmdir = join(outdir, folder)
+  await mkdir(join(npmdir, dirname(entry)), { recursive: true })
+  await writeFile(join(npmdir, entry), code, { mode: 0o755 })
+  await writeFile(join(npmdir, 'package.json'), json(manifest))
+  await copyFile(join(root, 'electron', 'scripts', 'mcp-npm', readme), join(npmdir, 'README.md'))
+  await copyFile(join(root, 'LICENSE'), join(npmdir, 'LICENSE'))
+}
+await writeNpmPackage('npm', {
+  entry: MCP_NPM_ENTRY,
+  code: server,
+  manifest: mcpNpmManifest(app.version),
+  readme: 'README.md'
+})
+await writeNpmPackage('npm-http', {
+  entry: MCP_HTTP_NPM_ENTRY,
+  code: await oneFile('index.ts'),
+  manifest: mcpHTTPNpmManifest(app.version),
+  readme: 'http.md'
+})
 const bundleSha256 = new Bun.CryptoHasher('sha256').update(bundle).digest('hex')
 await writeFile(
   join(outdir, 'server.json'),

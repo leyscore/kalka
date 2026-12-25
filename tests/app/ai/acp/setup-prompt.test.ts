@@ -6,7 +6,7 @@ test('with the MCP server built into the app, the prompt asks only for the agent
   const prompt = codingAgentSetupPrompt('claude-code', { bundledMCP: true })
   expect(prompt).toContain('built into the Kalka app')
   expect(prompt).not.toContain('kalka-mcp-http')
-  expect(prompt).not.toContain('@kalka/mcp')
+  expect(prompt).not.toContain('@kalka-design/mcp-http')
 })
 
 test('without it, the prompt also installs the MCP server', () => {
