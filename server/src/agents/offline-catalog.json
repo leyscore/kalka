@@ -1,7 +1,7 @@
 {
   "serverInfo": {
     "name": "kalka",
-    "version": "0.2.1"
+    "version": "0.3.1"
   },
   "instructions": "Kalka is a design editor whose canvas is real HTML and CSS: every layer is an element the user can export without rewriting it.\n\nDesign with the real content the person gives you or points you to, such as product specs, docs, brand guidelines or real data, rather than placeholders.\n\nEvery turn is several seconds the person waits and reads the whole conversation again, so a new screen takes three. 1: get_design_guide, which also returns the state of the document, so read nothing else. 2: write_html for the frame, with the shared classes in a <style> block and an empty named placeholder per section, and one write_html per section whose replace_id is its placeholder’s name, all in the same turn, done: true on the last: its result is the finished screen as a picture, with the lint and the layers’ ids. 3: only if the picture or the lint shows something wrong, every fix in one batch_update (CSS styles for many layers), with finish_working_on_nodes beside it.\n\nName layers in the HTML with data-kalka-name, never in a later call. Do not select, zoom, plan, save or compute a layout in a script unless the person asks. Ask with ask_user only what the request leaves open. Make tablet and phone versions with add_breakpoint only when asked.\n\nTo change an existing design, read it with get_selection or get_page_tree, then use batch_update, update_styles, edit_html or update_css_class, several layers per call. Classes in a <style> block become document classes that layers share.",
   "capabilities": {
@@ -1211,6 +1211,70 @@
         "title": "Add breakpoint",
         "readOnlyHint": false,
         "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "kalka/capabilities": [
+          "document:write"
+        ]
+      }
+    },
+    {
+      "name": "link_screens",
+      "description": "Draw arrows between screens on the canvas, each with a short label, to show how the pages of a site or an app fit together. Call it once when you design a site map or several screens, after creating them, with every link at the same time. Arrows follow the screens when they move and are never exported to HTML or images. They read best with the home screen first and each level of pages in a row under it or in a column beside it, 200 px or more apart. What a click does when presenting is set with set_interactions instead.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "description": "Node ID"
+                },
+                "to": {
+                  "type": "string",
+                  "description": "Node ID"
+                },
+                "label": {
+                  "type": "string",
+                  "description": "What leads there, in one to four words, such as \"Sign in\"",
+                  "maxLength": 80
+                }
+              },
+              "required": [
+                "from",
+                "to"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Links by screen ID, all on one page; linking two screens again changes the label"
+          },
+          "replace": {
+            "type": "boolean",
+            "description": "Remove the other arrows of the page; with no links, removes all of the current page"
+          },
+          "document_id": {
+            "type": "string",
+            "description": "ID of the document to work on (default: the one in front)"
+          },
+          "page_id": {
+            "type": "string",
+            "description": "ID of the page to work on (default: the one that is open)"
+          }
+        },
+        "required": [
+          "links"
+        ],
+        "additionalProperties": false,
+        "$schema": "https://json-schema.org/draft/2020-12/schema"
+      },
+      "annotations": {
+        "title": "Link screens",
+        "readOnlyHint": false,
+        "destructiveHint": true,
         "openWorldHint": false
       },
       "_meta": {
@@ -6335,6 +6399,37 @@
       "_meta": {
         "kalka/capabilities": [
           "document:write"
+        ]
+      }
+    },
+    {
+      "name": "get_screen_links",
+      "description": "Read the arrows between the screens of the current page: which screen leads to which, and the label of each. They show how a site or an app fits together.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "description": "ID of the document to work on (default: the one in front)"
+          },
+          "page_id": {
+            "type": "string",
+            "description": "ID of the page to work on (default: the one that is open)"
+          }
+        },
+        "required": [],
+        "additionalProperties": false,
+        "$schema": "https://json-schema.org/draft/2020-12/schema"
+      },
+      "annotations": {
+        "title": "Get screen links",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "kalka/capabilities": [
+          "document:read"
         ]
       }
     },

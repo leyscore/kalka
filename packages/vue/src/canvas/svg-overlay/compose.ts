@@ -37,6 +37,7 @@ import { pixelGridLayer } from '#vue/canvas/svg-overlay/layers/pixel-grid'
 import { presenceLayer } from '#vue/canvas/svg-overlay/layers/presence'
 import { prototypeLayer } from '#vue/canvas/svg-overlay/layers/prototype'
 import { rulersLayer } from '#vue/canvas/svg-overlay/layers/rulers'
+import { screenArrowsLayer } from '#vue/canvas/svg-overlay/layers/screen-arrows'
 import {
   dropTargetLayer,
   enteredContainerLayer,
@@ -161,6 +162,7 @@ export function composeOverlay(input: ComposeInput): ComposedOverlay {
     ...(input.overlays.showLayoutGrids === false
       ? []
       : layoutGridsLayer(onLayers, input.pageId, input.gridFrames)),
+    ...screenArrowsLayer(onLayers, input.pageId),
     ...pixelGridLayer(input, { ...input.viewportSize, dpr: input.dpr, pageColor: input.pageColor }),
     ...frameOutlinesLayer(onLayers, input.pageId),
     ...maskOutlinesLayer(onLayers, input.pageId),
