@@ -15,6 +15,8 @@
 
 - Remote agents (ChatGPT, Claude or a cloud agent through Kalka Cloud or your own server) reach Kalka again. Every request ended with "Kalka could not reach its MCP server".
 - When the app cannot reach its MCP server, a Kalka server still lists the tools to a remote agent, and a tool call says what to do.
+- An image generated for an empty frame of a page written in HTML shows in it: the page's code now names the picture, which left the frame transparent. Replacing the photo of such a page works too.
+- An image or SVG generated with no spot lands in the middle of what is on screen, however the canvas is moved and zoomed, and is no longer cut off by a selected frame it does not fit in. Place image and new layers written in code land there too.
 - A `.fig` file saved while Kalka draws a picture of it keeps the glyphs of all its texts. Some could be written without theirs, and the app that opened the file had to lay them out again.
 
 ## 0.3.1 — 2026-12-25
