@@ -18,6 +18,7 @@
 
 ### Fixed
 
+- A page of 100,000 layers and more stays much more fluid when a large locked background is behind it: select everything, move it all, or pan with it all selected.
 - In the Tailwind JSX of a page written as HTML, a style with a browser's prefix, such as `-webkit-line-clamp`, now has the name React knows.
 - An image generated for an empty frame of a page written in HTML shows in it: the page's code now names the picture, which left the frame transparent. Replacing the photo of such a page works too.
 - An image or SVG generated with no spot lands in the middle of what is on screen, however the canvas is moved and zoomed, and is no longer cut off by a selected frame it does not fit in. Place image and new layers written in code land there too.

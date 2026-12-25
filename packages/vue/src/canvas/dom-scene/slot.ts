@@ -322,7 +322,10 @@ export class ArtboardSlot {
   moveTo(origin: Vector): void {
     if (!this.box) return
     const { ink } = this.box
-    this.box = { ...this.box, x: origin.x - ink.left, y: origin.y - ink.top }
+    const x = origin.x - ink.left
+    const y = origin.y - ink.top
+    if (this.box.x === x && this.box.y === y) return
+    this.box = { ...this.box, x, y }
     this.applyStyle()
   }
 
