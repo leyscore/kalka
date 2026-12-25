@@ -15,24 +15,32 @@ export type PayerID = BilledPayerID | 'chatgpt'
 export type Payment = { payer: BilledPayerID; offer: ModelOffer } | { payer: 'chatgpt' }
 
 /** Kalka credits, where the Cloud takes them for this model: its relay asks OpenRouter. */
-function kalkaPayment({ offers }: GenerativeModel): Payment[] {
-  const relayed = kalkaCloudAI.value?.images?.models ?? []
+function kalkaPayment({ offers }: GenerativeModel, fromImages: boolean): Payment[] {
+  const relay = kalkaCloudAI.value?.images
+  if (!relay || (fromImages && !relay.references)) return []
+  const relayed = relay.models
   const offer = offers.find(({ openRouterID }) => openRouterID && relayed.includes(openRouterID))
   return offer ? [{ payer: 'kalka', offer }] : []
 }
 
-export function paymentsFor(model: GenerativeModel): Payment[] {
+/** Who can pay for a model, asked with images to start from or with words alone. */
+export function paymentsFor(model: GenerativeModel, fromImages = false): Payment[] {
   if (model.withChatGPT) return [{ payer: 'chatgpt' }]
-  const withKey = model.offers.map((offer): Payment => ({ payer: offer.service, offer }))
-  return [...kalkaPayment(model), ...withKey]
+  const offers = model.offers.filter((offer) => !fromImages || offer.fromImages)
+  const withKey = offers.map((offer): Payment => ({ payer: offer.service, offer }))
+  return [...kalkaPayment(model, fromImages), ...withKey]
 }
 
 /** Who the person chose to pay with, whatever the model; empty until they choose. */
 export const chosenPayer = useLocalStorage<string>('kalka:generate:payer', '')
 
 /** Who pays: the one chosen when it can, or else credits, or else a key that is there. */
-export function paymentOf(model: GenerativeModel, keys: DrawingKeyOrigins): Payment {
-  const payments = paymentsFor(model)
+export function paymentOf(
+  model: GenerativeModel,
+  keys: DrawingKeyOrigins,
+  fromImages = false
+): Payment {
+  const payments = paymentsFor(model, fromImages)
   const canPay = ({ payer }: Payment) =>
     payer === 'kalka' || payer === 'chatgpt' || Boolean(keys[payer])
   return (
