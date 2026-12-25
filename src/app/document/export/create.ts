@@ -41,7 +41,16 @@ export interface ExportTargetRequest {
 }
 
 /** Formats written as text, which never draw with Skia. */
-const TEXT_FORMATS = new Set(['svg', 'html', 'jsx', 'tailwind-jsx', 'kalka', 'pen', 'astro'])
+const TEXT_FORMATS = new Set([
+  'svg',
+  'html',
+  'jsx',
+  'tailwind-jsx',
+  'kalka',
+  'pen',
+  'astro',
+  'react'
+])
 /** Formats the desktop app draws and prints from an offscreen window rather than with Skia. */
 const DESKTOP_DRAWN_FORMATS = new Set(['png', 'jpg', 'pdf'])
 const BROWSER_DRAWING = { rasterize: domRasterize, printPDF: domPrintPDF }

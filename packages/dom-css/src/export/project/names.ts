@@ -33,9 +33,9 @@ const ATTRIBUTES: Partial<Record<string, string>> = {
   d: 'path'
 }
 
-/** Words that JavaScript keeps for itself, of those a design could use for a name. */
+/** Words that JavaScript or React keep for themselves, of those a design could use for a name. */
 const RESERVED = new Set(
-  'break case catch class const continue default delete do else enum export extends false finally for function if import in instanceof new null return super switch this throw true try typeof var void while with yield let static await package private public interface'.split(
+  'break case catch class const continue default delete do else enum export extends false finally for function if import in instanceof new null return super switch this throw true try typeof var void while with yield let static await package private public interface key ref'.split(
     ' '
   )
 )
@@ -118,9 +118,12 @@ const TAG_NAMES: Partial<Record<string, string>> = {
   div: 'Block'
 }
 
+/** What the files that a framework's writer adds import or declare, in lower case. */
+const WRITERS_OWN = ['layout', 'route', 'outlet', 'scripts', 'headcontent', 'pagescript']
+
 /** Names the files of components, which some disks do not tell apart by case. */
 export class ComponentNames {
-  readonly #taken = new Set(['layout'])
+  readonly #taken = new Set(WRITERS_OWN)
 
   claim(wanted: string): string {
     const name = identifierName(wanted.normalize('NFKD').replaceAll(/[^\w\s-]/g, ''), 'Component')

@@ -5,9 +5,11 @@
 ### Added
 
 - Export a whole document as an Astro project, ready for `npm install` and `npm run dev`: each screen is a page, what the pages share is a layout, and the components and repeated cards are Astro components with props. Pick Astro in the Export section, which gives a zip, or run `kalka export design.fig -f astro`.
+- Export a whole document as a React project on TanStack Start, to run as it is or to go on with in Lovable and v0: each screen is a route, and the components are typed React components. Pick React in the Export section, which gives a zip, or run `kalka export design.fig -f react`.
 
 ### Fixed
 
+- In the Tailwind JSX of a page written as HTML, a style with a browser's prefix, such as `-webkit-line-clamp`, now has the name React knows.
 - A `.fig` file saved while Kalka draws a picture of it keeps the glyphs of all its texts. Some could be written without theirs, and the app that opened the file had to lay them out again.
 
 ## 0.3.1 — 2026-12-25

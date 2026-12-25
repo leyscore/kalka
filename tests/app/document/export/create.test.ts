@@ -71,24 +71,29 @@ describe('HTML export', () => {
   })
 })
 
-test('several frames exported to Astro are the pages of one project, named after the document', async () => {
-  const editor = createEditor()
-  const { currentPageId } = editor.state
-  const frames = ['Home', 'Plans'].map((name) =>
-    editor.graph.createNode('FRAME', currentPageId, { name, width: 1440, height: 900 })
-  )
-  editor.state.documentName = 'Nimbus'
-  const downloads: Download[] = []
-  const actions = createDocumentExportActions(editor, {
-    io: new IORegistry(BUILTIN_IO_FORMATS),
-    download: (data, filename, mime) => downloads.push({ data, filename, mime })
-  })
-  await actions.exportTargets(
-    frames.map(({ id }) => ({ target: { scope: 'node', nodeId: id }, formatId: 'astro' }))
-  )
-  expect(downloads.map(({ filename }) => filename)).toEqual(['Nimbus.zip'])
-  const entries = unzipSync(downloads[0].data)
-  expect(Object.keys(entries)).toContain('src/pages/index.astro')
-  expect(Object.keys(entries)).toContain('src/pages/plans.astro')
-  expect(JSON.parse(strFromU8(entries['package.json'])).name).toBe('nimbus')
-})
+test.each([
+  ['astro', ['src/pages/index.astro', 'src/pages/plans.astro']],
+  ['react', ['src/routes/index.tsx', 'src/routes/plans.tsx']]
+] as const)(
+  'several frames exported to %s are one project, named after the document',
+  async (formatId, pages) => {
+    const editor = createEditor()
+    const { currentPageId } = editor.state
+    const frames = ['Home', 'Plans'].map((name) =>
+      editor.graph.createNode('FRAME', currentPageId, { name, width: 1440, height: 900 })
+    )
+    editor.state.documentName = 'Nimbus'
+    const downloads: Download[] = []
+    const actions = createDocumentExportActions(editor, {
+      io: new IORegistry(BUILTIN_IO_FORMATS),
+      download: (data, filename, mime) => downloads.push({ data, filename, mime })
+    })
+    await actions.exportTargets(
+      frames.map(({ id }) => ({ target: { scope: 'node', nodeId: id }, formatId }))
+    )
+    expect(downloads.map(({ filename }) => filename)).toEqual(['Nimbus.zip'])
+    const entries = unzipSync(downloads[0].data)
+    for (const page of pages) expect(Object.keys(entries)).toContain(page)
+    expect(JSON.parse(strFromU8(entries['package.json'])).name).toBe('nimbus')
+  }
+)

@@ -1,6 +1,6 @@
 ---
 title: Exporting
-description: Turn a design into images, PDF, PowerPoint, .fig, HTML, an Astro site, JSX or design tokens from a terminal.
+description: Turn a design into images, PDF, PowerPoint, .fig, HTML, an Astro or React site, JSX or design tokens from a terminal.
 ---
 
 # Exporting
@@ -67,6 +67,24 @@ Each large frame is a page, at an address made of its name: `Pricing` is `/prici
 - The CSS all pages share is in `src/styles/global.css`, and the rest in a file for each page. Images go in `public/images`, and fonts in `src/styles/fonts` unless `--fonts none` leaves them out.
 
 A folder that already has files is left alone unless you pass `--overwrite`, which replaces the files of the export and keeps the others. In the app, pick Astro in the Export section: the frames selected, or those of the page, come as one zip.
+
+## React {#react-export}
+
+`-f react` writes the same site as a [React](https://react.dev) project on [TanStack Start](https://tanstack.com/start), in TypeScript:
+
+```sh
+kalka export site.kalka -f react              # a folder, site-react
+kalka export site.kalka -f react -o site.zip  # the same as one archive
+cd site-react && npm install && npm run dev
+```
+
+Pages, links, styles, images and fonts are found and named as for Astro. Each page is a route in `src/routes`, what they share is in `src/routes/__root.tsx`, and components are in `src/components`, their props typed. `npm run build` writes every page as HTML.
+
+- React keeps only the spaces that JSX is told to. Those that draw nothing are left out, and `{" "}` stands where one shows.
+- A script of the page runs once React has taken over, through `src/lib/page-script.tsx`. Code in an attribute such as `onclick` goes through `src/lib/inline-events.ts`. A project has these files only when it needs them.
+- Links between pages are plain `<a href>`, so each page loads with its own styles and scripts.
+
+To go on in Lovable, choose Import project and give it the zip. v0 takes the zip too, or the repository from GitHub.
 
 ## JSX {#jsx-export}
 

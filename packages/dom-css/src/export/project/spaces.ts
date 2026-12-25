@@ -5,13 +5,13 @@ import type { ProjectElement, ProjectNode } from './types'
 /** A declaration that has spaces between elements show, line breaks included. */
 const KEEPS = /white-space(?:-collapse)?\s*:\s*(?:pre|break-spaces|preserve)/
 /** A rule that says so, with nothing but its selector and its own declarations. */
-const RULE = /([^{};]+)\{([^{}]*)\}/g
+export const RULE = /([^{};]+)\{([^{}]*)\}/g
 /** Tailwind's classes for it. */
 const UTILITY = /whitespace-(?:pre|break-spaces)|white-space:/
 const TAGS = new Set(['pre', 'textarea'])
 
 /** The names a selector's last part goes by: a tag, or a class with its dot. */
-function namesOf(selector: string): string[] {
+export function namesOf(selector: string): string[] {
   const last =
     selector
       .trim()

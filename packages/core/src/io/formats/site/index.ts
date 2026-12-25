@@ -5,6 +5,7 @@ import {
   astroProject,
   drawnPages,
   layersByElement,
+  reactProject,
   siteProject,
   SOURCE_ID_ATTR,
   type DesignDocument,
@@ -30,11 +31,12 @@ import { resolveHTMLImageReferences } from '#core/tools/html/images'
 import { siteLinks, siteScreens, type SiteScreen } from './screens'
 
 /** The frameworks that a document can be exported to as a project. */
-export const SITE_FRAMEWORKS = ['astro'] as const
+export const SITE_FRAMEWORKS = ['astro', 'react'] as const
 export type SiteFramework = (typeof SITE_FRAMEWORKS)[number]
 
 const WRITERS: Record<SiteFramework, (site: SiteProject) => ExportAsset[]> = {
-  astro: astroProject
+  astro: astroProject,
+  react: reactProject
 }
 
 const MARKED = new RegExp(` ${WRITTEN_ELEMENT_ATTR}="(\\d+)"`, 'g')

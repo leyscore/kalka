@@ -13,7 +13,7 @@ description: The files Kalka opens and saves, and what a .fig file is made of.
 | HTML and CSS, or a web address           | As layers                      | No    | Yes     |
 | PNG, JPG, WebP, SVG, PDF, PowerPoint     | Images as fills, SVG as layers | No    | Yes     |
 | React, Vue and Tailwind code, Storybook  | No                             | No    | Yes     |
-| Astro project                            | No                             | No    | Yes     |
+| Astro or React project                   | No                             | No    | Yes     |
 
 The [Kalka folder](./kalka-folder) is the native format and has its own page. [Exporting](/programmable/cli/exporting) covers the rest of the last column. This page is about the other two that open as documents.
 
