@@ -8,9 +8,11 @@ const MAX_EDGE = 16_384
 const MAX_AREA = 2 ** 28
 const DEFAULT_QUALITY = 92
 const MIME = { PNG: 'image/png', JPG: 'image/jpeg', WEBP: 'image/webp' } as const
+/** What the address of an SVG image begins with, before its code. */
+export const SVG_ADDRESS = 'data:image/svg+xml;charset=utf-8,'
 const SVG = 'http://www.w3.org/2000/svg'
 /** Only Chromium is known to draw a page inside an image as it draws the page itself. */
-const isChromium = () => /Chrom(?:e|ium)\//.test(navigator.userAgent)
+export const isChromium = () => /Chrom(?:e|ium)\//.test(navigator.userAgent)
 
 /** Whether these layers are part of a page drawn from its code, which Skia only comes close to. */
 export function isFromCode({
@@ -24,9 +26,9 @@ export function isFromCode({
 }
 
 /** Lays `page` out in a frame out of sight, as its styles depend on its width, for `use`. */
-async function laidOut<T>(
+export async function laidOut<T>(
   { html, width, height }: RasterDocument,
-  use: (page: Document) => T
+  use: (page: Document) => T | Promise<T>
 ): Promise<T | null> {
   const frame = document.createElement('iframe')
   frame.setAttribute('sandbox', 'allow-same-origin')
@@ -37,7 +39,7 @@ async function laidOut<T>(
       frame.addEventListener('load', resolve, { once: true })
       document.body.append(frame)
     })
-    return frame.contentDocument && use(frame.contentDocument)
+    return frame.contentDocument && (await use(frame.contentDocument))
   } finally {
     frame.remove()
   }
@@ -47,7 +49,7 @@ async function laidOut<T>(
  * The page as an SVG image that holds it. There the page's `<html>` is no longer the root: what
  * the page says of `:root` is said of it too, and `rem` is measured from the SVG.
  */
-function pageImage(page: Document, width: number, height: number): string | null {
+export function pageImage(page: Document, width: number, height: number): string | null {
   // An image draws no page within the page.
   const root = page.documentElement
   const view = page.defaultView
@@ -82,7 +84,7 @@ export async function drawInPage(
   if (!svg) return null
   const image = new Image()
   // From a `blob:` address, the canvas could no longer be read.
-  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+  image.src = SVG_ADDRESS + encodeURIComponent(svg)
   await image.decode()
 
   const canvas = document.createElement('canvas')

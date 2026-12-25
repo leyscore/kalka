@@ -4,7 +4,8 @@ import {
   ALL_ANIMATION_KEYFRAMES_CSS,
   cssClassDeclarations,
   cssClassStylesheet,
-  HTML_TAG_RESET_CSS
+  HTML_TAG_RESET_CSS,
+  layerKeyframesCSS
 } from '@kalka/dom-css/export'
 import { cssClassFromRule, parseClassRules, type ClassRule } from '@kalka/dom-css/import'
 import {
@@ -30,10 +31,15 @@ ${HTML_TAG_RESET_CSS}
 ${ALL_ANIMATION_KEYFRAMES_CSS}
 `
 
-/** `styles.css`: the shared rules, then one rule per class in the document's order. */
+/**
+ * `styles.css`: the shared rules, with those of the keys layers have on the timeline, then one rule
+ * per class in the document's order.
+ */
 export function stylesFile(graph: SceneGraph): string {
+  const keyframes = layerKeyframesCSS(graph.nodesSetting('style'))
+  const shared = keyframes ? `${STYLES_HEADER}${keyframes}\n` : STYLES_HEADER
   const classes = cssClassStylesheet(documentCSSClasses(graph))
-  return classes ? `${STYLES_HEADER}\n${classes}` : STYLES_HEADER
+  return classes ? `${shared}\n${classes}` : shared
 }
 
 /** The class rules of `styles.css`, which pages rely on when they are read. */

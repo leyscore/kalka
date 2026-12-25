@@ -6434,6 +6434,210 @@
       }
     },
     {
+      "name": "get_animations",
+      "description": "Read the keys of the layers animated on the timeline of a screen, in the shape animate_layers takes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Node ID"
+          },
+          "document_id": {
+            "type": "string",
+            "description": "ID of the document to work on (default: the one in front)"
+          },
+          "page_id": {
+            "type": "string",
+            "description": "ID of the page to work on (default: the one that is open)"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false,
+        "$schema": "https://json-schema.org/draft/2020-12/schema"
+      },
+      "annotations": {
+        "title": "Get animations",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "kalka/capabilities": [
+          "document:read"
+        ]
+      }
+    },
+    {
+      "name": "animate_layers",
+      "description": "Animate layers of a screen with keys on its timeline, all in one call. Each layer gets tracks: opacity (0 to 1), position ([x, y] pixels away from its place, [0, 0] at rest), scale (1 at rest), rotation (degrees) and blur (pixels). End on the values at rest so the design lands as drawn, and start layers 60 to 120 ms apart. The tracks replace the animation a layer had; an empty list stops it. The animations play in Present, in exported pages and in the videos the person exports, and can be changed on the timeline.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "layers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "Node ID"
+                },
+                "tracks": {
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "property": {
+                            "const": "position"
+                          },
+                          "keys": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "time": {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 60000,
+                                  "description": "Milliseconds from when the screen appears"
+                                },
+                                "value": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "number"
+                                  },
+                                  "minItems": 2,
+                                  "maxItems": 2
+                                },
+                                "easing": {
+                                  "enum": [
+                                    "linear",
+                                    "in",
+                                    "out",
+                                    "in-out",
+                                    "spring",
+                                    "hold"
+                                  ],
+                                  "type": "string",
+                                  "default": "out",
+                                  "description": "How the value goes from this key to the next; out unless told otherwise"
+                                }
+                              },
+                              "required": [
+                                "time",
+                                "value"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "minItems": 1
+                          }
+                        },
+                        "required": [
+                          "property",
+                          "keys"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "property": {
+                            "enum": [
+                              "opacity",
+                              "scale",
+                              "rotation",
+                              "blur"
+                            ],
+                            "type": "string"
+                          },
+                          "keys": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "time": {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 60000,
+                                  "description": "Milliseconds from when the screen appears"
+                                },
+                                "value": {
+                                  "type": "number"
+                                },
+                                "easing": {
+                                  "enum": [
+                                    "linear",
+                                    "in",
+                                    "out",
+                                    "in-out",
+                                    "spring",
+                                    "hold"
+                                  ],
+                                  "type": "string",
+                                  "default": "out",
+                                  "description": "How the value goes from this key to the next; out unless told otherwise"
+                                }
+                              },
+                              "required": [
+                                "time",
+                                "value"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "minItems": 1
+                          }
+                        },
+                        "required": [
+                          "property",
+                          "keys"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "tracks"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1
+          },
+          "document_id": {
+            "type": "string",
+            "description": "ID of the document to work on (default: the one in front)"
+          },
+          "page_id": {
+            "type": "string",
+            "description": "ID of the page to work on (default: the one that is open)"
+          }
+        },
+        "required": [
+          "layers"
+        ],
+        "additionalProperties": false,
+        "$schema": "https://json-schema.org/draft/2020-12/schema"
+      },
+      "annotations": {
+        "title": "Animate layers",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "kalka/capabilities": [
+          "document:write"
+        ]
+      }
+    },
+    {
       "name": "clone_node",
       "description": "Clone (duplicate) a node.",
       "inputSchema": {

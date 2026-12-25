@@ -6,6 +6,8 @@
 import type { CSSDeclarations, SceneGraph, SceneNode } from '@kalka/scene-graph'
 
 import { ALL_INTERACTION_CSS, interactionCSS } from './interactions'
+import { springEasing } from './motion/easing'
+import { motionKeyframesCSS, readMotionAnimation } from './motion/track'
 
 export const LAYER_ANIMATION_PRESETS = [
   'appear',
@@ -152,7 +154,7 @@ export function animationKeyframesCSS(source: string): string {
     .toSorted()
     .map((name) => KEYFRAME_RULES[name] ?? '')
     .join('')
-  return keyframes + interactionCSS(source)
+  return keyframes + motionKeyframesCSS(source) + interactionCSS(source)
 }
 
 /** Every preset's `@keyframes` and effect rules, for a page that plays any layer, such as the presenter. */
@@ -162,24 +164,6 @@ export const ALL_ANIMATION_KEYFRAMES_CSS =
 const round = (value: number) => Math.round(value * 100) / 100
 
 const clamp = (value: number) => Math.min(1, Math.max(0, value))
-
-/**
- * A spring as a CSS `linear()` easing: a damped oscillation that settles by the end of the
- * duration, overshooting more the higher the bounce.
- */
-function springEasing(bounce: number): string {
-  const damping = 1 - 0.75 * clamp(bounce)
-  const frequency = 6.9 / damping
-  const damped = frequency * Math.sqrt(1 - damping * damping)
-  const points = Array.from({ length: 33 }, (_, index) => {
-    const t = index / 32
-    const decay = Math.exp(-damping * frequency * t)
-    const value =
-      1 - decay * (Math.cos(damped * t) + ((damping * frequency) / damped) * Math.sin(damped * t))
-    return index === 32 ? 1 : Math.round(value * 1000) / 1000
-  })
-  return `linear(${points.join(', ')})`
-}
 
 /** The easing curve for a smoothness from 0 to 1, or a spring when it bounces. */
 export function animationEasing(smoothness: number, bounce = 0): string {
@@ -315,10 +299,11 @@ function withoutAnimation(style: CSSDeclarations): CSSDeclarations {
   )
 }
 
-/** Whether the layer plays an animation that is not one of the presets, written by hand. */
+/** Whether the layer plays an animation that is neither a preset nor keys on the timeline, but written by hand. */
 export function hasCustomAnimation(node: Pick<SceneNode, 'style'>): boolean {
   const value = node.style.animation || node.style['animation-name']
-  return !!value && value !== 'none' && !parseValue(node.style.animation)
+  if (!value || value === 'none') return false
+  return !parseValue(node.style.animation) && !readMotionAnimation(node.style.animation)
 }
 
 /** The preset animation the layer plays, read back from its CSS, or null. */

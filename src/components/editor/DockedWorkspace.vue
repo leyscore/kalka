@@ -2,7 +2,7 @@
 import { useElementSize } from '@vueuse/core'
 import { SplitterGroup, SplitterPanel, SplitterResizeHandle } from 'reka-ui'
 import { tv } from 'tailwind-variants'
-import { computed, ref, useTemplateRef } from 'vue'
+import { computed, defineAsyncComponent, ref, useTemplateRef } from 'vue'
 
 import { useI18n } from '@kalka/vue'
 
@@ -15,6 +15,7 @@ import {
   sidePanelSizeLimits
 } from '@/app/shell/layout-storage'
 import { workspaceLayout } from '@/app/shell/workspace/layout'
+import { timelineOf } from '@/app/timeline/session'
 import BriefRecorder from '@/components/brief/BriefRecorder.vue'
 import CanvasStage from '@/components/editor/CanvasStage.vue'
 import EditorTopBar from '@/components/editor/EditorTopBar.vue'
@@ -35,6 +36,8 @@ import { dockedWorkspace } from '@/theme/workspace'
  * left empty.
  */
 const store = useEditorStore()
+const timeline = timelineOf(store)
+const TimelinePanel = defineAsyncComponent(() => import('@/components/timeline/TimelinePanel.vue'))
 const { editor } = useI18n()
 
 const [leftSize, canvasSize, rightSize] = loadEditorLayout()
@@ -113,6 +116,7 @@ const splitter = tv(splitterTheme)({ direction: 'horizontal' })
             <CanvasStage>
               <template #tools><BriefRecorder /></template>
             </CanvasStage>
+            <TimelinePanel v-if="timeline.open" />
           </SplitterPanel>
           <template v-if="workspaceLayout.right === 'docked'">
             <SplitterResizeHandle :class="splitter.handle()">

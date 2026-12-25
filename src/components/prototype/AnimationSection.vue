@@ -18,11 +18,12 @@ import {
   type LayerAnimationPreset,
   type SlideDirection
 } from '@kalka/dom-css/export'
-import { usePrototypeMessages, useSceneComputed } from '@kalka/vue'
+import { useMotionMessages, usePrototypeMessages, useSceneComputed } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
 import { animateOnCanvas } from '@/app/presence/canvas-scene'
 import { animationsEnabled } from '@/app/shell/motion'
+import { openTimeline } from '@/app/timeline/session'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
@@ -41,6 +42,7 @@ import AnimationTile from './AnimationTile.vue'
 const { nodeId } = defineProps<{ nodeId: string }>()
 const store = useEditorStore()
 const m = usePrototypeMessages()
+const motion = useMotionMessages()
 const ui = animationSection()
 
 /** The layer's animation as saved, or whether it has one written by hand instead. */
@@ -263,5 +265,15 @@ const hint = computed(() => {
       </div>
       <p :class="ui.hint()">{{ hint }}</p>
     </template>
+    <AppButton
+      size="xs"
+      variant="soft"
+      :class="ui.timeline()"
+      data-test-id="prototype-open-timeline"
+      @click="openTimeline(store)"
+    >
+      <icon-hugeicons-keyframes-double class="size-3" />
+      {{ motion.openTimeline }}
+    </AppButton>
   </PanelSection>
 </template>

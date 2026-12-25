@@ -23,6 +23,7 @@ export {
   useFontMessages,
   useMediaMessages,
   useMenuMessages,
+  useMotionMessages,
   usePageMessages,
   usePanelMessages,
   useRecoveryMessages,

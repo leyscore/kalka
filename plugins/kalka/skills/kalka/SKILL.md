@@ -166,6 +166,8 @@ Prototypes use the Plugin API's shapes: `node.reactions = [{ trigger: { type: "O
 
 To show how the pages of a site fit together, lay the screens out as a site map and link them over MCP with one `link_screens` call: `links: [{ from: "1:2", to: "1:9", label: "Sign in" }]`. It draws labelled arrows between them, which `get_screen_links` reads back. They are notes on the canvas: a click in the prototype does not follow them, and no export has them.
 
+To animate a screen, set keys on its timeline over MCP with one `animate_layers` call for every layer that moves: `layers: [{ id: "1:4", tracks: [{ property: "opacity", keys: [{ time: 0, value: 0 }, { time: 500, value: 1 }] }, { property: "position", keys: [{ time: 0, value: [0, 24] }, { time: 500, value: [0, 0] }] }] }]`. Times are in milliseconds from when the screen appears, and `position` is how far the layer is from its place. `get_animations` reads them back. They play in Present and in exported pages, and the person can export them as an MP4, WebM or GIF from the timeline.
+
 A vector's or line's stroke can taper along its path or be drawn with a brush: `kalka.setStrokeDraw(line, { widthProfile: "taper", brush: "SCATTER:stars" })`, with `kalka.strokeDrawCatalog` listing the presets and brushes; over MCP, `set_stroke_draw`.
 
 ### Diff
