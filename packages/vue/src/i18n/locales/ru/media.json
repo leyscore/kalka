@@ -1,7 +1,22 @@
 {
   "vectorization": "Векторизация изображений",
-  "vectorizationDescription": "Отправляет слои изображений в Recraft или fal.ai и возвращает редактируемые векторы. Может взиматься плата провайдера.",
+  "vectorizationDescription": "Отправляет слои изображений в Recraft, fal.ai или Quiver и возвращает редактируемые векторы. Может взиматься плата провайдера.",
   "vectorizeProvider": "Сервис векторизации",
+  "svgGeneration": "Создание SVG",
+  "svgGenerationDescription": "Модель рисует SVG по вашему описанию, в виде редактируемых слоёв. Сервис списывает оплату по вашему ключу.",
+  "svgModel": "Модель для рисования",
+  "generateSVG": "Создать SVG",
+  "svgPrompt": "Что нарисовать",
+  "svgPromptExample": "Бумажный кораблик на спокойной воде, плоские цвета, без контура",
+  "svgGenerate": "Создать",
+  "svgPrice": "{provider} берёт около {price} за рисунок.",
+  "svgNeedsKey": "Этой модели нужен ваш API-ключ {provider}.",
+  "svgAddKey": "Добавить ключ",
+  "svgModelFinest": "Самая тонкая детализация. Может занять несколько минут.",
+  "svgModelBalanced": "Иконки и иллюстрации по меньшей цене.",
+  "svgModelFlat": "Плоские иллюстрации и иконки.",
+  "svgModelRich": "Больше деталей, чем у V4.1 Vector.",
+  "svgModelLogo": "Логотипы и надписи.",
   "agentReferences": "Изображения в вопросах агента",
   "agentReferencesDescription": "Когда Kalka AI спрашивает о стиле дизайна, он показывает фото из сервиса выше, чтобы вы выбрали на глаз. Нужен ключ Pexels или Unsplash."
 }

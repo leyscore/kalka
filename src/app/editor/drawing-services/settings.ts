@@ -1,23 +1,18 @@
 import { tryOnScopeDispose } from '@vueuse/core'
 import { computed, ref, watch, type Ref } from 'vue'
 
-import {
-  chosenVectorizer,
-  VECTORIZER_IDS,
-  vectorizerOf,
-  type VectorizerID
-} from '@/app/editor/vectorize'
 import type { CredentialStatus } from '@/app/settings/credentials/types'
 import { failureText } from '@/app/settings/failure'
 import { useLatest } from '@/app/settings/latest'
 
-import { vectorizerKeys } from '../keys'
+import { drawingKeys } from './keys'
+import { drawingServiceOf, type DrawingServiceID } from './services'
 
-/** The key of the provider that vectorizes images. Each has its own; picking one looks for it. */
-export function useVectorizeSettings(
+/** The key of a service that draws. Each has its own; picking another looks for it. */
+export function useDrawingKeySettings(
   keyDraft: Ref<string>,
-  selected: Readonly<Ref<VectorizerID>> = chosenVectorizer,
-  services: Pick<typeof vectorizerKeys, 'status' | 'set'> = vectorizerKeys
+  selected: Readonly<Ref<DrawingServiceID>>,
+  services: Pick<typeof drawingKeys, 'status' | 'set'> = drawingKeys
 ) {
   const request = useLatest()
   const keyStatus = ref<CredentialStatus>('missing')
@@ -67,8 +62,7 @@ export function useVectorizeSettings(
   return {
     keyStatus,
     error,
-    provider: computed(() => vectorizerOf(selected.value)),
-    providerOptions: VECTORIZER_IDS.map((id) => ({ value: id, label: vectorizerOf(id).name })),
+    provider: computed(() => drawingServiceOf(selected.value)),
     async saveCredential(): Promise<boolean> {
       const typed = keyDraft.value
       return typed.trim() ? write(typed, typed) : !request.isGone()

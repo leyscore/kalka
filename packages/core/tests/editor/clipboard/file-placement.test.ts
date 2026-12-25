@@ -69,6 +69,18 @@ describe('SVG code that is pasted', () => {
     doAndUndo(editor, look, () => editor.redoAction())
   })
 
+  test('takes the name and the history label of what made it, on no white', async () => {
+    const { editor, look, result } = empty()
+    await editor.pasteSVG(badge, 200, 100, {
+      name: 'A red dot',
+      label: 'Generate SVG',
+      transparent: true
+    })
+    expect(result().fills).toEqual([])
+    expect(look()).toEqual([['A red dot', 180, 90, true]])
+    expect(editor.undo.undoLabel).toBe('Generate SVG')
+  })
+
   test.each(['<p>not a drawing</p>', 'an <svg> in a sentence'])('is not %s', async (text) => {
     const { editor, layers } = empty()
     expect(await editor.pasteSVG(text, 0, 0)).toBe(false)

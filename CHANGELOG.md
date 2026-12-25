@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Added
+
+- Generate an SVG from words: More tools › Generate SVG, or the Object menu, asks what to draw and with which model (Quiver Arrow 2.5 and Arrow 2.5 Telos, Recraft V4.1 Vector and Pro, or Ideogram Vector), says about what it costs, and puts the drawing on the canvas as layers you can edit. You use your own key, kept in Settings › Images and photos. Quiver can also turn an image into vectors.
 ### Changed
 
 - Claude Code, Codex and Gemini CLI stop after 15 minutes with nothing to do in the chat, which frees 200 MB of memory or more. They start again as you write and go on with the same session, so they remember the whole conversation.

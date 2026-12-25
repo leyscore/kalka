@@ -11,7 +11,7 @@ import {
 } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
-import { appPreferences } from '@/app/settings/preferences/store'
+import { aiHidden, appPreferences } from '@/app/settings/preferences/store'
 import { openAbout } from '@/app/shell/about'
 import { editorWindowList, showEditorDocument } from '@/app/shell/editor-windows/list'
 import { createEditorMenuActions, type MenuActions } from '@/app/shell/menu/actions'
@@ -155,6 +155,7 @@ export function useAppMenu() {
 
   function entries(item: AppMenuEntry): MenuEntry[] {
     if (!isShown(item)) return []
+    if (item.type !== 'separator' && item.id === 'generate-svg' && aiHidden.value) return []
     if (item.type === 'separator') return [{ separator: true }]
     if (item.id === 'language') return [{ label: name(item), sub: languages() }]
     if (item.id === WINDOW_LIST_MENU_ID) return windowDocuments()

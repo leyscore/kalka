@@ -3,6 +3,7 @@ import AboutDialog from '@/components/about/AboutDialog.vue'
 import AutomaticAgentCard from '@/components/agents/AutomaticAgentCard.vue'
 import DataFillDialog from '@/components/canvas/DataFillDialog.vue'
 import CommandPalette from '@/components/commands/CommandPalette.vue'
+import GenerateSVGDialog from '@/components/generate-svg/GenerateSVGDialog.vue'
 import FrameAutomationsDialog from '@/components/handoff/FrameAutomationsDialog.vue'
 import KeyboardShortcutsDialog from '@/components/keyboard-shortcuts/KeyboardShortcutsDialog.vue'
 import FlowMapDialog from '@/components/prototype/FlowMapDialog.vue'
@@ -27,6 +28,7 @@ import { IS_TAURI } from '@/constants'
   <OffsetPathDialog />
   <SimplifyVectorDialog />
   <DataFillDialog />
+  <GenerateSVGDialog />
   <FrameAutomationsDialog />
   <AutomaticAgentCard />
   <FlowMapDialog />

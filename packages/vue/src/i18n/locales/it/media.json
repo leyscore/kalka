@@ -1,7 +1,22 @@
 {
   "vectorization": "Vettorializzazione immagini",
-  "vectorizationDescription": "Invia i livelli immagine a Recraft o fal.ai e restituisce vettori modificabili. Potrebbero essere applicati costi.",
+  "vectorizationDescription": "Invia i livelli immagine a Recraft, fal.ai o Quiver e restituisce vettori modificabili. Potrebbero essere applicati costi.",
   "vectorizeProvider": "Servizio di vettorializzazione",
+  "svgGeneration": "Generazione SVG",
+  "svgGenerationDescription": "Un modello disegna un SVG dalle tue parole, in livelli modificabili. Il servizio addebita la tua chiave.",
+  "svgModel": "Modello di disegno",
+  "generateSVG": "Genera SVG",
+  "svgPrompt": "Cosa disegnare",
+  "svgPromptExample": "Una barchetta di carta su acqua calma, colori piatti, senza contorno",
+  "svgGenerate": "Genera",
+  "svgPrice": "{provider} addebita circa {price} a disegno.",
+  "svgNeedsKey": "Questo modello richiede la tua chiave API {provider}.",
+  "svgAddKey": "Aggiungi una chiave",
+  "svgModelFinest": "I dettagli più fini. Può richiedere alcuni minuti.",
+  "svgModelBalanced": "Icone e illustrazioni, a un prezzo più basso.",
+  "svgModelFlat": "Illustrazioni e icone piatte.",
+  "svgModelRich": "Più dettagli di V4.1 Vector.",
+  "svgModelLogo": "Loghi e scritte.",
   "agentReferences": "Immagini nelle domande dell’agente",
   "agentReferencesDescription": "Quando Kalka AI chiede l’aspetto di un design, mostra foto dal servizio qui sopra così scegli a colpo d’occhio. Serve una chiave Pexels o Unsplash."
 }

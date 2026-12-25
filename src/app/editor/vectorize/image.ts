@@ -2,15 +2,13 @@ import { traceableImage, svgToVectorPaths } from '@kalka/core/vector'
 import type { SceneNode } from '@kalka/scene-graph'
 
 import type { EditorStore } from '@/app/editor/active-store'
+import { keyOrAsk, tellDrawingFailure } from '@/app/editor/drawing-services/failure'
+import { requestDrawing } from '@/app/editor/drawing-services/request'
+import { drawingServiceOf } from '@/app/editor/drawing-services/services'
 import { notificationMessages } from '@/app/i18n/notifications'
-import { openSettings } from '@/app/settings/open'
 import { toast } from '@/app/shell/ui'
 
-import { vectorizerKeys } from './keys'
-import { requestDrawing, VectorizerKeyError } from './request'
-import { chosenVectorizer, vectorizerOf } from './services'
-
-const LONGEST_REASON = 240
+import { chosenVectorizer, vectorizeRequest } from './services'
 
 /** Documents with a picture at the service: one at a time each, as every request is paid. */
 const waiting = new WeakSet<EditorStore>()
@@ -33,13 +31,8 @@ export function canVectorizeImageNode(store: EditorStore): boolean {
 async function redraw(store: EditorStore, id: string, picture: string): Promise<void> {
   const say = notificationMessages.get()
   const service = chosenVectorizer.value
-  const vectorizer = vectorizerOf(service)
-  const key = await vectorizerKeys.read(service)
-  if (!key) {
-    toast.error(say.vectorizeCredentialRequired({ provider: vectorizer.name }))
-    openSettings('media')
-    return
-  }
+  const key = await keyOrAsk(service)
+  if (!key) return
   const bytes = store.graph.images.get(picture)
   if (!bytes) {
     toast.error(say.vectorizeImageMissing)
@@ -51,7 +44,8 @@ async function redraw(store: EditorStore, id: string, picture: string): Promise<
   await store.loadCanvasKit()
   const prepared = traceableImage(bytes, () => store.renderer?.ck ?? null)
   if (!prepared) throw new Error('Could not prepare this image for vectorization')
-  const svg = await requestDrawing(vectorizer, prepared.png, key)
+  const request = vectorizeRequest(service, prepared.png)
+  const svg = await requestDrawing(drawingServiceOf(service), request, key)
 
   // The document stayed open to edits all that time.
   const node = store.graph.getNode(id)
@@ -66,27 +60,16 @@ async function redraw(store: EditorStore, id: string, picture: string): Promise<
   toast.info(say.imageConvertedToVectors)
 }
 
-function tellFailure(error: unknown, provider: string): void {
-  const say = notificationMessages.get()
-  if (error instanceof VectorizerKeyError) {
-    toast.error(say.vectorizeCredentialFailed({ error: error.message }))
-    openSettings('media')
-    return
-  }
-  const reason = error instanceof Error ? error.message : 'Vectorization failed'
-  const shown = reason.length > LONGEST_REASON ? `${reason.slice(0, LONGEST_REASON)}…` : reason
-  toast.error(say.vectorizeFailed({ provider, error: shown || 'Network request failed' }))
-}
-
 export async function vectorizeImageNode(store: EditorStore, nodeId: string): Promise<void> {
   const picture = pictureOf(store.graph.getNode(nodeId))
   if (!picture || waiting.has(store)) return
-  const { name } = vectorizerOf(chosenVectorizer.value)
+  const { name } = drawingServiceOf(chosenVectorizer.value)
   waiting.add(store)
   try {
     await redraw(store, nodeId, picture)
   } catch (error) {
-    tellFailure(error, name)
+    const say = notificationMessages.get()
+    tellDrawingFailure(error, (reason) => say.vectorizeFailed({ provider: name, error: reason }))
   } finally {
     waiting.delete(store)
   }

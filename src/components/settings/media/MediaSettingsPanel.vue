@@ -5,7 +5,9 @@ import { useMediaMessages, useSettingsMessages } from '@kalka/vue'
 
 import { isAIToolEnabled } from '@/app/ai/tools/catalog'
 import { aiToolOverrides } from '@/app/ai/tools/preferences'
-import { chosenVectorizer, vectorizerOf } from '@/app/editor/vectorize'
+import { drawingServiceOf } from '@/app/editor/drawing-services/services'
+import { chosenSVGModel, svgModelOf } from '@/app/editor/generate-svg/models'
+import { chosenVectorizer } from '@/app/editor/vectorize'
 import { pexelsKeyStatus, unsplashKeyStatus } from '@/app/settings/credentials/media'
 import type { MediaSettingsService } from '@/app/settings/media/use'
 import SettingsGroup from '@/components/settings/layout/SettingsGroup.vue'
@@ -18,7 +20,7 @@ import { settingsFill, settingsParts } from '@/theme/settings/layout'
 
 import MediaCredentialEditor from './MediaCredentialEditor.vue'
 
-/** Settings › Images: the photo libraries, what the agent may look up, and vectorization. */
+/** Settings › Images: the photo libraries, what the agent may look up, and what draws SVGs. */
 const media = useMediaMessages()
 const settings = useSettingsMessages()
 const editing = ref<MediaSettingsService | null>(null)
@@ -35,7 +37,8 @@ const rows = computed(() =>
     status: status.value === 'configured' ? settings.value.configured : settings.value.notConfigured
   }))
 )
-const vectorizer = computed(() => vectorizerOf(chosenVectorizer.value).name)
+const vectorizer = computed(() => drawingServiceOf(chosenVectorizer.value).name)
+const svgModel = computed(() => svgModelOf(chosenSVGModel.value).name)
 
 /** Looking up references is a tool of the agent: this is the same switch as in Tool access. */
 const REFERENCES = 'find_references'
@@ -73,6 +76,19 @@ const agentReferences = computed({
               />
             </SettingsRow>
           </SettingsGroup>
+        </SettingsSection>
+
+        <SettingsSection
+          :heading="media.svgGeneration"
+          :description="media.svgGenerationDescription"
+        >
+          <AppActionRow data-generate-svg-settings @click="edit('generate')">
+            {{ svgModel }}
+            <template #trailing>
+              {{ settings.edit }}
+              <icon-hugeicons-chevron-right class="size-3.5" />
+            </template>
+          </AppActionRow>
         </SettingsSection>
 
         <SettingsSection

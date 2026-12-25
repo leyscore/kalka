@@ -2,62 +2,44 @@ import { useLocalStorage } from '@vueuse/core'
 import { fromUint8Array } from 'js-base64'
 import { computed } from 'vue'
 
-/** An online service that turns a picture into an SVG drawing, paid with the person's own key. */
-export interface Vectorizer {
-  name: string
-  /** Where the person gets a key. */
-  keyURL: string
-  keyPlaceholder: string
-  endpoint: string
-  /** The word before the key in the `Authorization` header. */
-  keyScheme: string
-  /** Domains the service hands its drawings out from; one from anywhere else is not fetched. */
-  drawingDomains: readonly string[]
-  /** The request's body for a PNG, with the headers it needs. */
-  pack: (png: Uint8Array) => Pick<RequestInit, 'body' | 'headers'>
+import { jsonRequest, type DrawingRequest } from '@/app/editor/drawing-services/request'
+import { DRAWING_SERVICE_IDS, type DrawingServiceID } from '@/app/editor/drawing-services/services'
+
+const MIB = 1024 * 1024
+const LARGEST_PICTURE = 5 * MIB
+const PATIENCE_MS = 30_000
+/** Quiver draws with a language model, which takes its time. */
+const MODEL_PATIENCE_MS = 300_000
+
+/** How each service is asked to draw a PNG again as SVG. */
+const REQUESTS: Record<DrawingServiceID, (png: Uint8Array) => DrawingRequest> = {
+  recraft(png) {
+    const body = new FormData()
+    body.append('file', new File([new Uint8Array(png)], 'image.png', { type: 'image/png' }))
+    const endpoint = 'https://external.api.recraft.ai/v1/images/vectorize'
+    return { endpoint, patienceMs: PATIENCE_MS, body }
+  },
+  fal: (png) => ({
+    endpoint: 'https://fal.run/fal-ai/recraft/vectorize',
+    patienceMs: PATIENCE_MS,
+    ...jsonRequest({ image_url: `data:image/png;base64,${fromUint8Array(png)}` })
+  }),
+  quiver: (png) => ({
+    endpoint: 'https://api.quiver.ai/v1/svgs/vectorizations',
+    patienceMs: MODEL_PATIENCE_MS,
+    ...jsonRequest({ model: 'arrow-2.5', image: { base64: fromUint8Array(png) } })
+  })
 }
 
-/** The ids are part of saved settings and of the names keys are stored under. */
-const VECTORIZERS = {
-  recraft: {
-    name: 'Recraft',
-    keyURL: 'https://www.recraft.ai/profile/api',
-    keyPlaceholder: 'Recraft API key',
-    endpoint: 'https://external.api.recraft.ai/v1/images/vectorize',
-    keyScheme: 'Bearer',
-    drawingDomains: ['recraft.ai'],
-    pack(png) {
-      const body = new FormData()
-      body.append('file', new File([new Uint8Array(png)], 'image.png', { type: 'image/png' }))
-      return { body }
-    }
-  },
-  fal: {
-    name: 'fal.ai',
-    keyURL: 'https://fal.ai/dashboard/keys',
-    keyPlaceholder: 'fal API key',
-    endpoint: 'https://fal.run/fal-ai/recraft/vectorize',
-    keyScheme: 'Key',
-    drawingDomains: ['fal.media', 'fal.run', 'fal.ai'],
-    pack: (png) => ({
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ image_url: `data:image/png;base64,${fromUint8Array(png)}` })
-    })
-  }
-} satisfies Record<string, Vectorizer>
-
-export type VectorizerID = keyof typeof VECTORIZERS
-
-export const VECTORIZER_IDS: readonly VectorizerID[] = ['recraft', 'fal']
-
-export function vectorizerOf(id: VectorizerID): Vectorizer {
-  return VECTORIZERS[id]
+export function vectorizeRequest(service: DrawingServiceID, png: Uint8Array): DrawingRequest {
+  if (png.byteLength > LARGEST_PICTURE) throw new Error('Image is too large to vectorize')
+  return REQUESTS[service](png)
 }
 
 const remembered = useLocalStorage<string>('kalka:vectorize:provider', 'recraft')
 
 /** The service the person chose; Recraft until then, or when the saved one no longer exists. */
-export const chosenVectorizer = computed<VectorizerID>({
-  get: () => VECTORIZER_IDS.find((id) => id === remembered.value) ?? 'recraft',
+export const chosenVectorizer = computed<DrawingServiceID, string>({
+  get: () => DRAWING_SERVICE_IDS.find((id) => id === remembered.value) ?? 'recraft',
   set: (id) => (remembered.value = id)
 })
