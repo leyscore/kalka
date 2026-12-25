@@ -15,6 +15,7 @@ import { kindOf, type GeneratedKind } from '@/app/editor/generate/kinds'
 import { chosenPayer, paymentOf, paymentsFor, type PayerID } from '@/app/editor/generate/payers'
 import { chosenShape, type ImageShape } from '@/app/editor/generate/shapes'
 import { nearestShape, selectedSpot } from '@/app/editor/generate/spot'
+import { chosenStyle, type StyleChoice } from '@/app/editor/generate/styles'
 import { openSettings } from '@/app/settings/open'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import { AppDialogActions, AppDialogBody, AppDialogFooter } from '@/components/ui/dialog'
@@ -33,8 +34,6 @@ const { open, prompts } = generateDialog
 
 /** Where the image goes, as selected when the dialog opened. */
 const spot = kind === 'image' ? selectedSpot(store) : null
-const suggestion = usePromptSuggestion(store, spot)
-const { writing, failure } = suggestion
 /** A spot asks for its own shape, which leaves the usual one as it is. */
 const spotShape = ref(spot && nearestShape(spot))
 const shape = computed({
@@ -44,6 +43,8 @@ const shape = computed({
     else chosenShape.value = value
   }
 })
+const suggestion = usePromptSuggestion(store, { spot, style: chosenStyle, shape })
+const { writing, failure, idea, written } = suggestion
 
 const { models, model, id: chosenModel } = kindOf(kind).choice
 const options = models.map(({ id, name }) => ({ value: id, label: name }))
@@ -101,6 +102,24 @@ const shapes = computed(() =>
   })
 )
 
+const styles = computed(() =>
+  namedChoices<typeof media.value, StyleChoice>(media.value, {
+    auto: 'styleAuto',
+    lifestyle: 'styleLifestyle',
+    portrait: 'stylePortrait',
+    product: 'styleProduct',
+    food: 'styleFood',
+    interior: 'styleInterior',
+    landscape: 'styleLandscape',
+    cinematic: 'styleCinematic',
+    film: 'styleFilm',
+    render: 'styleRender',
+    flat: 'styleFlat',
+    drawn: 'styleDrawn',
+    background: 'styleBackground'
+  })
+)
+
 const needsKey = computed(() => {
   const { payer } = payment.value
   return payer !== 'kalka' && payer !== 'chatgpt' && keys.value?.[payer] === null
@@ -115,7 +134,10 @@ const canGenerate = computed(
 function submit() {
   if (!canGenerate.value) return
   open.value = false
-  void generate(store, kind, prompts.value[kind], { shape: shape.value, spot })
+  // A prompt Kalka wrote is in its style already, and an SVG has none.
+  const isStyled = kind === 'svg' || written.value?.style === chosenStyle.value
+  const style = isStyled ? 'auto' : chosenStyle.value
+  void generate(store, kind, prompts.value[kind], { shape: shape.value, spot, style })
 }
 
 /** Enter asks and Shift+Enter starts a line, as in the chat. */
@@ -142,23 +164,24 @@ function addKey() {
       data-test-id="generate-prompt"
       @keydown.enter="submitOnEnter"
     />
-    <div v-if="spot" class="flex min-h-7 items-center gap-2" data-test-id="generate-spot">
-      <p class="min-w-0 flex-1 text-xs text-muted">{{ media.imageSpot({ layer: spot.name }) }}</p>
+    <div
+      v-if="kind === 'image'"
+      class="flex min-h-7 items-center gap-2"
+      data-test-id="generate-spot"
+    >
+      <p class="min-w-0 flex-1 text-xs text-muted">
+        {{ spot ? media.imageSpot({ layer: spot.name }) : media.imageSpotHint }}
+      </p>
       <AppButton
-        v-if="suggestion.available"
+        v-if="written && idea"
         size="sm"
-        variant="soft"
-        :loading="writing"
-        data-test-id="generate-suggest"
-        @click="suggestion.suggest"
+        variant="ghost"
+        data-test-id="generate-restore"
+        @click="suggestion.restoreIdea"
       >
-        <template #leading
-          ><icon-hugeicons-sparkles aria-hidden="true" class="size-3.5"
-        /></template>
-        {{ media.suggestPrompt }}
+        {{ media.restorePrompt }}
       </AppButton>
     </div>
-    <p v-else-if="kind === 'image'" class="text-xs text-muted">{{ media.imageSpotHint }}</p>
     <p
       v-if="failure"
       role="alert"
@@ -167,6 +190,28 @@ function addKey() {
     >
       {{ media.suggestPromptFailed({ error: failure }) }}
     </p>
+    <div v-if="kind === 'image'" class="flex items-center gap-2">
+      <AppSelect
+        v-model="chosenStyle"
+        class="min-w-0 flex-1"
+        :options="styles"
+        :label="media.imageStyle"
+        data-test-id="generate-style"
+      />
+      <AppButton
+        v-if="suggestion.available"
+        variant="soft"
+        :loading="writing"
+        :disabled="!spot && !idea"
+        data-test-id="generate-suggest"
+        @click="suggestion.suggest"
+      >
+        <template #leading
+          ><icon-hugeicons-sparkles aria-hidden="true" class="size-3.5"
+        /></template>
+        {{ idea ? media.developPrompt : media.suggestPrompt }}
+      </AppButton>
+    </div>
     <div class="flex flex-col gap-1.5">
       <div class="flex gap-2">
         <AppSelect

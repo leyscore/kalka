@@ -24,6 +24,7 @@ import type { ModelOffer } from './models'
 import { paymentOf, type Payment } from './payers'
 import { chosenShape, type ImageShape } from './shapes'
 import { fillSpot, type Spot } from './spot'
+import { inStyle, type StyleChoice } from './styles'
 
 const LONGEST_NAME = 40
 
@@ -76,7 +77,11 @@ export async function generate(
   store: EditorStore,
   kind: GeneratedKind,
   asked: string,
-  { shape = chosenShape.value, spot = null }: { shape?: ImageShape; spot?: Spot | null } = {}
+  {
+    shape = chosenShape.value,
+    spot = null,
+    style = 'auto'
+  }: { shape?: ImageShape; spot?: Spot | null; style?: StyleChoice } = {}
 ): Promise<void> {
   const prompt = asked.trim()
   if (!prompt) return
@@ -86,7 +91,7 @@ export async function generate(
   const { name } = model
   try {
     const payment = paymentOf(model, await drawingKeyOrigins())
-    const draw = await paidDrawing(payment, prompt, shape, noun)
+    const draw = await paidDrawing(payment, inStyle(style, prompt), shape, noun)
     if (!draw) return
     const progress = toast.startProgress(say.modelDrawing({ model: name }))
     const drawn = await draw().finally(progress.dismiss)

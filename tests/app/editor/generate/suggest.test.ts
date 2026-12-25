@@ -5,7 +5,7 @@ import { SceneGraph } from '@kalka/scene-graph'
 import { refreshAIProviderStatus } from '@/app/ai/chat/storage'
 import { aiModelSettings, setModelConnectionAPIKey, type AIModelProfile } from '@/app/ai/models'
 import { nearestShape, selectedSpot, type Spot } from '@/app/editor/generate/spot'
-import { canSuggestPrompt, suggestPrompt } from '@/app/editor/generate/suggest'
+import { canSuggestPrompt, suggestPrompt, type PromptRequest } from '@/app/editor/generate/suggest'
 import { createEditorStore } from '@/app/editor/session'
 
 import {
@@ -77,8 +77,16 @@ function hikingScreen() {
   return { store, screen, hero, spot, select }
 }
 
-const write = (store: Parameters<typeof suggestPrompt>[0], spot: Spot) =>
-  suggestPrompt(store, spot, new AbortController().signal)
+const write = (
+  store: Parameters<typeof suggestPrompt>[0],
+  spot: Spot | null,
+  wanted: Partial<PromptRequest> = {}
+) =>
+  suggestPrompt(
+    store,
+    { spot, idea: '', style: 'auto', shape: '16:9', ...wanted },
+    new AbortController().signal
+  )
 
 describe('the prompt Kalka writes for a spot', () => {
   test('comes from the screen around it, its nearest words first, and is bare', async () => {
@@ -101,6 +109,32 @@ describe('the prompt Kalka writes for a spot', () => {
     await write(store, spot)
     expect(asked[0]).toContain('Walk further together')
     expect(asked[0]).not.toContain('data:image')
+  })
+
+  test('works from the base of the chosen style alone, or picks among all of them', async () => {
+    await connect()
+    const { store, spot } = hikingScreen()
+    await write(store, spot)
+    await write(store, spot, { style: 'product' })
+    const [free, chosen] = asked
+    expect(free).toContain('Pick the one base')
+    expect(free).toContain('studio product photograph')
+    expect(free).toContain('Kodak Portra 400')
+    expect(chosen).toContain('studio product photograph')
+    expect(chosen).toContain('softbox')
+    expect(chosen).not.toContain('Kodak Portra 400')
+  })
+
+  test('develops an idea without a spot, from the words alone', async () => {
+    await connect()
+    const { store } = hikingScreen()
+    await write(store, null, { idea: 'un phare sous la pluie', style: 'film', shape: '3:4' })
+    const [question] = asked
+    expect(question).toContain('un phare sous la pluie')
+    expect(question).toContain('in the language of the idea')
+    expect(question).toContain('3:4')
+    expect(question).not.toContain('Trail club')
+    expect(question).not.toContain('data:image')
   })
 
   test('is refused when the model writes nothing', async () => {

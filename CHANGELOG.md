@@ -2,17 +2,19 @@
 
 ## Unreleased
 
-### Changed
-
-- Claude Code, Codex and Gemini CLI stop after 15 minutes with nothing to do in the chat, which frees 200 MB of memory or more. They start again as you write and go on with the same session, so they remember the whole conversation.
-- A chat with nothing in it yet shows its question and its ideas in the middle of the panel, not at its foot.
 ### Added
 
 - Select an empty shape or frame, then Generate image: Kalka looks at the design around it and writes the prompt of the ideal image for that spot, with the model or the coding agent of your chat. You can change it or ask for another, the shape follows the spot, and the image fills it.
+- Pick the style of an image in Generate image: twelve bases, from product, portrait or food photos to film stills, 3D renders, illustrations and abstract backgrounds, each with its own framing, camera and lens, light, materials and colors. Kalka writes its prompts from the base you pick, or picks the one that suits the design, and Develop the prompt turns a few words of yours into a full one, which you can undo.
 - In the desktop app, generate images with your ChatGPT plan: pick ChatGPT in Generate image, and Kalka asks the Codex installed on your computer and signed in with ChatGPT. The images count toward your plan's limits, with no key to give and nothing more to pay.
 - One OpenRouter key generates images with every model offered, and SVGs with Recraft's. The key your chat already uses works without being typed again. When a model runs at several services, the dialog lets you choose who is paid, and in the app of Kalka Cloud your workspace's AI credits can pay, with the price told in credits. Settings › Images and photos lists the key of every service in one place, and the models are chosen there directly.
 - Generate an image from words: More tools › Generate image, or the Object menu, asks what to show, in which shape and with which model (Nano Banana 3, GPT Image 2.6 Sunburst, Seedream 5.5, FLUX.3 Klein, Recraft V4.1 or V4.1 Flash V2), says about what it costs, and puts the image on the canvas. You use your own OpenRouter, fal.ai or Recraft key, the same as for SVGs.
 - Generate an SVG from words: More tools › Generate SVG, or the Object menu, asks what to draw and with which model (Quiver Arrow 2.5 and Arrow 2.5 Telos, Recraft V4.1 Vector and Pro, or Ideogram Vector), says about what it costs, and puts the drawing on the canvas as layers you can edit. You use your own key, kept in Settings › Images and photos. Quiver can also turn an image into vectors.
+
+### Changed
+
+- Claude Code, Codex and Gemini CLI stop after 15 minutes with nothing to do in the chat, which frees 200 MB of memory or more. They start again as you write and go on with the same session, so they remember the whole conversation.
+- A chat with nothing in it yet shows its question and its ideas in the middle of the panel, not at its foot.
 
 ### Fixed
 

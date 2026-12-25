@@ -62,15 +62,27 @@ test('Kalka writes the prompt of a spot from the design, and the image fills it'
   expect(questions[0]).toContain('Walk further together')
   expect(questions[0]).toContain('data:image/png;base64,')
 
+  await dialog.getByTestId('generate-style').click()
+  await page.getByRole('option', { name: 'Product photo' }).click()
+  await expect.poll(() => questions.length).toBe(2)
+  expect(questions[1]).toContain('studio product photograph')
+  await expect(dialog.getByTestId('generate-suggest')).toBeEnabled()
+
   await prompt.fill('My own words')
-  await dialog.getByTestId('generate-suggest').click()
+  await dialog.getByRole('button', { name: 'Develop the prompt' }).click()
   await expect(prompt).toHaveValue(PROMPT)
+  expect(questions[2]).toContain('My own words')
+  await dialog.getByTestId('generate-restore').click()
+  await expect(prompt).toHaveValue('My own words')
   await dialog.getByTestId('generate-submit').click()
 
   const fills = () =>
     page.evaluate((id) => window.kalka?.getStore?.()?.graph.getNode(id)?.fills, heroId)
   await expect.poll(async () => (await fills())?.[0]?.type).toBe('IMAGE')
-  expect(drawn).toMatchObject([{ prompt: PROMPT }])
+  // Words sent as typed carry the chosen style.
+  expect(drawn).toMatchObject([
+    { prompt: expect.stringMatching(/^A high-resolution studio product photograph\. My own words/) }
+  ])
   expect((await artboard.document()).children).toHaveLength(1)
   await page.evaluate(() => window.kalka?.getStore?.()?.undoAction())
   expect(await fills()).toEqual([])
