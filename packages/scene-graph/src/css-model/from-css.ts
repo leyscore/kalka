@@ -26,3 +26,13 @@ export function clipsBackgroundToText(style: CSSDeclarations): boolean {
     (value) => value?.trim() === 'text'
   )
 }
+
+const PICTURE = /\b(?:url|image|image-set|cross-fade|element|[a-z-]*gradient)\(/i
+
+/** Whether a box draws a picture or a gradient behind what it holds, in CSS that is not a fill. */
+export function paintsBackgroundPicture(style: CSSDeclarations): boolean {
+  const drawsPicture = [pickStyle(style, 'background-image'), pickStyle(style, 'background')].some(
+    (value) => value !== undefined && PICTURE.test(value)
+  )
+  return drawsPicture && !clipsBackgroundToText(style)
+}

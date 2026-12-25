@@ -5,6 +5,7 @@
 ### Fixed
 
 - On a tall window, the sidebar of Settings no longer leaves a large empty space around your name: the sections start right under it.
+- In a page written as HTML, Command-click (Ctrl-click on Windows and Linux) on an element with a picture or a gradient behind it selects that element, not the frame it is in.
 
 ## 0.3.0 — 2026-12-24
 
