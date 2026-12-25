@@ -5,7 +5,7 @@ description: Every tool of the Kalka MCP server, with its arguments and what it 
 
 # MCP Tools
 
-The [MCP server](../programmable/mcp-server) offers these 168 tools to coding agents. An argument that ends in `?` may be left out. Nearly every tool also takes `document_id` and `page_id`, for a document or a page other than the one in front. A server may offer fewer: people can turn tools off, and share only what they select.
+The [MCP server](../programmable/mcp-server) offers these 170 tools to coding agents. An argument that ends in `?` may be left out. Nearly every tool also takes `document_id` and `page_id`, for a document or a page other than the one in front. A server may offer fewer: people can turn tools off, and share only what they select.
 
 The same tools run from a terminal: `kalka tool describe <name>` prints the full schema of one, and `kalka tool call <name>` runs it.
 
@@ -61,6 +61,7 @@ They leave the design as it is.
 | `get_interactions` | `id` | Read a layer's prototype interactions (triggers and actions) in the Figma Plugin API reactions shape, and the flow that starts at it when it is a frame. |
 | `get_screen_links` |  | Read the arrows between the screens of the current page: which screen leads to which, and the label of each. They show how a site or an app fits together. |
 | `get_animations` | `id` | Read the keys of the layers animated on the timeline of a screen, in the shape animate_layers takes. |
+| `get_launch_details` |  | Read how the site this document draws will show once it is online: the name, address, language and tab icon of the site; for each page its route and the title and description that Google and shared links show, with what is left to do (`gaps`); and the images that have no description yet for people who cannot see them. |
 | `node_bounds` | `id` | Get absolute bounding box of a node. |
 | `node_ancestors` | `id` `depth?` | Get the ancestor chain from a node to the page root. |
 | `node_children` | `id` | Get direct children of a node. |
@@ -158,6 +159,7 @@ Each call is one step that undo takes back, unless its description says otherwis
 | `set_interactions` | `id` `reactions` | Replace a layer's prototype interactions: what a click, hover, key or delay does when the page is presented (navigate, overlays, scroll to, change to a variant, back, links, set variables and modes, conditionals). Read them first with get_interactions to edit one. |
 | `set_prototype_flows` | `flows` | Set the current page's prototype flows, in order: each starts at a top-level frame and is what Present plays first. An empty list removes them. |
 | `animate_layers` | `layers` | Animate layers of a screen with keys on its timeline, all in one call. Each layer gets tracks: opacity (0 to 1), position ([x, y] pixels away from its place, [0, 0] at rest), scale (1 at rest), rotation (degrees) and blur (pixels). End on the values at rest so the design lands as drawn, and start layers 60 to 120 ms apart. The tracks replace the animation a layer had; an empty list stops it. The animations play in Present, in exported pages and in the videos the person exports, and can be changed on the timeline. |
+| `set_launch_details` | `site?` `pages?` `images?` | Write what people read of a site before they open it: its name, address, language and tab icon, the title and description of its pages, and what its images show. The site exports put them in the code. Call get_launch_details first, then fill every gap in one call, in the language of the page. Only what you pass changes; an empty text takes a detail away. Never make up an address: leave it out unless the person gave it. |
 | `clone_node` | `id` | Clone (duplicate) a node. |
 | `node_move` | `id` `x` `y` | Move a node to new coordinates. |
 | `rename_node` | `id` `name` | Rename a node in the layers panel. |
