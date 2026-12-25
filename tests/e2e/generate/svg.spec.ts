@@ -20,17 +20,17 @@ test.beforeAll(async () => {
 test('a key is given once, then words and a model make layers, and undo takes them away', async () => {
   const { page } = editor
   const dialog = page.getByRole('dialog', { name: 'Generate SVG' })
-  const prompt = dialog.getByTestId('generate-svg-prompt')
-  const generate = dialog.getByTestId('generate-svg-submit')
+  const prompt = dialog.getByTestId('generate-prompt')
+  const generate = dialog.getByTestId('generate-submit')
 
   await pickMoreTool(page, 'generate-svg')
   await expect(prompt).toBeFocused()
   await prompt.fill('A red paper boat')
   await expect(generate).toBeDisabled()
-  await dialog.getByTestId('generate-svg-add-key').click()
+  await dialog.getByTestId('generate-add-key').click()
 
   const settings = page.getByTestId('app-settings')
-  const model = settings.locator('[data-generate-svg-settings]')
+  const model = settings.locator('[data-drawing-settings="svg"]')
   await expect(model).toContainText('Arrow 2.5')
   await model.click()
   await settings.getByTestId('provider-settings-api-key').fill('test-quiver-key')
@@ -41,7 +41,7 @@ test('a key is given once, then words and a model make layers, and undo takes th
   const menu = await openAppMenu(page, 'Object')
   await menu.getByRole('menuitem', { name: 'Generate SVG…' }).click()
   await expect(prompt).toHaveValue('A red paper boat')
-  await dialog.getByTestId('generate-svg-model').click()
+  await dialog.getByTestId('generate-model').click()
   await page.getByRole('option', { name: 'Arrow 2.5 Telos' }).click()
   await expect(dialog).toContainText('$0.12')
   await generate.click()

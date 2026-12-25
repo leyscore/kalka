@@ -46,6 +46,14 @@ describe('files dropped on the canvas', () => {
     expect([layers(), editor.undo.canUndo]).toEqual([[], false])
   })
 
+  test('tell whether anything was placed, and take the name of the step', async () => {
+    const { editor } = empty()
+    const notes = file('notes.txt', 'words', 'text/plain')
+    expect(await editor.placeFiles([notes], 0, 0)).toBe(false)
+    expect(await editor.placeFiles([file('a.svg', svg(9, 9))], 0, 0, 'Generate image')).toBe(true)
+    expect(editor.undo.undoLabel).toBe('Generate image')
+  })
+
   test('are known for SVG by their name when their type is not told', async () => {
     const { editor, layers } = empty()
     await editor.placeFiles([file('Logo.SVG', svg(10, 10), '')], 50, 50)

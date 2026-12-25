@@ -3,9 +3,11 @@ import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
 import { SceneGraph } from '@kalka/scene-graph'
 
 import { drawingKeys } from '@/app/editor/drawing-services/keys'
-import { generateSVGDialog } from '@/app/editor/generate-svg/dialog'
-import { generateSVG } from '@/app/editor/generate-svg/generate'
-import { chosenSVGModel } from '@/app/editor/generate-svg/models'
+import { generateDialog } from '@/app/editor/generate/dialog'
+import { generate } from '@/app/editor/generate/generate'
+import { imageModels } from '@/app/editor/generate/image-models'
+import { chosenShape } from '@/app/editor/generate/shapes'
+import { svgModels } from '@/app/editor/generate/svg-models'
 import { createEditorStore } from '@/app/editor/session'
 import { settingsOpen } from '@/app/settings/open'
 import { toast } from '@/app/shell/ui'
@@ -14,7 +16,8 @@ import { fetchStub } from '#tests/helpers/fetch'
 
 const BOAT = '<svg viewBox="0 0 40 20"><path fill="#f00" d="M0 0H40V20Z"/></svg>'
 const PROMPT = 'A paper boat on calm water, flat colors, no outline'
-const { prompt } = generateSVGDialog
+const NAME = 'A paper boat on calm water, flat colors,'
+const { prompts } = generateDialog
 const said = () => toast.toasts.value.map(({ message }) => message)
 
 let answer: () => Promise<Response> = async () => Response.json({ data: [{ svg: BOAT }] })
@@ -22,7 +25,8 @@ let fetching = spyOn(globalThis, 'fetch')
 beforeEach(async () => {
   toast.toasts.value = []
   settingsOpen.value = false
-  prompt.value = PROMPT
+  prompts.value = { svg: PROMPT, image: PROMPT }
+  svgModels.id.value = 'arrow-2.5'
   answer = async () => Response.json({ data: [{ svg: BOAT }] })
   fetching = spyOn(globalThis, 'fetch').mockImplementation(fetchStub(() => answer()))
   await drawingKeys.set('quiver', 'my-key')
@@ -46,13 +50,12 @@ test('the drawing becomes layers named after what was asked, in one step', async
     whileDrawing.push(said())
     return Response.json({ data: [{ svg: BOAT }] })
   }
-  await generateSVG(store, PROMPT, 'arrow-2.5-telos')
+  svgModels.id.value = 'arrow-2.5-telos'
+  await generate(store, 'svg', PROMPT)
   expect(whileDrawing).toEqual([['Arrow 2.5 Telos is drawing…']])
   expect(said()).toEqual(['SVG added to the canvas.'])
-  expect(layers()).toMatchObject([
-    { type: 'FRAME', name: 'A paper boat on calm water, flat colors,' }
-  ])
-  expect(prompt.value).toBe('')
+  expect(layers()).toMatchObject([{ type: 'FRAME', name: NAME }])
+  expect(prompts.value).toEqual({ svg: '', image: PROMPT })
   store.undoAction()
   expect(layers()).toEqual([])
 })
@@ -60,25 +63,29 @@ test('the drawing becomes layers named after what was asked, in one step', async
 test('what was asked is kept when it could not be drawn', async () => {
   const { store, layers } = blank()
   answer = async () => Response.json({ message: 'Out of credit' }, { status: 402 })
-  await generateSVG(store, PROMPT, 'arrow-2.5')
+  await generate(store, 'svg', PROMPT)
   expect(said()).toEqual(['Arrow 2.5 could not draw this: Request refused (402): Out of credit'])
   answer = async () => Response.json({ data: [{ svg: 'Sorry, I cannot draw that' }] })
-  await generateSVG(store, PROMPT, 'arrow-2.5')
+  await generate(store, 'svg', PROMPT)
   expect(said()).toEqual([expect.stringContaining('not an SVG')])
-  expect([layers(), prompt.value]).toEqual([[], PROMPT])
+  expect([layers(), prompts.value.svg]).toEqual([[], PROMPT])
 })
 
 test('nothing is sent without a key, and the settings open to give one', async () => {
   await drawingKeys.set('quiver', '')
-  await generateSVG(blank().store, PROMPT, 'arrow-2.5')
+  await generate(blank().store, 'svg', PROMPT)
   expect(said()).toEqual([expect.stringContaining('Add a Quiver API key')])
   expect(settingsOpen.value).toBe(true)
   expect(fetching).not.toHaveBeenCalled()
 })
 
-test('a saved model that no longer exists gives way to the default', () => {
-  chosenSVGModel.value = 'ideogram-vector'
-  expect(chosenSVGModel.value).toBe('ideogram-vector')
-  chosenSVGModel.value = 'arrow-1'
-  expect(chosenSVGModel.value).toBe('arrow-2.5')
+test('a saved model or shape that no longer exists gives way to the default', () => {
+  svgModels.id.value = 'ideogram-vector'
+  expect(svgModels.model.value.name).toBe('Ideogram Vector')
+  svgModels.id.value = 'arrow-1'
+  expect(svgModels.id.value).toBe('arrow-2.5')
+  imageModels.id.value = 'nano-banana-1'
+  expect(imageModels.id.value).toBe('nano-banana-3')
+  chosenShape.value = '2:1'
+  expect(chosenShape.value).toBe('4:3')
 })

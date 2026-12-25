@@ -1,13 +1,19 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 
 import { answeredDrawing, trustedDrawingURL } from '@/app/editor/drawing-services/drawing'
-import { DrawingKeyError, requestDrawing } from '@/app/editor/drawing-services/request'
+import {
+  DrawingKeyError,
+  requestDrawing,
+  requestPicture
+} from '@/app/editor/drawing-services/request'
 import {
   DRAWING_SERVICE_IDS,
   drawingServiceOf,
   type DrawingServiceID
 } from '@/app/editor/drawing-services/services'
-import { generationRequest, SVG_MODEL_IDS, svgModelOf } from '@/app/editor/generate-svg/models'
+import { generationRequest } from '@/app/editor/generate/generate'
+import { imageModels } from '@/app/editor/generate/image-models'
+import { svgModels } from '@/app/editor/generate/svg-models'
 import { vectorizeRequest } from '@/app/editor/vectorize/services'
 import { appCredentialRefs } from '@/app/settings/credentials/persistence'
 import { credentialKey } from '@/app/settings/credentials/reference'
@@ -94,22 +100,43 @@ describe('having a picture drawn again', () => {
   })
 })
 
-describe('having words drawn', () => {
-  test.each([...SVG_MODEL_IDS])('%s is asked by its own service', async (id) => {
-    const { service } = svgModelOf(id)
-    const request = generationRequest(id, 'a paper boat')
-    answers = [Response.json({ data: [{ svg: DRAWING }] })]
-    expect(await requestDrawing(drawingServiceOf(service), request, 'my-key')).toBe(DRAWING)
-    expect(await requests[0].json()).toMatchObject({ prompt: 'a paper boat' })
-    expect(requests).toHaveLength(1)
-  })
+const MODELS = [...svgModels.models, ...imageModels.models]
 
-  test('two models of one service are told apart', async () => {
-    const asked = SVG_MODEL_IDS.map((id) => {
-      const { endpoint, body } = generationRequest(id, 'a boat')
+describe('having words drawn', () => {
+  test.each(MODELS.map((model) => [model.name, model] as const))(
+    '%s is asked by its own service',
+    async (_, model) => {
+      const picture = FROM[model.service]
+      answers = [Response.json({ data: [{ url: picture }] }), from(picture, 'drawn')]
+      const request = generationRequest(model, 'a paper boat', '16:9')
+      const service = drawingServiceOf(model.service)
+      const drawn = await requestPicture(service, request, 'my-key', 'image')
+      expect(new TextDecoder().decode(drawn)).toBe('drawn')
+      expect(requests.map(({ url }) => url)).toEqual([model.endpoint, picture])
+      expect(await requests[0].json()).toMatchObject({ prompt: 'a paper boat' })
+    }
+  )
+
+  test('two models of one service are told apart', () => {
+    const asked = MODELS.map((model) => {
+      const { endpoint, body } = generationRequest(model, 'a boat', '1:1')
       return `${endpoint} ${String(body)}`
     })
-    expect(new Set(asked).size).toBe(SVG_MODEL_IDS.length)
+    expect(new Set(asked).size).toBe(MODELS.length)
+  })
+
+  test('every image model is told the shape, by its name or in pixels', () => {
+    for (const model of imageModels.models) {
+      const wide = String(generationRequest(model, 'a boat', '16:9').body)
+      expect(wide).toMatch(/"16:9"|"width":1536,"height":864/)
+    }
+  })
+
+  test('an answer without an image says so', async () => {
+    answers = [Response.json({ images: [] })]
+    const request = generationRequest(imageModels.models[0], 'a boat', '1:1')
+    const asking = requestPicture(drawingServiceOf('fal'), request, 'my-key', 'image')
+    await expect(asking).rejects.toThrow('fal.ai returned no image')
   })
 })
 

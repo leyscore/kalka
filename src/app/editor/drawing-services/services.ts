@@ -1,4 +1,4 @@
-/** An online service that answers with SVG drawings, paid with the person's own key. */
+/** An online service that draws SVGs or images, paid with the person's own key. */
 export interface DrawingService {
   name: string
   /** Where the person gets a key. */

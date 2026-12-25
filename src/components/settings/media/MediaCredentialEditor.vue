@@ -24,6 +24,13 @@ const { key, keyStatus, error, dirty, busy, drawing } = editor
 const choice = drawing?.choice
 useSettingsFormGuard({ dirty, busy, cancel: () => emit('done') })
 
+/** What the person picks: a service to vectorize, a model to generate. */
+const drawingWords = computed(() => {
+  const { vectorization, vectorizeProvider, svgGeneration, imageGeneration, model } = media.value
+  if (service === 'vectorize') return { title: vectorization, choice: vectorizeProvider }
+  return { title: service === 'svg' ? svgGeneration : imageGeneration, choice: model }
+})
+
 const about = computed(() => {
   const { apiKey, accessKey } = credentials.value
   if (service === 'pexels') {
@@ -34,17 +41,12 @@ const about = computed(() => {
   }
   const provider = drawing?.provider.value
   return {
-    title: service === 'generate' ? media.value.svgGeneration : media.value.vectorization,
+    title: drawingWords.value.title,
     key: apiKey,
     url: provider?.keyURL,
     example: provider?.keyPlaceholder
   }
 })
-
-/** What the person picks: a service to vectorize, a model to generate. */
-const choiceLabel = computed(() =>
-  service === 'generate' ? media.value.svgModel : media.value.vectorizeProvider
-)
 
 async function save(): Promise<void> {
   if (await editor.save()) emit('done')
@@ -56,11 +58,11 @@ async function save(): Promise<void> {
     <SettingsSection class="gap-5" :heading="about.title">
       <fieldset :disabled="busy" :class="settingsFields({ gap: 'column' })">
         <label v-if="drawing && choice" :class="settingsFields({ gap: 'label' })">
-          {{ choiceLabel }}
+          {{ drawingWords.choice }}
           <AppSelect
             v-model="choice"
             :options="drawing.options"
-            :label="choiceLabel"
+            :label="drawingWords.choice"
             :disabled="busy"
           />
         </label>

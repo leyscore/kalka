@@ -7,7 +7,7 @@ import {
   type DrawingServiceID
 } from '@/app/editor/drawing-services/services'
 import { useDrawingKeySettings } from '@/app/editor/drawing-services/settings'
-import { chosenSVGModel, SVG_MODEL_IDS, svgModelOf } from '@/app/editor/generate-svg/models'
+import { kindOf, type GeneratedKind } from '@/app/editor/generate/kinds'
 import { chosenVectorizer } from '@/app/editor/vectorize'
 import {
   pexelsKeyStatus,
@@ -30,6 +30,16 @@ interface DrawingOption {
   service: DrawingServiceID
 }
 
+function modelsFor(kind: GeneratedKind) {
+  const { id: chosen, models } = kindOf(kind).choice
+  const options = models.map(({ id, name, service }): DrawingOption => ({
+    value: id,
+    label: name,
+    service
+  }))
+  return { chosen, options }
+}
+
 /** What draws for each job, as the person chose it. */
 const drawings = {
   vectorize: {
@@ -40,13 +50,8 @@ const drawings = {
       service: id
     }))
   },
-  generate: {
-    chosen: chosenSVGModel,
-    options: SVG_MODEL_IDS.map((id): DrawingOption => {
-      const { name, service } = svgModelOf(id)
-      return { value: id, label: name, service }
-    })
-  }
+  svg: modelsFor('svg'),
+  image: modelsFor('image')
 }
 
 export type MediaSettingsService = keyof typeof libraries | keyof typeof drawings
@@ -74,9 +79,9 @@ function useDrawingChoice(
 /** Edits the key of one image service, and for drawings also which service or model draws. */
 export function useMediaSettingsEditor(service: MediaSettingsService) {
   const key = ref('')
-  const isDrawing = service === 'vectorize' || service === 'generate'
-  const drawing = isDrawing ? useDrawingChoice(drawings[service], key) : null
-  const library = isDrawing ? null : libraries[service]
+  const isLibrary = service === 'pexels' || service === 'unsplash'
+  const drawing = isLibrary ? null : useDrawingChoice(drawings[service], key)
+  const library = isLibrary ? libraries[service] : null
   const removed = ref(false)
   const busy = ref(false)
   const failure = ref('')

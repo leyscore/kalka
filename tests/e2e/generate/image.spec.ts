@@ -1,0 +1,71 @@
+import { expect, test } from '@playwright/test'
+import { toUint8Array } from 'js-base64'
+
+import { pickMoreTool } from '#tests/helpers/editor/more-tools'
+import { useEditor } from '#tests/helpers/editor/session'
+
+const editor = useEditor()
+/** A real PNG, of one pixel. */
+const PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+const asked: unknown[] = []
+
+/** Stands in for fal, which answers with where to fetch the image. */
+test.beforeAll(async () => {
+  const { page } = editor
+  await page.route('https://fal.run/**', (route) => {
+    asked.push([route.request().url(), route.request().postDataJSON()])
+    return route.fulfill({ json: { images: [{ url: 'https://v3b.fal.media/files/boat.png' }] } })
+  })
+  await page.route('https://v3b.fal.media/**', (route) =>
+    route.fulfill({
+      body: Buffer.from(toUint8Array(PNG)),
+      contentType: 'image/png',
+      headers: { 'access-control-allow-origin': '*' }
+    })
+  )
+})
+
+test('words, a model and a shape make an image layer, and undo takes it away', async () => {
+  const { page } = editor
+  const dialog = page.getByRole('dialog', { name: 'Generate image' })
+
+  await pickMoreTool(page, 'generate-image')
+  await dialog.getByTestId('generate-prompt').fill('A paper boat at sunrise')
+  await dialog.getByTestId('generate-add-key').click()
+  const settings = page.getByTestId('app-settings')
+  const model = settings.locator('[data-drawing-settings="image"]')
+  await expect(model).toContainText('Nano Banana 3')
+  await model.click()
+  await settings.getByTestId('provider-settings-api-key').fill('test-fal-key')
+  await settings.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(model).toBeVisible()
+  await page.getByTestId('app-settings-back').click()
+
+  await pickMoreTool(page, 'generate-image')
+  await dialog.getByTestId('generate-model').click()
+  await page.getByRole('option', { name: 'Seedream 5.5' }).click()
+  await dialog.getByTestId('generate-shape').click()
+  await page.getByRole('option', { name: 'Wide 16:9' }).click()
+  await expect(dialog).toContainText('$0.03')
+  await dialog.getByTestId('generate-submit').click()
+
+  await expect.poll(async () => (await editor.layers()).length).toBe(1)
+  expect(await editor.selected()).toMatchObject({
+    type: 'RECTANGLE',
+    name: 'A paper boat at sunrise',
+    fills: [{ type: 'IMAGE' }]
+  })
+  expect(asked).toEqual([
+    [
+      'https://fal.run/bytedance/seedream/v5.5/text-to-image',
+      {
+        prompt: 'A paper boat at sunrise',
+        image_size: { width: 1536, height: 864 },
+        output_format: 'png'
+      }
+    ]
+  ])
+  await editor.canvas.undo()
+  expect(await editor.layers()).toEqual([])
+})

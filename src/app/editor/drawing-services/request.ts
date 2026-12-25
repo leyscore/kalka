@@ -74,24 +74,29 @@ async function refusal(name: string, response: Response): Promise<Error> {
   return new Error(reason ? `${failed}: ${reason}` : failed)
 }
 
-async function download(service: DrawingService, address: string): Promise<string> {
+async function download(
+  service: DrawingService,
+  address: string,
+  noun: string
+): Promise<Uint8Array<ArrayBuffer>> {
   const { href } = trustedDrawingURL(service, address)
   const response = await send(href, DOWNLOAD_PATIENCE_MS).catch((error: unknown) => {
     if (error instanceof DrawingTimeoutError) throw error
-    throw new Error('The SVG could not be downloaded. Try again or use the desktop app.')
+    throw new Error(`The ${noun} could not be downloaded. Try again or use the desktop app.`)
   })
-  if (!response.ok) throw new Error(`Failed to download the SVG (${response.status})`)
+  if (!response.ok) throw new Error(`Failed to download the ${noun} (${response.status})`)
   // Where the drawing really came from, once the request was made.
   if (response.url) trustedDrawingURL(service, response.url)
-  return textOf(response, LARGEST_DRAWING, 'The SVG is too large')
+  return readBoundedBody(response, LARGEST_DRAWING, { sizeError: `The ${noun} is too large` })
 }
 
-/** Has a service draw, and gives the SVG it answers with. */
-export async function requestDrawing(
+/** Has a service draw, and gives the file it answers with; `noun` names it in what is told. */
+export async function requestPicture(
   service: DrawingService,
   { endpoint, patienceMs, headers: described, body }: DrawingRequest,
-  key: string
-): Promise<string> {
+  key: string,
+  noun: string
+): Promise<Uint8Array<ArrayBuffer>> {
   const { name, keyScheme } = service
   const headers = new Headers(described)
   headers.set('Authorization', `${keyScheme} ${key}`)
@@ -102,8 +107,19 @@ export async function requestDrawing(
     await textOf(response, LARGEST_DRAWING, `${name} response is too large`)
   )
   const drawing = answeredDrawing(answer)
-  if (!drawing) throw new Error(`${name} returned no SVG`)
-  return 'svg' in drawing ? drawing.svg : download(service, drawing.url)
+  if (!drawing) throw new Error(`${name} returned no ${noun}`)
+  return 'svg' in drawing
+    ? new TextEncoder().encode(drawing.svg)
+    : download(service, drawing.url, noun)
+}
+
+/** Has a service draw an SVG, and gives its markup. */
+export async function requestDrawing(
+  service: DrawingService,
+  request: DrawingRequest,
+  key: string
+): Promise<string> {
+  return new TextDecoder().decode(await requestPicture(service, request, key, 'SVG'))
 }
 
 /** The body and headers of a request in JSON, as most services take it. */

@@ -72,7 +72,7 @@ test('the first time, it asks for a key; then a picture becomes paths, and undo 
   await vectorize().click()
 
   const settings = editor.page.getByTestId('app-settings')
-  const provider = settings.locator('[data-vectorize-settings]')
+  const provider = settings.locator('[data-drawing-settings="vectorize"]')
   await expect(provider).toBeVisible()
   await provider.click()
   await settings.getByTestId('provider-settings-api-key').fill('test-recraft-key')
