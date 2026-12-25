@@ -25,3 +25,10 @@ export function freeSlug(base: string, taken: Set<string>): string {
   taken.add(slug)
   return slug
 }
+
+/** What is left of a slug in plain letters: `page` for one in another alphabet. */
+export const latinSlug = (slug: string) =>
+  slug
+    .replaceAll(/[^a-z0-9-]/g, '')
+    .replaceAll(/-{2,}/g, '-')
+    .replaceAll(/^-|-$/g, '') || 'page'

@@ -26,7 +26,7 @@ import { resolveHTMLImageReferences } from '#core/tools/html/images'
 
 import { LiveSite } from './live'
 import { overlaysOf, siteOverlays } from './overlays'
-import { siteLinks, siteScreens, type SiteScreen } from './screens'
+import { siteLinks, siteScreens, type SiteAddresses, type SiteScreen } from './screens'
 
 const MARKED = new RegExp(` ${WRITTEN_ELEMENT_ATTR}="(\\d+)"`, 'g')
 
@@ -81,8 +81,12 @@ export interface SitePages {
 }
 
 /** Each screen of a document as a page whose links, controls and overlays work. */
-export async function sitePages(graph: SceneGraph, target: ExportTarget): Promise<SitePages> {
-  const screens = siteScreens(graph, target)
+export async function sitePages(
+  graph: SceneGraph,
+  target: ExportTarget,
+  addresses?: SiteAddresses
+): Promise<SitePages> {
+  const screens = siteScreens(graph, target, addresses)
   if (screens.length === 0) throw nothingToExport()
   const links = siteLinks(graph, screens)
   const overlays = siteOverlays(graph)

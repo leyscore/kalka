@@ -1,20 +1,32 @@
 import { kebabCase } from 'es-toolkit/string'
 import { zipSync, type Zippable } from 'fflate'
 
-import { astroProject, siteProject, type SiteProject } from '@kalka/dom-css/export'
+import { astroProject, shopifyTheme, siteProject, type SiteProject } from '@kalka/dom-css/export'
 import { normalizeLabel, type SceneGraph } from '@kalka/scene-graph'
 
 import { layerFonts } from '#core/io/formats/html'
 import type { ExportAsset, ExportTarget } from '#core/io/types'
 
 import { sitePages } from './pages'
+import type { SiteAddresses } from './screens'
 
 /** The frameworks that a document can be exported to as a project. */
-export const SITE_FRAMEWORKS = ['astro'] as const
+export const SITE_FRAMEWORKS = ['astro', 'shopify'] as const
 export type SiteFramework = (typeof SITE_FRAMEWORKS)[number]
 
-const WRITERS: Record<SiteFramework, (site: SiteProject) => ExportAsset[]> = {
-  astro: astroProject
+interface SiteWriter {
+  write: (site: SiteProject) => ExportAsset[]
+  /** Where it has the pages, when it is not at their names. */
+  addresses?: SiteAddresses
+}
+
+const WRITERS: Record<SiteFramework, SiteWriter> = {
+  astro: { write: astroProject },
+  // Templates are named in plain letters, and a store has all of its pages in one place.
+  shopify: {
+    write: shopifyTheme,
+    addresses: { isLatin: true, route: (slug) => `/pages/${slug}` }
+  }
 }
 
 /** A name as npm takes one: `Été 2026` is `ete-2026`. */
@@ -32,9 +44,10 @@ export interface SiteExportOptions {
 async function readSite(
   graph: SceneGraph,
   target: ExportTarget,
-  { name = '', fonts = true }: SiteExportOptions
+  { name = '', fonts = true }: SiteExportOptions,
+  addresses?: SiteAddresses
 ): Promise<SiteProject> {
-  const { drawn, layers, ...site } = await sitePages(graph, target)
+  const { drawn, layers, ...site } = await sitePages(graph, target, addresses)
   return siteProject({
     ...site,
     name: packageName(name),
@@ -50,7 +63,8 @@ export async function exportSite(
   framework: SiteFramework,
   options: SiteExportOptions = {}
 ): Promise<ExportAsset[]> {
-  return WRITERS[framework](await readSite(graph, target, options))
+  const { write, addresses } = WRITERS[framework]
+  return write(await readSite(graph, target, options, addresses))
 }
 
 /** A fixed date for every entry, so that the same site gives the same bytes. */

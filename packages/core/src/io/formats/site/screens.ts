@@ -9,7 +9,7 @@ import {
 
 import type { ExportTarget } from '#core/io/types'
 
-import { freeSlug, KIND_OF_FRAME, slugOf, wordsOf } from './names'
+import { latinSlug, freeSlug, KIND_OF_FRAME, slugOf, wordsOf } from './names'
 import { overlaysOf, siteOverlays } from './overlays'
 
 /** Smaller than this, a frame beside the screens is a part or a note, not a page. */
@@ -22,6 +22,15 @@ export interface SiteScreen {
   slug: string
   route: string
 }
+
+/** How the pages of a site are found, where that is for its framework to say. */
+export interface SiteAddresses {
+  /** Whether names have letters from a to z only. */
+  isLatin?: boolean
+  route: (slug: string) => string
+}
+
+const AT_ITS_NAME: SiteAddresses = { route: (slug) => `/${slug}` }
 
 /** What a screen is called: its name, or its canvas page's when it only says it is a screen. */
 function screenName(graph: SceneGraph, { name, parentId }: SceneNode, isOnly: boolean): string {
@@ -62,7 +71,11 @@ function pageLayers(graph: SceneGraph, target: ExportTarget): SceneNode[] {
 }
 
 /** The screens to make a site of, each with its address. The one a prototype starts at is `/`. */
-export function siteScreens(graph: SceneGraph, target: ExportTarget): SiteScreen[] {
+export function siteScreens(
+  graph: SceneGraph,
+  target: ExportTarget,
+  { isLatin, route }: SiteAddresses = AT_ITS_NAME
+): SiteScreen[] {
   const layers = pageLayers(graph, target)
   const starts = new Set(
     layers.flatMap(({ parentId }) => (parentId ? (startScreen(graph, parentId)?.id ?? []) : []))
@@ -72,8 +85,9 @@ export function siteScreens(graph: SceneGraph, target: ExportTarget): SiteScreen
   return layers.map((layer) => {
     const isHome = layer === home
     const name = screenName(graph, layer, layers.length === 1)
-    const slug = isHome ? 'index' : freeSlug(slugOf(name), taken)
-    return { layer, name, slug, route: isHome ? '/' : `/${slug}` }
+    const called = isLatin ? latinSlug(slugOf(name)) : slugOf(name)
+    const slug = isHome ? 'index' : freeSlug(called, taken)
+    return { layer, name, slug, route: isHome ? '/' : route(slug) }
   })
 }
 
