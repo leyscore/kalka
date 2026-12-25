@@ -10,6 +10,8 @@
   "generate": "生成",
   "svgPrice": "{provider} の料金は 1 点あたり約 {price} です。",
   "modelNeedsKey": "このモデルには {provider} の API キーが必要です。",
+  "keyThenDraws": "キーを保存すると、すぐに描画が始まります。",
+  "keyRefused": "{provider} がこのキーを拒否しました。新しいキーを貼り付けて、もう一度お試しください。",
   "addKey": "キーを追加",
   "drawingKeys": "生成とベクター化のキー",
   "drawingKeysDescription": "料金は各サービスからご自身のキーに請求されます。OpenRouter のキーなら、ほとんどのモデルを使えます。",

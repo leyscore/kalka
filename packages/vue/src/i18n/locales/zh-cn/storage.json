@@ -5,6 +5,7 @@
   "openWorkspace": "打开工作区",
   "loadingWorkspace": "正在加载存储工作区…",
   "notConfigured": "请先配置存储，再使用此工作区。",
+  "setUp": "设置存储",
   "providerS3": "S3 存储",
   "providerR2": "Cloudflare R2",
   "providerAmazonS3": "Amazon S3",

@@ -66,24 +66,22 @@ test('Convert to vector is offered for a picture, and for nothing else', async (
   await expect(vectorize()).toHaveCount(0)
 })
 
-test('the first time, it asks for a key; then a picture becomes paths, and undo restores it', async () => {
+test('the first time, it asks for a key on the spot and the picture becomes paths, and undo restores it', async () => {
   const picture = await placePicture()
   await openArrange(240, 220)
   await vectorize().click()
 
-  const settings = editor.page.getByTestId('app-settings')
-  await expect(settings.locator('[data-drawing-settings="vectorize"]')).toContainText('Recraft')
-  const provider = settings.locator('[data-media-key="recraft"]')
-  await provider.click()
-  await editor.page.getByTestId('provider-settings-api-key').fill('test-recraft-key')
-  await editor.page.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(provider).toContainText('Configured')
-  await editor.page.getByTestId('app-settings-back').click()
-  await expect(settings).toHaveCount(0)
+  const key = editor.page.getByRole('dialog', { name: 'Recraft', exact: true })
+  await expect(key).toBeVisible()
+  await editor.page.keyboard.press('Escape')
+  await expect(key).toHaveCount(0)
   expect(await editor.layers()).toMatchObject([{ id: picture, type: 'RECTANGLE' }])
 
   await openArrange(240, 220)
   await vectorize().click()
+  await key.getByTestId('provider-settings-api-key').fill('test-recraft-key')
+  await key.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(key).toHaveCount(0)
   await expect.poll(async () => (await editor.layers()).map(({ type }) => type)).toEqual(['FRAME'])
   const traced = await editor.selected()
   const parts = await Promise.all(traced.childIds.map((id) => editor.layer(id)))

@@ -5,6 +5,7 @@
   "openWorkspace": "Ouvrir l’espace",
   "loadingWorkspace": "Chargement de l’espace de stockage…",
   "notConfigured": "Configurez le stockage avant d’utiliser cet espace.",
+  "setUp": "Configurer le stockage",
   "providerS3": "Stockage S3",
   "providerR2": "Cloudflare R2",
   "providerAmazonS3": "Amazon S3",

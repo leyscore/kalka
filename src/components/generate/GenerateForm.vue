@@ -6,7 +6,8 @@ import { useI18n } from '@kalka/vue'
 
 import { kalkaCloudAI } from '@/app/ai/providers/kalka/availability'
 import { useEditorStore } from '@/app/editor/active-store'
-import { useDrawingKeyOrigins } from '@/app/editor/drawing-services/keys'
+import { askForDrawingKey } from '@/app/editor/drawing-services/ask'
+import { drawingKeys, useDrawingKeyOrigins } from '@/app/editor/drawing-services/keys'
 import { drawingServiceOf } from '@/app/editor/drawing-services/services'
 import { isChatGPTReady } from '@/app/editor/generate/chatgpt'
 import { generateDialog } from '@/app/editor/generate/dialog'
@@ -16,7 +17,6 @@ import { chosenPayer, paymentOf, paymentsFor, type PayerID } from '@/app/editor/
 import { chosenShape, type ImageShape } from '@/app/editor/generate/shapes'
 import { nearestShape, selectedSpot } from '@/app/editor/generate/spot'
 import { chosenStyle, type StyleChoice } from '@/app/editor/generate/styles'
-import { openSettings } from '@/app/settings/open'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import { AppDialogActions, AppDialogBody, AppDialogFooter } from '@/components/ui/dialog'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
@@ -120,19 +120,27 @@ const styles = computed(() =>
   })
 )
 
+/** The service whose key is missing; null when there is nothing to ask for. */
 const needsKey = computed(() => {
   const { payer } = payment.value
-  return payer !== 'kalka' && payer !== 'chatgpt' && keys.value?.[payer] === null
+  if (payer === 'kalka' || payer === 'chatgpt') return null
+  return keys.value?.[payer] === null ? payer : null
 })
 const withChatGPT = computed(() => payment.value.payer === 'chatgpt')
 /** Asked of Codex only once the person wants it, as that starts a program; null until it answers. */
 const chatGPTReady = computedAsync(async () => !withChatGPT.value || (await isChatGPTReady()), null)
 const canGenerate = computed(
-  () => prompts.value[kind].trim().length > 0 && !needsKey.value && chatGPTReady.value !== false
+  () => prompts.value[kind].trim().length > 0 && chatGPTReady.value !== false
 )
 
-function submit() {
+/** A missing key is asked for over the dialog, which stays as it was if none is given. */
+async function submit() {
   if (!canGenerate.value) return
+  const service = needsKey.value
+  if (service) {
+    await askForDrawingKey(service, 'waiting')
+    if (!(await drawingKeys.read(service))) return
+  }
   open.value = false
   // A prompt Kalka wrote is in its style already, and an SVG has none.
   const isStyled = kind === 'svg' || written.value?.style === chosenStyle.value
@@ -144,12 +152,7 @@ function submit() {
 function submitOnEnter(event: KeyboardEvent) {
   if (event.shiftKey || event.isComposing) return
   event.preventDefault()
-  submit()
-}
-
-function addKey() {
-  open.value = false
-  openSettings('media')
+  void submit()
 }
 </script>
 
@@ -240,12 +243,14 @@ function addKey() {
       />
       <p class="text-xs text-muted">{{ about }}</p>
     </div>
-    <AppAlert
-      v-if="needsKey"
-      :heading="media.modelNeedsKey({ provider: payerName(payment.payer) })"
-    >
+    <AppAlert v-if="needsKey" :heading="media.modelNeedsKey({ provider: payerName(needsKey) })">
       <template #actions>
-        <AppButton size="sm" variant="soft" data-test-id="generate-add-key" @click="addKey">
+        <AppButton
+          size="sm"
+          variant="soft"
+          data-test-id="generate-add-key"
+          @click="askForDrawingKey(needsKey)"
+        >
           {{ media.addKey }}
         </AppButton>
       </template>

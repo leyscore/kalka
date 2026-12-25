@@ -50,11 +50,9 @@ export const notificationMessageDefaults = {
     'Imported the Claude Design project, but {count} images or fonts were not in the export.'
   ),
   figmaLosses: params('Figma will not show {features}. Kalka keeps them in the file.'),
-  vectorizeCredentialRequired: params('Add a {provider} API key in Settings → Media.'),
   vectorizeImageMissing: 'Image data is missing for this layer.',
   vectorizingImage: 'Vectorizing image…',
   imageConvertedToVectors: 'Image converted to vectors.',
-  vectorizeCredentialFailed: params('{error}. Update it in Settings → Media.'),
   vectorizeFailed: params('{provider} could not vectorize this image: {error}'),
   modelDrawing: params('{model} is drawing…'),
   svgGenerated: 'SVG added to the canvas.',

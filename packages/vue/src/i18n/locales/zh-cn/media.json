@@ -10,6 +10,8 @@
   "generate": "生成",
   "svgPrice": "{provider} 每张图约收费 {price}。",
   "modelNeedsKey": "此模型需要你的 {provider} API 密钥。",
+  "keyThenDraws": "保存密钥后立即开始绘制。",
+  "keyRefused": "{provider} 拒绝了此密钥。请粘贴新的密钥，然后重试。",
   "addKey": "添加密钥",
   "drawingKeys": "用于生成和矢量化的密钥",
   "drawingKeysDescription": "各服务商从你自己的密钥中收费。一个 OpenRouter 密钥即可使用大多数模型。",
