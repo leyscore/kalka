@@ -7,6 +7,7 @@ import { mapKeys, mapValues } from 'es-toolkit/object'
 import { kebabCase, startCase } from 'es-toolkit/string'
 
 import { attributesOn, drawnOut } from '../expand'
+import { jsonFile, textFile } from '../files'
 import { everyNode } from '../nodes'
 import { isSection } from '../repeats'
 import type { ProjectComponent, ProjectNode, ProjectPage, SiteProject } from '../types'
@@ -60,13 +61,6 @@ function themePages(pages: readonly ProjectPage[]): ThemePage[] {
     }
   })
 }
-
-const text = (path: string, content: string): ExportHTMLFile => ({
-  path,
-  content: `${content.trim()}\n`
-})
-
-const json = (path: string, value: unknown) => text(path, JSON.stringify(value, null, 2))
 
 /** Words that can go in a comment at the head of a file, on one line. */
 const headerWords = (words: string) => words.replaceAll(/\s+|\*\/|\?>/g, ' ').trim()
@@ -141,7 +135,7 @@ class ThemeWriter {
         return !page || page.route === '/' ? '/' : `/${page.path}/`
       }
     })
-    this.#files.push(text(`${name}.html`, content))
+    this.#files.push(textFile(`${name}.html`, content))
   }
 
   #slug(name: string) {
@@ -152,7 +146,7 @@ class ThemeWriter {
     const lines = [`Title: ${headerWords(title)}`, `Slug: ${this.#slug(name)}`, ...details]
     const header = lines.map((line) => ` * ${line}`).join('\n')
     this.#files.push(
-      text(`patterns/${name}.php`, `<?php\n/**\n${header}\n */\n?>\n${this.#php(markup)}`)
+      textFile(`patterns/${name}.php`, `<?php\n/**\n${header}\n */\n?>\n${this.#php(markup)}`)
     )
   }
 
@@ -189,7 +183,7 @@ class ThemeWriter {
   #head(name: string, nodes: readonly ProjectNode[]): void {
     if (nodes.length === 0) return
     const lines = nodes.map((node) => this.#blocks.html([node]))
-    this.#files.push(text(`head/${name}.php`, this.#php(lines.join('\n'))))
+    this.#files.push(textFile(`head/${name}.php`, this.#php(lines.join('\n'))))
   }
 
   /** A part of the layout as a template part, which people edit once for all pages. */
@@ -293,7 +287,7 @@ class ThemeWriter {
     const looks = this.#looks.map((look) =>
       mapValues(look, (values) => mapKeys(values, (_, slug) => keys.get(slug) ?? slug))
     )
-    return json('site.json', {
+    return jsonFile('site.json', {
       id: this.#site.name,
       name: this.#title,
       home: this.#pages.find(({ route }) => route === '/')?.key ?? this.#pages[0].key,
@@ -317,14 +311,14 @@ class ThemeWriter {
     const sheet = (name: string, rules: string) => {
       const positions = editorPositions(rules)
       return [
-        ...(rules ? [text(`assets/css/${name}.css`, located(rules))] : []),
-        ...(positions ? [text(`assets/css/editor-${name}.css`, positions)] : [])
+        ...(rules ? [textFile(`assets/css/${name}.css`, located(rules))] : []),
+        ...(positions ? [textFile(`assets/css/editor-${name}.css`, positions)] : [])
       ]
     }
     return [
       ...sheet('site', css),
-      ...(script ? [text('assets/js/controls.js', script)] : []),
-      ...(fontCSS ? [text('assets/css/fonts.css', fontCSS)] : []),
+      ...(script ? [textFile('assets/js/controls.js', script)] : []),
+      ...(fontCSS ? [textFile('assets/css/fonts.css', fontCSS)] : []),
       ...this.#pages.flatMap((page) => sheet(`page-${page.key}`, page.css))
     ]
   }
@@ -335,13 +329,13 @@ class ThemeWriter {
     for (const page of this.#pages) this.#page(page)
     this.#head('site', this.#site.layout.head)
     return [
-      text('style.css', this.#styleHeader()),
+      textFile('style.css', this.#styleHeader()),
       this.#themeSettings(),
       this.#data(),
-      text('functions.php', functions),
-      text('canvas.php', canvas),
-      text('blocks.js', blocksScript),
-      text('README.md', this.#readme()),
+      textFile('functions.php', functions),
+      textFile('canvas.php', canvas),
+      textFile('blocks.js', blocksScript),
+      textFile('README.md', this.#readme()),
       ...this.#files,
       ...this.#sheets(),
       ...this.#site.fonts.map(({ path, content }) => ({ path: `assets/css/${path}`, content })),
@@ -370,7 +364,7 @@ class ThemeWriter {
       ([, name, color]) => ({ slug: kebabCase(name), name: startCase(name), color })
     )
     const palette = uniqBy(colors, ({ slug }) => slug)
-    return json('theme.json', {
+    return jsonFile('theme.json', {
       $schema: 'https://schemas.wp.org/trunk/theme.json',
       version: 3,
       settings: {

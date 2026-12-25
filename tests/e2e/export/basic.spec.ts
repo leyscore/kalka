@@ -162,6 +162,19 @@ test.describe('HTML export of a layer with an image', () => {
   })
 })
 
+test('frames exported to React download as the routes of one project', async () => {
+  await selectSquares([as('png')], [as('png')])
+  await panel.chooseFormat('React')
+  const download = await panel.download()
+  const archive = unzipSync(new Uint8Array(await readFile(await download.path())))
+  const routes = Object.keys(archive).filter((path) => path.startsWith('src/routes/'))
+  expect(routes).toEqual([
+    'src/routes/index.tsx',
+    'src/routes/square-2.tsx',
+    'src/routes/__root.tsx'
+  ])
+})
+
 test('frames exported to Astro download as the pages of one project', async () => {
   await selectSquares([as('png')], [as('png')])
   await panel.chooseFormat('Astro')

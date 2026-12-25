@@ -49,6 +49,7 @@ const TEXT_FORMATS = new Set([
   'kalka',
   'pen',
   'astro',
+  'react',
   'shopify',
   'wordpress'
 ])

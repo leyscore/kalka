@@ -238,6 +238,7 @@ function projectFormat<Id extends SiteFramework>(id: Id, label: string): IOForma
 }
 
 export const astroFormat = projectFormat('astro', 'Astro')
+export const reactFormat = projectFormat('react', 'React')
 export const shopifyFormat = projectFormat('shopify', 'Shopify')
 export const wordpressFormat = projectFormat('wordpress', 'WordPress')
 
@@ -256,6 +257,7 @@ export const BUILTIN_IO_FORMATS = [
   tailwindJSXFormat,
   htmlFormat,
   astroFormat,
+  reactFormat,
   shopifyFormat,
   wordpressFormat
 ] as const

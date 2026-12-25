@@ -8,7 +8,7 @@ export const exportOptions = {
     'Document file path (omit to connect to running app); for storybook, several files or a quoted glob'
   ),
   output: option(
-    'Output file path (default: <name>.<format>); for astro, shopify and wordpress, a directory or a .zip (default: <name>-<format>); for storybook, a directory (default: <name>-stories)',
+    'Output file path (default: <name>.<format>); for astro, react, shopify and wordpress, a directory or a .zip (default: <name>-<format>); for storybook, a directory (default: <name>-stories)',
     { alias: 'o' }
   ),
   format: option(`Export format: ${FORMAT_IDS.join(', ')} (default: png)`, {
@@ -18,7 +18,7 @@ export const exportOptions = {
   scale: option('Export scale (default: 1)', { alias: 's', default: '1' }),
   quality: option('Quality 0-100 for JPG/WEBP (default: 90)', { alias: 'q' }),
   page: option(
-    'Export a specific page by name (FIG, PPTX, Astro, Shopify, WordPress, and Storybook default to the whole document)'
+    'Export a specific page by name (FIG, PPTX, Astro, React, Shopify, WordPress, and Storybook default to the whole document)'
   ),
   node: option('Export a specific node by ID (cannot be combined with --page)'),
   style: option('JSX style: kalka or tailwind (default: kalka)', { default: 'kalka' }),
@@ -31,7 +31,7 @@ export const exportOptions = {
     { default: 'external' }
   ),
   fonts: option(
-    'HTML, Astro, Shopify, WordPress and Storybook font files: assets or none (default: none for HTML, assets for the others)'
+    'HTML, Astro, React, Shopify, WordPress and Storybook font files: assets or none (default: none for HTML, assets for the others)'
   ),
   reset: option('HTML base styles: inline, file (reset.css), or none (default: inline)', {
     default: 'inline'
@@ -46,7 +46,9 @@ export const exportOptions = {
     'Storybook: render each variant to PNG for the Design panel (default: true)',
     { default: true }
   ),
-  overwrite: flag('Astro, Shopify and WordPress: write into a directory that already has files'),
+  overwrite: flag(
+    'Astro, React, Shopify and WordPress: write into a directory that already has files'
+  ),
   watch: flag('Storybook: re-export whenever the document changes'),
   beside: flag("Storybook: write each document's stories into the document's own folder"),
   rules: option(

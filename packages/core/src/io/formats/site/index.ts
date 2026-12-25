@@ -3,6 +3,7 @@ import { zipSync, type Zippable } from 'fflate'
 
 import {
   astroProject,
+  reactProject,
   shopifyTheme,
   siteProject,
   wordpressTheme,
@@ -17,7 +18,7 @@ import { sitePages } from './pages'
 import type { SiteAddresses } from './screens'
 
 /** The frameworks that a document can be exported to as a project. */
-export const SITE_FRAMEWORKS = ['astro', 'shopify', 'wordpress'] as const
+export const SITE_FRAMEWORKS = ['astro', 'react', 'shopify', 'wordpress'] as const
 export type SiteFramework = (typeof SITE_FRAMEWORKS)[number]
 
 interface SiteWriter {
@@ -28,6 +29,7 @@ interface SiteWriter {
 
 const WRITERS: Record<SiteFramework, SiteWriter> = {
   astro: { write: astroProject },
+  react: { write: reactProject },
   // Templates are named in plain letters, and a store has all of its pages in one place.
   shopify: {
     write: shopifyTheme,
