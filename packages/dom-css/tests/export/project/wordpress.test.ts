@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { wordpressTheme, type SiteProject } from '#dom-css/export'
+import { editorPositions } from '#dom-css/export/project/wordpress/positions'
 
 import { siteOf } from './rebuilt'
 
@@ -108,6 +109,15 @@ describe('the blocks of a page', () => {
     expect(blocks).toEqual(['kalka/box', 'kalka/box', 'kalka/words'])
   })
 
+  test('hold their words without the line breaks of the code, unless those show', async () => {
+    const texts = (css: string) =>
+      siteOf({ index: '<div class="a" title="A">\n  One\n  <b>two</b>\n</div>' }, { css })
+    const plain = themeOf(await texts('.a{color:red}'))['patterns/page-home.php']
+    expect(plain).toContain('<div class="a" title="A">One <b>two</b></div>')
+    const kept = themeOf(await texts('.a{white-space:pre}'))['patterns/page-home.php']
+    expect(kept).toContain('\n  One\n  <b>two</b>\n</div>')
+  })
+
   test('never let what a design says run or end a block', async () => {
     const { markup } = await pageOf(
       '<a title="--> &quot;<?php">&lt;?php phpinfo(); ?&gt;</a><script>"<?x"</script>'
@@ -116,4 +126,17 @@ describe('the blocks of a page', () => {
     expect(markup).toContain(`"<?php echo '<?'; ?>x"`)
     expect(markup).toContain('&lt;?php phpinfo(); ?&gt;')
   })
+})
+
+test('the editor has the positions of a design again, stronger than its own', () => {
+  const css = `
+    html { position: relative }
+    .a, .b::before { color: red; position: absolute }
+    .c:hover { color: red }
+    @media (width < 40em) { .a > li { position: static; top: 0 } }
+    @keyframes k { from { position: fixed } }`
+  expect(editorPositions(css).split('\n')).toEqual([
+    '.a:not(#kalka){position:absolute}',
+    '@media (width<40em){.a>li:not(#kalka){position:static}}'
+  ])
 })

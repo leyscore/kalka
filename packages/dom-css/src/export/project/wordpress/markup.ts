@@ -101,12 +101,28 @@ const hasWords = (...nodes: ProjectNode[]): boolean => {
   return false
 }
 
-/** Whether every space in some words would be the same once the editor laid them out again. */
-const isPlainSpaced = ({ keepsSpaces, children }: ProjectElement): boolean =>
-  !keepsSpaces ||
-  [...everyNode(children)].every(
-    (node) => node.type !== 'text' || !/^\s|\s$|\s{2}|[\n\t]/.test(node.text)
-  )
+/** Tags in a line of text, where a space at an end parts it from the words beside it. */
+const isInText = (tag: string) => FORMATS.has(tag) || tag === 'label' || tag === 'button'
+
+/** Nodes without the line breaks that only lay out the code, which the editor would make real. */
+const inOneLine = (nodes: readonly ProjectNode[]): ProjectNode[] =>
+  nodes.map((node) => {
+    if (node.type === 'text') return { ...node, text: node.text.replaceAll(/[ \t\n\f\r]+/g, ' ') }
+    if (node.type !== 'element' || node.keepsSpaces) return node
+    const children = inOneLine(node.children)
+    return { ...node, children: isInText(node.tag) ? children : trimmed(children) }
+  })
+
+/** Nodes without the spaces at their ends. */
+function trimmed(nodes: readonly ProjectNode[]): ProjectNode[] {
+  const start = nodes.findIndex((node) => !isBlank(node))
+  const end = nodes.findLastIndex((node) => !isBlank(node))
+  return nodes.slice(start, end + 1).map((node, at) => {
+    if (node.type !== 'text') return node
+    const words = at === 0 ? node.text.replace(/^ /, '') : node.text
+    return { ...node, text: at === end - start ? words.replace(/ $/, '') : words }
+  })
+}
 
 /**
  * Writes markup as blocks that draw it exactly: those of WordPress where they can, those of the
@@ -114,14 +130,21 @@ const isPlainSpaced = ({ keepsSpaces, children }: ProjectElement): boolean =>
  * neither can edit, such as drawings and forms' fields.
  */
 export class BlockWriter {
+  /** Whether the spaces show of what is being written, for an element around it or all of them. */
+  #keepsSpaces: boolean
+
   constructor(
     /** An attribute's value as the theme has it, with links that lead to its pages. */
     private readonly address: (name: string, value: string) => string,
     /** What stands for a component, or for what a page puts in the layout. */
     private readonly place: (node: ProjectNode) => string,
     /** The looks of elements that follow the page, by the number they are marked with. */
-    readonly looks: Look[]
-  ) {}
+    readonly looks: Look[],
+    /** Whether the spaces of all the markup show. */
+    keepsSpaces: boolean
+  ) {
+    this.#keepsSpaces = keepsSpaces
+  }
 
   #attributes(element: ProjectElement): Attributes {
     const attributes: Attributes = {}
@@ -181,7 +204,7 @@ export class BlockWriter {
       return nodes
         .map((node) => (node.type === 'element' ? this.#element(node) : this.html([node])))
         .join('')
-    const html = this.html(nodes)
+    const html = this.html(this.#keepsSpaces ? nodes : inOneLine(nodes))
     const words = html.trim()
     const start = html.indexOf(words)
     const content = block('kalka/words', {}, words)
@@ -189,6 +212,14 @@ export class BlockWriter {
   }
 
   #element(element: ProjectElement): string {
+    const around = this.#keepsSpaces
+    this.#keepsSpaces ||= element.keepsSpaces ?? false
+    const written = this.#written(element)
+    this.#keepsSpaces = around
+    return written
+  }
+
+  #written(element: ProjectElement): string {
     const { tag } = element
     const names = Object.keys(element.attributes)
     const isSaved = names.every((name) => SAVED.test(name))
@@ -227,7 +258,7 @@ export class BlockWriter {
   #words(element: ProjectElement): string {
     const { tag, children } = element
     const heading = HEADING.exec(tag)
-    if ((tag === 'p' || heading) && this.#isPlain(element) && isPlainSpaced(element)) {
+    if ((tag === 'p' || heading) && this.#isPlain(element) && this.#isPlainSpaced(element)) {
       const inner = this.html(children)
       if (!heading) return this.#core('paragraph', element, inner)
       const level = Number(heading[1])
@@ -235,8 +266,21 @@ export class BlockWriter {
       return this.#core('heading', element, inner, { own: 'wp-block-heading', settings })
     }
     const attributes = this.#attributes(element)
-    const html = tagHTML(tag, attributes, this.html(children))
+    const line = this.#keepsSpaces ? children : inOneLine(children)
+    const html = tagHTML(
+      tag,
+      attributes,
+      this.html(this.#keepsSpaces || isInText(tag) ? line : trimmed(line))
+    )
     return block('kalka/text', { tag, attributes }, html)
+  }
+
+  /** Whether every space in some words would be the same once the editor laid them out again. */
+  #isPlainSpaced({ keepsSpaces, children }: ProjectElement): boolean {
+    if (!this.#keepsSpaces && !keepsSpaces) return true
+    return [...everyNode(children)].every(
+      (node) => node.type !== 'text' || !/^\s|\s$|\s{2}|[\n\t]/.test(node.text)
+    )
   }
 
   #isList(element: ProjectElement): boolean {
@@ -248,7 +292,8 @@ export class BlockWriter {
       items.length > 0 &&
       children.every((node) => node.type === 'element' || isBlank(node)) &&
       items.every(
-        (item) => item.tag === 'li' && this.#isPlain(item) && isPlainSpaced(item) && isText(item)
+        (item) =>
+          item.tag === 'li' && this.#isPlain(item) && this.#isPlainSpaced(item) && isText(item)
       )
     )
   }

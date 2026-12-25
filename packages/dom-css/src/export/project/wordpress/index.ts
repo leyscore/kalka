@@ -11,6 +11,7 @@ import { everyNode } from '../nodes'
 import { isSection } from '../repeats'
 import type { ProjectComponent, ProjectNode, ProjectPage, SiteProject } from '../types'
 import { block, BlockWriter, type Look } from './markup'
+import { editorPositions } from './positions'
 import blocksScript from './theme/blocks.js?raw'
 import canvas from './theme/canvas.php?raw'
 import functions from './theme/functions.php?raw'
@@ -91,7 +92,12 @@ class ThemeWriter {
   }
 
   #writer(place: (node: ProjectNode) => string): BlockWriter {
-    return new BlockWriter((name, value) => this.#address(name, value), place, this.#looks)
+    return new BlockWriter(
+      (name, value) => this.#address(name, value),
+      place,
+      this.#looks,
+      this.#site.keepsSpaces
+    )
   }
 
   #address(name: string, value: string): string {
@@ -308,12 +314,17 @@ class ThemeWriter {
     const { css, fontCSS } = this.#site
     const located = (sheet: string) =>
       this.#located(sheet, { asset: (path) => `../${path}`, page: () => '' })
+    const sheet = (name: string, rules: string) => {
+      const positions = editorPositions(rules)
+      return [
+        ...(rules ? [text(`assets/css/${name}.css`, located(rules))] : []),
+        ...(positions ? [text(`assets/css/editor-${name}.css`, positions)] : [])
+      ]
+    }
     return [
-      text('assets/css/site.css', located(css)),
+      ...sheet('site', css),
       ...(fontCSS ? [text('assets/css/fonts.css', fontCSS)] : []),
-      ...this.#pages
-        .filter((page) => page.css)
-        .map((page) => text(`assets/css/page-${page.key}.css`, located(page.css)))
+      ...this.#pages.flatMap((page) => sheet(`page-${page.key}`, page.css))
     ]
   }
 

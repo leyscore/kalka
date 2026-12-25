@@ -103,7 +103,7 @@ add_action(
 	'after_setup_theme',
 	function () {
 		add_theme_support( 'editor-styles' );
-		foreach ( kalka_sheets( '' ) as $sheet ) {
+		foreach ( array_merge( kalka_sheets( '' ), array( 'editor-site' ) ) as $sheet ) {
 			add_editor_style( "assets/css/$sheet.css" );
 		}
 	}
@@ -120,32 +120,35 @@ add_action(
 		// The boxes and lists of the design have a size of their own.
 		wp_dequeue_style( 'wp-block-group' );
 		wp_dequeue_style( 'wp-block-list' );
-		// Before 7.0, WordPress underlines links in a way that wins over the base styles of a design.
-		$global = wp_styles()->query( 'global-styles' );
-		if ( $global && ! empty( $global->extra['after'] ) ) {
-			$global->extra['after'] = preg_replace(
-				'/a:where\(:not\(\.wp-element-button\)\)\s*\{\s*text-decoration:\s*underline;?\s*\}/',
-				':where(a[href]:not(.wp-element-button)){text-decoration: underline;}',
-				$global->extra['after']
-			);
-		}
 	},
 	100
+);
+
+// Before 7.0, WordPress underlines links in a way that wins over the base styles of a design.
+add_filter(
+	'wp_theme_json_data_default',
+	function ( $theme_json ) {
+		$data = $theme_json->get_data();
+		unset( $data['styles']['elements']['link']['typography']['textDecoration'] );
+		return new WP_Theme_JSON_Data( $data, 'default' );
+	}
 );
 
 // In the editor, a page has the rules that are only its own too.
 add_filter(
 	'block_editor_settings_all',
 	function ( $settings, $context ) {
-		$key  = empty( $context->post ) ? '' : kalka_page_key( $context->post->ID );
-		$file = "assets/css/page-$key.css";
-		if ( $key && file_exists( get_theme_file_path( $file ) ) ) {
-			$settings['styles'][] = array(
-				'css'            => file_get_contents( get_theme_file_path( $file ) ),
-				'baseURL'        => get_theme_file_uri( $file ),
-				'__unstableType' => 'theme',
-				'isGlobalStyles' => false,
-			);
+		$key = empty( $context->post ) ? '' : kalka_page_key( $context->post->ID );
+		foreach ( array( 'page', 'editor-page' ) as $sheet ) {
+			$file = "assets/css/$sheet-$key.css";
+			if ( $key && file_exists( get_theme_file_path( $file ) ) ) {
+				$settings['styles'][] = array(
+					'css'            => file_get_contents( get_theme_file_path( $file ) ),
+					'baseURL'        => get_theme_file_uri( $file ),
+					'__unstableType' => 'theme',
+					'isGlobalStyles' => false,
+				);
+			}
 		}
 		return $settings;
 	},
