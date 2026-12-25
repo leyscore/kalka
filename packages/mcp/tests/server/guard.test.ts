@@ -2,6 +2,8 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
 import { WebSocket } from 'ws'
 
+import { MCP_AGENT_HEADER, MCP_READ_ONLY_HEADER, MCP_REMOTE_HEADER } from '@kalka/core/constants'
+
 import { isAllowedOrigin, isLoopbackHost } from '../../src/server/guard'
 import { DESKTOP_APP_ORIGINS } from '../../src/transport/origins'
 import { rawRequest } from '../helpers/http'
@@ -75,6 +77,14 @@ describe('MCP server request guard', () => {
     const preflight = await server.preflight('/health', APP_ORIGIN)
     expect(preflight.status).toBe(204)
     expect(preflight.headers.get('access-control-allow-origin')).toBe(APP_ORIGIN)
+  })
+
+  test('lets the app page say which agent it calls for', async () => {
+    // The app forwards a remote agent's request with these, from its own page.
+    const { headers } = await server.preflight('/mcp', APP_ORIGIN, 'POST')
+    const allowed = (headers.get('access-control-allow-headers') ?? '').toLowerCase().split(',')
+    const sent = [MCP_REMOTE_HEADER, MCP_AGENT_HEADER, MCP_READ_ONLY_HEADER, 'mcp-session-id']
+    expect(allowed).toEqual(expect.arrayContaining(sent))
   })
 
   test('refuses a foreign Origin even with a valid token', async () => {

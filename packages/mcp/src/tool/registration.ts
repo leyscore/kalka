@@ -15,7 +15,7 @@ import { returnsFile, toolInputFor, type ToolDef } from '@kalka/core/tools'
 
 import { isJSONObject, type RPCJSONObject, type RPCSender } from '#mcp/json'
 import { fail, ok, type MCPResult } from '#mcp/result'
-import { toolAnnotations } from '#mcp/tool/annotations'
+import { isForLooking, toolAnnotations } from '#mcp/tool/annotations'
 import { confirmCoreTool, type CallTarget, type DecisionSession } from '#mcp/tool/decisions'
 import { withFileOutputHint, withoutOutputPath, writesFiles } from '#mcp/tool/file-output'
 import { clientCan, type ClientRequestKind } from '#mcp/tool/interaction/client'
@@ -149,7 +149,7 @@ export function registerTools(
 
   const isOffered = ({ descriptor, requires }: Offer) =>
     isToolEnabled(descriptor, policy) &&
-    !(agentSession?.readOnly && !toolAnnotations(descriptor).readOnlyHint) &&
+    !(agentSession?.readOnly && !isForLooking(descriptor)) &&
     !(agentSession?.remote && LOCAL_ONLY_TOOLS.has(descriptor.name)) &&
     (!requires || clientCan(mcpServer, requires, transportCarriesRequests))
 

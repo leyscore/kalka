@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { doAndUndo, stage } from '#core-tests/helpers/stage'
+import { at, doAndUndo, frame, stage } from '#core-tests/helpers/stage'
 
 const svg = (width: number, height: number, inside = `<rect width="5" height="5"/>`) =>
   `<svg viewBox="0 0 ${width} ${height}">${inside}</svg>`
@@ -50,7 +50,9 @@ describe('files dropped on the canvas', () => {
     const { editor } = empty()
     const notes = file('notes.txt', 'words', 'text/plain')
     expect(await editor.placeFiles([notes], 0, 0)).toBe(false)
-    expect(await editor.placeFiles([file('a.svg', svg(9, 9))], 0, 0, 'Generate image')).toBe(true)
+    expect(
+      await editor.placeFiles([file('a.svg', svg(9, 9))], 0, 0, { label: 'Generate image' })
+    ).toBe(true)
     expect(editor.undo.undoLabel).toBe('Generate image')
   })
 
@@ -93,5 +95,29 @@ describe('SVG code that is pasted', () => {
     const { editor, layers } = empty()
     expect(await editor.pasteSVG(text, 0, 0)).toBe(false)
     expect(layers()).toEqual([])
+  })
+})
+
+describe('a drawing that is to stay in view', () => {
+  const badge = svg(40, 20)
+  const place = async (look: Parameters<typeof frame>[1], x: number, y: number) => {
+    const { editor, page, id, result, select } = stage([frame('card', look)])
+    select('card')
+    await editor.pasteSVG(badge, x, y, { inView: true })
+    const { parentId, ...drawn } = result()
+    const spot = editor.graph.getAbsolutePosition(drawn.id)
+    return { into: parentId === id('card') ? 'card' : parentId === page && 'page', ...spot }
+  }
+
+  test('goes in the selected frame that has room for it there', async () => {
+    expect(await place(at(100, 100, 200, 200), 200, 200)).toEqual({ into: 'card', x: 180, y: 190 })
+  })
+
+  test.each([
+    ['cut it off', at(100, 100, 200, 200), 110, 200],
+    ['be elsewhere', at(100, 100, 200, 200), 900, 900],
+    ['place it itself', { ...at(0, 0, 900, 900), layoutMode: 'VERTICAL' as const }, 200, 200]
+  ])('goes on the page when that frame would %s', async (_, look, x, y) => {
+    expect(await place(look, x, y)).toEqual({ into: 'page', x: x - 20, y: y - 10 })
   })
 })
