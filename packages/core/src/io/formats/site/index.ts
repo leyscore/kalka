@@ -6,6 +6,7 @@ import {
   drawnPages,
   layersByElement,
   reactProject,
+  shopifyTheme,
   siteProject,
   SOURCE_ID_ATTR,
   type DesignDocument,
@@ -28,15 +29,26 @@ import { layerFonts, responsiveDocument } from '#core/io/formats/html'
 import type { ExportAsset, ExportTarget } from '#core/io/types'
 import { resolveHTMLImageReferences } from '#core/tools/html/images'
 
-import { siteLinks, siteScreens, type SiteScreen } from './screens'
+import { siteLinks, siteScreens, type SiteAddresses, type SiteScreen } from './screens'
 
 /** The frameworks that a document can be exported to as a project. */
-export const SITE_FRAMEWORKS = ['astro', 'react'] as const
+export const SITE_FRAMEWORKS = ['astro', 'react', 'shopify'] as const
 export type SiteFramework = (typeof SITE_FRAMEWORKS)[number]
 
-const WRITERS: Record<SiteFramework, (site: SiteProject) => ExportAsset[]> = {
-  astro: astroProject,
-  react: reactProject
+interface SiteWriter {
+  write: (site: SiteProject) => ExportAsset[]
+  /** Where it has the pages, when it is not at their names. */
+  addresses?: SiteAddresses
+}
+
+const WRITERS: Record<SiteFramework, SiteWriter> = {
+  astro: { write: astroProject },
+  react: { write: reactProject },
+  // Templates are named in plain letters, and a store has all of its pages in one place.
+  shopify: {
+    write: shopifyTheme,
+    addresses: { isLatin: true, route: (slug) => `/pages/${slug}` }
+  }
 }
 
 const MARKED = new RegExp(` ${WRITTEN_ELEMENT_ATTR}="(\\d+)"`, 'g')
@@ -94,9 +106,10 @@ export interface SiteExportOptions {
 async function readSite(
   graph: SceneGraph,
   target: ExportTarget,
-  { name = '', fonts = true }: SiteExportOptions
+  { name = '', fonts = true }: SiteExportOptions,
+  addresses?: SiteAddresses
 ): Promise<SiteProject> {
-  const screens = siteScreens(graph, target)
+  const screens = siteScreens(graph, target, addresses)
   if (screens.length === 0) throw nothingToExport()
   const links = siteLinks(graph, screens)
   const ids = screens.map(({ layer }) => layer.id)
@@ -127,7 +140,8 @@ export async function exportSite(
   framework: SiteFramework,
   options: SiteExportOptions = {}
 ): Promise<ExportAsset[]> {
-  return WRITERS[framework](await readSite(graph, target, options))
+  const { write, addresses } = WRITERS[framework]
+  return write(await readSite(graph, target, options, addresses))
 }
 
 /** A fixed date for every entry, so that the same site gives the same bytes. */

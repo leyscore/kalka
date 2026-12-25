@@ -1,6 +1,6 @@
 ---
 title: Exporting
-description: Turn a design into images, PDF, PowerPoint, .fig, HTML, an Astro or React site, JSX or design tokens from a terminal.
+description: Turn a design into images, PDF, PowerPoint, .fig, HTML, an Astro or React site, a Shopify theme, JSX or design tokens from a terminal.
 ---
 
 # Exporting
@@ -85,6 +85,25 @@ Pages, links, styles, images and fonts are found and named as for Astro. Each pa
 - Links between pages are plain `<a href>`, so each page loads with its own styles and scripts.
 
 To go on in Lovable, choose Import project and give it the zip. v0 takes the zip too, or the repository from GitHub.
+
+## Shopify
+
+`-f shopify` writes the whole document as a theme for a [Shopify](https://www.shopify.com) store:
+
+```sh
+kalka export site.kalka -f shopify -o theme.zip  # to upload under Online Store > Themes
+kalka export site.kalka -f shopify               # a folder, site-shopify
+cd site-shopify && shopify theme dev
+```
+
+Screens become pages as they do for Astro, at `/pages/pricing` for `Pricing`. A theme cannot hold pages, only what they look like, so each one but the home page has to be created in the Shopify admin. The `README.md` of the theme lists them, with the handle and the template of each.
+
+- The parts of a page are sections. Their words, links and pictures are settings of the theme editor, up to 40 for each section.
+- A component or a card that is repeated side by side becomes blocks, which a merchant can add, move and remove.
+- Sections that are deep inside a page stay where the design has them: they can be changed, but not moved. So does a page whose CSS depends on what is beside each part.
+- Products, collections, the cart, the blog and search have plain templates to start from, in the type of the design and styled in `assets/store.css`. They show the store's own products, not the ones drawn in the design.
+
+`--page`, `--node`, `--fonts` and `--overwrite` work as for Astro.
 
 ## JSX {#jsx-export}
 
