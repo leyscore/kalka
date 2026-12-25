@@ -8,6 +8,7 @@
 - In a narrow window, your name in Settings › Account keeps its full field, with the preview of your cursor under it instead of squeezing it. Your picture in the sidebar lines up with the sections under it.
 - In a page written as HTML, Command-click (Ctrl-click on Windows and Linux) on an element with a picture or a gradient behind it selects that element, not the frame it is in.
 - The command line and the MCP server without the app keep the text style of HTML written with `font`, such as `font: 700 32px Inter`, bold by name, and with variables in `style` attributes. These texts came in at 14 pixels, in regular.
+- In the desktop app, Kalka folders and `.kalka` files show their picture on Home, as `.fig` files do.
 
 ## 0.3.0 — 2026-12-24
 
