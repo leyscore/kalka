@@ -78,3 +78,25 @@ test('words, a model and a shape make an image layer, and undo takes it away', a
   await editor.canvas.undo()
   expect(await editor.layers()).toEqual([])
 })
+
+test('an empty frame of a page written in HTML shows the image it is given', async () => {
+  const { page } = editor
+  const dialog = page.getByRole('dialog', { name: 'Generate image' })
+  await page.evaluate(async () => {
+    const html =
+      '<main style="width: 600px"><div class="hero" style="height: 300px; background: #eee"></div></main>'
+    await window.kalka?.test?.automation?.('tool', { name: 'write_html', args: { html } })
+    const store = window.kalka?.getStore?.()
+    const layers = [...(store?.graph.getAllNodes() ?? [])].filter(
+      ({ writtenElement }) => writtenElement
+    )
+    store?.select(layers.slice(-1).map(({ id }) => id))
+  })
+  await pickMoreTool(page, 'generate-image')
+  await dialog.getByTestId('generate-prompt').fill('A quiet harbour')
+  await dialog.getByTestId('generate-submit').click()
+  await expect(dialog).toHaveCount(0)
+  const hero = page.frameLocator('iframe[data-kalka-artboard]').first().locator('.hero')
+  await expect(hero).toHaveCSS('background-image', /^url\("(blob|data):/)
+  await expect(hero).toHaveCSS('background-size', 'cover')
+})

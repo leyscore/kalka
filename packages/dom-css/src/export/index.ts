@@ -11,6 +11,7 @@ export {
 export type { HairlineScale } from './hairlines'
 export { canTakeHTMLTag, defaultTagForNode, imageSourceURL, tagForNode } from './tags'
 export { exportHTMLBundle } from './bundle'
+export { paintLayers } from './paint-layers'
 export { encodedImageDataURL, imageDataURL, mediaURL } from './data-url'
 export { answerColorScheme, colorSchemeCSS, type ColorScheme } from '../runtime/color-scheme'
 export { offlineCSS, takeOffline } from '../runtime/offline'

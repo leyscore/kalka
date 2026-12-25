@@ -4,6 +4,7 @@ import { reconcileRenderedLayers, type TreeNode } from '@kalka/design-jsx'
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
 import type { EditorStore } from '@/app/editor/active-store'
+import { pointInMiddle } from '@/app/editor/canvas/middle'
 
 import type { CodeLayer } from './layers/links'
 import { convertDesignJSXRoots } from './sandbox/convert'
@@ -62,7 +63,7 @@ function editableSelection({ graph, state }: EditorStore) {
 export function startCodeEdit(store: EditorStore): CodeEdit {
   const { parentId, layers } = editableSelection(store)
   const places = layers.map(({ node: { x, y } }) => ({ x, y }))
-  const { x, y } = places.at(0) ?? store.viewportCanvasCenter()
+  const { x, y } = places.at(0) ?? pointInMiddle(store)
   const firstIndex = layers.at(0)?.index ?? -1
   const label = layers.length > 0 ? 'Edit JSX' : 'Insert JSX'
   const coalesceKey = `design-jsx-edit:${++editCount}`
