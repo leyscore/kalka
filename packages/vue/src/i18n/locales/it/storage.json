@@ -5,6 +5,7 @@
   "openWorkspace": "Apri area",
   "loadingWorkspace": "Caricamento area di archiviazione…",
   "notConfigured": "Configura l’archiviazione prima di usare quest’area.",
+  "setUp": "Configura l’archiviazione",
   "providerS3": "Archiviazione S3",
   "providerR2": "Cloudflare R2",
   "providerAmazonS3": "Amazon S3",

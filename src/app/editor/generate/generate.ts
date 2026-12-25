@@ -89,8 +89,8 @@ export async function generate(
   const { choice, noun, place } = kindOf(kind)
   const model = choice.model.value
   const { name } = model
+  const payment = paymentOf(model, await drawingKeyOrigins())
   try {
-    const payment = paymentOf(model, await drawingKeyOrigins())
     const draw = await paidDrawing(payment, inStyle(style, prompt), shape, noun)
     if (!draw) return
     const progress = toast.startProgress(say.modelDrawing({ model: name }))
@@ -108,6 +108,10 @@ export async function generate(
     if (prompts.value[kind].trim() === prompt) prompts.value[kind] = ''
     toast.info(kind === 'svg' ? say.svgGenerated : say.imageGenerated)
   } catch (error) {
-    tellDrawingFailure(error, (reason) => say.modelDrawFailed({ model: name, error: reason }))
+    const { payer } = payment
+    const service = payer === 'kalka' || payer === 'chatgpt' ? null : payer
+    tellDrawingFailure(service, error, (reason) =>
+      say.modelDrawFailed({ model: name, error: reason })
+    )
   }
 }

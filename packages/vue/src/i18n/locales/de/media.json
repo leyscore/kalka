@@ -10,6 +10,8 @@
   "generate": "Erzeugen",
   "svgPrice": "{provider} berechnet etwa {price} pro Zeichnung.",
   "modelNeedsKey": "Dieses Modell braucht Ihren {provider}-API-Schlüssel.",
+  "keyThenDraws": "Die Zeichnung beginnt, sobald der Schlüssel gespeichert ist.",
+  "keyRefused": "{provider} hat diesen Schlüssel abgelehnt. Fügen Sie einen neuen ein und versuchen Sie es erneut.",
   "addKey": "Schlüssel hinzufügen",
   "drawingKeys": "Schlüssel zum Erzeugen und Vektorisieren",
   "drawingKeysDescription": "Jeder Dienst rechnet über Ihren eigenen Schlüssel ab. Mit einem von OpenRouter laufen die meisten Modelle.",

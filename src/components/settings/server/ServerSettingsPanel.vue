@@ -17,6 +17,7 @@ import { linkedServerURL } from '@/app/collab/server/links'
 import { serverProblem, type ServerProblem } from '@/app/collab/server/problem'
 import { showHomeFiles } from '@/app/home/show'
 import { closeSettings } from '@/app/settings/open'
+import { settingsLeft } from '@/app/settings/route'
 import { openExternalLink } from '@/app/shell/ui'
 import SettingsLink from '@/components/settings/layout/SettingsLink.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
@@ -100,8 +101,9 @@ function signOut() {
 }
 
 /** Home on the server's list of files, where the team's files are. */
-function seeFiles() {
+async function seeFiles(): Promise<void> {
   closeSettings()
+  await settingsLeft()
   showHomeFiles('server')
 }
 

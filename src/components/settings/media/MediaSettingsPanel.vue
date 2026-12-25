@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 
-import { useMediaMessages, useSettingsMessages } from '@kalka/vue'
+import { useCommonMessages, useMediaMessages, useSettingsMessages } from '@kalka/vue'
 
 import { isAIToolEnabled } from '@/app/ai/tools/catalog'
 import { aiToolOverrides } from '@/app/ai/tools/preferences'
@@ -24,6 +24,7 @@ import MediaCredentialEditor from './MediaCredentialEditor.vue'
 
 /** Settings › Images: the photo libraries, what the agent may look up, and what draws. */
 const media = useMediaMessages()
+const common = useCommonMessages()
 const settings = useSettingsMessages()
 const editing = ref<MediaKeyService | null>(null)
 const edit = (service: MediaKeyService | null) => (editing.value = service)
@@ -89,8 +90,7 @@ const agentReferences = computed({
 
 <template>
   <div :class="settingsFill" data-test-id="settings-media-panel">
-    <MediaCredentialEditor v-if="editing" :key="editing" :service="editing" @done="edit(null)" />
-    <SettingsPage v-else>
+    <SettingsPage>
       <div :class="settingsParts()">
         <SettingsSection
           v-for="group in keys"
@@ -107,8 +107,7 @@ const agentReferences = computed({
             {{ row.name }}
             <template #description>{{ row.status }}</template>
             <template #trailing>
-              {{ settings.edit }}
-              <icon-hugeicons-chevron-right class="size-3.5" />
+              {{ row.status === settings.notConfigured ? common.connect : settings.edit }}
             </template>
           </AppActionRow>
         </SettingsSection>
@@ -142,5 +141,6 @@ const agentReferences = computed({
         </SettingsGroup>
       </div>
     </SettingsPage>
+    <MediaCredentialEditor v-if="editing" :key="editing" :service="editing" @done="edit(null)" />
   </div>
 </template>

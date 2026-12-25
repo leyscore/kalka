@@ -17,34 +17,27 @@ test.beforeAll(async () => {
   })
 })
 
-test('a key is given once, then words and a model make layers, and undo takes them away', async () => {
+test('words, a model and a key given on the spot make layers, and undo takes them away', async () => {
   const { page } = editor
   const dialog = page.getByRole('dialog', { name: 'Generate SVG' })
   const prompt = dialog.getByTestId('generate-prompt')
   const generate = dialog.getByTestId('generate-submit')
 
-  await pickMoreTool(page, 'generate-svg')
-  await expect(prompt).toBeFocused()
-  await prompt.fill('A red paper boat')
-  await expect(generate).toBeDisabled()
-  await dialog.getByTestId('generate-add-key').click()
-
-  const settings = page.getByTestId('app-settings')
-  await expect(settings.locator('[data-drawing-settings="svg"]')).toContainText('Arrow 2.5')
-  const quiver = settings.locator('[data-media-key="quiver"]')
-  await quiver.click()
-  await settings.getByTestId('provider-settings-api-key').fill('test-quiver-key')
-  await settings.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(quiver).toContainText('Configured')
-  await page.getByTestId('app-settings-back').click()
-
   const menu = await openAppMenu(page, 'Object')
   await menu.getByRole('menuitem', { name: 'Generate SVG…' }).click()
-  await expect(prompt).toHaveValue('A red paper boat')
+  await expect(prompt).toBeFocused()
+  await prompt.fill('A red paper boat')
   await dialog.getByTestId('generate-model').click()
   await page.getByRole('option', { name: 'Arrow 2.5 Telos' }).click()
   await expect(dialog).toContainText('$0.12')
   await generate.click()
+
+  // The missing key is asked for on the spot, and the drawing starts once it is there.
+  const key = page.getByRole('dialog', { name: 'Quiver', exact: true })
+  await expect(key).toContainText('Your drawing starts as soon as the key is saved.')
+  await page.keyboard.type('test-quiver-key')
+  await page.keyboard.press('Enter')
+  await expect(key).toHaveCount(0)
   await expect(dialog).toHaveCount(0)
 
   await expect.poll(async () => (await editor.layers()).length).toBe(1)

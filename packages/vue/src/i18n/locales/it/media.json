@@ -10,6 +10,8 @@
   "generate": "Genera",
   "svgPrice": "{provider} addebita circa {price} a disegno.",
   "modelNeedsKey": "Questo modello richiede la tua chiave API {provider}.",
+  "keyThenDraws": "Il disegno inizia appena la chiave è salvata.",
+  "keyRefused": "{provider} ha rifiutato questa chiave. Incollane una nuova e riprova.",
   "addKey": "Aggiungi una chiave",
   "drawingKeys": "Chiavi per generare e vettorializzare",
   "drawingKeysDescription": "Ogni servizio addebita la tua chiave. Una di OpenRouter basta per la maggior parte dei modelli.",

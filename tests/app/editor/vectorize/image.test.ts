@@ -1,14 +1,16 @@
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
 
+import { until } from '@vueuse/core'
+
 import type { SkiaRenderer } from '@kalka/core/canvas'
 import { initCanvasKit } from '@kalka/core/io'
 import { SceneGraph } from '@kalka/scene-graph'
 
+import { drawingKeyRequest } from '@/app/editor/drawing-services/ask'
 import { drawingKeys } from '@/app/editor/drawing-services/keys'
 import { createEditorStore } from '@/app/editor/session'
 import { canVectorizeImageNode, vectorizeImageNode } from '@/app/editor/vectorize'
 import { createDeferred } from '@/app/runtime/deferred'
-import { settingsOpen } from '@/app/settings/open'
 import { toast } from '@/app/shell/ui'
 
 import { getNodeOrThrow } from '#tests/helpers/assert'
@@ -28,7 +30,6 @@ let fetching = spyOn(globalThis, 'fetch')
 
 beforeEach(async () => {
   toast.toasts.value = []
-  settingsOpen.value = false
   await drawingKeys.set('recraft', 'my-key')
 })
 afterEach(async () => {
@@ -107,17 +108,26 @@ test('a picture that changed meanwhile stays', async () => {
   expect(getNodeOrThrow(store.graph, id).fills[0].imageHash).toBe('other')
 })
 
-test('a key that is missing or refused opens the settings to give one', async () => {
-  const { store, id } = await documentWithPicture()
+test('a refused key is asked for again, and a missing one before anything is sent', async () => {
+  const { store, id, typeNow } = await documentWithPicture()
   serve(async () => new Response('', { status: 401 }))
   await vectorizeImageNode(store, id)
-  expect(said()).toEqual([expect.stringContaining('Recraft API key was rejected')])
-  expect(settingsOpen.value).toBe(true)
-
-  settingsOpen.value = false
-  await drawingKeys.set('recraft', '')
-  await vectorizeImageNode(store, id)
-  expect(said()).toEqual([expect.stringContaining('Add a Recraft API key')])
-  expect(settingsOpen.value).toBe(true)
+  expect(drawingKeyRequest.value).toMatchObject({ service: 'recraft', reason: 'refused' })
+  drawingKeyRequest.value?.done()
   expect(fetching).toHaveBeenCalledTimes(1)
+  fetching.mockRestore()
+
+  serve(async () => found())
+  await drawingKeys.set('recraft', '')
+  const working = vectorizeImageNode(store, id)
+  const request = await until(drawingKeyRequest).toMatch((asked) => asked !== null)
+  expect(request).toMatchObject({ service: 'recraft', reason: 'waiting' })
+  expect(fetching).not.toHaveBeenCalled()
+
+  // The drawing goes on by itself once the key is there.
+  await drawingKeys.set('recraft', 'my-key')
+  request?.done()
+  await working
+  expect(typeNow()).toEqual(['FRAME'])
+  expect(drawingKeyRequest.value).toBeNull()
 })
