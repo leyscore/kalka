@@ -6,6 +6,8 @@ import { useI18n } from '@kalka/vue'
 import { useEditorStore } from '@/app/editor/active-store'
 import { documentAssets, sharedAsset, shelveAssets, type Asset } from '@/app/editor/assets/catalog'
 import { useLibraryService } from '@/app/libraries'
+import { isTauri } from '@/app/tauri/env'
+import AppShelf from '@/components/assets-panel/app-shelf/AppShelf.vue'
 import AssetDetailsDialog from '@/components/assets-panel/AssetDetailsDialog.vue'
 import AssetMenu from '@/components/assets-panel/AssetMenu.vue'
 import AssetsToolbar from '@/components/assets-panel/AssetsToolbar.vue'
@@ -34,6 +36,9 @@ const assets = computed<Asset[]>(() => [
 ])
 const shelves = computed(() => shelveAssets(assets.value, query.value))
 
+/** Only the desktop app can run a project of the person's own. */
+const canOpenApp = isTauri()
+
 /** The dialog about one component. It keeps its component while it closes, to fade out whole. */
 const dialog = reactive<{ about?: string; open: boolean }>({ open: false })
 const detailed = computed(() => assets.value.find((asset) => asset.id === dialog.about))
@@ -55,6 +60,8 @@ onMounted(() => libraries.refresh(editor))
     <AssetsToolbar v-model:query="query" v-model:view="view" />
 
     <div class="scrollbar-thin flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-2">
+      <AppShelf v-if="canOpenApp" :query />
+
       <section v-for="shelf in shelves" :key="shelf.id" class="mb-3">
         <h2 class="mb-1 px-1 text-2xs text-muted">{{ shelf.name }}</h2>
         <div :class="view === 'grid' ? 'grid grid-cols-2 gap-2' : 'flex flex-col gap-0.5'">
@@ -79,7 +86,7 @@ onMounted(() => libraries.refresh(editor))
       </section>
 
       <AppPlaceholder
-        v-if="shelves.length === 0"
+        v-if="shelves.length === 0 && !canOpenApp"
         data-test-id="assets-empty"
         :label="panels.noLocalComponents"
         size="compact"

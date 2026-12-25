@@ -1,6 +1,7 @@
 import { i18n } from '#vue/i18n/create'
 import { agents } from '#vue/i18n/messages/agents'
 import { ai } from '#vue/i18n/messages/ai'
+import { appComponents } from '#vue/i18n/messages/app-components'
 import { automation } from '#vue/i18n/messages/automation'
 import { brief } from '#vue/i18n/messages/brief'
 import { code } from '#vue/i18n/messages/code'
@@ -43,6 +44,7 @@ import { welcome } from '#vue/i18n/messages/welcome'
 export const messageDefaults = {
   agents,
   ai,
+  appComponents,
   automation,
   brief,
   code,
@@ -89,6 +91,7 @@ const inUse = <D extends Domain>(domain: D) => i18n(domain, messageDefaults[doma
 
 export const agentsMessages = inUse('agents')
 export const aiMessages = inUse('ai')
+export const appComponentsMessages = inUse('appComponents')
 export const automationMessages = inUse('automation')
 export const briefMessages = inUse('brief')
 export const codeMessages = inUse('code')

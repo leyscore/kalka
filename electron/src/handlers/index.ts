@@ -24,6 +24,7 @@ import {
   type WindowHost
 } from './windows'
 
+export { isStageContents } from './app-components'
 export { handleLink, LINK_SCHEME, queueOpenPaths, takePendingOpen } from './pending'
 export { titleBarOptions, trackTitleBar } from './title-bar'
 export { isWebCaptureContents, lockDownWebCapture } from './web-capture'

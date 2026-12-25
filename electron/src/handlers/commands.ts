@@ -6,6 +6,7 @@ import { delimiter, isAbsolute, join, sep } from 'node:path'
 import { net } from 'electron'
 
 import { registerAll, type CallContext } from '../ipc'
+import { appComponentCommands } from './app-components'
 import { codexConfigFile, otherKalkaServers } from './codex-servers'
 import { credentialCommands } from './credentials'
 import { buildFigFile } from './fig'
@@ -264,6 +265,7 @@ const commands: Record<string, (args: never, context: CallContext) => unknown> =
   snapshot_html_page: ({ request }: { request: HTMLSnapshotRequest }) => snapshotHTMLPage(request),
   register_page_font: ({ key, data }: { key: unknown; data: unknown }) =>
     registerPageFont(key, data),
+  ...appComponentCommands,
   capture_web_page: ({ url }: { url: unknown }) => captureWebPage(url),
   build_fig_file: (input: Parameters<typeof buildFigFile>[0]) => buildFigFile(input),
   install_fonts: ({ files }: { files: InstalledFontFile[] }) => installFonts({ files })

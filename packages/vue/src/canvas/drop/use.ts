@@ -22,6 +22,8 @@ export interface CanvasDropOptions {
    * null; without it library assets do not drop.
    */
   resolveLibraryAsset?: (asset: string) => Promise<string | null>
+  /** What the app itself places, by the type a drag of it carries. */
+  placers?: Readonly<Record<string, (payload: string, point: Vector) => Promise<unknown>>>
 }
 
 /** Places an instance of the component centred on a canvas point, in the frame there that can hold it. */
@@ -58,10 +60,10 @@ export function useCanvasDrop(
   canvasRef: Readonly<Ref<HTMLCanvasElement | null>>,
   editor: Editor,
   onActivate?: () => void,
-  { resolveLibraryAsset }: CanvasDropOptions = {}
+  { resolveLibraryAsset, placers = {} }: CanvasDropOptions = {}
 ) {
   const isDraggingOver = shallowRef(false)
-  const accepted = [COMPONENT_MIME, 'Files']
+  const accepted = [COMPONENT_MIME, 'Files', ...Object.keys(placers)]
   if (resolveLibraryAsset) accepted.push(LIBRARY_ASSET_MIME)
 
   /** Takes what a drag holds, unless the document is open to view only. */
@@ -79,6 +81,10 @@ export function useCanvasDrop(
     const asset = data.getData(LIBRARY_ASSET_MIME)
     if (asset && resolveLibraryAsset)
       return dropLibraryAsset(editor, asset, point, resolveLibraryAsset)
+    for (const [type, placeOwn] of Object.entries(placers)) {
+      const payload = data.getData(type)
+      if (payload) return placeOwn(payload, point)
+    }
     const files = filterCanvasFiles(data.files)
     return files.length > 0 ? placeCanvasFiles(editor, files, point.x, point.y) : null
   }

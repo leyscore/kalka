@@ -28,6 +28,7 @@ const wordsOf =
 
 export const useAgentsMessages = wordsOf(words.agentsMessages)
 export const useAIMessages = wordsOf(words.aiMessages)
+export const useAppComponentsMessages = wordsOf(words.appComponentsMessages)
 export const useAutomationMessages = wordsOf(words.automationMessages)
 export const useBriefMessages = wordsOf(words.briefMessages)
 export const useCodeMessages = wordsOf(words.codeMessages)

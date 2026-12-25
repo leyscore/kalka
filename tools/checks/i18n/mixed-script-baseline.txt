@@ -85,6 +85,11 @@ ja:ai.permissionUntilClosed
 ja:ai.piModelHint
 ja:ai.provider
 ja:ai.runShowApp
+ja:appComponents.inviteHint
+ja:appComponents.noFramework
+ja:appComponents.noVite
+ja:appComponents.notDrawn
+ja:appComponents.notInstalled
 ja:automation.addServerConnection
 ja:automation.aiToolAccessDescription
 ja:automation.authenticationDescription
@@ -496,6 +501,12 @@ zh-cn:ai.provider
 zh-cn:ai.runShowApp
 zh-cn:ai.runTokens
 zh-cn:ai.turnTokens
+zh-cn:appComponents.inviteHint
+zh-cn:appComponents.noFramework
+zh-cn:appComponents.noVite
+zh-cn:appComponents.notDrawn
+zh-cn:appComponents.notInstalled
+zh-cn:appComponents.trustHint
 zh-cn:automation.addServerConnection
 zh-cn:automation.aiToolAccessDescription
 zh-cn:automation.authenticationDescription

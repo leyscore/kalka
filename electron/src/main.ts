@@ -10,6 +10,7 @@ import { APP_NAME, EXPERIMENTAL } from './edition'
 import {
   frontEditor,
   handleLink,
+  isStageContents,
   isWebCaptureContents,
   LINK_SCHEME,
   lockDownWebCapture,
@@ -107,8 +108,9 @@ function pageURL(path: string): string {
  * one as much as the editor, since they all carry the preload.
  */
 function lockDown(contents: WebContents): void {
-  // A web page opened to be captured is no app page and never reaches the app.
-  if (isWebCaptureContents(contents)) return lockDownWebCapture(contents)
+  // A web page opened to be captured, or someone's component, is no app page and never reaches
+  // the app.
+  if (isWebCaptureContents(contents) || isStageContents(contents)) return lockDownWebCapture(contents)
   contents.on('will-navigate', (event, url) => {
     if (isAppURL(url, DEV_URL)) return
     event.preventDefault()

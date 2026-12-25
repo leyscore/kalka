@@ -18,6 +18,7 @@ import {
 } from '@kalka/vue'
 
 import { useAIChat } from '@/app/ai/chat/use'
+import { APP_COMPONENT_MIME, dropComponent } from '@/app/app-components'
 import { pinMeasurement } from '@/app/comments/annotations'
 import {
   documentPreviewOf,
@@ -185,7 +186,8 @@ const { selectAtContextPoint } = createCanvasContextSelection(
 
 const libraries = useLibraryService()
 const { isDraggingOver } = useCanvasDrop(canvasRef, store, activate, {
-  resolveLibraryAsset: (asset) => libraries.materializeEnabledAsset(store, asset)
+  resolveLibraryAsset: (asset) => libraries.materializeEnabledAsset(store, asset),
+  placers: { [APP_COMPONENT_MIME]: (id, point) => dropComponent(store, id, point) }
 })
 
 const { activeTab } = useAIChat()

@@ -3,6 +3,7 @@ export {
   useI18nNamespace,
   useAgentsMessages,
   useAIMessages,
+  useAppComponentsMessages,
   useAutomationMessages,
   useBriefMessages,
   useCodeMessages,

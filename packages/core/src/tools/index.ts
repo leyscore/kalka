@@ -25,7 +25,7 @@ export type {
 export { ALL_TOOLS, CORE_TOOLS, EXTENDED_TOOLS } from './registry'
 export { dropOwnStyles, moveStylesToClass, pageClassValues } from './html/page-classes'
 export { codeLayer, editPageCode, layerCode } from './html/code'
-export { readForWidth } from './html/reading'
+export { readAgain, readForWidth } from './html/reading'
 export {
   importWritten,
   insertWritten,

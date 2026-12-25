@@ -31,6 +31,7 @@ const OTHER_SCRIPTS = new Set(['ja', 'zh-cn'])
 
 /** Names of files that differ from their namespace. */
 const FILE_NAMES = new Map([
+  ['appComponents', 'app-components'],
   ['designCheck', 'design-check'],
   ['variableTypes', 'variable-types']
 ])

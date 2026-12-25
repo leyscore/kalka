@@ -1,6 +1,7 @@
 import type { Component } from 'vue'
 
 import type { LayerTraits } from '@/app/editor/design-panel/subject'
+import AppComponentSection from '@/components/properties/app-component/AppComponentSection.vue'
 import AppearanceSection from '@/components/properties/AppearanceSection.vue'
 import BreakpointsSection from '@/components/properties/BreakpointsSection.vue'
 import BehaviourPanel from '@/components/properties/component-properties/behaviour/BehaviourPanel.vue'
@@ -74,6 +75,7 @@ const whenInstance = whenLayerIs('instance')
 /** Every section of a selection, from top to bottom, with when it is shown. */
 const SECTIONS: Record<string, [section: Component, shown: Rule]> = {
   // What makes it a component, or an instance of one.
+  appComponent: [AppComponentSection, (target) => alone(target) && editable(target)],
   values: [ComponentPropertiesSection, (target) => several(target) || whenInstance(target)],
   variants: [VariantAuthoringSection, whenLayerIs('variants')],
   properties: [ComponentPropertyListSection, alone],
