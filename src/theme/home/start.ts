@@ -5,9 +5,9 @@ import { tv } from 'tailwind-variants'
  * bring a file in, centered in the room the files leave; the files under them. All share one width, 760 px.
  */
 export const homeHero = {
-  root: 'relative flex shrink-0 grow scroll-mt-14 flex-col items-center justify-center gap-5 px-1 py-10 text-center text-surface sm:px-4',
+  root: 'relative flex shrink-0 grow scroll-mt-14 flex-col items-center justify-center gap-6 px-1 py-12 text-center text-surface sm:px-4',
   title:
-    'font-display text-[clamp(26px,3.2vw,34px)] leading-tight font-semibold tracking-[-0.03em] text-balance',
+    'font-display text-[clamp(30px,4vw,44px)] leading-tight font-semibold tracking-[-0.03em] text-balance',
   prompt: 'w-full max-w-[760px]',
   /** A list page's files, centered in that panel as the team pages are, at Home's width. */
   listContent: '@container/files mx-auto w-full max-w-[1040px]',
@@ -70,10 +70,23 @@ export const sizeSheet = tv({
 /** The sizes in columns, as wide as the request over them. */
 export const homeSizes = 'grid w-full max-w-[760px] grid-cols-3 gap-x-2 gap-y-4 sm:grid-cols-6'
 
-/** The ways to bring something in, as quiet text buttons on two centered lines. */
-export const homeActions = 'flex max-w-[760px] flex-wrap items-center justify-center gap-x-1'
-export const homeAction =
-  'inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg px-2.5 text-sm font-medium text-label transition-colors outline-none hover:bg-hover hover:text-surface focus-visible:ring-2 focus-visible:ring-panel-focus'
+/** The line under the request: a new project, a folder to open, and the panel of other ways. */
+export const homeActions = 'flex max-w-[760px] flex-wrap items-center justify-center gap-x-2'
+export const homeAction = tv({
+  base: 'inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg px-3 text-sm transition-colors outline-none hover:bg-hover hover:text-surface focus-visible:ring-2 focus-visible:ring-panel-focus data-[state=open]:bg-hover data-[state=open]:text-surface',
+  variants: { main: { true: 'font-semibold text-surface', false: 'font-medium text-muted' } },
+  defaultVariants: { main: false }
+})
+
+/** The panel of other ways to start: the sizes, then the ways to bring something in. */
+export const homeWays = {
+  panel:
+    'z-50 flex max-h-(--reka-popover-content-available-height) w-[min(620px,calc(100vw-1.5rem))] flex-col gap-4 overflow-y-auto rounded-2xl px-3 pt-4 pb-3 text-surface',
+  chevron: 'size-3.5 transition-transform in-data-[state=open]:rotate-180',
+  list: 'grid border-t border-hairline pt-3 sm:grid-cols-2'
+} as const
+export const homeWay =
+  'flex h-9 min-w-0 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-left text-sm text-surface transition-colors outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-panel-focus [&>svg]:shrink-0 [&>svg]:text-muted'
 
 /** The title over the files: a quiet Recent on Home, or the place a list shows. */
 export const filesHeading = tv({

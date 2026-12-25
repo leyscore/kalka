@@ -10,6 +10,7 @@ test('a section pasted as HTML fills the artboard however long the page is', asy
   await page.goto('/')
   await new CanvasHelper(page).waitForInit()
   await page.keyboard.press('ControlOrMeta+t')
+  await page.getByTestId('home-ways').click()
   await page.getByTestId('home-paste-html').click()
   const dialog = page.getByRole('dialog', { name: 'Paste HTML' })
   await dialog
