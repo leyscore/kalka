@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computedAsync } from '@vueuse/core'
 import { computed } from 'vue'
 
 import { useI18n } from '@kalka/vue'
@@ -7,6 +8,7 @@ import { kalkaCloudAI } from '@/app/ai/providers/kalka/availability'
 import { useEditorStore } from '@/app/editor/active-store'
 import { useDrawingKeyOrigins } from '@/app/editor/drawing-services/keys'
 import { drawingServiceOf } from '@/app/editor/drawing-services/services'
+import { isChatGPTReady } from '@/app/editor/generate/chatgpt'
 import { generateDialog } from '@/app/editor/generate/dialog'
 import { generate } from '@/app/editor/generate/generate'
 import { kindOf, type GeneratedKind } from '@/app/editor/generate/kinds'
@@ -32,8 +34,10 @@ const options = models.map(({ id, name }) => ({ value: id, label: name }))
 /** Unknown until the store has answered; one that fails is told when the drawing is asked for. */
 const keys = useDrawingKeyOrigins()
 const payment = computed(() => paymentOf(model.value, keys.value ?? {}))
-const payerName = (payer: PayerID) =>
-  payer === 'kalka' ? media.value.kalkaCredits : drawingServiceOf(payer).name
+function payerName(payer: PayerID): string {
+  if (payer === 'chatgpt') return 'ChatGPT'
+  return payer === 'kalka' ? media.value.kalkaCredits : drawingServiceOf(payer).name
+}
 const payers = computed(() =>
   paymentsFor(model.value).map(({ payer }) => ({ value: payer, label: payerName(payer) }))
 )
@@ -45,6 +49,7 @@ const chosen = computed({
 /** A credit is a cent. */
 const CREDITS_IN_DOLLAR = 100
 const cost = computed(() => {
+  if (payment.value.payer === 'chatgpt') return media.value.chatGPTPrice
   const { payer, offer } = payment.value
   if (payer === 'kalka') {
     const markup = kalkaCloudAI.value?.images?.markup ?? 1
@@ -80,9 +85,14 @@ const shapes = computed(() =>
 
 const needsKey = computed(() => {
   const { payer } = payment.value
-  return payer !== 'kalka' && keys.value?.[payer] === null
+  return payer !== 'kalka' && payer !== 'chatgpt' && keys.value?.[payer] === null
 })
-const canGenerate = computed(() => prompts.value[kind].trim().length > 0 && !needsKey.value)
+const withChatGPT = computed(() => payment.value.payer === 'chatgpt')
+/** Asked of Codex only once the person wants it, as that starts a program; null until it answers. */
+const chatGPTReady = computedAsync(async () => !withChatGPT.value || (await isChatGPTReady()), null)
+const canGenerate = computed(
+  () => prompts.value[kind].trim().length > 0 && !needsKey.value && chatGPTReady.value !== false
+)
 
 function submit() {
   if (!canGenerate.value) return
@@ -152,6 +162,12 @@ function addKey() {
         </AppButton>
       </template>
     </AppAlert>
+    <AppAlert
+      v-if="chatGPTReady === false"
+      :heading="media.chatGPTNeedsCodex"
+      :description="media.chatGPTNeedsCodexHint"
+      data-test-id="generate-needs-codex"
+    />
   </AppDialogBody>
   <AppDialogFooter>
     <AppDialogActions

@@ -35,7 +35,9 @@ export interface GenerativeModel {
     | 'imageModelDraft'
     | 'imageModelInstant'
   /** Who runs it. The first is suggested until the person has a key for another. */
-  offers: readonly [ModelOffer, ...ModelOffer[]]
+  offers: readonly ModelOffer[]
+  /** Drawn by the person's own ChatGPT plan instead, which no service bills. */
+  withChatGPT?: true
 }
 
 /** The models that make one kind of thing, and the one the person chose among them. */

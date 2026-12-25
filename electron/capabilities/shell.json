@@ -129,6 +129,7 @@
       "allow": [
         { "name": "claude-agent-acp", "cmd": "claude-agent-acp", "args": false },
         { "name": "codex-acp", "cmd": "codex-acp", "args": false },
+        { "name": "codex", "cmd": "codex", "args": ["app-server"] },
         { "name": "gemini", "cmd": "gemini", "args": ["--acp"] },
         {
           "name": "npm",
@@ -146,6 +147,7 @@
         { "name": "kalka-harness", "cmd": "kalka-harness", "args": false },
         { "name": "cmd-claude-agent-acp", "cmd": "cmd", "args": ["/c", "claude-agent-acp"] },
         { "name": "cmd-codex-acp", "cmd": "cmd", "args": ["/c", "codex-acp"] },
+        { "name": "cmd-codex", "cmd": "cmd", "args": ["/c", "codex", "app-server"] },
         { "name": "cmd-gemini", "cmd": "cmd", "args": ["/c", "gemini", "--acp"] },
         {
           "name": "cmd-npm",
