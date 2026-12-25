@@ -9,7 +9,7 @@ export const INSTALLED = { installed: true, outdated: false, bundled: false, com
 const missing = (name: string) => ({
   ...INSTALLED,
   installed: false,
-  command: `npm i -g @kalka/${name}@0.15.1`
+  command: `npm i -g @kalka-design/${name}@0.15.1`
 })
 
 /** What the stories pretend was found on the computer: npm, and none of Kalka's own programs. */
@@ -18,7 +18,7 @@ const COMPUTER = {
   scanning: false,
   checked: true,
   npm: true,
-  mcp: missing('mcp'),
+  mcp: missing('mcp-http'),
   installing: null,
   failure: null
 }

@@ -94,9 +94,9 @@ export function assertCompatibleServer({ version, installCommand }: AutomationHe
   if (!wanted || releaseLine(version) === wanted) return
   const update = installCommand
     ? `Run: ${installCommand}`
-    : `Update the global @kalka/mcp package to v${APP_VERSION} with your package manager`
+    : `Update the global @kalka-design/mcp-http package to v${APP_VERSION} with your package manager`
   const mismatch = [
-    `Kalka desktop v${APP_VERSION} requires @kalka/mcp v${wanted}.x (major.minor compatibility),`,
+    `Kalka desktop v${APP_VERSION} requires @kalka-design/mcp-http v${wanted}.x (major.minor compatibility),`,
     `but the running MCP server is ${version ? `v${version}` : 'an older version'}.`,
     `${update}, then restart Kalka.`
   ]

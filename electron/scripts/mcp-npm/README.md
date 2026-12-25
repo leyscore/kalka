@@ -1,4 +1,4 @@
-# kalka-mcp
+# Kalka MCP server
 
 MCP server for [Kalka](https://kalka.design), an open source design app where every layer is real HTML and CSS. It lets Claude Code, Cursor, Codex and other MCP clients read, create and edit designs on the same canvas you work on.
 
@@ -9,7 +9,7 @@ The server talks to the Kalka desktop app, so [install Kalka](https://kalka.desi
 ```json
 {
   "mcpServers": {
-    "kalka": { "command": "npx", "args": ["-y", "kalka-mcp"] }
+    "kalka": { "command": "npx", "args": ["-y", "@kalka-design/mcp"] }
   }
 }
 ```
