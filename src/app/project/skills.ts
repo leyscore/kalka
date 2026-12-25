@@ -3,6 +3,7 @@ import { computed, ref, type Ref } from 'vue'
 
 import { readInstructionCatalog } from '@/app/document/instructions/read'
 import { closeSettings } from '@/app/settings/open'
+import { settingsLeft } from '@/app/settings/route'
 import { useLeftPanel } from '@/app/shell/left-panel/use'
 import { allTabs, getTabById, switchTab } from '@/app/tabs'
 import { isTauri } from '@/app/tauri/env'
@@ -34,7 +35,7 @@ async function skillsOf(tabId: string): Promise<readonly string[] | null> {
 /** The projects open in the window and their skills, for whoever is not in a project. */
 export function useProjectSkills(): {
   projects: Readonly<Ref<readonly ProjectSkills[]>>
-  open: (tabId: string) => void
+  open: (tabId: string) => Promise<void>
 } {
   const { show } = useLeftPanel()
   const documents = computed(() => allTabs.value.filter(({ isHome }) => !isHome))
@@ -50,8 +51,9 @@ export function useProjectSkills(): {
       documents.value.map(({ id, name }) => ({ id, name, skills: skills.value.get(id) ?? null }))
     ),
     /** Leaves Settings for the project, on its skills. */
-    open(tabId) {
+    async open(tabId) {
       closeSettings()
+      await settingsLeft()
       if (!switchTab(tabId)) return
       skillsInSight.value = true
       show('instructions')
