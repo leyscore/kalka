@@ -391,6 +391,11 @@
         "checkbox": true
       },
       {
+        "id": "view-screen-arrows",
+        "label": "Arrows Between Screens",
+        "checkbox": true
+      },
+      {
         "id": "view-outlines",
         "label": "Outlines",
         "sub": [

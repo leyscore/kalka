@@ -42,6 +42,8 @@ interface ViewMenuState {
   showPixelGrid?: boolean
   /** Draw frames' layout grids, as Figma's View › Layout grids; shown unless false. */
   showLayoutGrids?: boolean
+  /** Draw the arrows between screens; shown unless false. */
+  showScreenArrows?: boolean
 }
 
 /** How the person set the editor to work. */
@@ -190,6 +192,10 @@ interface ToolOverlays {
   smartSelectionHandle: SmartSelectionHandleState | null
   /** A prototype connection being dragged out of a layer. */
   prototypeLink?: PrototypeLinkDrag | null
+  /** An arrow being dragged from one screen to another. */
+  screenArrowDrag?: PrototypeLinkDrag | null
+  /** The arrow between screens that was clicked, which Delete removes. */
+  pickedScreenArrow?: string | null
 }
 
 /** What each canvas pane has of its own. */

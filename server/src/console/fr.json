@@ -617,7 +617,9 @@
     "What it can do": "Ce qu’il peut faire",
     "and": "et",
     "Webhook URL": "URL du webhook",
-    "Set it up": "Mettre en place"
+    "Set it up": "Mettre en place",
+    "Sign-in stopped": "Connexion interrompue",
+    "What happened": "Ce qui s’est passé"
   },
   "server": {
     "Sign in again.": "Reconnectez-vous.",
@@ -684,12 +686,14 @@
     "The mail server closed the connection.": "Le serveur d’e-mail a fermé la connexion.",
     "Email is not configured on this server.": "Les e-mails ne sont pas en place sur ce serveur.",
     "Invalid email header.": "En-tête d’e-mail incorrect.",
-    "This sign-in link is malformed. Start again from Kalka.": "Ce lien de connexion est incomplet. Recommencez depuis Kalka.",
-    "This sign-in was started in another browser, or has expired. Start again from Kalka.": "Cette connexion a commencé dans un autre navigateur, ou a expiré. Recommencez depuis Kalka.",
+    "This sign-in link is malformed. Start again from Kalka.": "Ce lien de connexion est incorrect. Recommencez depuis Kalka.",
+    "This sign-in was started in another browser, or has expired. Start again from Kalka.": "Cette connexion a été lancée dans un autre navigateur, ou a expiré. Recommencez depuis Kalka.",
     "This sign-in link is not valid. Start again from your agent.": "Ce lien de connexion n’est pas valable. Recommencez depuis votre agent.",
     "This sign-in link is not valid.": "Ce lien de connexion n’est pas valable.",
     "Remote agents are turned off on this server.": "Les agents à distance sont désactivés sur ce serveur.",
     "This account cannot sign in.": "Ce compte ne peut pas se connecter.",
-    "This ticket is invalid or has expired.": "Ce ticket n’est pas valable ou a expiré."
+    "This ticket is invalid or has expired.": "Ce ticket n’est pas valable ou a expiré.",
+    "This sign-in expired or was already used. Start again from Kalka.": "Cette connexion a expiré ou a déjà servi. Recommencez depuis Kalka.",
+    "This sign-in was not started from Kalka or an allowed address (KALKA_APP_ORIGINS).": "Cette connexion n’a pas été lancée depuis Kalka ou une adresse autorisée (KALKA_APP_ORIGINS)."
   }
 }

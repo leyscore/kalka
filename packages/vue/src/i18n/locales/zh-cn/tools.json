@@ -15,5 +15,7 @@
   "pencil": "铅笔",
   "scale": "缩放",
   "shapeBuilder": "形状生成器",
-  "variableWidth": "可变宽度"
+  "variableWidth": "可变宽度",
+  "linkScreens": "连接屏幕",
+  "arrowLabel": "箭头标签"
 }

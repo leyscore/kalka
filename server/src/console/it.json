@@ -617,7 +617,9 @@
     "What it can do": "Che cosa può fare",
     "and": "e",
     "Webhook URL": "URL del webhook",
-    "Set it up": "Configura"
+    "Set it up": "Configura",
+    "Sign-in stopped": "Accesso interrotto",
+    "What happened": "Che cosa è successo"
   },
   "server": {
     "Sign in again.": "Accedi di nuovo.",
@@ -685,11 +687,13 @@
     "Email is not configured on this server.": "L'e-mail non è configurata su questo server.",
     "Invalid email header.": "Intestazione e-mail non valida.",
     "This sign-in link is malformed. Start again from Kalka.": "Questo link di accesso non è corretto. Ricomincia da Kalka.",
-    "This sign-in was started in another browser, or has expired. Start again from Kalka.": "Questo accesso è iniziato in un altro browser o è scaduto. Ricomincia da Kalka.",
+    "This sign-in was started in another browser, or has expired. Start again from Kalka.": "Questo accesso è stato avviato in un altro browser o è scaduto. Ricomincia da Kalka.",
     "This sign-in link is not valid. Start again from your agent.": "Questo link di accesso non è valido. Ricomincia dal tuo agente.",
     "This sign-in link is not valid.": "Questo link di accesso non è valido.",
     "Remote agents are turned off on this server.": "Gli agenti remoti sono disattivati su questo server.",
     "This account cannot sign in.": "Questo account non può accedere.",
-    "This ticket is invalid or has expired.": "Questo ticket non è valido o è scaduto."
+    "This ticket is invalid or has expired.": "Questo ticket non è valido o è scaduto.",
+    "This sign-in expired or was already used. Start again from Kalka.": "Questo accesso è scaduto o è già stato usato. Ricomincia da Kalka.",
+    "This sign-in was not started from Kalka or an allowed address (KALKA_APP_ORIGINS).": "Questo accesso non è stato avviato da Kalka o da un indirizzo consentito (KALKA_APP_ORIGINS)."
   }
 }

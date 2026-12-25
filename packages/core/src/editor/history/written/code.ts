@@ -31,6 +31,7 @@ import { followCopies } from './drawing/copies'
 import { fitDrawing } from './drawing/fit'
 import { heldPlace } from './drawing/text'
 import { inlineStyleOf, roomAround, styleable } from './element'
+import { paintedEdits, writePicture } from './pictures'
 import { writeStructure, type LayerBefore, type StructureChanges } from './structure'
 import { eraseTyped, wordsPlace, writeTyped, type WordsPlace } from './typed'
 import { isHiddenElement, showElement } from './visibility'
@@ -231,8 +232,11 @@ export function createWrittenCodeJournal() {
     const written = continueWritten(artboard.written, (source) => {
       const moved = from.x !== node.x || from.y !== node.y
       const inline = moved ? inlineStyleOf(source, element) : ''
-      const edits = pageStyleEdits(from, node, parent, inline)
-      const styles = Object.entries(elementStyles(source.element(element)?.name, edits, node))
+      const tag = source.element(element)?.name
+      const edit = { from, to: node, parent }
+      const edits = paintedEdits(graph, tag, edit, pageStyleEdits(from, node, parent, inline))
+      writePicture(source, element, graph, edit)
+      const styles = Object.entries(elementStyles(tag, edits, node))
       const dressed = styles.length > 0 || !isEqual(from.styleRuns, node.styleRuns)
       if (dressed) element = styleable(source, element)
       const room = roomAround(graph, artboard, node)

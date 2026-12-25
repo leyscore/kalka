@@ -4,7 +4,7 @@ import { sumBy } from 'es-toolkit/math'
 import type { Fill } from '@kalka/scene-graph'
 import { getWorldMatrix } from '@kalka/scene-graph/coordinate'
 import Matrix from '@kalka/scene-graph/matrix'
-import type { Size, Vector } from '@kalka/scene-graph/primitives'
+import type { Rect, Size, Vector } from '@kalka/scene-graph/primitives'
 
 import { resolvePasteTarget } from '#core/editor/clipboard/paste/target'
 import { coveringFill, storeImage } from '#core/editor/images'
@@ -117,16 +117,38 @@ export function createClipboardAssetActions(ctx: EditorContext) {
     return created
   }
 
-  /** Places things in a row centered on a canvas point, as one undo step, and selects them. */
-  function place(items: readonly Placeable[], point: Vector, label: string): boolean {
+  /** Whether a layer places what is in it itself, or would cut off a part of `box`. */
+  function disturbs(parentId: string, box: Rect): boolean {
+    const parent = ctx.graph.getNode(parentId)
+    if (!parent || parent.type === 'CANVAS') return false
+    const room = ctx.graph.getAbsoluteBounds(parentId)
+    const holds =
+      box.x >= room.x &&
+      box.y >= room.y &&
+      box.x + box.width <= room.x + room.width &&
+      box.y + box.height <= room.y + room.height
+    return parent.layoutMode !== 'NONE' || !holds
+  }
+
+  /**
+   * Places things in a row centered on a canvas point, as one undo step, and selects them. With
+   * `inView` they stay there, whole: a selected layer they do not fit in does not take them.
+   */
+  function place(
+    items: readonly Placeable[],
+    point: Vector,
+    { label, inView = false }: { label: string; inView?: boolean }
+  ): boolean {
     if (items.length === 0) return false
     const selectedBefore = new Set(ctx.state.selectedIds)
-    const parentId = resolvePasteTarget(ctx)
+    const width = sumBy(items, (item) => item.width) + FILE_GAP * (items.length - 1)
+    const height = Math.max(...items.map((item) => item.height))
+    const target = resolvePasteTarget(ctx)
+    const box = { x: point.x - width / 2, y: point.y - height / 2, width, height }
+    const parentId = inView && disturbs(target, box) ? ctx.state.currentPageId : target
     const parent = ctx.graph.getNode(parentId)
     const toParent = parent && Matrix.invert(getWorldMatrix(parent, ctx.graph))
     const center = toParent ? Matrix.mapPoint(toParent, point) : point
-    const width = sumBy(items, (item) => item.width) + FILE_GAP * (items.length - 1)
-    const height = Math.max(...items.map((item) => item.height))
 
     const corner = { x: center.x - width / 2, y: center.y - height / 2 }
     const created = createRow(items, parentId, corner)
@@ -142,18 +164,19 @@ export function createClipboardAssetActions(ctx: EditorContext) {
 
   /**
    * Places image and SVG files around a canvas point; files of other kinds are left out. False
-   * when there was nothing to place. `label` says in the history where they came from.
+   * when there was nothing to place. `label` says in the history where they came from, and
+   * `inView` is as {@link place} takes it.
    */
   async function placeFiles(
     files: File[],
     x: number,
     y: number,
-    label = 'Place files'
+    { label = 'Place files', inView }: { label?: string; inView?: boolean } = {}
   ): Promise<boolean> {
     // All are read before the first is placed, so a file that fails leaves the document as it was.
     const items = compact(await Promise.all(files.map(readFile)))
     await loadFonts(items)
-    return place(items, { x, y }, label)
+    return place(items, { x, y }, { label, inView })
   }
 
   return {
@@ -166,7 +189,7 @@ export function createClipboardAssetActions(ctx: EditorContext) {
 
     /** Places videos the browser read, side by side around a canvas point, as dropped images are. */
     placeVideos: (videos: PreparedVideo[], x: number, y: number): boolean =>
-      place(videos.map(videoLayer), { x, y }, 'Place video'),
+      place(videos.map(videoLayer), { x, y }, { label: 'Place video' }),
 
     /**
      * Adds the drawing that `markup` holds as SVG; false when it holds none. One made for the
@@ -180,14 +203,15 @@ export function createClipboardAssetActions(ctx: EditorContext) {
       {
         name,
         label = 'Paste SVG',
-        transparent
-      }: { name?: string; label?: string; transparent?: boolean } = {}
+        transparent,
+        inView
+      }: { name?: string; label?: string; transparent?: boolean; inView?: boolean } = {}
     ): Promise<boolean> => {
       const drawing = isSVGMarkup(markup) ? SVGDrawing.read(markup) : null
       if (!drawing) return false
       const items = [svgLayers(drawing, name, transparent)]
       await loadFonts(items)
-      return place(items, { x, y }, label)
+      return place(items, { x, y }, { label, inView })
     }
   }
 }

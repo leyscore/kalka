@@ -17,7 +17,7 @@ export function deleteSelection(
   { breakPath = false } = {}
 ): void {
   // The Variable width tool's picked width point goes first, as in Figma.
-  if (deletePickedWidthPoint(store)) return
+  if (deletePickedWidthPoint(store) || store.deletePickedScreenArrow()) return
   const path = store.state.nodeEditState
   if (!path || path.selectedVertexIndices.size + path.selectedHandles.size === 0) {
     runCommand('selection.delete')
@@ -74,6 +74,7 @@ export function leaveOrDeselect(store: EditorStore): void {
   else if (enteredContainerId) store.exitContainer()
   else {
     store.clearSelection()
+    store.pickScreenArrow(null)
     store.setTool('SELECT')
   }
 }

@@ -617,7 +617,9 @@
     "What it can do": "Co może robić",
     "and": "i",
     "Webhook URL": "Adres webhooka",
-    "Set it up": "Ustaw"
+    "Set it up": "Ustaw",
+    "Sign-in stopped": "Logowanie przerwane",
+    "What happened": "Co się stało"
   },
   "server": {
     "Sign in again.": "Zaloguj się ponownie.",
@@ -684,12 +686,14 @@
     "The mail server closed the connection.": "Serwer poczty zamknął połączenie.",
     "Email is not configured on this server.": "Na tym serwerze nie ustawiono poczty.",
     "Invalid email header.": "Nieprawidłowy nagłówek e-maila.",
-    "This sign-in link is malformed. Start again from Kalka.": "Ten link do logowania jest błędny. Zacznij od nowa w Kalce.",
-    "This sign-in was started in another browser, or has expired. Start again from Kalka.": "To logowanie zaczęło się w innej przeglądarce lub wygasło. Zacznij od nowa w Kalce.",
+    "This sign-in link is malformed. Start again from Kalka.": "Ten link logowania jest nieprawidłowy. Zacznij ponownie w Kalce.",
+    "This sign-in was started in another browser, or has expired. Start again from Kalka.": "To logowanie rozpoczęto w innej przeglądarce albo wygasło. Zacznij ponownie w Kalce.",
     "This sign-in link is not valid. Start again from your agent.": "Ten link do logowania jest nieprawidłowy. Zacznij od nowa w swoim agencie.",
     "This sign-in link is not valid.": "Ten link do logowania jest nieprawidłowy.",
     "Remote agents are turned off on this server.": "Zdalni agenci są wyłączeni na tym serwerze.",
     "This account cannot sign in.": "To konto nie może się logować.",
-    "This ticket is invalid or has expired.": "Ten bilet jest nieprawidłowy lub wygasł."
+    "This ticket is invalid or has expired.": "Ten bilet jest nieprawidłowy lub wygasł.",
+    "This sign-in expired or was already used. Start again from Kalka.": "To logowanie wygasło albo zostało już użyte. Zacznij ponownie w Kalce.",
+    "This sign-in was not started from Kalka or an allowed address (KALKA_APP_ORIGINS).": "Tego logowania nie rozpoczęto w Kalce ani pod dozwolonym adresem (KALKA_APP_ORIGINS)."
   }
 }
