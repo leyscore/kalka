@@ -9,7 +9,7 @@
 - In a page written as HTML, Command-click (Ctrl-click on Windows and Linux) on an element with a picture or a gradient behind it selects that element, not the frame it is in.
 - The command line and the MCP server without the app keep the text style of HTML written with `font`, such as `font: 700 32px Inter`, bold by name, and with variables in `style` attributes. These texts came in at 14 pixels, in regular.
 - In the desktop app, Kalka folders and `.kalka` files show their picture on Home, as `.fig` files do.
-- The `kalka-cli` npm package brings the fonts Kalka comes with, which text is measured and drawn with, and Tailwind for `kalka import --tailwind` and the Tailwind exports. It looked for both in Kalka's repository. It runs on Node 20 again, and says when a command needs the desktop app.
+- The `@kalka-design/cli` npm package brings the fonts Kalka comes with, which text is measured and drawn with, and Tailwind for `kalka import --tailwind` and the Tailwind exports. It looked for both in Kalka's repository. It runs on Node 20 again, and says when a command needs the desktop app.
 - `--write` and `--output` on a Kalka folder remove the file of a page that was renamed or deleted. It stayed in `pages/` and came back as one more page.
 - Stopping an agent while it waits for an answer takes its question away, with the pictures it showed over the canvas. They stayed there and hid the design.
 
@@ -399,7 +399,7 @@
 - When an agent finishes, each screen it wrote carries a tag in its color, such as "Fern finished", until you select the screen or click the tag. Beside the agent button, a pill shows what waits on you (questions to answer and finished screens to review) and opens on a list that goes to each one.
 - Agents can recommend one of the answers they offer when they ask you something: it comes first, marked Recommended, so agreeing takes one click. `ask_user` takes a `recommended` option.
 - Kalka Server links a file to a folder of a GitHub repository: it commits the file as a Kalka folder after Kalka saves it, sending only what changed, and takes back what people push to that folder through a webhook or Pull, as a version Kalka applies. Set a GitHub token under Server › GitHub, then link a file from its menu on the Files page.
-- The CLI is published on npm as `kalka-cli` (`npx kalka-cli`, `npm install -g kalka-cli`), one package that runs on Node 20 or later. `--write` and `--output` on `eval`, `tool` and `diff apply` save a Kalka folder in place, or a `.kalka` file, instead of always writing a `.fig`.
+- The CLI is published on npm as `@kalka-design/cli` (`npx @kalka-design/cli`, `npm install -g @kalka-design/cli`), one package that runs on Node 20 or later. `--write` and `--output` on `eval`, `tool` and `diff apply` save a Kalka folder in place, or a `.kalka` file, instead of always writing a `.fig`.
 
 ### Changed
 

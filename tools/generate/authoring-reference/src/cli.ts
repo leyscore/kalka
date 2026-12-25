@@ -82,7 +82,7 @@ description: Every command of the kalka command line, with its options.
 
 # CLI Reference
 
-Install the command line with \`npm install -g kalka-cli\`, or run it once with \`npx kalka-cli\`. Node.js 20 or later is all it needs.
+Install the command line with \`npm install -g @kalka-design/cli\`, or run it once with \`npx @kalka-design/cli\`. Node.js 20 or later is all it needs.
 
 A \`file\` is a \`.fig\` or \`.kalka\` file, or a [Kalka folder](./kalka-folder). Leave it out and the command works on the document open in the desktop app, where \`--document-id\` and \`--page-id\` pick another one. The guides show the commands at work: [inspecting](../programmable/cli/inspecting), [exporting](../programmable/cli/exporting), [comparing](../programmable/cli/comparing), [scripting](../programmable/cli/scripting) and [controlling the app](../programmable/cli/app-control).
 

@@ -1,6 +1,6 @@
 name: CLI
 
-# Every published release ships the command line as the `kalka-cli` npm package, bundled by
+# Every published release ships the command line as the `@kalka-design/cli` npm package, bundled by
 # `packages/cli/scripts/build-npm.ts` so it needs no other Kalka package. Run it by hand with a tag
 # to publish that release again: a manual run builds the branch it runs on, which must carry the
 # tag's version. npm trusts this workflow file by name (trusted publishing); until that is set up
