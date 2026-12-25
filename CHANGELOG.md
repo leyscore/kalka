@@ -9,6 +9,7 @@
 - In a page written as HTML, Command-click (Ctrl-click on Windows and Linux) on an element with a picture or a gradient behind it selects that element, not the frame it is in.
 - The command line and the MCP server without the app keep the text style of HTML written with `font`, such as `font: 700 32px Inter`, bold by name, and with variables in `style` attributes. These texts came in at 14 pixels, in regular.
 - In the desktop app, Kalka folders and `.kalka` files show their picture on Home, as `.fig` files do.
+- Stopping an agent while it waits for an answer takes its question away, with the pictures it showed over the canvas. They stayed there and hid the design.
 
 ## 0.3.0 — 2026-12-24
 

@@ -6,7 +6,7 @@ import type { AgentAnswer, AgentQuestion } from '@kalka/core/figma-api'
 export interface PendingQuestions {
   /** The agent asking, when the host knows its name. */
   agent: string | null
-  /** The agent's session, so its questions leave with it; null for the in-app agent. */
+  /** The agent's session, or the in-app agent's call, so its questions leave with it. */
   session: string | null
   questions: AgentQuestion[]
   resolve: (answers: AgentAnswer[] | null) => void
