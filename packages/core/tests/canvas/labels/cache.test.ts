@@ -148,3 +148,20 @@ test('labels last read stay once disposed, and go once invalidated', () => {
   cache.invalidate()
   expect(seen(-1e4, -1e4, 2e4, 2e4)).toEqual([])
 })
+
+test('a label follows its layer, what holds it and a turn being previewed', () => {
+  const { graph, section, button, frame, seen } = labelledPage()
+  const all = () => seen(-1e4, -1e4, 2e4, 2e4)
+  expect(all()[1]).toEqual([button.id, 15, 27])
+
+  graph.updateNode(section.id, { x: 110 })
+  expect(all()[1]).toEqual([button.id, 115, 27])
+  graph.updateNodePreview(frame.id, { x: 700 })
+  expect(all()[2]).toEqual([frame.id, 700, 60])
+  expect(seen(500, 0, 100, 200)).toEqual([])
+
+  graph.reparentNode(button.id, frame.id)
+  graph.updateNode(frame.id, { y: 160 })
+  const { x, y } = graph.getAbsolutePosition(button.id)
+  expect(all()).toContainEqual([button.id, x, y])
+})
