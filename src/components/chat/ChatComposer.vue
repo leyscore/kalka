@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useTextareaAutosize } from '@vueuse/core'
+import { useTextareaAutosize, whenever } from '@vueuse/core'
 import type { ChatStatus } from 'ai'
 import { TooltipProvider } from 'reka-ui'
 import { computed, ref, useTemplateRef } from 'vue'
@@ -43,6 +43,8 @@ const emit = defineEmits<{
   paste: [event: ClipboardEvent]
   /** A slash or an at sign was just typed: the catalog is about to be shown. */
   suggest: []
+  /** Something is typed or said in the field. */
+  write: []
 }>()
 
 const TALLEST_FIELD = 160
@@ -58,6 +60,7 @@ const { triggerResize: resize } = useTextareaAutosize({
   maxHeight: TALLEST_FIELD
 })
 const field = { element, text, resize }
+whenever(text, () => emit('write'))
 const { offer, highlighted, track, accept, close, takesKey } = useSuggestions(
   field,
   () => catalog,

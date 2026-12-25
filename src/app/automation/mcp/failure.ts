@@ -1,7 +1,7 @@
 import { APP_VERSION } from '@/app/runtime/version'
 
 /** The package people install to run Kalka's MCP server. */
-export const MCP_PACKAGE_NAME = '@kalka/mcp'
+export const MCP_PACKAGE_NAME = '@kalka-design/mcp-http'
 
 /** The package in the version this app works with, as a package manager takes it. */
 export const MCP_INSTALL_TARGET = `${MCP_PACKAGE_NAME}@${APP_VERSION}`

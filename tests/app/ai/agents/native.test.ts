@@ -15,7 +15,7 @@ describe('lookupAgents', () => {
   test('passes on what the desktop app found', async () => {
     const answer = {
       executables: { claude: '/bin/claude', npm: null },
-      versions: { '@kalka/mcp': '0.15.1' },
+      versions: { '@kalka-design/mcp-http': '0.15.1' },
       searchPath: '/bin'
     }
     await mockTauriIPC((command) => (command === 'agent_lookup' ? answer : null))

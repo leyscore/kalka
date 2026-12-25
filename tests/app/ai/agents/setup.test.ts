@@ -12,8 +12,8 @@ import { breaks, FakeComputer } from '#tests/helpers/ai/computer'
 import { expectDefined } from '#tests/helpers/assert'
 
 const BY_HAND = {
-  harness: expect.stringMatching(/^npm i -g @kalka\/harness@/),
-  mcp: expect.stringMatching(/^npm i -g @kalka\/mcp@/)
+  harness: expect.stringMatching(/^npm i -g @kalka-design\/harness@/),
+  mcp: expect.stringMatching(/^npm i -g @kalka-design\/mcp-http@/)
 }
 const PI = {
   agentDir: '/home/test/.pi/agent',
@@ -42,7 +42,7 @@ async function setupOn(computer: FakeComputer | null) {
 describe('setting up a coding agent', () => {
   test('offers its adapter and an MCP server of another release in one click', async () => {
     const computer = new FakeComputer('claude', 'npm', 'kalka-mcp-http')
-    computer.versions['@kalka/mcp'] = '0.12.0'
+    computer.versions['@kalka-design/mcp-http'] = '0.12.0'
     const setup = await setupOn(computer)
     expect(setup.agent('claude-code')).toEqual({
       mcp: { state: 'outdated', installing: false, fixable: true },
@@ -53,7 +53,7 @@ describe('setting up a coding agent', () => {
       commands: { agent: undefined, mcp: undefined }
     })
 
-    computer.versions['@kalka/mcp'] = '0.0.0'
+    computer.versions['@kalka-design/mcp-http'] = '0.0.0'
     await setup.installAgent('acp:claude-code')
     expect(setup.agent('claude-code')).toMatchObject({
       mcp: { state: 'ready', fixable: false },
@@ -127,7 +127,7 @@ describe('setting up Pi', () => {
     expect(setup.pi().harness).toMatchObject({ state: 'missing', fixable: true })
 
     await setup.installAgent('harness:pi')
-    expect(computer.installs.map(({ name }) => name)).toEqual(['@kalka/harness'])
+    expect(computer.installs.map(({ name }) => name)).toEqual(['@kalka-design/harness'])
     const ready = { state: 'ready', installing: false, fixable: false } as const
     expect(setup.pi()).toEqual({
       harness: ready,

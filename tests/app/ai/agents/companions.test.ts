@@ -18,6 +18,6 @@ test.each([
   ['/usr/local/bin/x', 'npm i'],
   [undefined, 'npm i']
 ])('a program at %p is replaced with %s', (path, manager) => {
-  const command = globalInstallCommand('@kalka/mcp@0.15.1', path)
-  expect(command).toBe(`${manager} -g @kalka/mcp@0.15.1`)
+  const command = globalInstallCommand('@kalka-design/mcp-http@0.15.1', path)
+  expect(command).toBe(`${manager} -g @kalka-design/mcp-http@0.15.1`)
 })

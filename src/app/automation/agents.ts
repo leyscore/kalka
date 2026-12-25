@@ -285,13 +285,17 @@ export function finishSessionWork(
 
 /**
  * The app's own ACP or Pi chat ended a reply, finished, stopped, or failed: that chat's agents
- * rest now rather than when their idle timer runs out. Only the app's chats send these kinds
+ * rest now rather than when their idle timer runs out, and what they still ask leaves the screen:
+ * nobody reads the answers of a reply that is over. Only the app's chats send these kinds
  * (`src/app/integrations/mcp`), so no outside MCP client is touched.
  */
 export function restAgents(kind: Exclude<AgentSession['kind'], 'mcp'>): void {
-  const everywhere = [...sessions.values()].flatMap((documents) => [...documents])
-  for (const [store, agent] of everywhere) {
+  const everywhere = [...sessions].flatMap(([sessionId, documents]) =>
+    [...documents].map(([store, agent]) => ({ sessionId, store, agent }))
+  )
+  for (const { sessionId, store, agent } of everywhere) {
     if (agent.kind !== kind) continue
+    dropSessionQuestions(sessionId)
     agent.replies++
     agent.rest()
     finishWorking(store, agent.handle)

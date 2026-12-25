@@ -17,10 +17,10 @@ test('a chat starts when Kalka’s own programs match the app', async () => {
 
 test('a program of another release stops the chats that go through it', async () => {
   const computer = new FakeComputer('kalka-harness', 'kalka-mcp-http')
-  computer.versions['@kalka/harness'] = '0.12.0'
+  computer.versions['@kalka-design/harness'] = '0.12.0'
   await check('acp', computer)
   await expect(check('pi', computer)).rejects.toMatchObject({ problem: 'companion-outdated' })
-  computer.versions['@kalka/mcp'] = '0.12.0'
+  computer.versions['@kalka-design/mcp-http'] = '0.12.0'
   await expect(check('acp', computer)).rejects.toMatchObject({ problem: 'mcp-outdated' })
 })
 

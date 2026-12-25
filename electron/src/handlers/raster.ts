@@ -2,10 +2,12 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { BrowserWindow, session } from 'electron'
+import { BrowserWindow, screen, session } from 'electron'
 
 /** Past this many pixels on a side, Chromium cannot capture a page in one piece. */
 const MAX_EDGE = 16_384
+/** A window with more pixels than this, counted on the screen, stops the whole app: Chromium multiplies its sides in 32 bits. */
+const MAX_WINDOW_PIXELS = 2 ** 31 - 1
 const PARTITION = 'kalka-raster'
 const DEFAULT_JPEG_QUALITY = 92
 /** Chromium's PDF page sizes are in inches; CSS pixels are 96 to the inch. */
@@ -78,12 +80,22 @@ const SETTLE = `Promise.all([document, ...Array.from(document.querySelectorAll('
   .then(() => Promise.all(Array.from(document.images, (image) => image.decode().catch(() => null))))
   .then(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))`
 
+/**
+ * How tall a hidden window `width` wide can be for a page of `height`. A page too large for one
+ * window gets a shorter one: the width alone decides the layout, and the page scrolls.
+ */
+export function windowHeight(width: number, height: number): number {
+  const scale = Math.max(1, ...screen.getAllDisplays().map(({ scaleFactor }) => scaleFactor))
+  const tallest = Math.floor(MAX_WINDOW_PIXELS / Math.ceil(width * scale) / scale)
+  return Math.max(1, Math.min(height, tallest))
+}
+
 /** A window that is never shown, in the session that loads nothing from the network. */
 export function hiddenWindow(width: number, height: number): BrowserWindow {
   return new BrowserWindow({
     show: false,
     width,
-    height,
+    height: windowHeight(width, height),
     useContentSize: true,
     frame: false,
     transparent: true,
@@ -112,7 +124,7 @@ export async function loadSettled(
   height: number,
   styles: readonly string[] = []
 ): Promise<void> {
-  window.setContentSize(width, height)
+  window.setContentSize(width, windowHeight(width, height))
   await window.loadFile(file)
   // Layers drawn past the page, such as a frame's unclipped content, must not bring scrollbars
   // into the image.
@@ -171,7 +183,9 @@ export async function renderPage(request: RenderPageRequest): Promise<Uint8Array
   const scale = request.format === 'PDF' || request.scale <= 0 ? 1 : request.scale
   const width = Math.max(1, Math.round(request.width * scale))
   const height = Math.max(1, Math.round(request.height * scale))
-  if (request.format !== 'PDF' && (width > MAX_EDGE || height > MAX_EDGE)) return null
+  const image = request.format !== 'PDF'
+  if (image && (width > MAX_EDGE || height > MAX_EDGE || height > windowHeight(width, height)))
+    return null
 
   const window = hiddenWindow(width, height)
   try {

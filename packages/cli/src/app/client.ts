@@ -41,9 +41,7 @@ let app: DiscoveryInfo | null = null
 async function findApp(): Promise<DiscoveryInfo> {
   app ??= await readDiscoveryFile()
   if (app) return app
-  throw new Error(
-    'Could not read MCP discovery file.\nIs the app running? Start it with: bun run dev:desktop'
-  )
+  throw new Error('Kalka is not running. Open the desktop app, then try again.')
 }
 
 const NOBODY_LISTENS = ['ECONNREFUSED', 'ENOENT', 'FailedToOpenSocket']
