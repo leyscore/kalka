@@ -3,10 +3,12 @@ import type {
   DesignElement,
   DesignNode,
   DesignStyleDeclaration,
-  MediaStyle
+  MediaStyle,
+  StateStyle
 } from '#dom-css/types'
 
 import { joinClasses } from '../markup-text'
+import { isRestyled } from '../tidy/restyled'
 import { claimClassName, ownClassBase, sharedClassBase, takenClassNames } from './names'
 
 /**
@@ -78,6 +80,10 @@ function mediaRule(className: string, { maxWidth, style }: MediaStyle): MediaRul
   return { maxWidth, css: `@media (max-width:${maxWidth}px){.${className}{${styleToCSS(style)}}}` }
 }
 
+/** The rule of a state, for the element whose class this is. */
+const stateRule = (className: string, { selector, style }: StateStyle) =>
+  `${selector.replaceAll('&', `.${className}`)}{${styleToCSS(style)}}`
+
 /** The media rules of a page, widest first, so a narrower breakpoint's rules win below it. */
 export function mediaCSS(rules: readonly MediaRule[]): string {
   return [...rules]
@@ -99,6 +105,11 @@ export interface ShareStylesOptions {
    * into a class of the layer's own, as a page with a stylesheet does, which breakpoints need.
    */
   own: 'inline' | 'classes'
+  /**
+   * Has layers named alike whose own style is the same share its class too, for several pages
+   * that draw the same parts.
+   */
+  acrossPages?: boolean
   /** Class names the page defines already, which generated ones must not take. */
   reserved?: Iterable<string>
 }
@@ -110,12 +121,15 @@ class StyleSharing {
   private readonly ownClasses = new Map<string, string>()
   private readonly sharedRules: string[] = []
   private readonly ownRules: string[] = []
+  /** After the rules of the elements themselves, whose place in the page may be anywhere. */
+  private readonly stateRules: string[] = []
   readonly media: MediaRule[] = []
 
   constructor(
     document: DesignDocument,
     private readonly taken: Set<string>,
-    private readonly own: ShareStylesOptions['own']
+    private readonly own: ShareStylesOptions['own'],
+    private readonly acrossPages: boolean
   ) {
     const alike = new Map<string, DesignElement[]>()
     for (const node of document.children)
@@ -133,7 +147,7 @@ class StyleSharing {
   }
 
   css(): string {
-    return [...this.sharedRules, ...this.ownRules].join('')
+    return [...this.sharedRules, ...this.ownRules, ...this.stateRules].join('')
   }
 
   /**
@@ -142,26 +156,36 @@ class StyleSharing {
    */
   private ownClass(element: DesignElement, style: DesignStyleDeclaration, whole: boolean): string {
     const declarations = styleToCSS(style)
-    // A layer with breakpoints keeps a class its media rules alone target.
-    const reuse = whole && (element.mediaStyles?.length ?? 0) === 0
-    const existing = reuse ? this.ownClasses.get(declarations) : undefined
+    const base = ownClassBase(element)
+    // A layer with breakpoints or states keeps a class that their rules alone target.
+    const alone = !whole || isRestyled(element)
+    const reuse = !alone || this.acrossPages
+    const key = alone
+      ? JSON.stringify([base, declarations, element.mediaStyles, element.stateStyles])
+      : declarations
+    const existing = reuse ? this.ownClasses.get(key) : undefined
     if (existing) return existing
-    const className = claimClassName(ownClassBase(element), this.taken)
+    const className = claimClassName(base, this.taken)
     if (declarations) this.ownRules.push(`.${className}{${declarations}}`)
-    if (reuse) this.ownClasses.set(declarations, className)
+    if (reuse) this.ownClasses.set(key, className)
     for (const style of element.mediaStyles ?? []) this.media.push(mediaRule(className, style))
+    for (const state of element.stateStyles ?? []) {
+      const { maxWidth } = state
+      const css = stateRule(className, state)
+      if (maxWidth === undefined) this.stateRules.push(css)
+      else this.media.push({ maxWidth, css: `@media (max-width:${maxWidth}px){${css}}` })
+    }
     return className
   }
 
   element(element: DesignElement): DesignElement {
     const style = element.inlineStyle ?? {}
-    const media = (element.mediaStyles?.length ?? 0) > 0
     const split = splitStyle(style)
     const sharedClass = this.sharedClasses.get(styleToCSS(split.shared))
     const ownStyle = sharedClass ? split.own : style
     const classes: Array<string | undefined> = [element.attrs.class, sharedClass]
     let inlineStyle: DesignStyleDeclaration | undefined = ownStyle
-    if (this.own === 'classes' && (Object.keys(ownStyle).length > 0 || media)) {
+    if (this.own === 'classes' && (Object.keys(ownStyle).length > 0 || isRestyled(element))) {
       classes.push(this.ownClass(element, ownStyle, !sharedClass))
       inlineStyle = undefined
     }
@@ -190,7 +214,8 @@ export function shareStyles(document: DesignDocument, options: ShareStylesOption
   const sharing = new StyleSharing(
     document,
     takenClassNames(document, options.reserved),
-    options.own
+    options.own,
+    options.acrossPages ?? false
   )
   const children = document.children.map((node) => shareNode(node, sharing))
   return { document: { ...document, children }, css: sharing.css(), media: sharing.media }

@@ -161,3 +161,26 @@ test.describe('HTML export of a layer with an image', () => {
     expect(await readFile(await download.path(), 'utf8')).toContain('src="data:image/png;base64,')
   })
 })
+
+test('frames exported to React download as the routes of one project', async () => {
+  await selectSquares([as('png')], [as('png')])
+  await panel.chooseFormat('React')
+  const download = await panel.download()
+  const archive = unzipSync(new Uint8Array(await readFile(await download.path())))
+  const routes = Object.keys(archive).filter((path) => path.startsWith('src/routes/'))
+  expect(routes).toEqual([
+    'src/routes/index.tsx',
+    'src/routes/square-2.tsx',
+    'src/routes/__root.tsx'
+  ])
+})
+
+test('frames exported to Astro download as the pages of one project', async () => {
+  await selectSquares([as('png')], [as('png')])
+  await panel.chooseFormat('Astro')
+  await expect(panel.scale()).toHaveCount(0)
+  const download = await panel.download()
+  const archive = unzipSync(new Uint8Array(await readFile(await download.path())))
+  const pages = Object.keys(archive).filter((path) => path.startsWith('src/pages/'))
+  expect(pages).toEqual(['src/pages/index.astro', 'src/pages/square-2.astro'])
+})

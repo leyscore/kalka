@@ -32,12 +32,20 @@ export function stripComments(text: string): string {
   return text.replaceAll(/\/\*[\s\S]*?\*\//g, '')
 }
 
+export interface StyleReading {
+  /** Whether a value keeps its `!important`. */
+  keepsImportant?: boolean
+}
+
 /**
  * The declarations of a `style` attribute, as written: property names lowercased, values
- * trimmed, `!important` dropped, and a later declaration of a property replacing an earlier one.
+ * trimmed, `!important` dropped unless asked for, and a later declaration of a property replacing an earlier one.
  * Needs no CSS object model, so browsers can bundle it.
  */
-export function parseStyleDeclarations(text: string | undefined): DesignStyleDeclaration {
+export function parseStyleDeclarations(
+  text: string | undefined,
+  { keepsImportant = false }: StyleReading = {}
+): DesignStyleDeclaration {
   const style: DesignStyleDeclaration = {}
   if (!text) return style
   for (const declaration of splitTopLevel(stripComments(text), ';')) {
@@ -45,7 +53,7 @@ export function parseStyleDeclarations(text: string | undefined): DesignStyleDec
     if (parts.length < 2) continue
     const [rawProperty, rawValue] = parts
     const property = rawProperty.trim()
-    const value = rawValue.replace(/!\s*important\s*$/i, '').trim()
+    const value = (keepsImportant ? rawValue : rawValue.replace(/!\s*important\s*$/i, '')).trim()
     if (!property || !value) continue
     // Custom properties keep their case, as CSS compares them case-sensitively.
     style[property.startsWith('--') ? property : property.toLowerCase()] = value

@@ -172,3 +172,43 @@ describe('the images of an HTML export', () => {
     expect(await kalka.list()).toEqual(['card.html', 'document.fig'])
   })
 })
+
+describe('export to Astro', () => {
+  test('writes the project of the whole document in a folder', async () => {
+    await kalka.document('deck.fig', drawSlides)
+    await kalka.print(['export', 'deck.fig', '-f', 'astro', '--fonts', 'none'])
+    expect(await kalka.list('deck-astro/src/pages')).toEqual(['index.astro', 'second-slide.astro'])
+    expect(JSON.parse(await kalka.text('deck-astro/package.json')).name).toBe('deck')
+  })
+
+  test('or its theme for Shopify', async () => {
+    await kalka.document('deck.fig', drawSlides)
+    await kalka.print(['export', 'deck.fig', '-f', 'shopify', '--fonts', 'none'])
+    expect(await kalka.list('deck-shopify/layout')).toEqual(['theme.liquid'])
+  })
+
+  test('never writes over files without being told to', async () => {
+    await kalka.document('deck.fig', drawSlides)
+    await kalka.write('site/src/pages/index.astro', 'mine')
+    const command = ['export', 'deck.fig', '-f', 'astro', '--fonts', 'none', '-o', 'site']
+    expect(await kalka.refusal(command)).toContain('--overwrite')
+    expect(await kalka.text('site/src/pages/index.astro')).toBe('mine')
+    await kalka.print([...command, '--overwrite'])
+    expect(await kalka.text('site/src/pages/index.astro')).not.toBe('mine')
+  })
+
+  test('writes a React project the same way', async () => {
+    await kalka.document('deck.fig', drawSlides)
+    await kalka.print(['export', 'deck.fig', '-f', 'react', '--fonts', 'none'])
+    const routes = await kalka.list('deck-react/src/routes')
+    expect(routes).toEqual(['__root.tsx', 'index.tsx', 'second-slide.tsx'])
+  })
+
+  test('writes one archive when the output is a .zip', async () => {
+    await kalka.document('deck.fig', drawSlides)
+    const page = ['--page', 'Second Page', '-o', 'site.zip']
+    await kalka.print(['export', 'deck.fig', '-f', 'astro', '--fonts', 'none', ...page])
+    const paths = Object.keys(unzipSync(await kalka.bytes('site.zip')))
+    expect(paths.filter((path) => path.startsWith('src/pages/'))).toEqual(['src/pages/index.astro'])
+  })
+})

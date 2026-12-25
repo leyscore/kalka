@@ -40,7 +40,10 @@ test('saving writes nothing on the layers of the document', async () => {
   editor.setBehaviour(toggle.id, { ...emptyBehaviour('switch'), booleans })
   // The records of these have fields that Kalka works out when it saves.
   add(graph, 'RECTANGLE', 'Exported', { exportSettings: [{ format: 'png', scale: 2 }] })
-  add(graph, 'TEXT', 'On a path', { text: 'Curved', textPathBox: { x: 0, y: 0, width: 40, height: 20 } })
+  add(graph, 'TEXT', 'On a path', {
+    text: 'Curved',
+    textPathBox: { x: 0, y: 0, width: 40, height: 20 }
+  })
   const layers = () => structuredClone([...graph.nodeEntries()])
 
   const before = layers()

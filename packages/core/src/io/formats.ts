@@ -9,6 +9,7 @@ import { defineFormat, nothingToExport } from './define'
 import { exportFigFile, parseFigFile } from './formats/fig'
 import type { PPTXExportOptions } from './formats/pptx'
 import { headlessRenderNodes, renderNodesToImage, type RasterExportFormat } from './formats/raster'
+import type { SiteFramework } from './formats/site'
 import { renderNodesToSVG } from './formats/svg'
 import { extractExportGraph, findPageId } from './subgraph'
 import type {
@@ -220,6 +221,26 @@ export const htmlFormat = defineFormat<'html', HTMLExportOptions>({
   }
 })
 
+/** A site as a project of a framework, zipped. The command line writes its folder instead. */
+function projectFormat<Id extends SiteFramework>(id: Id, label: string): IOFormatAdapter<Id> {
+  return defineFormat({
+    id,
+    label,
+    role: 'derived-export',
+    category: 'project',
+    file: ['zip', 'application/zip'],
+    async export({ graph, target, fileName }) {
+      const { exportSite, zipSite } = await import('./formats/site')
+      const name = fileName?.replace(/\.zip$/i, '')
+      return zipSite(await exportSite(graph, target, id, { name }))
+    }
+  })
+}
+
+export const astroFormat = projectFormat('astro', 'Astro')
+export const reactFormat = projectFormat('react', 'React')
+export const shopifyFormat = projectFormat('shopify', 'Shopify')
+
 /** Every format, in the order that lists show them. */
 export const BUILTIN_IO_FORMATS = [
   figFormat,
@@ -233,7 +254,10 @@ export const BUILTIN_IO_FORMATS = [
   pptxFormat,
   jsxFormat,
   tailwindJSXFormat,
-  htmlFormat
+  htmlFormat,
+  astroFormat,
+  reactFormat,
+  shopifyFormat
 ] as const
 
 export type BuiltinIOFormatId = (typeof BUILTIN_IO_FORMATS)[number]['id']

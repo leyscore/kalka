@@ -11,10 +11,33 @@ export {
 export type { HairlineScale } from './hairlines'
 export { canTakeHTMLTag, defaultTagForNode, imageSourceURL, tagForNode } from './tags'
 export { exportHTMLBundle } from './bundle'
+export { drawnPages } from './page/standalone'
+export { siteProject, type SitePageSource, type SiteProject, type SiteSource } from './project'
+export { astroProject } from './project/astro'
+export { reactProject } from './project/react'
+export { shopifyTheme } from './project/shopify'
 export { paintLayers } from './paint-layers'
+export {
+  canBe,
+  ControlClasses,
+  CONTROLS_CSS,
+  controlsAround,
+  controlsScript,
+  liveScreen,
+  onValue,
+  overlayElement,
+  TOUCHES,
+  withOpeners,
+  type ArtboardDrawings,
+  type DrawnState,
+  type OverlayOpener,
+  type StateDrawing
+} from './live'
 export { encodedImageDataURL, imageDataURL, mediaURL } from './data-url'
 export { answerColorScheme, colorSchemeCSS, type ColorScheme } from '../runtime/color-scheme'
 export { offlineCSS, takeOffline } from '../runtime/offline'
+export { SOURCE_ID_ATTR } from './tidy/attributes'
+export { FontFaceRequests } from './page/fonts'
 export { escapeAttribute } from './markup-text'
 export { hideOpened, isElementOpen, openElement } from '../runtime/open'
 export { EMBED_TAGS, embedSheet, heldTag, isLoadingAttribute } from '../runtime/embeds'

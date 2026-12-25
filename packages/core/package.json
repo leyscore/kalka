@@ -143,6 +143,11 @@
       "import": "./dist/io/formats/design-tokens/index.js",
       "default": "./dist/io/formats/design-tokens/index.js"
     },
+    "./io/formats/site": {
+      "types": "./dist/io/formats/site/index.d.ts",
+      "import": "./dist/io/formats/site/index.js",
+      "default": "./dist/io/formats/site/index.js"
+    },
     "./io/formats/svg": {
       "types": "./dist/io/formats/svg/index.d.ts",
       "import": "./dist/io/formats/svg/index.js",
