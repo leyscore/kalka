@@ -12,6 +12,6 @@ export async function startFromPicture(store: EditorStore, picture: LayerPicture
     openGenerateFrom(await exampleOf(bytesOf(store, picture), picture.name))
   } catch (error) {
     const say = notificationMessages.get()
-    tellDrawingFailure(error, (reason) => say.imageRetouchFailed({ error: reason }))
+    tellDrawingFailure(null, error, (reason) => say.imageRetouchFailed({ error: reason }))
   }
 }

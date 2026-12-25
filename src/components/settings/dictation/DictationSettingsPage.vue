@@ -53,8 +53,7 @@ function edited() {
 
 <template>
   <div :class="settingsFill" data-test-id="settings-dictation-panel">
-    <SpeechKeyEditor v-if="editing" :key="editing" :service="editing" @done="edited" />
-    <SettingsPage v-else>
+    <SettingsPage>
       <div :class="settingsParts()">
         <SettingsSection :heading="t.engine" :description="t.engineDescription">
           <SettingsGroup>
@@ -78,5 +77,6 @@ function edited() {
         </SettingsSection>
       </div>
     </SettingsPage>
+    <SpeechKeyEditor v-if="editing" :key="editing" :service="editing" @done="edited" />
   </div>
 </template>

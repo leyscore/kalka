@@ -24,6 +24,8 @@
 
 ### Changed
 
+- In Settings, the key of an image, photo or dictation service is typed in a small window over the list instead of a page of its own. Skills lists the projects you have open with their skills and takes you to them, and a project's panel can add a skill.
+- Generating an image or an SVG, or vectorizing a picture, asks for a missing key in a small window over your design, then starts by itself. It used to take you to Settings.
 - Home draws each design as a folder in the color the design shows most, with its first page inside; the folder opens under the pointer. The field for the AI is larger, with one line under it: New project, Open a folder, and Other ways to start, which holds the sizes, now drawn as blank sheets in their real proportions, and every import.
 - The whole app is calmer and lines up: in the right panel every icon ends where the fields do, values start in one column, sections are set apart by room rather than by lines, and empty ones step back in grey. Numbers use the app's own typeface, the dark theme tells the canvas from the panels, a selected layer is tinted rather than solid blue, and Home keeps to one width.
 - The pages your browser shows as you sign in to OpenRouter, to a Kalka server or to an MCP server have the look of Kalka, by day and by night, and speak your language. When a sign-in is cancelled, they say so. On a self-hosted server, a single sign-on that cannot finish says why, and how to start again.

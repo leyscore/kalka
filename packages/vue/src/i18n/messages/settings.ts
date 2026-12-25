@@ -143,6 +143,11 @@ export const settings = {
   projectSkills: 'From a project',
   projectSkillsDescription:
     "Kept in the project's folder. They only serve its files, and are listed in its Project panel.",
+  projectSkillsNeedFolder:
+    'Save this design as a folder, in the desktop app, to give it its own skills.',
+  noOpenProject: 'No project open',
+  noOpenProjectDescription: 'Open a design from Home and its skills are listed here.',
+  openProjectSkills: 'Open',
   skillName: 'Name',
   skillNameHint: 'What you type after the slash, such as pricing-page.',
   skillNameTaken: 'You already have a skill with this name.',

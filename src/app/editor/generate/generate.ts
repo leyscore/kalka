@@ -9,7 +9,7 @@ import { generateDialog } from './dialog'
 import { kindOf, type GeneratedKind } from './kinds'
 import { modelFromImages } from './models'
 import { paidDrawing } from './paid'
-import { paymentOf } from './payers'
+import { keyedService, paymentOf } from './payers'
 import { chosenShape, type ImageShape } from './shapes'
 import { fillSpot, type Spot } from './spot'
 import { inStyle, type StyleChoice } from './styles'
@@ -48,8 +48,8 @@ export async function generate(
   const fromImages = examples.length > 0
   const model = fromImages ? modelFromImages(choice) : choice.model.value
   const { name } = model
+  const payment = paymentOf(model, await drawingKeyOrigins(), fromImages)
   try {
-    const payment = paymentOf(model, await drawingKeyOrigins(), fromImages)
     const words = inStyle(style, prompt)
     const brief = fromImages
       ? { prompt: afterExamples(words), shape, sources: { images: examples } }
@@ -74,6 +74,8 @@ export async function generate(
     }
     toast.info(kind === 'svg' ? say.svgGenerated : say.imageGenerated)
   } catch (error) {
-    tellDrawingFailure(error, (reason) => say.modelDrawFailed({ model: name, error: reason }))
+    tellDrawingFailure(keyedService(payment.payer), error, (reason) =>
+      say.modelDrawFailed({ model: name, error: reason })
+    )
   }
 }

@@ -10,6 +10,8 @@
   "generate": "Générer",
   "svgPrice": "{provider} facture environ {price} par dessin.",
   "modelNeedsKey": "Ce modèle a besoin de votre clé API {provider}.",
+  "keyThenDraws": "Le dessin commence dès que la clé est enregistrée.",
+  "keyRefused": "{provider} a refusé cette clé. Collez-en une nouvelle, puis réessayez.",
   "addKey": "Ajouter une clé",
   "drawingKeys": "Clés pour générer et vectoriser",
   "drawingKeysDescription": "Chaque service facture votre propre clé. Une clé OpenRouter suffit pour la plupart des modèles.",

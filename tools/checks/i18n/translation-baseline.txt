@@ -378,7 +378,6 @@ fr:panels.htmlTagDefault
 fr:panels.image
 fr:panels.instructions
 fr:panels.instructionsDocuments
-fr:panels.instructionsSkills
 fr:panels.libraryDestination
 fr:panels.lineHeightPixels
 fr:panels.maskTypeAlpha

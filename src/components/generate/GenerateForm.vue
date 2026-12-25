@@ -4,6 +4,8 @@ import { computed, ref } from 'vue'
 import { useI18n } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
+import { keyOrAsk } from '@/app/editor/drawing-services/failure'
+import type { DrawingServiceID } from '@/app/editor/drawing-services/services'
 import { generateDialog } from '@/app/editor/generate/dialog'
 import { generate } from '@/app/editor/generate/generate'
 import type { GeneratedKind } from '@/app/editor/generate/kinds'
@@ -44,6 +46,8 @@ const { writing, failure, idea, written } = suggestion
 
 /** Whether the model chosen can draw now. */
 const ready = ref(false)
+/** The service whose key it waits for, asked for when it is to draw. */
+const missingKey = ref<DrawingServiceID | null>(null)
 const example = computed(() => {
   if (writing.value) return media.value.suggestingPrompt
   return kind === 'svg' ? media.value.svgPromptExample : media.value.imagePromptExample
@@ -84,8 +88,10 @@ const styles = computed(() =>
 
 const canGenerate = computed(() => prompts.value[kind].trim().length > 0 && ready.value)
 
-function submit() {
+/** A missing key is asked for over the dialog, which stays as it was if none is given. */
+async function submit() {
   if (!canGenerate.value) return
+  if (missingKey.value && !(await keyOrAsk(missingKey.value))) return
   open.value = false
   // A prompt Kalka wrote is in its style already, and an SVG has none.
   const isStyled = kind === 'svg' || written.value?.style === chosenStyle.value
@@ -102,7 +108,7 @@ function submit() {
 function submitOnEnter(event: KeyboardEvent) {
   if (event.shiftKey || event.isComposing) return
   event.preventDefault()
-  submit()
+  void submit()
 }
 </script>
 
@@ -169,8 +175,8 @@ function submitOnEnter(event: KeyboardEvent) {
     <DrawingModel
       v-model:ready="ready"
       :kind="kind"
+      v-model:missing-key="missingKey"
       :from-images="fromImages"
-      @leave="open = false"
     >
       <AppSelect
         v-if="kind === 'image'"
