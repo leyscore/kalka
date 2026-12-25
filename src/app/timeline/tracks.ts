@@ -49,10 +49,9 @@ export function timelineLayer(graph: SceneGraph, node: SceneNode): TimelineLayer
 /** The top-level frame a layer is in, itself included; null for what is not in one. */
 export function screenOf(graph: SceneGraph, layerId: string | undefined): SceneNode | null {
   let layer = layerId === undefined ? undefined : graph.getNode(layerId)
-  while (layer) {
+  while (layer && layer.type !== 'CANVAS' && layer.type !== 'SECTION') {
     const parent = layer.parentId ? graph.getNode(layer.parentId) : undefined
-    if (!parent || parent.type === 'CANVAS' || parent.type === 'SECTION')
-      return layer.type === 'SECTION' || layer.type === 'CANVAS' ? null : layer
+    if (!parent || parent.type === 'CANVAS' || parent.type === 'SECTION') return layer
     layer = parent
   }
   return null
