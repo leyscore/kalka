@@ -50,7 +50,14 @@ function toggleWrap() {
       :ui="{ root: 'flex min-w-0 flex-1' }"
       @choose="ctx.editor.setLayoutMode(ctx.node.id, $event)"
     />
-    <IconButton v-if="ctx.isFlex" :label="panels.layoutWrap" :active="wraps" @click="toggleWrap">
+    <IconButton
+      v-if="ctx.isFlex"
+      size="xs"
+      class="-mr-[5px]"
+      :label="panels.layoutWrap"
+      :active="wraps"
+      @click="toggleWrap"
+    >
       <icon-hugeicons-text-wrap class="size-3.5" />
     </IconButton>
   </div>

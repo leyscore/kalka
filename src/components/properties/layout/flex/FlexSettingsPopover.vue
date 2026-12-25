@@ -5,8 +5,9 @@ import type { SceneNode } from '@kalka/scene-graph'
 import { useI18n, useLayoutControlsContext } from '@kalka/vue'
 
 import SettingsFlyout from '@/components/properties/panel/SettingsFlyout.vue'
-import AppButton from '@/components/ui/button/AppButton.vue'
+import IconButton from '@/components/ui/button/IconButton.vue'
 import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
+import AppCheckRow from '@/components/ui/toggle/AppCheckRow.vue'
 
 /** Figma's advanced auto layout settings: strokes, stacking and text baselines. */
 const ctx = useLayoutControlsContext()
@@ -55,12 +56,14 @@ function toggleBaseline() {
 <template>
   <SettingsFlyout :heading="panels.advancedLayoutSettings">
     <template #trigger>
-      <AppButton
+      <IconButton
+        size="xs"
+        class="-mr-[5px]"
         data-test-id="layout-advanced-settings"
-        :aria-label="panels.advancedLayoutSettings"
+        :label="panels.advancedLayoutSettings"
       >
         <icon-hugeicons-sliders-horizontal class="size-3.5" />
-      </AppButton>
+      </IconButton>
     </template>
     <div class="flex flex-col gap-3 p-3">
       <div v-for="setting in settings" :key="setting.testId" class="flex flex-col gap-1">
@@ -74,19 +77,13 @@ function toggleBaseline() {
         />
       </div>
       <!-- Text sits on a line only where the flow runs across. -->
-      <label
+      <AppCheckRow
         v-if="ctx.node.layoutMode === 'HORIZONTAL'"
-        class="flex cursor-pointer items-center gap-2 text-xs text-surface"
-      >
-        <input
-          type="checkbox"
-          class="accent-accent"
-          data-test-id="layout-align-baseline"
-          :checked="onBaseline"
-          @change="toggleBaseline"
-        />
-        {{ panels.alignTextBaseline }}
-      </label>
+        data-test-id="layout-align-baseline"
+        :label="panels.alignTextBaseline"
+        :model-value="onBaseline"
+        @update:model-value="toggleBaseline"
+      />
     </div>
   </SettingsFlyout>
 </template>

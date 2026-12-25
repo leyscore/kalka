@@ -25,7 +25,7 @@ export const timeline = tv(
       },
       header: [row, 'h-10 shrink-0 gap-1 border-b border-hairline px-2'],
       frame: [clipped, 'ml-1 max-w-48 text-muted'],
-      clock: 'ml-1 font-mono text-2xs tabular-nums',
+      clock: 'ml-1 text-2xs tabular-nums',
       clockEnd: 'text-muted',
       tools: [row, 'ml-auto gap-1'],
       easing: 'w-36',
@@ -38,7 +38,7 @@ export const timeline = tv(
       lane: 'relative border-r-12 border-l-12 border-transparent',
       ticks: 'relative cursor-ew-resize border-r-12 border-l-12 border-transparent touch-none',
       tick: 'pointer-events-none absolute bottom-0 h-1.5 border-l border-border',
-      tickLabel: 'absolute bottom-1.5 -translate-x-1/2 font-mono text-3xs text-muted tabular-nums',
+      tickLabel: 'absolute bottom-1.5 -translate-x-1/2 text-3xs text-muted tabular-nums',
       playhead:
         'pointer-events-none absolute inset-y-0 z-20 w-px bg-accent before:absolute before:top-0 before:-left-1 before:h-3 before:w-[9px] before:rounded-b-[4px] before:bg-accent',
       playheadLane:

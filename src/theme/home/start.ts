@@ -2,7 +2,7 @@ import { tv } from 'tailwind-variants'
 
 /**
  * Home's page: the question, the request to the agent, the sizes to start from and the ways to
- * bring a file in, centered in the room the files leave; the files under them.
+ * bring a file in, centered in the room the files leave; the files under them. All share one width, 760 px.
  */
 export const homeHero = {
   root: 'relative flex shrink-0 grow scroll-mt-14 flex-col items-center justify-center gap-5 px-1 py-10 text-center text-surface sm:px-4',
@@ -10,10 +10,10 @@ export const homeHero = {
     'font-display text-[clamp(26px,3.2vw,34px)] leading-tight font-semibold tracking-[-0.03em] text-balance',
   prompt: 'w-full max-w-[760px]',
   /** A list page's files, centered in that panel as the team pages are, at Home's width. */
-  listContent: 'mx-auto w-full max-w-[1040px]',
+  listContent: '@container/files mx-auto w-full max-w-[1040px]',
   /** The files, under the start block on Home or filling the page of a list. */
   files: tv({
-    base: 'mx-auto flex w-full max-w-[920px] shrink-0 flex-col pb-8 text-surface sm:px-8',
+    base: 'mx-auto flex w-full max-w-[824px] shrink-0 flex-col pb-8 text-surface sm:px-8',
     variants: { list: { true: 'mx-0 max-w-none flex-1 pt-6 sm:pt-10' } }
   })
 } as const
@@ -68,8 +68,8 @@ export const sizeChip = tv({
   }
 })
 
-/** The sizes in columns, narrower than the request over them. */
-export const homeSizes = 'grid w-full max-w-[720px] grid-cols-2 gap-2 sm:grid-cols-3'
+/** The sizes in columns, as wide as the request over them. */
+export const homeSizes = 'grid w-full max-w-[760px] grid-cols-2 gap-2 sm:grid-cols-3'
 
 /** The ways to bring something in, as quiet text buttons on two centered lines. */
 export const homeActions = 'flex max-w-[760px] flex-wrap items-center justify-center gap-x-1'
@@ -86,7 +86,7 @@ export const filesHeading = tv({
 export const filesLayout = tv({
   variants: {
     view: {
-      grid: 'grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2 lg:grid-cols-4',
+      grid: 'grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2 lg:grid-cols-3 @5xl/files:grid-cols-4',
       list: '-mx-2 flex flex-col gap-0.5'
     }
   }
@@ -116,7 +116,7 @@ export const homeSearch = {
   leading: 'left-3'
 }
 
-/** The sample file among the recent files: a blue card listing the first steps to take on it. */
+/** The sample file among the recent files: a card listing the first steps to take on it. */
 export const sampleTile = {
   root: 'flex min-w-0 flex-col gap-2',
   label:
@@ -124,6 +124,6 @@ export const sampleTile = {
   name: 'max-w-full truncate text-sm font-medium text-surface',
   metadata: 'text-2xs text-muted',
   panel:
-    'flex aspect-[16/10] flex-col justify-end gap-px overflow-hidden rounded-xl bg-accent p-1.5',
-  step: 'flex min-h-7 cursor-pointer items-center gap-1.5 rounded-lg px-1.5 py-0.5 text-left text-2xs leading-tight font-medium text-white [&>svg]:shrink-0 transition-colors outline-none hover:bg-white/16 focus-visible:ring-2 focus-visible:ring-white/70'
+    'flex aspect-[16/10] flex-col justify-end gap-px overflow-hidden rounded-xl bg-card p-1.5 ring-1 ring-border ring-inset',
+  step: 'flex min-h-7 cursor-pointer items-center gap-1.5 rounded-lg px-1.5 py-0.5 text-left text-2xs leading-tight font-medium text-surface [&>svg]:shrink-0 [&>svg]:text-muted transition-colors outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-panel-focus'
 } as const

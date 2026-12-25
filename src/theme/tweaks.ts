@@ -17,8 +17,7 @@ export const tweakSlider = tv({
     thumb:
       'block h-7 w-2 rounded-full opacity-0 outline-none focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-panel-focus',
     label: 'pointer-events-none relative z-[1] truncate pl-3 text-2xs font-medium text-surface',
-    value:
-      'pointer-events-none relative z-[1] ml-auto shrink-0 pr-3 font-mono text-2xs tabular-nums'
+    value: 'pointer-events-none relative z-[1] ml-auto shrink-0 pr-3 text-2xs tabular-nums'
   },
   variants: {
     changed: {

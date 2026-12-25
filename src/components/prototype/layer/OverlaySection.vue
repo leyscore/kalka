@@ -3,10 +3,10 @@ import type { SceneNode } from '@kalka/scene-graph'
 import { usePrototypeMessages } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
-import CheckRow from '@/components/prototype/CheckRow.vue'
 import { overlayPositionOptions } from '@/components/prototype/options'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
+import AppCheckRow from '@/components/ui/toggle/AppCheckRow.vue'
 
 /** How a screen opens over another one: where, what closes it, and the dim behind it. */
 const { screen } = defineProps<{ screen: SceneNode }>()
@@ -34,14 +34,14 @@ function set(changes: Partial<OverlaySettings>) {
       :model-value="screen.overlayPositionType"
       @update:model-value="set({ overlayPositionType: $event })"
     />
-    <CheckRow
+    <AppCheckRow
       :label="m.closeOnClickOutside"
       :model-value="screen.overlayBackgroundInteraction === 'CLOSE_ON_CLICK_OUTSIDE'"
       @update:model-value="
         set({ overlayBackgroundInteraction: $event ? 'CLOSE_ON_CLICK_OUTSIDE' : 'NONE' })
       "
     />
-    <CheckRow
+    <AppCheckRow
       :label="m.addBackground"
       :model-value="screen.overlayBackground !== null"
       @update:model-value="set({ overlayBackground: $event ? { ...DIM } : null })"

@@ -90,7 +90,7 @@ const rowClass = menuItem({ justify: 'start', class: 'relative pl-7' })
     <template #trigger>
       <button
         data-test-id="zoom-dropdown-trigger"
-        class="ml-auto shrink-0 cursor-pointer rounded-md px-1 py-0.5 font-mono text-2xs text-muted tabular-nums transition-colors hover:bg-(--pill-hover-bg) hover:text-surface"
+        class="ml-auto shrink-0 cursor-pointer rounded-md px-1 py-0.5 text-2xs text-muted tabular-nums transition-colors hover:bg-(--pill-hover-bg) hover:text-surface"
       >
         {{ percent }}%
       </button>

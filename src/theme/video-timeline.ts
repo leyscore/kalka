@@ -16,6 +16,6 @@ export const videoTimeline = tv({
     range: 'absolute inset-y-0 rounded-full bg-accent',
     thumb:
       'block size-3 cursor-grab rounded-full border border-border bg-white shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-panel-focus active:cursor-grabbing',
-    value: 'shrink-0 text-right font-mono text-2xs text-surface tabular-nums'
+    value: 'shrink-0 text-right text-2xs text-surface tabular-nums'
   }
 })

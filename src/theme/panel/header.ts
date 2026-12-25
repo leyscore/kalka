@@ -16,7 +16,7 @@ const panelHeaderTheme = parts(
     },
     actions: [
       row,
-      'min-w-0 justify-end gap-0.5 [&_[data-slot=icon-button]]:size-6 [&_[data-slot=icon-button]]:rounded'
+      '-mr-[5px] min-w-0 justify-end gap-0.5 [&_[data-slot=icon-button]]:size-6 [&_[data-slot=icon-button]]:rounded'
     ],
     root: 'grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 px-3.5 py-2.5 text-surface'
   },

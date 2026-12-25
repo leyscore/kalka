@@ -65,11 +65,11 @@ export const shellSidebar = tv({
     workspaceDetail: 'truncate text-2xs text-muted',
     nav: 'flex flex-col gap-0.5',
     group:
-      'px-2.5 pt-3 pb-1 font-mono text-3xs font-medium tracking-[0.08em] whitespace-nowrap text-muted uppercase transition-opacity',
+      'px-2.5 pt-3 pb-1 text-3xs font-medium tracking-[0.08em] whitespace-nowrap text-muted uppercase transition-opacity',
     item: 'flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-lg border-0 bg-transparent px-2.5 text-left text-sm text-muted transition-colors outline-none not-aria-[current=page]:not-data-[state=active]:not-data-parent:hover:bg-surface/6 hover:text-surface focus-visible:ring-2 focus-visible:ring-accent',
     itemIcon: 'size-4 shrink-0',
     itemLabel: 'min-w-0 flex-1 truncate transition-opacity',
-    itemCount: 'font-mono text-xs opacity-90 tabular-nums transition-opacity',
+    itemCount: 'text-xs opacity-90 tabular-nums transition-opacity',
     footer: 'mt-auto flex flex-col gap-0.5',
     account:
       'flex w-full cursor-pointer items-center gap-2.5 rounded-xl border-0 bg-transparent p-2 text-left text-surface transition-colors outline-none hover:bg-panel-field focus-visible:ring-2 focus-visible:ring-accent',
@@ -89,7 +89,7 @@ export const shellSidebar = tv({
         root: 'gap-1.5 bg-transparent py-3 shadow-none backdrop-blur-none',
         // The picture starts where the icons and the names of the groups do.
         workspace: 'px-2.5 py-2',
-        group: 'px-2.5 pt-3.5 pb-1.5 font-sans text-xs tracking-normal normal-case',
+        group: 'px-2.5 pt-3.5 pb-1.5 text-xs tracking-normal normal-case',
         item: 'h-8 text-surface'
       }
     },

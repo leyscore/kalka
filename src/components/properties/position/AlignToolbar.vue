@@ -74,12 +74,17 @@ const distribute = useCommandActions({
 </script>
 
 <template>
-  <div role="toolbar" class="-mx-1 mb-1.5 flex justify-between" :aria-label="panels.position">
-    <div v-for="{ axis, places } in directions" :key="axis" class="contents">
+  <div role="toolbar" class="mb-1.5 grid grid-cols-2 gap-1.5" :aria-label="panels.position">
+    <div
+      v-for="{ axis, places } in directions"
+      :key="axis"
+      class="flex h-7 min-w-0 items-center justify-around rounded-md bg-panel-field"
+    >
       <IconButton
         v-for="{ edge, icon, label } in places"
         :key="edge"
         :label="label"
+        size="xs"
         @click="alignTo(axis, edge)"
       >
         <component :is="icon" class="size-3.5" />
@@ -91,7 +96,7 @@ const distribute = useCommandActions({
         :modal="false"
       >
         <DropdownMenuTrigger as-child>
-          <IconButton :label="panels.alignMore" data-test-id="align-more-trigger">
+          <IconButton :label="panels.alignMore" size="xs" data-test-id="align-more-trigger">
             <icon-hugeicons-more-horizontal class="size-3.5" />
           </IconButton>
         </DropdownMenuTrigger>
