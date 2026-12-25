@@ -4,7 +4,7 @@ Kalka is a design editor whose canvas is real HTML and CSS. This plugin connects
 
 It adds two things:
 
-- **The Kalka MCP server** (`kalka-mcp`), which runs on your computer and talks to the open Kalka app. Claude can read the page and its layers, create and edit frames, text, components and variables, render a design from JSX, check spacing and contrast, and export PNG, SVG, PDF or code.
+- **The Kalka MCP server** (`@kalka-design/mcp`), which runs on your computer and talks to the open Kalka app. Claude can read the page and its layers, create and edit frames, text, components and variables, render a design from JSX, check spacing and contrast, and export PNG, SVG, PDF or code.
 - **The Kalka skill**, which teaches Claude how to work in Kalka: inspect before editing, build with auto layout and variables, and keep designs clear of common AI tells.
 
 ## Requirements

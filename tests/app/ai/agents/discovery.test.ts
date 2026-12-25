@@ -150,10 +150,10 @@ describe('installing the MCP server', () => {
   test('reports an update that leaves the old one first on the path', async () => {
     const computer = new FakeComputer('npm', 'kalka-mcp-http')
     computer.paths['kalka-mcp-http'] = '/home/me/.bun/bin/mcp'
-    computer.versions['@kalka/mcp'] = '0.12.0'
+    computer.versions['@kalka-design/mcp-http'] = '0.12.0'
     const discovery = await computer.discover()
     expect(discovery.mcp.value.outdated).toBe(true)
-    expect(discovery.mcp.value.command).toStartWith('bun add -g @kalka/mcp@')
+    expect(discovery.mcp.value.command).toStartWith('bun add -g @kalka-design/mcp-http@')
     await discovery.install('mcp')
     expect(computer.installs).toHaveLength(1)
     expect(computer.starts).toBe(0)
@@ -176,11 +176,11 @@ describe('installing the program that runs Pi', () => {
     await discovery.install('harness')
     expect(discovery.harness.value).toMatchObject({ installed: true, outdated: false })
 
-    computer.versions['@kalka/harness'] = '0.12.0'
+    computer.versions['@kalka-design/harness'] = '0.12.0'
     await discovery.refresh()
     expect(discovery.harness.value.outdated).toBe(true)
     computer.npm = async () => {
-      computer.versions['@kalka/harness'] = '0.0.1'
+      computer.versions['@kalka-design/harness'] = '0.0.1'
     }
     await discovery.install('harness')
     expect(discovery.harness.value.outdated).toBe(false)
@@ -188,7 +188,10 @@ describe('installing the program that runs Pi', () => {
 
     // Now that it matches, there is nothing more to install.
     await discovery.install('harness')
-    expect(computer.installs.map(({ name }) => name)).toEqual(['@kalka/harness', '@kalka/harness'])
+    expect(computer.installs.map(({ name }) => name)).toEqual([
+      '@kalka-design/harness',
+      '@kalka-design/harness'
+    ])
     expect(computer.starts).toBe(0)
   })
 

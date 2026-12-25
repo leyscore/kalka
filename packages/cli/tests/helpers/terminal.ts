@@ -12,7 +12,7 @@ import { writeFolderFiles } from '#cli/kalka-folder'
 import { CLI_ENTRY } from './paths'
 
 /** Said once when the desktop app is not built, which is up to the computer running the tests. */
-const NO_RENDER_HOST = /^Kalka: no render host.*$/m
+const NO_RENDER_HOST = /^Kalka: no browser lays out here.*$/m
 
 const io = new IORegistry(BUILTIN_IO_FORMATS)
 

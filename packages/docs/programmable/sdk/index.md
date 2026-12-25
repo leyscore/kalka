@@ -10,9 +10,7 @@ undo history and every edit. `@kalka/vue` puts it on screen, as components that 
 looks and composables that keep up with the document. Use them to put a canvas in another product, or
 to build an editor for one kind of work.
 
-```bash
-bun add @kalka/core @kalka/scene-graph @kalka/vue
-```
+These packages are not on npm yet: use them from a clone of the [repository](https://github.com/leyscore/kalka), after `bun install` and `bun run build:packages`.
 
 Vue is a peer dependency. So is `canvaskit-wasm`, which is optional: only operations on paths and
 rasters need it.

@@ -4,9 +4,17 @@ import type { DesignDocument, DesignNode, DesignStyleDeclaration } from '../type
 import { mediaApplies } from './media-query'
 import { parseSelector, SelectorIndex, subjectOf, type Subject } from './selectors'
 import { expandShorthands } from './shorthands'
+import { resolveVariables } from './variables'
 
 /** What text takes from the element around it. */
-const INHERITED = ['color', 'font-family', 'font-size', 'font-weight', 'line-height'] as const
+const INHERITED = [
+  'color',
+  'font-family',
+  'font-size',
+  'font-style',
+  'font-weight',
+  'line-height'
+] as const
 
 /** `rem` in pixels, with no page to say otherwise. */
 const REM = 16
@@ -44,18 +52,23 @@ function multiply(value: string): string {
 
 /** A rule's declarations with its variables put in; one left with nothing is not declared. */
 function readStyle(
-  style: CSSStyleDeclaration,
+  style: DesignStyleDeclaration,
   variables: DesignStyleDeclaration
 ): DesignStyleDeclaration {
   const read: DesignStyleDeclaration = {}
-  for (const property of Array.from(style)) {
-    const value = style
-      .getPropertyValue(property)
-      .replaceAll(/var\((--[\w-]+)(?:,[^)]+)?\)/g, (_, name: string) => variables[name] ?? '')
+  for (const [property, written] of Object.entries(style)) {
+    const value = resolveVariables(written, variables)
     if (value) read[property] = multiply(value)
   }
   return expandShorthands(read)
 }
+
+const declarationsOf = ({ style }: CSSStyleRule): DesignStyleDeclaration =>
+  Object.fromEntries(Array.from(style, (property) => [property, style.getPropertyValue(property)]))
+
+/** The variables among declarations, as written: one may stand for another set later. */
+const variablesIn = (style: DesignStyleDeclaration): DesignStyleDeclaration =>
+  Object.fromEntries(Object.entries(style).filter(([property]) => property.startsWith('--')))
 
 /** A rule's place in the cascade, and its declarations. */
 interface CascadeEntry {
@@ -67,19 +80,21 @@ interface CascadeEntry {
 /** A stylesheet, indexed so that an element only meets the rules that may concern it. */
 class Cascade {
   readonly #rules = new SelectorIndex<CascadeEntry>()
+  /** Those of `:root`, which every element has. */
+  readonly variables: DesignStyleDeclaration = {}
 
   constructor(cssText: string, width: number) {
     const rules = [...styleRules(parse(cssText).cssRules, width)]
-    const variables: DesignStyleDeclaration = {}
     for (const rule of rules)
-      if (selectorsOf(rule).includes(':root')) Object.assign(variables, readStyle(rule.style, {}))
+      if (selectorsOf(rule).includes(':root'))
+        Object.assign(this.variables, variablesIn(declarationsOf(rule)))
 
     let order = 0
     for (const rule of rules) {
       const selectors = selectorsOf(rule).flatMap((text) => parseSelector(text) ?? [])
       // Most of a generated sheet is for a page's other elements, or for what only a browser has.
       if (selectors.length === 0) continue
-      const style = readStyle(rule.style, variables)
+      const style = readStyle(declarationsOf(rule), this.variables)
       for (const selector of selectors) {
         this.#rules.add(selector, { specificity: selector.specificity, order, style })
         order += 1
@@ -96,11 +111,15 @@ class Cascade {
   }
 }
 
-function withStyle(
-  node: DesignNode,
-  cascade: Cascade,
-  parent: { subject: Subject; style: DesignStyleDeclaration } | null
-): DesignNode {
+/** What an element's children take from it. */
+interface Around {
+  subject: Subject
+  style: DesignStyleDeclaration
+  /** Those of `:root`, and those set in `style` attributes on the way. */
+  variables: DesignStyleDeclaration
+}
+
+function withStyle(node: DesignNode, cascade: Cascade, parent: Around | null): DesignNode {
   if (node.type === 'text') return node
   const subject = subjectOf(node, parent?.subject ?? null)
   const style: DesignStyleDeclaration = {}
@@ -108,11 +127,15 @@ function withStyle(
     const value = parent?.style[property]
     if (value) style[property] = value
   }
-  Object.assign(style, ...cascade.stylesFor(subject), expandShorthands(node.inlineStyle ?? {}))
+  const inline = node.inlineStyle ?? {}
+  const own = variablesIn(inline)
+  const around = parent?.variables ?? cascade.variables
+  const variables = Object.keys(own).length > 0 ? { ...around, ...own } : around
+  Object.assign(style, ...cascade.stylesFor(subject), readStyle(inline, variables))
   return {
     ...node,
     computedStyle: Object.keys(style).length > 0 ? style : undefined,
-    children: node.children.map((child) => withStyle(child, cascade, { subject, style }))
+    children: node.children.map((child) => withStyle(child, cascade, { subject, style, variables }))
   }
 }
 

@@ -1,5 +1,5 @@
 import { existsSync, watch } from 'node:fs'
-import { glob } from 'node:fs/promises'
+import fs from 'node:fs/promises'
 import { basename, dirname, resolve } from 'node:path'
 
 import { uniq } from 'es-toolkit/array'
@@ -19,8 +19,9 @@ export async function findDocuments(patterns: readonly string[]): Promise<string
 }
 
 async function matching(pattern: string): Promise<string[]> {
-  if (typeof glob !== 'function') throw new Error('Glob patterns need Node.js 22 or later.')
-  const matches = await Array.fromAsync(glob(pattern))
+  // Read off the module: Node 20 has no `glob`, and importing it by name would stop every command.
+  if (typeof fs.glob !== 'function') throw new Error('Glob patterns need Node.js 22 or later.')
+  const matches = await Array.fromAsync(fs.glob(pattern))
   if (matches.length > 0) return matches.sort()
   throw new Error(`No documents match ${pattern}.`)
 }

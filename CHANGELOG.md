@@ -10,13 +10,26 @@
 - One OpenRouter key generates images with every model offered, and SVGs with Recraft's. The key your chat already uses works without being typed again. When a model runs at several services, the dialog lets you choose who is paid, and in the app of Kalka Cloud your workspace's AI credits can pay, with the price told in credits. Settings › Images and photos lists the key of every service in one place, and the models are chosen there directly.
 - Generate an image from words: More tools › Generate image, or the Object menu, asks what to show, in which shape and with which model (Nano Banana 3, GPT Image 2.6 Sunburst, Seedream 5.5, FLUX.3 Klein, Recraft V4.1 or V4.1 Flash V2), says about what it costs, and puts the image on the canvas. You use your own OpenRouter, fal.ai or Recraft key, the same as for SVGs.
 - Generate an SVG from words: More tools › Generate SVG, or the Object menu, asks what to draw and with which model (Quiver Arrow 2.5 and Arrow 2.5 Telos, Recraft V4.1 Vector and Pro, or Ideogram Vector), says about what it costs, and puts the drawing on the canvas as layers you can edit. You use your own key, kept in Settings › Images and photos. Quiver can also turn an image into vectors.
+### Changed
+
+- Claude Code, Codex and Gemini CLI stop after 15 minutes with nothing to do in the chat, which frees 200 MB of memory or more. They start again as you write and go on with the same session, so they remember the whole conversation.
+- A chat with nothing in it yet shows its question and its ideas in the middle of the panel, not at its foot.
 
 ### Fixed
 
 - On a tall window, the sidebar of Settings no longer leaves a large empty space around your name: the sections start right under it.
 - In a narrow window, your name in Settings › Account keeps its full field, with the preview of your cursor under it instead of squeezing it. Your picture in the sidebar lines up with the sections under it.
 - In a page written as HTML, Command-click (Ctrl-click on Windows and Linux) on an element with a picture or a gradient behind it selects that element, not the frame it is in.
+- The command line and the MCP server without the app keep the text style of HTML written with `font`, such as `font: 700 32px Inter`, bold by name, and with variables in `style` attributes. These texts came in at 14 pixels, in regular.
 - In the desktop app, Kalka folders and `.kalka` files show their picture on Home, as `.fig` files do.
+- Installing what Pi needs from the setup of agents works: the app asked npm for `@kalka/harness`, which was never there. It installs `@kalka-design/harness`. Kalka never installs or names a package of the `@kalka` scope any more, as that scope is not ours.
+- Kalka's MCP server is on npm as `@kalka-design/mcp`, beside the command line. `kalka-mcp`, its former name, keeps getting the same versions, so a client set up with it needs no change.
+- The `@kalka-design/cli` npm package brings the fonts Kalka comes with, which text is measured and drawn with, and Tailwind for `kalka import --tailwind` and the Tailwind exports. It looked for both in Kalka's repository. It runs on Node 20 again, and says when a command needs the desktop app.
+- `--write` and `--output` on a Kalka folder remove the file of a page that was renamed or deleted. It stayed in `pages/` and came back as one more page.
+- A document with a very large page, over about 500 million pixels on a Retina screen, no longer closes the desktop app as Kalka reads its layout or exports it to PDF.
+- Stopping an agent while it waits for an answer takes its question away, with the pictures it showed over the canvas. They stayed there and hid the design.
+- In Settings › Usage, the lists of models and files offer all of them again, so a choice can be undone. Clear in Diagnostics also works when only usage is left to clear.
+- Claude used through OpenRouter or Kalka AI reads the conversation from the provider's cache at each step, for about a tenth of the price. Every step paid for the whole conversation again, and Settings › Usage always said 0% was read from the cache.
 
 ## 0.3.0 — 2026-12-24
 
@@ -404,7 +417,7 @@
 - When an agent finishes, each screen it wrote carries a tag in its color, such as "Fern finished", until you select the screen or click the tag. Beside the agent button, a pill shows what waits on you (questions to answer and finished screens to review) and opens on a list that goes to each one.
 - Agents can recommend one of the answers they offer when they ask you something: it comes first, marked Recommended, so agreeing takes one click. `ask_user` takes a `recommended` option.
 - Kalka Server links a file to a folder of a GitHub repository: it commits the file as a Kalka folder after Kalka saves it, sending only what changed, and takes back what people push to that folder through a webhook or Pull, as a version Kalka applies. Set a GitHub token under Server › GitHub, then link a file from its menu on the Files page.
-- The CLI is published on npm as `kalka` (`npx kalka`, `npm install -g kalka`), one package that runs on Node 20 or later. `--write` and `--output` on `eval`, `tool` and `diff apply` save a Kalka folder in place, or a `.kalka` file, instead of always writing a `.fig`.
+- The CLI is published on npm as `@kalka-design/cli` (`npx @kalka-design/cli`, `npm install -g @kalka-design/cli`), one package that runs on Node 20 or later. `--write` and `--output` on `eval`, `tool` and `diff apply` save a Kalka folder in place, or a `.kalka` file, instead of always writing a `.fig`.
 
 ### Changed
 

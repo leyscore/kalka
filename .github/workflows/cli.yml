@@ -1,10 +1,11 @@
 name: CLI
 
-# Every published release ships the command line as the `kalka` npm package, bundled by
-# `packages/cli/scripts/build-npm.ts` so it needs no other Kalka package. Run it by hand with a tag
+# Every published release ships the command line as the `@kalka-design/cli` npm package, bundled by
+# `packages/cli/scripts/build-npm.ts` so it needs no other Kalka package, and the companion that runs
+# Pi for the app's chat as `@kalka-design/harness`. Run it by hand with a tag
 # to publish that release again: a manual run builds the branch it runs on, which must carry the
 # tag's version. npm trusts this workflow file by name (trusted publishing); until that is set up
-# for the package, an `NPM_TOKEN` repository secret publishes instead.
+# for a package, an `NPM_TOKEN` repository secret publishes instead.
 on:
   release:
     types: [published]
@@ -48,26 +49,32 @@ jobs:
         run: |
           bun run build:packages
           bun run --cwd packages/cli build:npm
+          bun run --cwd packages/harness build
+          bun run --cwd packages/harness build:npm
           version="$(jq -r .version packages/cli/dist-npm/package.json)"
           if [ "v$version" != "$TAG" ]; then echo "packages/cli is $version, not $TAG" >&2; exit 1; fi
 
-      - name: Check the package runs on Node
-        working-directory: packages/cli/dist-npm
+      - name: Check the packages run on Node
         run: |
-          npm pack --silent
-          npm install --global ./*.tgz
+          packed="$(mktemp -d)"
+          for folder in cli harness; do
+            (cd "packages/$folder/dist-npm" && npm pack --silent --pack-destination "$packed")
+          done
+          npm install --global "$packed"/*.tgz
           kalka --version
-          rm ./*.tgz
+          kalka-harness --version
 
       - name: Publish to npm
-        working-directory: packages/cli/dist-npm
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
-          name="$(jq -r .name package.json)"
-          version="$(jq -r .version package.json)"
-          if npm view "$name@$version" version >/dev/null 2>&1; then
-            echo "$name@$version is already on npm"
-          else
-            npm publish --provenance --access public --tag latest
-          fi
+          for folder in cli harness; do
+            cd "$GITHUB_WORKSPACE/packages/$folder/dist-npm"
+            name="$(jq -r .name package.json)"
+            version="$(jq -r .version package.json)"
+            if npm view "$name@$version" version >/dev/null 2>&1; then
+              echo "$name@$version is already on npm"
+            else
+              npm publish --provenance --access public --tag latest
+            fi
+          done

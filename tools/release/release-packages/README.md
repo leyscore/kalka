@@ -1,6 +1,6 @@
 # npm packages and release notes
 
-Kalka's desktop installers come from `bun run package:desktop` (`electron/AGENTS.md`), and the `kalka` CLI and `kalka-mcp` have their own workflows. This package covers the public workspace packages (`@kalka/*`) and the changelog. Nothing in CI publishes the packages: the commands below are run by hand, in this order, from a commit whose versions are aligned.
+Kalka's desktop installers come from `bun run package:desktop` (`electron/AGENTS.md`), and the `kalka` CLI and `kalka-mcp` have their own workflows. This package covers the public workspace packages (`@kalka/*`) and the changelog. They are not on npm: the `@kalka` scope there belongs to another account, and Kalka's own is `@kalka-design`, so they need other names first. Nothing in CI publishes the packages: the commands below are run by hand, in this order, from a commit whose versions are aligned.
 
 | Command (`bun tools/release/release-packages/src/cli.ts …`) | What it does                                                                                                                                                 |
 | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |

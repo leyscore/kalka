@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
 import {
+  MCP_COMMAND,
   MCP_NPM_ENTRY,
   MCP_NPM_PACKAGE,
   MCP_REGISTRY_NAME,
+  mcpHTTPNpmManifest,
   mcpNpmManifest,
   mcpRegistryServer
 } from '../scripts/mcp-publish'
@@ -13,7 +15,12 @@ describe('MCP publishing', () => {
     const manifest = mcpNpmManifest('1.2.3')
     expect(manifest.version).toBe('1.2.3')
     expect(manifest.mcpName).toBe(MCP_REGISTRY_NAME)
-    expect(manifest.bin[MCP_NPM_PACKAGE]).toBe(`./${MCP_NPM_ENTRY}`)
+    expect(manifest.bin[MCP_COMMAND]).toBe(`./${MCP_NPM_ENTRY}`)
+  })
+
+  test('each npm package has one program, which `npx` needs to pick it', () => {
+    for (const manifest of [mcpNpmManifest('1.2.3'), mcpHTTPNpmManifest('1.2.3')])
+      expect(Object.keys(manifest.bin)).toHaveLength(1)
   })
 
   test('the registry entry lists the release bundle and the npm package at the same version', () => {

@@ -12,9 +12,7 @@ Kalka and keeps the interface of the original JavaScript implementation, which i
 copyright (c) 2016–2023 Evan Wallace under the MIT License; see
 [`NOTICE`](./NOTICE).
 
-```sh
-bun add @kalka/kiwi
-```
+This package is not on npm yet: use it from a clone of the [repository](https://github.com/leyscore/kalka), after `bun install` and `bun run build:packages`.
 
 ## Package-local checks
 

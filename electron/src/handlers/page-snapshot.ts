@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url'
 
 import { app, type BrowserWindow } from 'electron'
 
-import { hiddenWindow } from './raster'
+import { hiddenWindow, windowHeight } from './raster'
 
 /** The widest list of computed styles a snapshot may ask for. */
 const MAX_STYLES = 200
@@ -105,6 +105,8 @@ export async function snapshotPage(request: PageSnapshotRequest): Promise<unknow
   const height = Math.max(1, Math.round(Number(request.height) || 0))
   const window = layoutWindow(width, height)
   try {
+    // A new window is held to the size of the screen on Linux.
+    window.setContentSize(width, windowHeight(width, height))
     await loadUnpainted(window, request.file)
     await window.webContents.insertCSS('html{scrollbar-width:none}')
     await window.webContents.executeJavaScript(LAID_OUT)
@@ -241,7 +243,7 @@ export async function snapshotHTMLPage(request: HTMLSnapshotRequest): Promise<un
   try {
     const { window } = slot
     await writeFile(slot.file, withFontFiles(request.html))
-    window.setContentSize(width, height)
+    window.setContentSize(width, windowHeight(width, height))
     await loadUnpainted(window, slot.file)
     await window.webContents.insertCSS(`html{scrollbar-width:none}${faces}`)
     await window.webContents.executeJavaScript(LAID_OUT)
