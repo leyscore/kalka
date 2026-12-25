@@ -104,13 +104,22 @@ async function renderWithElectron(request: PageRequest): Promise<Uint8Array | nu
   }
 }
 
-/** The CLI's export context: images and PDF through the render host, CanvasKit as fallback. */
+/** Prints with Chromium, the only way to a PDF here: the app's other one needs a web page. */
+async function printWithElectron(request: Omit<PageRequest, 'scale' | 'format'>) {
+  const printed = await renderWithElectron({ ...request, scale: 1, format: 'PDF' })
+  if (printed || !computeContentBounds(request.graph, [...request.nodeIds])) return printed
+  throw new Error(
+    'A PDF needs the Kalka app. Open the document there and leave its path out of the command, or export an SVG or a PNG.'
+  )
+}
+
+/** The CLI's export context: images and PDF through the render host, CanvasKit as fallback for images. */
 export function electronRenderContext(): Pick<IOContext, 'rasterize' | 'printPDF'> {
   return {
     rasterize: (request) =>
       request.format === 'WEBP'
         ? Promise.resolve(null)
         : renderWithElectron({ ...request, format: request.format }),
-    printPDF: (request) => renderWithElectron({ ...request, scale: 1, format: 'PDF' })
+    printPDF: printWithElectron
   }
 }

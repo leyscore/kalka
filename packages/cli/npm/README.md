@@ -9,13 +9,13 @@ npm install -g kalka   # then: kalka --help
 kalka info my-design/                                  # pages, layers, fonts
 kalka convert design.fig -f folder -o my-design        # a .fig as a Kalka folder
 kalka eval my-design -c "figma.currentPage.name = 'Home'" -w   # script it, save it back
-kalka export my-design -f png -o out/                  # images, SVG, PDF, HTML, JSX
+kalka export my-design -f png -o out/                  # images, SVG, HTML, JSX
 kalka lint my-design                                   # consistency and accessibility
 ```
 
 `--write` saves a Kalka folder in place and rewrites only the files whose content changed, so `git diff` shows what the command did. Inspection commands take `--json`. With the Kalka desktop app running, `kalka documents`, `kalka tool` and friends drive the open document.
 
-Without the desktop app's render host, layers keep the layout their file saved and images are drawn with CanvasKit rather than Chromium.
+The package has no browser in it. A design saved by the app keeps the sizes and places it was saved with, and images are drawn with CanvasKit rather than Chromium. A PDF needs the desktop app: open the design there and run `kalka export -f pdf`. `kalka import` keeps the HTML and CSS you give it, but the sizes it saves are approximate: for exact ones, bring the page in with the desktop app, or let an agent do it through [`kalka-mcp`](https://www.npmjs.com/package/kalka-mcp).
 
 - Kalka folder format: https://github.com/leyscore/kalka/blob/main/packages/docs/reference/kalka-folder.md
 - CLI reference: https://github.com/leyscore/kalka/blob/main/packages/docs/reference/cli.md
