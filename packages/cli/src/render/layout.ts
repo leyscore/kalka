@@ -42,7 +42,7 @@ export function browserLayoutPage(): LayoutPage | null {
   const host = renderHost()
   if (!host) {
     console.warn(
-      'Kalka: no render host, so layers keep their saved layout. Build the desktop app (`bun run --cwd electron build:render-host`) to lay out with Chromium.'
+      'Kalka: no browser lays out here, so layers keep the sizes saved in the file, and imported HTML gets approximate ones.'
     )
     return page
   }
