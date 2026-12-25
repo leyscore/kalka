@@ -7,7 +7,7 @@ import { useJoinRoom } from '@/app/collab/join'
 import SubmitField from '@/components/ui/input/SubmitField.vue'
 import AppPopover from '@/components/ui/overlay/AppPopover.vue'
 import { usePopoverUI } from '@/components/ui/overlay/popover'
-import { homeAction } from '@/theme/home/start'
+import { homeWay } from '@/theme/home/start'
 
 /** A popover on Home for a room link or a bare room id. */
 const messages = useCollaborationMessages()
@@ -38,7 +38,7 @@ function join(): void {
     data-test-id="home-join-room-popover"
   >
     <template #trigger>
-      <button type="button" data-test-id="home-join-room" :class="homeAction">
+      <button type="button" data-test-id="home-join-room" :class="homeWay">
         <icon-hugeicons-user-group class="size-4" />{{ messages.joinRoomEllipsis }}
       </button>
     </template>

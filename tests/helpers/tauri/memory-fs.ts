@@ -73,6 +73,7 @@ export async function memoryFileSystem(
     const path = pathArg(args, options).replace(/\/$/, '')
     switch (cmd) {
       case 'plugin:fs|write_file':
+      case 'plugin:fs|write_text_file':
         files.set(path, new Uint8Array(args as ArrayBuffer))
         return null
       case 'plugin:fs|read_file':

@@ -23,6 +23,7 @@ import {
 import { blendModeToCSS } from '@kalka/scene-graph/css-model'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
+import { atRest } from './at-rest'
 import { buildNode, isElementNode, patchAttributes, setAttribute } from './build'
 import { deviceScale, HAIRLINE_SCALE, setDeviceScale } from './device-scale'
 import { addEveryArtboardFont, offerArtboardFont, offerArtboardFonts } from './fonts'
@@ -890,7 +891,7 @@ export class DomSceneProjector {
         (id, element, rect) => this.measuredSize(id, element, rect),
         within ?? undefined
       )
-    if (!slot.written) return read()
+    if (!slot.written) return atRest(slot.doc, read)
     const elementOf = (id: string) => this.elements.get(id)
     const readDrawn = (within = scopes) => {
       const texts = textsInside(this.graph, artboardId)
@@ -910,7 +911,9 @@ export class DomSceneProjector {
     const root = this.elements.get(artboardId)
     if (!root) return new Map()
     const written = this.artboards.get(artboardId)?.written
-    return readShifts(root, written?.html, (id) => this.graph.getNode(id))
+    return atRest(root.ownerDocument, () =>
+      readShifts(root, written?.html, (id) => this.graph.getNode(id))
+    )
   }
 
   /** A layer's element, or that of its closest drawn parent when it has none now. */

@@ -46,10 +46,19 @@ export const designCheck = {
   layerContainsIssues: 'Errors or warnings inside',
   ruleColorContrast: 'Low text contrast',
   ruleColorContrastHelp:
-    'WCAG AA asks for a contrast of 4.5:1 or more between a text and what is behind it.',
+    'WCAG AA asks for a contrast of 4.5:1 or more between a text and what is behind it, or 3:1 for large text.',
   ruleTouchTargetSize: 'Small touch target',
   ruleTouchTargetSizeHelp:
     'A finger needs room on buttons, links and other controls: 24 × 24 or more for WCAG AA, 44 × 44 for AAA.',
+  ruleTouchTargetSpacing: 'Controls too close together',
+  ruleTouchTargetSpacingHelp:
+    'With less than 8 px between small buttons or links, a finger easily hits the wrong one.',
+  ruleImageDescription: 'Image without a description',
+  ruleImageDescriptionHelp:
+    'Say what the image shows, for people who can’t see it and for search engines, or mark it as decorative. The field is in the Design panel.',
+  ruleReadingOrder: 'Order of the keyboard',
+  ruleReadingOrderHelp:
+    'The Tab key and screen readers follow the order of the layers, which is not the one people read here.',
   ruleMinTextSize: 'Small text',
   ruleMinTextSizeHelp: 'Below 12 px, most screens make text a strain to read.',
   ruleConsistentSpacing: 'Off-scale spacing',
@@ -83,6 +92,7 @@ export const designCheck = {
   fixUseValue: params('Change to {value}'),
   fixFullRadius: 'Use full radius',
   fixConvertToFrame: 'Convert to frame',
+  fixReadingOrder: 'Put in reading order',
   fixDeleteLayer: 'Delete layer',
   fixAll: params('Fix all {count}'),
   ruleNoDefaultNames: 'Default layer name',

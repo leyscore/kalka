@@ -137,6 +137,31 @@ describe('elements of a page written as HTML', () => {
     expect(code()).toBe('<table><tr><td>A</td><td>C</td><td>D</td></tr></table>')
   })
 
+  test('tall cells side by side keep their order when their row goes', async () => {
+    const remove = async (html: string) => {
+      const { editor, code, layer } = await setup(html)
+      await editor.editPageTable(layer('A').id, { kind: 'removeRows', at: [0] })
+      return code()
+    }
+    const tall = '<td rowspan="2">A</td><td rowspan="2">B</td>'
+    expect(await remove(`<table><tr>${tall}<td>C</td></tr><tr><td>D</td></tr></table>`)).toBe(
+      '<table><tr><td>A</td><td>B</td><td>D</td></tr></table>'
+    )
+    expect(await remove(`<table><tr><td>C</td>${tall}</tr><tr><td>D</td></tr></table>`)).toBe(
+      '<table><tr><td>D</td><td>A</td><td>B</td></tr></table>'
+    )
+  })
+
+  test('a row under a cell that ends has one in its place, beside a cell that goes on', async () => {
+    const { editor, code, layer } = await setup(
+      '<table><tr><td rowspan="2">A</td><td>B</td><td>C</td></tr><tr><td rowspan="2">D</td><td>E</td></tr><tr><td>F</td><td>G</td></tr></table>'
+    )
+    await editor.editPageTable(layer('E').id, { kind: 'insertRow', at: 1, side: 'after' })
+    expect(code()).toBe(
+      '<table><tr><td rowspan="2">A</td><td>B</td><td>C</td></tr><tr><td rowspan="3">D</td><td>E</td></tr><tr><td>A</td><td>E</td></tr><tr><td>F</td><td>G</td></tr></table>'
+    )
+  })
+
   test('deleting cells empties them, and takes a whole row away', async () => {
     const { editor, code, layer } = await setup(TABLE)
     const cell = (text: string) => expectDefined(layer(text).parentId)

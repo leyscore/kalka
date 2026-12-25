@@ -1,9 +1,9 @@
 import { tv } from 'tailwind-variants'
 
-/** A file on Home, its picture, name and date: a card in the grid, one line in the list. */
+/** A file on Home, its picture, name and date: a folder in the grid, one line in the list. */
 export const documentEntry = tv({
   slots: {
-    root: 'group min-w-0',
+    root: 'group/entry min-w-0',
     trigger:
       'w-full min-w-0 cursor-pointer text-left focus-visible:outline-none disabled:opacity-50',
     preview: 'relative block aspect-[16/10] overflow-hidden bg-card ring-1 ring-border ring-inset',
@@ -21,16 +21,17 @@ export const documentEntry = tv({
     view: {
       grid: {
         root: 'relative',
-        /** Over the preview's top corner, shown on hover or focus, as a frame's own controls. */
+        /** At the end of the folder's front, shown on hover or focus. */
         actions:
-          'absolute top-2 right-2 rounded-md bg-panel/90 opacity-0 shadow-sm transition-opacity group-hover:opacity-100 focus-within:opacity-100 has-[[data-state=open]]:opacity-100',
-        trigger: 'flex h-full flex-col gap-2',
-        preview:
-          'rounded-xl outline-2 outline-transparent transition-[outline-color] group-hover:outline-accent group-focus-visible:outline-accent',
-        fallback: 'size-8',
-        /** Under the preview: the name and its badge on one line, the date on the next. */
-        body: 'order-last flex-none flex-wrap px-px',
-        name: 'transition-colors group-hover:text-accent'
+          'absolute right-2 bottom-[15px] rounded-md opacity-0 transition-opacity group-hover/entry:opacity-100 focus-within:opacity-100 has-[[data-state=open]]:opacity-100',
+        trigger:
+          'group block rounded-xl outline-2 outline-offset-4 outline-transparent focus-visible:outline-accent',
+        fallback: 'bottom-1/3 size-7',
+        /** On the front: the name and its badge on one line, the date on the next. */
+        body: 'w-full flex-wrap',
+        name: 'group-hover/entry:pr-8',
+        badge: 'bg-transparent text-(--folder-quiet) ring-(--folder-edge)',
+        metadata: 'text-(--folder-quiet)'
       },
       list: {
         root: 'flex items-center rounded-lg hover:bg-hover',

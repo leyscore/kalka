@@ -32,7 +32,7 @@ import { SERVER_DATE } from './dates'
 /** The files on the signed-in Kalka server; opening one joins its room in a tab of its own. */
 const { query, view } = defineProps<{ query: string; view: 'grid' | 'list' }>()
 
-const { collaboration, files, settings } = useI18n()
+const { collaboration, files } = useI18n()
 const { search, matches, dateOf } = useFileList(() => query)
 const row = menuItem()
 
@@ -103,7 +103,9 @@ async function moveToTrash({ id, name }: ServerDocument): Promise<void> {
         serverSessionExpired ? collaboration.serverSessionExpired : collaboration.serverNotSignedIn
       }}
     </p>
-    <AppButton variant="outline" @click="openSettings('server')">{{ settings.title }}</AppButton>
+    <AppButton variant="outline" @click="openSettings('server')">{{
+      collaboration.serverSignIn
+    }}</AppButton>
   </div>
 
   <div v-else-if="state === 'loading'" role="status" :class="filesNote({ kind: 'place' })">

@@ -4,6 +4,7 @@ export const storage = {
   openWorkspace: 'Open workspace',
   emptyStorageWorkspace: 'Nothing is stored here yet.',
   notConfigured: 'This workspace needs a storage. Set one up first.',
+  setUp: 'Set up storage',
   providerS3: 'S3 storage',
   providerR2: 'Cloudflare R2',
   providerAmazonS3: 'Amazon S3',

@@ -1,4 +1,10 @@
-import { drawsImage, readIcon, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
+import {
+  drawsImage,
+  imageDescription,
+  readIcon,
+  type SceneGraph,
+  type SceneNode
+} from '@kalka/scene-graph'
 import { lineEndCaps } from '@kalka/scene-graph/arrow-caps'
 import type { WriteContext } from '@kalka/scene-graph/css-model'
 
@@ -60,6 +66,14 @@ function hasDrawnStroke(layer: SceneNode): boolean {
   if (layer.strokeBrush !== null || layer.strokeWidthProfile.length > 0) return true
   const ends = lineEndCaps(stroke.cap ?? layer.strokeCap, layer.vectorNetwork)
   return [ends.start, ends.end].some((cap) => cap !== 'NONE' && cap !== 'SQUARE')
+}
+
+/** How a layer's element tells people who can't see it what it shows. */
+function descriptionAttributes(layer: SceneNode): Record<string, string> {
+  const description = imageDescription(layer)
+  if (description === undefined) return {}
+  if (defaultTagForNode(layer) === 'img') return { alt: description }
+  return description ? { role: 'img', 'aria-label': description } : { 'aria-hidden': 'true' }
 }
 
 /**
@@ -157,7 +171,7 @@ export class LayerProjector {
     const hash = fill && drawsImage(fill) ? fill.imageHash : undefined
     const image = hash ? this.#graph.images.get(hash) : undefined
     if (image) attrs.src = imageDataURL(image)
-    return attrs
+    return { ...attrs, ...descriptionAttributes(layer) }
   }
 
   /** The layer as the engine draws it, in the place its box would have. */

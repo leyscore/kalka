@@ -53,6 +53,10 @@ export const FILE_MENU: AppMenuGroupSchema = {
       message: 'exportFramesToPDF',
       palette: { icon: 'download' }
     }),
+    item('prepare-launch', 'Prepare for Launch…', {
+      message: 'prepareLaunch',
+      palette: { icon: 'file', keywords: ['SEO', 'Google', 'favicon', 'share image', 'publish'] }
+    }),
     // Figma's File › Color profile: assigning keeps the numbers, converting keeps the look.
     submenu(
       'color-profile',

@@ -20,6 +20,7 @@ import { executeClipboardCommand } from '@/app/editor/clipboard/system'
 import { pickColorForSelection } from '@/app/editor/color/eyedropper'
 import { openFind } from '@/app/editor/find/state'
 import { openGenerate } from '@/app/editor/generate/dialog'
+import { openLaunchDialog } from '@/app/editor/launch/dialog'
 import { copySelectionLink } from '@/app/editor/selection/link'
 import { rasterizeSelection } from '@/app/editor/selection/rasterize'
 import { requestRenameSelection } from '@/app/editor/selection/rename-dialog'
@@ -74,6 +75,7 @@ function fileActions(store: EditorStore) {
     'export-pptx': exportAs('pptx'),
     'export-fig': exportAs('fig'),
     'export-frames-pdf': () => void exportFramesToPDF(store),
+    'prepare-launch': openLaunchDialog,
     'color-profile-srgb': () => store.setDocumentColorSpace('srgb'),
     'color-profile-p3': () => store.setDocumentColorSpace('display-p3'),
     'color-profile-convert-srgb': () => store.setDocumentColorSpace('srgb', 'convert'),

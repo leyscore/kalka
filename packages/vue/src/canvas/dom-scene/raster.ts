@@ -2,6 +2,7 @@ import { fromUint8Array } from 'js-base64'
 
 import { computeContentBounds, vectorElement } from '@kalka/core/io'
 import {
+  animationKeyframesCSS,
   ARTBOARD_CSP,
   ARTBOARD_CSS,
   artboardAttributes,
@@ -45,9 +46,10 @@ function writtenDocument(
   graph: SceneGraph,
   artboard: SceneNode,
   fonts: readonly ArtboardFontFace[],
-  ink: ArtboardInk
+  ink: ArtboardInk,
+  plays: boolean
 ): string | null {
-  const written = writtenPage(graph, artboard, document)
+  const written = writtenPage(graph, artboard, document, { in: 'frame', plays })
   if (!written) return null
   stillClips(written.page, graph)
   const root = written.page.documentElement
@@ -70,7 +72,9 @@ export function rasterDocument(
   nodeIds: readonly string[],
   fonts: readonly ArtboardFontFace[],
   /** Device pixels to a CSS pixel the page is captured at; hairline strokes draw for it. */
-  scale?: number
+  scale?: number,
+  /** Whether layers play their animations, as in a video of them, or are drawn at rest. */
+  plays = false
 ): RasterDocument | null {
   const bounds = computeContentBounds(graph, [...nodeIds])
   if (!bounds) return null
@@ -82,19 +86,25 @@ export function rasterDocument(
     const position = artboardOrigin(graph, only)
     const left = position.x - bounds.minX
     const top = position.y - bounds.minY
-    const html = writtenDocument(graph, only, fonts, {
-      top,
-      left,
-      right: width - left - only.width,
-      bottom: height - top - only.height
-    })
+    const html = writtenDocument(
+      graph,
+      only,
+      fonts,
+      {
+        top,
+        left,
+        right: width - left - only.width,
+        bottom: height - top - only.height
+      },
+      plays
+    )
     if (html) return { html, width, height }
   }
 
   let body = ''
   for (const id of nodeIds) {
     const node = graph.getNode(id)
-    const page = node?.written ? writtenDocument(graph, node, fonts, NO_INK) : null
+    const page = node?.written ? writtenDocument(graph, node, fonts, NO_INK, plays) : null
     if (node && page) {
       const { x, y } = artboardOrigin(graph, node)
       body += `<iframe srcdoc="${escapeAttribute(page)}" style="position:absolute;border:0;left:${x - bounds.minX}px;top:${y - bounds.minY}px;width:${Math.max(1, node.width)}px;height:${Math.max(1, node.height)}px"></iframe>`
@@ -118,7 +128,8 @@ export function rasterDocument(
     body += `<div style="position:absolute;left:${position.x - bounds.minX}px;top:${position.y - bounds.minY}px;width:${Math.max(1, node.width)}px;height:${Math.max(1, node.height)}px">${artboardMarkup(node, projected, attrs)}</div>`
   }
 
-  const css = ARTBOARD_CSS + usedFontCSS(body, fonts)
+  const keyframes = plays ? animationKeyframesCSS(body) : ''
+  const css = ARTBOARD_CSS + usedFontCSS(body, fonts) + keyframes
   const html = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${ARTBOARD_CSP}"><style>${css}</style></head><body style="position:relative;width:${width}px;height:${height}px">${body}</body></html>`
   return { html, width, height }
 }

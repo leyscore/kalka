@@ -11,6 +11,7 @@ import {
 } from '@kalka/core/editor'
 import {
   ALL_ANIMATION_KEYFRAMES_CSS,
+  layerKeyframesCSS,
   sceneNodeToDesignDocument,
   type DesignNode
 } from '@kalka/dom-css/export'
@@ -50,10 +51,21 @@ const emit = defineEmits<{
 }>()
 const editor = useEditor()
 
-// Layers that play a preset animation play it when their screen shows.
+/** The screen's own layer and all in it. */
+function layersOf(graph: SceneGraph) {
+  const root = graph.getNode(rootId)
+  return root ? [root, ...graph.flattenTree(rootId).map(({ node }) => node)] : []
+}
+
+/** The keys layers have on the timeline, which each document has its own of. */
+const keyframes = computed(() => {
+  void editor.state.sceneVersion
+  return layerKeyframesCSS(layersOf(editor.graph))
+})
+// Layers that are animated play it when their screen shows.
 const container = useShadowContainer(
   useTemplateRef<HTMLElement>('host'),
-  ALL_ANIMATION_KEYFRAMES_CSS
+  () => ALL_ANIMATION_KEYFRAMES_CSS + keyframes.value
 )
 const videos = usePresentVideos((event) => emit('media', event))
 
@@ -97,7 +109,7 @@ const written = computed(() => {
   const controls = [...running.value.keys()].filter(
     (path, _at, all) => !all.some((other) => path.startsWith(`${other}/`))
   )
-  const clips = [node, ...graph.flattenTree(rootId).map((entry) => entry.node)]
+  const clips = layersOf(graph)
     .filter(({ fills }) => fills.some(({ type }) => type === 'VIDEO'))
     .map(({ id }) => (id === rootId ? '' : layerPath(graph, rootId, id)))
   return { graph, node, dark: persona === 'dark', controls, clips }

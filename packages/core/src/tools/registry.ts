@@ -1,3 +1,5 @@
+import * as motion from '#core/tools/motion'
+
 import * as analyze from './analyze'
 import * as calc from './calc'
 import * as codegen from './codegen'
@@ -5,6 +7,7 @@ import * as comments from './comments'
 import * as create from './create'
 import * as describe from './describe'
 import * as html from './html'
+import * as launch from './launch'
 import * as modify from './modify'
 import * as presence from './presence'
 import * as project from './project'
@@ -144,6 +147,11 @@ export const EXTENDED_TOOLS: ToolDef[] = [
   prototype.setInteractions,
   prototype.setPrototypeFlows,
   screenArrows.getScreenLinks,
+  motion.getAnimations,
+  motion.animateLayers,
+  // Launch
+  launch.getLaunchDetails,
+  launch.setLaunchDetails,
   // Structure (advanced)
   structure.cloneNode,
   structure.nodeMove,

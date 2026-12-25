@@ -13,6 +13,7 @@ import SettingsSwitch from '@/components/settings/layout/SettingsSwitch.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import { settingsFill, settingsParts } from '@/theme/settings/layout'
 
+import ProjectSkills from './ProjectSkills.vue'
 import SkillEditor from './SkillEditor.vue'
 
 /** Settings › Skills: the person's own, which they write here, and those Kalka comes with. */
@@ -99,11 +100,7 @@ const kalka = computed(() =>
             />
           </SettingsGroup>
         </SettingsSection>
-        <SettingsSection
-          :heading="settings.projectSkills"
-          :description="settings.projectSkillsDescription"
-        >
-        </SettingsSection>
+        <ProjectSkills />
       </div>
     </SettingsPage>
   </div>

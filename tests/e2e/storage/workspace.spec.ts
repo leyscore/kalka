@@ -19,7 +19,7 @@ async function openStorageHome(page: Page): Promise<SettingsDesk> {
 }
 
 async function goToSettings(settings: SettingsDesk): Promise<void> {
-  await settings.page.getByRole('button', { name: 'Settings' }).last().click()
+  await settings.page.getByRole('button', { name: 'Set up storage' }).click()
   await settings.turnTo('Shared storage')
 }
 

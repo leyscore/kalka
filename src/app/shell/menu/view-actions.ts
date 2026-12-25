@@ -1,6 +1,6 @@
-import type { OutlineMode, PixelPreview } from '@kalka/core/canvas'
+import type { ColorVision, OutlineMode, PixelPreview } from '@kalka/core/canvas'
 
-/** The view state Figma's outline, mask outline, frame outline and pixel preview options set. */
+/** The view state that the outline, pixel preview and color blindness options set. */
 export interface ViewOptionsState {
   outlineMode?: OutlineMode | null
   outlineHiddenLayers?: boolean
@@ -8,6 +8,7 @@ export interface ViewOptionsState {
   showMaskOutlines?: boolean
   showFrameOutlines?: boolean
   pixelPreview?: PixelPreview | null
+  colorVision?: ColorVision | null
 }
 
 interface ViewOptionsStore {
@@ -30,12 +31,15 @@ function outlineMode(mode: OutlineMode): ViewOption {
   }
 }
 
-/** One choice of Figma's View › Pixel preview: off, 1x or 2x; choosing it is the only way out. */
-function pixelPreview(scale: PixelPreview | null): ViewOption {
+/** One of several choices, one of which is off (`null`); choosing another is the only way out. */
+function choice<Key extends 'colorVision' | 'pixelPreview'>(
+  key: Key,
+  chosen: NonNullable<ViewOptionsState[Key]> | null
+): ViewOption {
   return {
-    checked: (state) => (state.pixelPreview ?? null) === scale,
-    set: (state, value) => {
-      if (value) state.pixelPreview = scale
+    checked: (state) => (state[key] ?? null) === chosen,
+    set: (state: ViewOptionsState, value) => {
+      if (value) state[key] = chosen
     }
   }
 }
@@ -51,7 +55,7 @@ function flag(
   }
 }
 
-/** Figma's View › Outlines, Mask outlines, Frame outlines and Pixel preview, by menu item. */
+/** The View menu's outlines, pixel preview and color blindness, by menu item. */
 const VIEW_OPTIONS: Record<string, ViewOption> = {
   'view-outlines-all': outlineMode('all'),
   'view-outlines-selection': outlineMode('selection'),
@@ -59,9 +63,14 @@ const VIEW_OPTIONS: Record<string, ViewOption> = {
   'view-outlines-bounds': flag('outlineObjectBounds'),
   'view-mask-outlines': flag('showMaskOutlines'),
   'view-frame-outlines': flag('showFrameOutlines'),
-  'view-pixel-preview-off': pixelPreview(null),
-  'view-pixel-preview-1x': pixelPreview('1x'),
-  'view-pixel-preview-2x': pixelPreview('2x')
+  'view-pixel-preview-off': choice('pixelPreview', null),
+  'view-pixel-preview-1x': choice('pixelPreview', '1x'),
+  'view-pixel-preview-2x': choice('pixelPreview', '2x'),
+  'view-color-vision-off': choice('colorVision', null),
+  'view-color-vision-protanopia': choice('colorVision', 'protanopia'),
+  'view-color-vision-deuteranopia': choice('colorVision', 'deuteranopia'),
+  'view-color-vision-tritanopia': choice('colorVision', 'tritanopia'),
+  'view-color-vision-achromatopsia': choice('colorVision', 'achromatopsia')
 }
 
 /** Whether a view option of the menu is on; undefined for an item that is not one. */

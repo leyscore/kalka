@@ -118,6 +118,10 @@ kalka lint design.fig --fix -o fixed.fig     # bind matching color variables, ro
 
 The `lint` tool gives each finding with a `fix`, when there is a safe one, and `suggestions`. `lint_fix` applies the safe ones; with `suggestions: true` it also takes the first suggestion of each.
 
+### Prepare a launch
+
+`get_launch_details` tells what people will read of a site before they open it: the title and description of each page, the site's name, address, language and tab icon, and the images with no description. `set_launch_details` writes them all in one call, and the site exports put them in the code. Write in the language of the page, and never invent an address.
+
 ### Eval (Figma Plugin API)
 
 A script runs on a design file, and gets `figma`, which works like Figma's Plugin API on it. The installed app refuses scripts on its open document; change that one with its tools:
@@ -165,6 +169,8 @@ When you pick a typeface, keep it with the document: `kalka.searchFonts("grotesk
 Prototypes use the Plugin API's shapes: `node.reactions = [{ trigger: { type: "ON_CLICK" }, actions: [{ type: "SET_VARIABLE", variableId: count.id, variableValue: { type: "EXPRESSION", value: { expressionFunction: "ADDITION", expressionArguments: [{ type: "VARIABLE_ALIAS", value: { type: "VARIABLE_ALIAS", id: count.id } }, { type: "FLOAT", value: 1 }] } } }] }]`, with `NODE` (navigate, overlay, swap, scroll to, change to), `BACK`, `CLOSE`, `URL`, `SET_VARIABLE_MODE` and `CONDITIONAL` actions too, and `figma.currentPage.flowStartingPoints` for flows; over MCP, `get_interactions`, `set_interactions` and `set_prototype_flows`.
 
 To show how the pages of a site fit together, lay the screens out as a site map and link them over MCP with one `link_screens` call: `links: [{ from: "1:2", to: "1:9", label: "Sign in" }]`. It draws labelled arrows between them, which `get_screen_links` reads back. They are notes on the canvas: a click in the prototype does not follow them, and no export has them.
+
+To animate a screen, set keys on its timeline over MCP with one `animate_layers` call for every layer that moves: `layers: [{ id: "1:4", tracks: [{ property: "opacity", keys: [{ time: 0, value: 0 }, { time: 500, value: 1 }] }, { property: "position", keys: [{ time: 0, value: [0, 24] }, { time: 500, value: [0, 0] }] }] }]`. Times are in milliseconds from when the screen appears, and `position` is how far the layer is from its place. `get_animations` reads them back. They play in Present and in exported pages, and the person can export them as an MP4, WebM or GIF from the timeline.
 
 A vector's or line's stroke can taper along its path or be drawn with a brush: `kalka.setStrokeDraw(line, { widthProfile: "taper", brush: "SCATTER:stars" })`, with `kalka.strokeDrawCatalog` listing the presets and brushes; over MCP, `set_stroke_draw`.
 

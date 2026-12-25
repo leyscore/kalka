@@ -3,7 +3,7 @@ import type { Stroke } from '@kalka/scene-graph'
 import { useI18n } from '@kalka/vue'
 
 import SettingsFlyout from '@/components/properties/panel/SettingsFlyout.vue'
-import AppButton from '@/components/ui/button/AppButton.vue'
+import IconButton from '@/components/ui/button/IconButton.vue'
 
 import StrokeDashControls from './StrokeDashControls.vue'
 import StrokeDrawControls from './StrokeDrawControls.vue'
@@ -21,9 +21,9 @@ const { panels } = useI18n()
 <template>
   <SettingsFlyout :heading="panels.strokeSettings">
     <template #trigger>
-      <AppButton data-property="stroke-settings" :aria-label="panels.strokeSettings">
+      <IconButton size="xs" data-property="stroke-settings" :label="panels.strokeSettings">
         <icon-hugeicons-sliders-horizontal class="size-3.5" />
-      </AppButton>
+      </IconButton>
     </template>
     <div class="flex flex-col gap-3 p-3">
       <StrokeDashControls v-if="stroke" :stroke="stroke" @patch="emit('patch', $event)" />

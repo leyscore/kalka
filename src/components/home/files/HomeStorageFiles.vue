@@ -21,7 +21,7 @@ const { view, query, storageFiles } = defineProps<{
   storageFiles: StorageFiles
 }>()
 
-const { files, storage, settings, common } = useI18n()
+const { files, storage, common } = useI18n()
 const { search, matches, dateOf, attempt, problem } = useFileList(() => query)
 
 const PLACEHOLDER_CARDS = 4
@@ -96,7 +96,7 @@ function open(document: StorageDocument): void {
 
   <div v-else-if="state === 'not-configured'" :class="filesNote({ kind: 'setup' })">
     <p>{{ storage.notConfigured }}</p>
-    <AppButton variant="outline" @click="openSettings('storage')">{{ settings.title }}</AppButton>
+    <AppButton variant="outline" @click="openSettings('storage')">{{ storage.setUp }}</AppButton>
   </div>
 
   <div v-else :class="filesNote({ kind: 'place' })">{{ storage.emptyStorageWorkspace }}</div>

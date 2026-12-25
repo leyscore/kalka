@@ -46,7 +46,11 @@ const set = computed(
       <div class="flex items-center gap-1.5">
         <slot />
         <PopoverTrigger as-child>
-          <IconButton :label="panels.textDetails" :class="set && 'text-primary'">
+          <IconButton
+            :label="panels.textDetails"
+            size="xs"
+            :class="['-mr-[5px]', set && 'text-primary']"
+          >
             <icon-hugeicons-sliders-horizontal class="size-3.5" />
           </IconButton>
         </PopoverTrigger>

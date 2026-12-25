@@ -43,9 +43,13 @@ de:diagnostics.usageTokens
 de:dictation.engine
 de:dictation.modelHint
 de:find.kindText
+de:launch.siteName
 de:menu.aboutVersion
 de:menu.text
 de:menu.textLinkHeading
+de:motion.format
+de:motion.pause
+de:motion.position
 de:panels.alpha
 de:panels.behaviourMax
 de:panels.behaviourMin
@@ -317,9 +321,17 @@ fr:find.kindInstance
 fr:find.kindSection
 fr:fonts.documentSource
 fr:fonts.variable
+fr:launch.pageDescription
+fr:launch.pages
+fr:launch.site
+fr:media.pixels
 fr:menu.aboutVersion
 fr:menu.documentation
 fr:menu.variables
+fr:motion.format
+fr:motion.pause
+fr:motion.position
+fr:motion.rotation
 fr:pages.pageName
 fr:pages.pages
 fr:panels.alpha
@@ -366,7 +378,6 @@ fr:panels.htmlTagDefault
 fr:panels.image
 fr:panels.instructions
 fr:panels.instructionsDocuments
-fr:panels.instructionsSkills
 fr:panels.libraryDestination
 fr:panels.lineHeightPixels
 fr:panels.maskTypeAlpha
@@ -632,6 +643,7 @@ pl:diagnostics.durationMs
 pl:diagnostics.usageModel
 pl:dictation.modelHint
 pl:menu.textLinkHeading
+pl:motion.format
 pl:panels.ai
 pl:panels.auto
 pl:panels.behaviourMin

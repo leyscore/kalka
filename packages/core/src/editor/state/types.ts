@@ -7,6 +7,7 @@ import type { DesignIssueOverlay } from '#core/canvas/issues/types'
 import type { RulerTheme } from '#core/canvas/renderer'
 import type {
   BlurEditState,
+  ColorVision,
   CornerRadiusHandleState,
   GradientEditState,
   MeasurementMode,
@@ -38,6 +39,8 @@ interface ViewMenuState {
   showFrameOutlines?: boolean
   /** Figma's View › Pixel preview, off unless set. */
   pixelPreview?: PixelPreview | null
+  /** The design drawn as someone who sees colors that way finds it, off unless set. */
+  colorVision?: ColorVision | null
   /** Whether deep zoom shows the pixels' edges; it does when unset. */
   showPixelGrid?: boolean
   /** Draw frames' layout grids, as Figma's View › Layout grids; shown unless false. */

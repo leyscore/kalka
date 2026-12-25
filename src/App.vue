@@ -12,6 +12,7 @@ import { aiSetupDialog } from '@/app/ai/models/settings/onboarding/dialog'
 import { answerClosePrompt, closePrompt } from '@/app/document/close/prompt'
 import { useDocumentCloseProtection } from '@/app/document/close/use'
 import { useFollowingEditorStore } from '@/app/editor/active-store'
+import { drawingKeyRequest } from '@/app/editor/drawing-services/ask'
 import { syncFilesRoute } from '@/app/home/files-route'
 import { publishLibraryDialogOpen } from '@/app/libraries/publish/dialog'
 import { libraryReviewRequest } from '@/app/libraries/review'
@@ -47,6 +48,9 @@ const SettingsScreen = defineAsyncComponent(
 const AISetupDialog = defineAsyncComponent(
   () => import('@/components/settings/ai-setup/AISetupDialog.vue')
 )
+const DrawingKeyWindow = defineAsyncComponent(
+  () => import('@/components/settings/media/DrawingKeyWindow.vue')
+)
 const PublishLibraryDialog = defineAsyncComponent(
   () => import('@/components/libraries/PublishLibraryDialog.vue')
 )
@@ -58,6 +62,7 @@ const PreviewWindow = defineAsyncComponent(() => import('@/components/prototype/
 
 const used = reactive({
   settings: latch(() => settingsOpen.value),
+  drawingKey: latch(() => drawingKeyRequest.value !== null),
   aiSetup: latch(() => aiSetupDialog.open),
   publish: latch(() => publishLibraryDialogOpen.value),
   libraryReview: latch(() => libraryReviewRequest.value !== null),
@@ -117,6 +122,7 @@ onMounted(() => {
         <RouterView />
       </AppShell>
       <SettingsScreen v-if="used.settings" />
+      <DrawingKeyWindow v-if="used.drawingKey" />
       <AISetupDialog v-if="used.aiSetup" />
       <RecoveryDialog />
       <UnsavedChangesDialog :prompt="closePrompt" @answer="answerClosePrompt" />

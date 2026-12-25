@@ -5,6 +5,7 @@
   "openWorkspace": "Открыть рабочую область хранилища",
   "loadingWorkspace": "Загрузка рабочей области хранилища…",
   "notConfigured": "Настройте хранилище перед использованием этой области.",
+  "setUp": "Настроить хранилище",
   "providerS3": "Хранилище S3",
   "providerR2": "Cloudflare R2",
   "providerAmazonS3": "Amazon S3",

@@ -5,8 +5,6 @@ export const prototypePanel = tv({
   slots: {
     root: 'scrollbar-thin flex-1 overflow-x-hidden overflow-y-auto pb-4',
     note: 'text-2xs text-muted',
-    /** A checkbox with its words, clicked together. */
-    check: 'flex cursor-pointer items-center gap-2 py-1 text-2xs text-muted',
     /** Fields under one another. */
     fields: 'flex flex-col gap-1',
     interaction: 'flex flex-col gap-1 py-1',
@@ -24,7 +22,7 @@ export const prototypePanel = tv({
     flowName: 'min-w-0 flex-1 truncate text-2xs',
     background: 'mt-1 flex h-7 items-center gap-2 rounded-md bg-input px-1.5',
     swatch: 'size-5 shrink-0 cursor-pointer rounded border-0 bg-transparent p-0',
-    hex: 'min-w-0 flex-1 border-none bg-transparent font-mono text-2xs text-surface outline-none',
+    hex: 'min-w-0 flex-1 border-none bg-transparent text-2xs text-surface outline-none',
     graph: 'h-[120px] w-full touch-none rounded bg-input',
     bezierFields: 'grid grid-cols-4 gap-1',
     springFields: 'grid grid-cols-3 gap-1',

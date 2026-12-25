@@ -11,6 +11,7 @@ import { clampExportScale } from '../export-scale'
 import { frameReviewsSchema } from '../frame-reviews'
 import { HTML_TAGS, htmlClassesSchema, keptHTMLSchema } from '../html-element'
 import { iconSchema, iconTintSchema } from '../icons/schema'
+import { imageDescriptionSchema, pageDetailsSchema, siteDetailsSchema } from '../launch/schema'
 import type { Rect } from '../primitives'
 import { projectMemorySchema } from '../project-memory'
 import { screenArrowsSchema } from '../screen-arrows/schema'
@@ -179,6 +180,10 @@ const LAYER_DATA = {
   icon: jsonPluginDataField('icon', 'content', iconSchema),
   /** On a path of an icon, which of its paints take the icon's colour. */
   iconTint: jsonPluginDataField('iconTint', 'content', iconTintSchema),
+  /** What an image shows, in words; empty for one that only decorates. */
+  imageDescription: jsonPluginDataField('imageDescription', 'content', imageDescriptionSchema),
+  /** On a screen, what search results and shared links say of the page it draws. */
+  pageDetails: jsonPluginDataField('pageDetails', 'content', pageDetailsSchema),
   /** The asset that the layer is a copy of, for one inserted from a library. */
   librarySource: jsonPluginDataField('librarySource', 'bookkeeping', librarySource),
   /** On a page, the style it was designed in, as the agent that designed it put it. */
@@ -210,6 +215,8 @@ const DOCUMENT_DATA = {
   frameReviews: jsonPluginDataField('frameReviews', 'bookkeeping', frameReviewsSchema),
   /** The brief, rules, decisions and references that the project's agents go by. */
   projectMemory: jsonPluginDataField('projectMemory', 'bookkeeping', projectMemorySchema),
+  /** The name, the address and the icon of the site that the document draws. */
+  siteDetails: jsonPluginDataField('siteDetails', 'bookkeeping', siteDetailsSchema),
   annotationCategories: jsonPluginDataField(
     'annotationCategories',
     'bookkeeping',

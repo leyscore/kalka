@@ -45,6 +45,8 @@ function fixLabel(fix: LintFix, messages: DesignCheckMessages): string {
       return changeLabel(fix, messages)
     case 'use-component':
       return messages.useComponent({ component: fix.componentName })
+    case 'reorder':
+      return messages.fixReadingOrder
     case 'convert-to-frame':
       return messages.fixConvertToFrame
     default:

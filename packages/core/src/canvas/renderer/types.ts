@@ -16,6 +16,9 @@ export type OutlineMode = 'all' | 'selection'
 /** Figma's View › Pixel preview: the canvas drawn at one or two device pixels per pixel. */
 export type PixelPreview = '1x' | '2x'
 
+/** A way of seeing colors that the canvas can imitate: without red, green, blue or any color. */
+export type ColorVision = 'protanopia' | 'deuteranopia' | 'tritanopia' | 'achromatopsia'
+
 /** Where a collaborator or an agent is working, in the page's coordinates. */
 export interface PresenceCursor {
   /** Names the cursor between updates, so an editor can glide it to its new place. */

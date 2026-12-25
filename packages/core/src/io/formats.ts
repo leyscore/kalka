@@ -229,10 +229,10 @@ function projectFormat<Id extends SiteFramework>(id: Id, label: string): IOForma
     role: 'derived-export',
     category: 'project',
     file: ['zip', 'application/zip'],
-    async export({ graph, target, fileName }) {
+    async export({ graph, target, fileName }, _options, context) {
       const { exportSiteArchive } = await import('./formats/site')
       const name = fileName?.replace(/\.zip$/i, '')
-      return exportSiteArchive(graph, target, id, { name })
+      return exportSiteArchive(graph, target, id, { name, context })
     }
   })
 }

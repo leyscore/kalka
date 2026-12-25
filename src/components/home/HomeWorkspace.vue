@@ -20,10 +20,9 @@ import { homeHero } from '@/theme/home/start'
 
 /**
  * Home, in the app's shell: the sidebar with the places, documentation and account; beside it, in
- * the middle of the page, the question, the request to the agent, the sizes to start from and the
- * ways to bring a file in; then the recent files from every place. At a list's address
- * (`/files/<list>`) the page is that list in full instead, and at a team page's (`/team/<page>`)
- * that page.
+ * the middle of the page, the question, the request to the agent and the ways to start; then the
+ * recent files from every place. At a list's address (`/files/<list>`) the page is that list in
+ * full instead, and at a team page's (`/team/<page>`) that page.
  */
 const { files, welcome } = useI18n()
 const route = useRoute()
@@ -42,10 +41,7 @@ const teamPage = computed(() => teamPageFromPath(route.path))
     <template #sidebar>
       <AppSidebar />
     </template>
-    <main
-      class="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto px-[max(0.75rem,env(safe-area-inset-left))] md:px-0"
-      data-test-id="recent-files-home"
-    >
+    <main :class="homeHero.page" data-test-id="recent-files-home">
       <div v-if="teamPage" :class="homeHero.files({ list: true })">
         <TeamPeople v-if="teamPage === 'people'" />
         <TeamPlan v-else-if="teamPage === 'plan'" />

@@ -75,6 +75,22 @@ export const VIEW_MENU: AppMenuGroupSchema = {
       ],
       { message: 'pixelPreview' }
     ),
+    submenu(
+      'view-color-vision',
+      'Color Blindness',
+      [
+        check('view-color-vision-off', 'Off', { message: 'colorVisionOff' }),
+        check('view-color-vision-protanopia', 'No Red (Protanopia)', { message: 'protanopia' }),
+        check('view-color-vision-deuteranopia', 'No Green (Deuteranopia)', {
+          message: 'deuteranopia'
+        }),
+        check('view-color-vision-tritanopia', 'No Blue (Tritanopia)', { message: 'tritanopia' }),
+        check('view-color-vision-achromatopsia', 'No Color (Achromatopsia)', {
+          message: 'achromatopsia'
+        })
+      ],
+      { message: 'colorVision' }
+    ),
     check('view-multiplayer-cursors', 'Multiplayer Cursors', {
       message: 'multiplayerCursors',
       shortcut: 'ALT+MOD+\\'

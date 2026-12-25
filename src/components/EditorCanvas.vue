@@ -29,6 +29,7 @@ import { useEditorStore } from '@/app/editor/active-store'
 import { canvasBackgroundColor, showsKalkaCanvas } from '@/app/editor/canvas/background'
 import { useBooleanOperationsCanvasKit } from '@/app/editor/canvas/booleans'
 import { useCanvasCollaborationAwareness } from '@/app/editor/canvas/collaboration-awareness'
+import { useColorVision } from '@/app/editor/canvas/color-vision'
 import { createCanvasContextSelection } from '@/app/editor/canvas/context-selection'
 import { useCanvasOverlayObstacles } from '@/app/editor/canvas/obstacles'
 import { drawsOnOneSurface } from '@/app/editor/canvas/one-surface'
@@ -43,7 +44,9 @@ import { artboardThumbnails } from '@/app/storage/thumbnails'
 import ArrowLabelEditor from '@/components/canvas/ArrowLabelEditor.vue'
 import AutoLayoutValueEditor from '@/components/canvas/AutoLayoutValueEditor.vue'
 import CanvasMenu from '@/components/canvas/CanvasMenu.vue'
+import ColorVisionFilter from '@/components/canvas/ColorVisionFilter.vue'
 import CanvasLabelEditor from '@/components/canvas/labels/CanvasLabelEditor.vue'
+import CanvasNotices from '@/components/canvas/notices/CanvasNotices.vue'
 import StatePreview from '@/components/canvas/StatePreview.vue'
 import AnnotationLayer from '@/components/comments/AnnotationLayer.vue'
 import CommentLayer from '@/components/comments/CommentLayer.vue'
@@ -55,6 +58,7 @@ import PreparationOverlay from '@/components/preparation/canvas/Overlay.vue'
 import AgentDoneBadges from '@/components/presence/AgentDoneBadges.vue'
 import AgentGhostFrames from '@/components/presence/AgentGhostFrames.vue'
 import FollowFrame from '@/components/presence/FollowFrame.vue'
+import ImageBar from '@/components/prompt-bar/ImageBar.vue'
 import NewDocumentPrompt from '@/components/prompt-bar/NewDocumentPrompt.vue'
 import SelectionBar from '@/components/prompt-bar/SelectionBar.vue'
 import SelectionPromptBar from '@/components/prompt-bar/SelectionPromptBar.vue'
@@ -88,6 +92,8 @@ const presented = computed(() => view.value.play?.present)
 const background = computed(() =>
   showsKalkaCanvas.value ? 'var(--color-design-canvas)' : colorToCSS(store.state.pageColor)
 )
+/** The design as someone color-blind sees it, while that is asked for; the editor stays as it is. */
+const vision = useColorVision(store)
 /** What the document showed the last time it was open, drawn until its artboards are. */
 const lastSeen = documentPreviewOf(store)
 
@@ -226,9 +232,10 @@ const cursor = computed(() =>
         aria-hidden="true"
         class="pointer-events-none absolute inset-0 overflow-hidden"
         :data-pane-id="paneId"
-        :style="{ background }"
+        :style="[{ background }, vision.style]"
       />
-      <StatePreview v-if="!view.play" :view="view" :background="background" />
+      <ColorVisionFilter v-bind="vision.filter" />
+      <StatePreview v-if="!view.play" :view="view" :background="background" :style="vision.style" />
       <div
         ref="overlayHost"
         data-test-id="svg-overlay"
@@ -248,6 +255,7 @@ const cursor = computed(() =>
         <PrototypePresenter
           ref="presenter"
           class="z-10"
+          :style="vision.style"
           :page-id="view.currentPageId"
           :start-id="presented.startId"
           :revision="view.play?.revision ?? 0"
@@ -255,7 +263,7 @@ const cursor = computed(() =>
         />
         <PresenterComments class="z-20" :presenter="presenterRef" :page-id="view.currentPageId" />
       </template>
-      <PlayIslands v-else :view="view" :canvas="canvasRef" />
+      <PlayIslands v-else :view="view" :canvas="canvasRef" :style="vision.style" />
 
       <template v-if="!view.play">
         <AgentGhostFrames :view="view" />
@@ -265,6 +273,7 @@ const cursor = computed(() =>
         <template v-if="isActive">
           <SelectionPromptBar :view="view" />
           <SelectionBar :view="view" />
+          <ImageBar :view="view" />
           <NewDocumentPrompt v-if="!lastSeen" />
         </template>
         <AnnotationLayer :view="view" />
@@ -272,6 +281,7 @@ const cursor = computed(() =>
         <CompareView />
         <CommentLayer :view="view" />
       </template>
+      <CanvasNotices v-if="isActive" />
 
       <AppDropOverlay :visible="isDraggingOver" />
       <IssueMarkerTooltip :marker="detailMarker" :canvas="canvasRef" />

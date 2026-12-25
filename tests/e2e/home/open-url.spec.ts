@@ -8,6 +8,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/')
   await new CanvasHelper(page).waitForInit()
   await page.keyboard.press('ControlOrMeta+t')
+  await page.getByTestId('home-ways').click()
   await page.getByTestId('home-open-url').click()
 })
 

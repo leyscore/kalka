@@ -18,6 +18,6 @@ export const commandPaletteTheme = tv({
     itemIcon: 'flex size-6 shrink-0 items-center justify-center text-muted',
     itemLabel: 'min-w-0 flex-1 truncate',
     shortcut: 'flex shrink-0 items-center gap-1 text-xs text-muted',
-    key: 'inline-flex min-w-5 items-center justify-center rounded-md bg-panel-field px-1 py-0.5 font-mono text-3xs leading-none text-subtle'
+    key: 'inline-flex min-w-5 items-center justify-center rounded-md bg-panel-field px-1 py-0.5 text-3xs leading-none text-subtle'
   }
 })

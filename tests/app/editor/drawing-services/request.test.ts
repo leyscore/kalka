@@ -11,8 +11,8 @@ import {
   type DrawingRequest
 } from '@/app/editor/drawing-services/request'
 import { drawingServiceOf, type DrawingServiceID } from '@/app/editor/drawing-services/services'
-import { generationRequest } from '@/app/editor/generate/generate'
 import { imageModels } from '@/app/editor/generate/image-models'
+import { generationRequest } from '@/app/editor/generate/paid'
 import { svgModels } from '@/app/editor/generate/svg-models'
 import {
   VECTORIZER_IDS,

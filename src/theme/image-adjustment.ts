@@ -12,6 +12,6 @@ export const imageAdjustment = tv({
     centre: 'pointer-events-none absolute top-1/2 left-1/2 h-2 w-px -translate-1/2 bg-muted/60',
     thumb:
       'block size-3 cursor-grab rounded-full border border-border bg-white shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-panel-focus active:cursor-grabbing',
-    value: 'w-8 shrink-0 text-right font-mono text-2xs text-surface tabular-nums'
+    value: 'w-8 shrink-0 text-right text-2xs text-surface tabular-nums'
   }
 })

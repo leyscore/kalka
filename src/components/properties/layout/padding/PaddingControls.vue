@@ -72,7 +72,8 @@ const fields = computed(() => (paired.value ? pairs : sides))
       </div>
     </div>
     <IconButton
-      class="mt-1.5"
+      size="xs"
+      class="mt-2 -mr-[5px]"
       :label="panels.individualPadding"
       :active="ctx.showIndividualPadding"
       @click="ctx.toggleIndividualPadding"

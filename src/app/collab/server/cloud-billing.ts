@@ -46,7 +46,9 @@ const aiSchema = v.object({
       /** OpenRouter ids too. */
       models: v.array(v.string()),
       /** What the Cloud takes for each dollar a drawing costs. */
-      markup: v.number()
+      markup: v.number(),
+      /** Whether it passes images on to start from: a Cloud that does not would drop them. */
+      references: v.optional(v.boolean())
     })
   )
 })

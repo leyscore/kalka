@@ -88,7 +88,7 @@ export const selectionBarTheme = tv({
     choiceName: 'font-medium',
     choiceHint: 'text-2xs text-muted',
     action:
-      'flex h-7 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium whitespace-nowrap text-surface outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-panel-focus data-[state=open]:bg-hover',
+      'flex h-7 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium whitespace-nowrap text-surface outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-panel-focus disabled:cursor-default disabled:opacity-50 data-[state=open]:bg-hover',
     icon: 'size-3.5 shrink-0 text-label'
   }
 })

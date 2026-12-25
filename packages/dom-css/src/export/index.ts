@@ -12,7 +12,15 @@ export type { HairlineScale } from './hairlines'
 export { canTakeHTMLTag, defaultTagForNode, imageSourceURL, tagForNode } from './tags'
 export { exportHTMLBundle } from './bundle'
 export { drawnPages } from './page/standalone'
-export { siteProject, type SitePageSource, type SiteProject, type SiteSource } from './project'
+export {
+  siteProject,
+  readPageAbout,
+  type PageAbout,
+  type SiteAbout,
+  type SitePageSource,
+  type SiteProject,
+  type SiteSource
+} from './project'
 export { astroProject } from './project/astro'
 export { reactProject } from './project/react'
 export { shopifyTheme } from './project/shopify'
@@ -116,6 +124,26 @@ export {
   type LayerAnimationPreset,
   type SlideDirection
 } from './animations'
+export { MOTION_EASINGS, type MotionEasing } from './motion/easing'
+export {
+  layerEffects,
+  layerKeyframesCSS,
+  layerMotionOf,
+  layerMotionSpan,
+  layerMotionStyles,
+  motionOfPreset,
+  type LayerEffect
+} from './motion/layer'
+export {
+  MOTION_PROPERTIES,
+  motionRest,
+  motionTrackEffect,
+  motionValueAt,
+  orderedKeys,
+  type MotionKey,
+  type MotionProperty,
+  type MotionTrack
+} from './motion/track'
 export {
   HOVER_EFFECTS,
   layerInteractionClasses,

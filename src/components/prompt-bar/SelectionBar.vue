@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { refDebounced, useElementSize } from '@vueuse/core'
-import { clamp, isEqual } from 'es-toolkit'
 import { computed, useTemplateRef } from 'vue'
 
 import { breakpointsOf } from '@kalka/scene-graph'
@@ -14,7 +12,6 @@ import {
 } from '@kalka/vue'
 
 import { askForVersions, promptAtSelection, selectionPrompt } from '@/app/ai/chat/prompt-bar'
-import { framesBounds } from '@/app/ai/versions/frames'
 import { queueVersionJob } from '@/app/ai/versions/requests'
 import { versionSetsOf } from '@/app/ai/versions/set'
 import { SCREEN_STATES, type ScreenState } from '@/app/ai/versions/themes'
@@ -25,22 +22,20 @@ import { usePagePlay } from '@/app/editor/page-states/preview'
 import { openDataFillDialog } from '@/app/editor/sample-data/data'
 import { fillSelectionWithExamples } from '@/app/editor/sample-data/fill'
 import { requestReview } from '@/app/review/use'
-import { appRuntimeConfig } from '@/app/runtime/config'
 import { aiHidden } from '@/app/settings/preferences/store'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import { selectionBarTheme } from '@/theme/chat/prompt-bar'
 
 import type { SelectionChoice } from './handle'
 import SelectionBarMenu from './SelectionBarMenu.vue'
+import { useBarUnder, type CanvasView } from './useBarUnder'
 
 /**
  * Under the screen selected, what is done most with it: ask for a change, see it three ways, in
  * its other states or on a phone, fill it with examples, have it reviewed, comment on it. It comes once the screen rests, so it never trails a drag,
  * and leaves its place to the field and to the choice between versions.
  */
-const { view } = defineProps<{
-  view: { panX: number; panY: number; zoom: number; currentPageId: string }
-}>()
+const { view } = defineProps<{ view: CanvasView }>()
 
 const store = useEditorStore()
 const { ai, panels } = useI18n()
@@ -52,18 +47,8 @@ const pageStates = useStateMessages()
 const { canPlay, isPlaying, toggle: togglePlay } = usePagePlay(store)
 const ui = selectionBarTheme()
 const prompt = selectionPrompt()
-const layer = useTemplateRef<HTMLElement>('layer')
-const { width, height } = useElementSize(layer)
-const bar = useTemplateRef<HTMLElement>('bar')
-const { width: barWidth, height: barHeight } = useElementSize(bar, undefined, { box: 'border-box' })
 
 const VERSIONS = 3
-/**
- * Clear of the size shown under the selection, and of the tools at the bottom. A screen fitted to
- * the canvas leaves less room than that: the bar then moves up, over the end of it at most.
- */
-const ROOM = { gap: 36, bar: 78, foot: 76, side: 12, over: 64 }
-const REST_MS = 180
 
 /** The one screen selected, when nothing else speaks for it. */
 const screen = computed(() => {
@@ -83,39 +68,14 @@ const screenName = computed(() => {
   return screen.value?.name ?? ''
 })
 
-interface Place {
-  id: string
-  left: number
-  top: number
-}
-const place = computed<Place | null>((previous) => {
-  void store.state.sceneVersion
-  if (!appRuntimeConfig.showChrome || store.state.viewOnly || !screen.value) return null
-  const box = framesBounds(store.graph, [screen.value.id])
-  if (!box) return null
-  const { panX, panY, zoom } = view
-  const bottom = box.bottom * zoom + panY
-  const lowest = height.value - ROOM.foot - ROOM.bar
-  // Nothing to hold on to once the bottom of the screen is out of view.
-  if (bottom < 0 || bottom > lowest + ROOM.over) return null
-  const next = {
-    id: screen.value.id,
-    left: ((box.x + box.right) / 2) * zoom + panX,
-    top: Math.min(bottom + ROOM.gap, lowest)
-  }
-  return isEqual(previous, next) ? (previous ?? next) : next
+const layer = useTemplateRef<HTMLElement>('layer')
+const bar = useTemplateRef<HTMLElement>('bar')
+const { shown, position } = useBarUnder(store, {
+  layer,
+  bar,
+  view: () => view,
+  target: () => screen.value?.id ?? null
 })
-const rested = refDebounced(place, REST_MS)
-const shown = computed(() => (isEqual(rested.value, place.value) ? place.value : null))
-/** The middle of the bar, moved so that no end of it leaves the canvas. */
-const middle = computed(() => {
-  const half = barWidth.value / 2 + ROOM.side
-  return clamp(shown.value?.left ?? 0, half, Math.max(half, width.value - half))
-})
-/** On a narrow canvas the bar takes more rows, and moves up so they stay clear of the tools. */
-const topEdge = computed(() =>
-  Math.min(shown.value?.top ?? 0, height.value - ROOM.foot - barHeight.value)
-)
 
 function writeStates(states?: readonly ScreenState[]): void {
   if (screen.value) queueVersionJob({ kind: 'states', store, screenId: screen.value.id, states })
@@ -169,7 +129,7 @@ function addPhone(): void {
       role="toolbar"
       :aria-label="ai.selectionActions"
       :class="ui.bar()"
-      :style="{ left: `${middle}px`, top: `${topEdge}px` }"
+      :style="position"
       data-test-id="selection-bar"
       @pointerdown.stop
     >

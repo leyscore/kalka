@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { useI18n, useLayoutControlsContext } from '@kalka/vue'
 
+import AppCheckRow from '@/components/ui/toggle/AppCheckRow.vue'
+
 const ctx = useLayoutControlsContext()
 const { panels } = useI18n()
 
@@ -11,14 +13,11 @@ function toggle() {
 </script>
 
 <template>
-  <label class="mt-2 flex cursor-pointer items-center gap-2 text-xs text-surface">
-    <input
-      type="checkbox"
-      class="accent-accent"
-      data-test-id="clip-content-checkbox"
-      :checked="ctx.node.clipsContent"
-      @change="toggle"
-    />
-    {{ panels.clipContent }}
-  </label>
+  <AppCheckRow
+    class="mt-1"
+    data-test-id="clip-content-checkbox"
+    :label="panels.clipContent"
+    :model-value="ctx.node.clipsContent"
+    @update:model-value="toggle"
+  />
 </template>
