@@ -6,6 +6,9 @@
 
 - Link the screens of a page with arrows on the canvas, to see how a site or an app fits together: the Link screens tool (X) drags one from a screen to another, and you can give it a label. Arrows go around the other screens and follow the ones they link. View › Arrows between screens, also in the zoom menu, hides them. They are saved with the document and are never in exported HTML, code or images.
 - Agents link screens too: asked for the architecture of a site, they create its pages and draw the arrows between them, with `link_screens` and `get_screen_links`.
+### Fixed
+
+- A `.fig` file saved while Kalka draws a picture of it keeps the glyphs of all its texts. Some could be written without theirs, and the app that opened the file had to lay them out again.
 
 ## 0.3.1 — 2026-12-25
 
