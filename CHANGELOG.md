@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- A `.fig` file saved while Kalka draws a picture of it keeps the glyphs of all its texts. Some could be written without theirs, and the app that opened the file had to lay them out again.
+
 ## 0.3.1 — 2026-12-25
 
 ### Added
