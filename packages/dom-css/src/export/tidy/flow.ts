@@ -2,6 +2,7 @@ import type { DesignElement, DesignNode, DesignStyleDeclaration } from '#dom-css
 import { omit } from 'es-toolkit/object'
 
 import { layoutLength, layoutUnits, pixelValue } from './lengths'
+import { isRestyled } from './restyled'
 
 /** Tags that are blocks by default, which stay blocks as flex containers. */
 const BLOCK_CONTAINERS: ReadonlySet<string> = new Set([
@@ -32,7 +33,7 @@ interface Box {
 
 /** A freely placed child's box, or null for one a flex line could not hold as it is. */
 function placedBox(child: DesignNode): Box | null {
-  if (child.type === 'text' || child.mediaStyles?.length) return null
+  if (child.type === 'text' || isRestyled(child)) return null
   if ((child.sourceSceneNode?.htmlClasses.length ?? 0) > 0) return null
   const style = child.inlineStyle ?? {}
   if (style.position !== 'absolute') return null
@@ -98,7 +99,7 @@ function holdsLine(
   style: DesignStyleDeclaration,
   parent: DesignStyleDeclaration | undefined
 ): boolean {
-  if (element.children.length < 2 || style.display || element.mediaStyles?.length) return false
+  if (element.children.length < 2 || style.display || isRestyled(element)) return false
   if ((element.sourceSceneNode?.htmlClasses.length ?? 0) > 0) return false
   if (Object.keys(style).some((name) => name.startsWith('padding'))) return false
   return blockLevel(element, style, parent)

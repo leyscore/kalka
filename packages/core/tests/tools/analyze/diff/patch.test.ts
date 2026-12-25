@@ -8,7 +8,13 @@ const EDITS: TreeEdit[] = [
   { kind: 'move', path: '/Menu/Logo', id: '4:2', index: 1 },
   // Names that end like a header: the last ending on the line is the real one.
   { kind: 'remove', path: '/Menu/Link #7:7 removed', id: '4:3' },
-  { kind: 'update', path: '/Menu/Tab added to #7:7 at 2', id: '4:4', removed: ['w={1}'], added: [] },
+  {
+    kind: 'update',
+    path: '/Menu/Tab added to #7:7 at 2',
+    id: '4:4',
+    removed: ['w={1}'],
+    added: []
+  },
   {
     kind: 'add',
     path: '/Menu/Help',

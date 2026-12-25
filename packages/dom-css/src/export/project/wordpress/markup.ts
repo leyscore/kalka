@@ -41,7 +41,7 @@ const HEADING = /^h([1-6])$/
 
 /** Attributes the editor can save again as they were. Anything else has its element stay HTML. */
 const SAVED =
-  /^(?:class|id|style|href|target|rel|title|role|lang|dir|for|type|name|value|alt|src|width|height|loading|tabindex|datetime|cite|action|method|onclick|aria-[\w-]+|data-[\w-]+)$/
+  /^(?:class|id|style|href|target|rel|title|role|lang|dir|for|type|name|value|popover|popovertarget|popovertargetaction|hidden|alt|src|width|height|loading|tabindex|datetime|cite|action|method|onclick|aria-[\w-]+|data-[\w-]+)$/
 
 type Attributes = Record<string, string>
 
@@ -102,7 +102,7 @@ const hasWords = (...nodes: ProjectNode[]): boolean => {
 }
 
 /** Tags in a line of text, where a space at an end parts it from the words beside it. */
-const isInText = (tag: string) => FORMATS.has(tag) || tag === 'label' || tag === 'button'
+const isInText = (tag: string) => FORMATS.has(tag) || tag === 'label'
 
 /** Nodes without the line breaks that only lay out the code, which the editor would make real. */
 const inOneLine = (nodes: readonly ProjectNode[]): ProjectNode[] =>

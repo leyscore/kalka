@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import { sampleProjectFont } from '#core-tests/helpers/project-fonts'
+
 import { SceneGraph } from '@kalka/scene-graph'
 
 import {
@@ -8,7 +10,6 @@ import {
   writeKalkaArchive,
   writeKalkaFolder
 } from '#core/io/formats/kalka'
-import { sampleProjectFont } from '#core-tests/helpers/project-fonts'
 
 function documentWithFont(): SceneGraph {
   const graph = new SceneGraph()

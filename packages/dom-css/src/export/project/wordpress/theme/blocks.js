@@ -42,12 +42,13 @@
     return style
   }
 
-  /** The attributes for the editor, where nothing is to lead away or run. */
+  /** Attributes the editor leaves out, where nothing leads away or runs, and all is there to edit. */
+  const UNSHOWN = new Set(['href', 'action', 'value', 'hidden', 'popovertarget'])
+
   function shown(attributes) {
     const props = {}
     for (const [name, value] of Object.entries(attributes)) {
-      if (name === 'href' || name === 'action' || name === 'value' || name.startsWith('on'))
-        continue
+      if (UNSHOWN.has(name) || name.startsWith('on')) continue
       if (name === 'style') props.style = styleOf(value)
       else props[NAMES[name] || name] = value
     }

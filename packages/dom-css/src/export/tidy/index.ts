@@ -5,10 +5,7 @@ import { tidyDeclarations } from './declarations'
 import { drawnChildren } from './empty'
 import { asFlexLayout } from './flow'
 import { tidyLengths } from './lengths'
-
-function hasMedia(element: DesignElement | undefined): boolean {
-  return (element?.mediaStyles?.length ?? 0) > 0
-}
+import { isRestyled } from './restyled'
 
 export interface TidyOptions {
   /** Combine longhands such as the padding sides, as CSS reads best; Tailwind keeps them. */
@@ -31,7 +28,7 @@ function tidyNode(
       tagName: element.tagName,
       classed: (element.sourceSceneNode?.htmlClasses.length ?? 0) > 0,
       parent: { style: parent?.inlineStyle },
-      responsive: hasMedia(element) || hasMedia(parent),
+      responsive: isRestyled(element) || isRestyled(parent),
       shorthands: options.shorthands
     })
   const tidy: DesignElement = {
@@ -44,6 +41,11 @@ function tidyNode(
     tidy.mediaStyles = element.mediaStyles.map((media) => ({
       ...media,
       style: tidyLengths(media.style)
+    }))
+  if (element.stateStyles)
+    tidy.stateStyles = element.stateStyles.map((state) => ({
+      ...state,
+      style: tidyLengths(state.style)
     }))
   return tidy
 }

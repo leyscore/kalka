@@ -181,6 +181,12 @@ describe('export to a project of a framework', () => {
     expect(JSON.parse(await kalka.text('deck-astro/package.json')).name).toBe('deck')
   })
 
+  test('or its theme for Shopify', async () => {
+    await kalka.document('deck.fig', drawSlides)
+    await kalka.print(['export', 'deck.fig', '-f', 'shopify', '--fonts', 'none'])
+    expect(await kalka.list('deck-shopify/layout')).toEqual(['theme.liquid'])
+  })
+
   test('writes a WordPress theme the same way', async () => {
     await kalka.document('deck.fig', drawSlides)
     await kalka.print(['export', 'deck.fig', '-f', 'wordpress', '--fonts', 'none'])

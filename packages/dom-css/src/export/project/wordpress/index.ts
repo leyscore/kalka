@@ -311,7 +311,7 @@ class ThemeWriter {
   }
 
   #sheets(): ExportHTMLFile[] {
-    const { css, fontCSS } = this.#site
+    const { css, fontCSS, script } = this.#site
     const located = (sheet: string) =>
       this.#located(sheet, { asset: (path) => `../${path}`, page: () => '' })
     const sheet = (name: string, rules: string) => {
@@ -323,6 +323,7 @@ class ThemeWriter {
     }
     return [
       ...sheet('site', css),
+      ...(script ? [text('assets/js/controls.js', script)] : []),
       ...(fontCSS ? [text('assets/css/fonts.css', fontCSS)] : []),
       ...this.#pages.flatMap((page) => sheet(`page-${page.key}`, page.css))
     ]

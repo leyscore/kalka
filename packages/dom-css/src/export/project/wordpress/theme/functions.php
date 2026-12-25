@@ -124,6 +124,17 @@ add_action(
 	100
 );
 
+// What runs the tabs, menus and other controls of the design, when it has some.
+add_action(
+	'wp_enqueue_scripts',
+	function () {
+		$file = 'assets/js/controls.js';
+		if ( file_exists( get_theme_file_path( $file ) ) ) {
+			wp_enqueue_script_module( 'kalka-controls', get_theme_file_uri( $file ), array(), (string) filemtime( get_theme_file_path( $file ) ) );
+		}
+	}
+);
+
 // Before 7.0, WordPress underlines links in a way that wins over the base styles of a design.
 add_filter(
 	'wp_theme_json_data_default',

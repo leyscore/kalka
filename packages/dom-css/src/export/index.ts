@@ -14,7 +14,24 @@ export { exportHTMLBundle } from './bundle'
 export { drawnPages } from './page/standalone'
 export { siteProject, type SitePageSource, type SiteProject, type SiteSource } from './project'
 export { astroProject } from './project/astro'
+export { shopifyTheme } from './project/shopify'
 export { paintLayers } from './paint-layers'
+export {
+  canBe,
+  ControlClasses,
+  CONTROLS_CSS,
+  controlsAround,
+  controlsScript,
+  liveScreen,
+  onValue,
+  overlayElement,
+  TOUCHES,
+  withOpeners,
+  type ArtboardDrawings,
+  type DrawnState,
+  type OverlayOpener,
+  type StateDrawing
+} from './live'
 export { wordpressTheme } from './project/wordpress'
 export { encodedImageDataURL, imageDataURL, mediaURL } from './data-url'
 export { answerColorScheme, colorSchemeCSS, type ColorScheme } from '../runtime/color-scheme'

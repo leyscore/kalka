@@ -94,8 +94,7 @@ describe('SVG overlay', () => {
     ]
     graph.updateNode(frame.id, { slant })
     const other = graph.createNode('RECTANGLE', frame.parentId ?? '', { width: 10, height: 10 })
-    const drawn = (patch: Partial<OverlayContext>) =>
-      flatten(composeOverlay(context(graph, patch)))
+    const drawn = (patch: Partial<OverlayContext>) => flatten(composeOverlay(context(graph, patch)))
     const slanted = { type: 'polygon', points: [0, 0, 100, 0, 200, 120, 100, 120] }
 
     const alone = drawn({ selectedIds: new Set([frame.id]) })

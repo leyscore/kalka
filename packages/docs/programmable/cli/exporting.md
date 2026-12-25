@@ -1,6 +1,6 @@
 ---
 title: Exporting
-description: Turn a design into images, PDF, PowerPoint, .fig, HTML, an Astro site, a WordPress theme, JSX or design tokens from a terminal.
+description: Turn a design into images, PDF, PowerPoint, .fig, HTML, an Astro site, a Shopify or WordPress theme, JSX or design tokens from a terminal.
 ---
 
 # Exporting
@@ -63,10 +63,30 @@ Each large frame is a page, at an address made of its name: `Pricing` is `/prici
 
 - What all pages have around them, such as the header and the footer, goes in `src/layouts/Layout.astro`, with the link to the page itself marked on each page.
 - The components of the document become Astro components, with props for what differs between their instances. So do the cards and rows a page repeats, and each section has its file.
-- Prototype links become links between the pages.
+- Prototype links become links between the pages. A frame that opens over a screen, such as a menu or a dialog, becomes a popover of the page, not a page of its own.
+- Components with a [behaviour](../../development/behaviours-and-preview) work: switches, checkboxes, radios, toggles, tabs, accordions, sliders and fields are the HTML elements they stand for, and look as their variants do when hovered, focused, pressed or on. One small script, `src/scripts/controls.js`, runs them, and only sites that need it have it.
 - The CSS all pages share is in `src/styles/global.css`, and the rest in a file for each page. Images go in `public/images`, and fonts in `src/styles/fonts` unless `--fonts none` leaves them out.
 
 A folder that already has files is left alone unless you pass `--overwrite`, which replaces the files of the export and keeps the others. In the app, pick Astro in the Export section: the frames selected, or those of the page, come as one zip.
+
+## Shopify
+
+`-f shopify` writes the whole document as a theme for a [Shopify](https://www.shopify.com) store:
+
+```sh
+kalka export site.kalka -f shopify -o theme.zip  # to upload under Online Store > Themes
+kalka export site.kalka -f shopify               # a folder, site-shopify
+cd site-shopify && shopify theme dev
+```
+
+Screens become pages as they do for Astro, at `/pages/pricing` for `Pricing`. A theme cannot hold pages, only what they look like, so each one but the home page has to be created in the Shopify admin. The `README.md` of the theme lists them, with the handle and the template of each.
+
+- The parts of a page are sections. Their words, links and pictures are settings of the theme editor, up to 40 for each section.
+- A component or a card that is repeated side by side becomes blocks, which a merchant can add, move and remove.
+- Sections that are deep inside a page stay where the design has them: they can be changed, but not moved. So does a page whose CSS depends on what is beside each part.
+- Products, collections, the cart, the blog and search have plain templates to start from, in the type of the design and styled in `assets/store.css`. They show the store's own products, not the ones drawn in the design.
+
+`--page`, `--node`, `--fonts` and `--overwrite` work as for Astro.
 
 ## WordPress
 
@@ -83,6 +103,7 @@ Frames become pages as they do for [Astro](#astro). Activating the theme makes t
 - The blocks are those of WordPress where these draw the design exactly: groups, headings, paragraphs and lists. An element with styles or a link of its own is a block of the theme, which saves plain HTML, so it stays on the site if you change themes.
 - The header, the footer and whatever else all pages share are template parts, edited once in Appearance > Editor. The link to the page shown is marked on each page.
 - Every section of a page is a pattern, to use again in other pages.
+- Tabs, accordions, switches, sliders, menus and dialogs work as they do in an Astro site. The editor shows all panels at once, to write in each.
 - Posts, archives and the page for a wrong address have plain templates inside the same header and footer.
 
 Forms are drawn but sent nowhere: that takes a plugin or code of yours. The theme asks for WordPress 6.7 and PHP 7.4.

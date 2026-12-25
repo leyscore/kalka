@@ -118,6 +118,21 @@ describe('the blocks of a page', () => {
     expect(kept).toContain('\n  One\n  <b>two</b>\n</div>')
   })
 
+  test('keep what the controls of a page go by, and the theme loads what runs them', async () => {
+    const tabs =
+      '<div data-control="tabs"><button role="tab" popovertarget="m">One</button><p hidden data-part="content">Two</p></div>'
+    const plain = await siteOf({ index: tabs })
+    const files = themeOf({ ...plain, script: 'run()' })
+    expect(blocksOf(files['patterns/page-home.php'])).toEqual([
+      'kalka/box',
+      'kalka/text',
+      'kalka/text'
+    ])
+    expect(drawn(files, 'patterns/page-home.php')).toContain('<p hidden data-part="content">')
+    expect(files['assets/js/controls.js']).toBe('run()\n')
+    expect(themeOf(plain)).not.toHaveProperty(['assets/js/controls.js'])
+  })
+
   test('never let what a design says run or end a block', async () => {
     const { markup } = await pageOf(
       '<a title="--> &quot;<?php">&lt;?php phpinfo(); ?&gt;</a><script>"<?x"</script>'
