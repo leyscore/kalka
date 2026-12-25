@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 
 import {
   computed,
@@ -290,4 +290,40 @@ describe('the components of an editor', () => {
     editor.graph.updateNodePreview(left.id, { x: 80 })
     expect(copies?.node.value?.x).toBe(10)
   })
+})
+
+describe('a gesture that writes a large selection', () => {
+  test('reaches the copies at the end of its task, and has them read once', async () => {
+    const { editor, page, selection } = open()
+    const boxes = Array.from({ length: 60 }, (_, x) =>
+      editor.graph.createNode('RECTANGLE', page, { x })
+    )
+    editor.select(boxes.map(({ id }) => id))
+    let reads = 0
+    const places = computed(() => {
+      reads++
+      return selection.nodes.value.map(({ x }) => x)
+    })
+    expect(places.value[59]).toBe(59)
+
+    for (const { id, x } of boxes) {
+      editor.graph.updateNode(id, { x: x + 100 })
+      void places.value
+    }
+    await Promise.resolve()
+    expect(places.value).toEqual(boxes.map((_, x) => x + 100))
+    expect(reads).toBe(2)
+  })
+})
+
+test('a selection nothing shows is not copied, however the scene changes', async () => {
+  const { editor, left, selection } = open()
+  const copied = spyOn(editor, 'getSelectedNodes')
+  editor.updateNode(left.id, { x: 50 })
+  editor.requestRender()
+  await Promise.resolve()
+  expect(copied).not.toHaveBeenCalled()
+
+  expect(selection.node.value?.x).toBe(50)
+  expect(copied).toHaveBeenCalledTimes(1)
 })

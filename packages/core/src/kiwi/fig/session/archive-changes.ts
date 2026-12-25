@@ -1,6 +1,6 @@
 import { isEqual } from 'es-toolkit/predicate'
 
-import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
+import { copyDeep, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
 /** What a document says beside its layers and fonts. */
 type DocumentSettings = Pick<
@@ -101,7 +101,7 @@ class ArchiveTracker implements ArchiveBaseline {
       before: (node) => {
         const { id } = node
         const isKnown = created.has(id) || before.has(id)
-        if (!isKnown && this.#isEdit()) before.set(id, structuredClone(node))
+        if (!isKnown && this.#isEdit()) before.set(id, copyDeep(node))
       },
       created: ({ id }) => {
         if (this.#isEdit()) created.add(id)
