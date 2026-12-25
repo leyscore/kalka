@@ -34,7 +34,7 @@ function textsOf(source) {
 
 const at = (path) => readFile(new URL(path, import.meta.url), 'utf8')
 const texts = new Set()
-for (const name of ['kit.js', 'console.js', 'authorize.js']) for (const text of textsOf(await at('../src/console/' + name))) texts.add(text)
+for (const name of ['kit.js', 'console.js', 'authorize.js', 'stopped.js']) for (const text of textsOf(await at('../src/console/' + name))) texts.add(text)
 
 /** What the server answers with, wherever its code says it. */
 async function serverSources() {

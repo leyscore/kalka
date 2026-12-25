@@ -4,9 +4,10 @@ import type { Editor } from '@kalka/core/editor'
 
 import { selectedTopLevelGuideFrameId, type createGuideInput } from '#vue/canvas/guides/input'
 import { handlePenDragMove, releasePenDrag } from '#vue/canvas/pen/drag'
-import { endPrototypeLink, type createPrototypeLinkPan } from '#vue/canvas/prototype-link'
+import { endPrototypeLink, movePrototypeLink, type createLinkPan } from '#vue/canvas/prototype-link'
 import { endManualOverlayDrag, moveManualOverlay } from '#vue/canvas/prototype-overlay'
 import { scaleFactor } from '#vue/canvas/scale/input'
+import type { ScreenArrowInput } from '#vue/canvas/screen-arrows/input'
 import { finishShapeBuilderDrag, moveShapeBuilderDrag } from '#vue/canvas/shape-builder/input'
 import { selectTextTo } from '#vue/canvas/text-edit/input'
 import { finishMarquee, handleMarqueeMove } from '#vue/canvas/transform/marquee'
@@ -70,12 +71,14 @@ export type Gestures = {
 interface GestureTools {
   editor: Editor
   guides: ReturnType<typeof createGuideInput>
-  linkPan: ReturnType<typeof createPrototypeLinkPan>
+  linkPan: ReturnType<typeof createLinkPan>
+  arrows: ScreenArrowInput
   spaceHeld: Readonly<Ref<boolean>>
 }
 
 /** Every drag that can start on the canvas, and what it does as the pointer moves and lets go. */
-export function createGestures({ editor, guides, linkPan, spaceHeld }: GestureTools): Gestures {
+export function createGestures(tools: GestureTools): Gestures {
+  const { editor, guides, linkPan, arrows, spaceHeld } = tools
   const smartSelection: Gesture<DragSmartSelection> = {
     move: (drag, { cx, cy }) => handleSmartSelectionMove(drag, cx, cy, editor),
     release: (drag) => commitSmartSelection(drag, editor),
@@ -203,8 +206,15 @@ export function createGestures({ editor, guides, linkPan, spaceHeld }: GestureTo
     },
 
     'prototype-link': {
-      move: (drag, { cx, cy, sx, sy }) => linkPan.move(drag, sx, sy, cx, cy),
+      move: (drag, at) => linkPan.move(at, (cx, cy) => movePrototypeLink(editor, drag, cx, cy)),
       release: (drag) => endPrototypeLink(shallowRef(drag), editor),
+      staysOnTool: true
+    },
+    'screen-arrow': {
+      move: (drag, at) => linkPan.move(at, (cx, cy) => arrows.follow(drag, cx, cy)),
+      release: (drag) => arrows.release(drag),
+      cancel: () => arrows.cancelDrag(),
+      escapes: true,
       staysOnTool: true
     },
     'prototype-overlay': {

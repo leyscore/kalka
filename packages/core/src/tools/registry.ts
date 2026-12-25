@@ -12,6 +12,7 @@ import * as prototype from './prototype'
 import * as read from './read'
 import * as references from './references'
 import type { ToolDef } from './schema'
+import * as screenArrows from './screen-arrows'
 import * as photos from './stock-photo'
 import * as structure from './structure'
 import * as variables from './variables'
@@ -42,6 +43,7 @@ export const CORE_TOOLS: ToolDef[] = [
   html.updateCSSClass,
   html.editCSSClass,
   html.addBreakpoint,
+  screenArrows.linkScreens,
   modify.setLayout,
   modify.setLayoutChild,
   modify.setRadius,
@@ -141,6 +143,7 @@ export const EXTENDED_TOOLS: ToolDef[] = [
   prototype.getInteractions,
   prototype.setInteractions,
   prototype.setPrototypeFlows,
+  screenArrows.getScreenLinks,
   // Structure (advanced)
   structure.cloneNode,
   structure.nodeMove,

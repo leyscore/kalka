@@ -15,5 +15,7 @@
   "pencil": "鉛筆",
   "scale": "拡大縮小",
   "shapeBuilder": "シェイプビルダー",
-  "variableWidth": "可変幅"
+  "variableWidth": "可変幅",
+  "linkScreens": "画面をつなぐ",
+  "arrowLabel": "矢印のラベル"
 }

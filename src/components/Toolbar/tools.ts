@@ -22,7 +22,8 @@ export const TOOL_MESSAGES: Record<Tool, ToolMessage> = {
   PEN: 'pen',
   PENCIL: 'pencil',
   VARIABLE_WIDTH: 'variableWidth',
-  TEXT: 'text'
+  TEXT: 'text',
+  CONNECT: 'linkScreens'
 }
 
 /** Each tool's name in the app's language. */

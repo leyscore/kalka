@@ -70,6 +70,7 @@ const options = computed((): Row[] => [
   option('view-pixel-grid', menuText.value.pixelGrid),
   option('snap-pixel-grid', menuText.value.snapToPixelGrid),
   option('view-rulers', panels.value.rulers),
+  option('view-screen-arrows', menuText.value.screenArrows),
   option('view-multiplayer-cursors', panels.value.multiplayerCursors),
   option('view-design-issues', menuText.value.designIssues)
 ])

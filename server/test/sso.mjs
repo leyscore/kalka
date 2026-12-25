@@ -74,6 +74,8 @@ const exchange = (code, body = {}) =>
   const email = `flow-${run}@example.com`
   const elsewhere = await start(email, true)
   assert.equal((await callback({ state: elsewhere.state })).status, 400, 'a callback without the starting browser’s cookie is refused')
+  const stopped = await (await fetch(`${BASE}/auth/oidc/callback?state=${elsewhere.state}`)).text()
+  assert.ok(stopped.includes('This sign-in was started in another browser'), 'and the page says why')
 
   const caught = await callback(await start(email, true))
   assert.equal(caught.status, 302)

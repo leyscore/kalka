@@ -42,6 +42,7 @@ export type Tool =
   | 'SCALE'
   | 'SHAPE_BUILDER'
   | 'VARIABLE_WIDTH'
+  | 'CONNECT'
   | 'HAND'
 
 /** Images a pasted Figma layer refers to, and how many could not be found. */
