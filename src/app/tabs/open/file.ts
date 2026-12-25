@@ -1,6 +1,7 @@
 import { BUILTIN_IO_FORMATS, IORegistry } from '@kalka/core/io'
 import { computeAllLayouts } from '@kalka/core/layout'
 
+import { keepKalkaPicture } from '@/app/document/io/home-picture'
 import type { DocumentSourceIdentity } from '@/app/document/io/place'
 import {
   abandonDocumentPreview,
@@ -79,6 +80,7 @@ const openOtherFormat: OpenFile = async (store, { file, handle, path }, load) =>
     bindSource: () =>
       store.setDocumentSource({ fileName: file.name, format: sourceFormat, handle, path })
   })
+  if (path && sourceFormat === 'kalka') keepKalkaPicture(path, store)
   settlePreview(store, path)
 }
 

@@ -4,7 +4,7 @@ How the built-in AI chat turns a message into edits, how a reply ends, and how w
 
 ## A message goes out
 
-`src/app/ai/chat/submission/use.ts` sends a message through the AI SDK's `Chat`. Before sending, it appends notes for the model to the text: the layers you referenced, and the edits you undid or redid since the model last heard (`context.ts`). The transcript shows only what you wrote; `stripModelNotes` removes the notes. Notes go on the newest message only. Earlier messages never change, so the provider can keep caching the conversation up to the new message.
+`src/app/ai/chat/submission/use.ts` sends a message through the AI SDK's `Chat`. Before sending, it appends notes for the model to the text: the layers you referenced, and the edits you undid or redid since the model last heard (`context.ts`). The transcript shows only what you wrote; `stripModelNotes` removes the notes. Notes go on the newest message only. Earlier messages never change, so the provider can keep caching the conversation up to the new message. `caching.ts` asks for that cache where a provider wants to be asked, under the option name its AI SDK provider reads.
 
 `history/continuation.ts` (`requestMessages`) leaves tool calls without a result out of the request. They stay in the saved transcript.
 
@@ -25,6 +25,8 @@ The chat's agent is one presence entry per document (`presence/registry.ts`). It
 For direct providers that stream tool arguments, `preview/controller.ts` coalesces partial JSON per call. A `render` preview stages JSX on a private graph and can be shared with a room. A `write_html` preview stays local. The DOM scene displays a filtered fragment in its sandboxed preview frame. It defers images, component resolution and final parent layout to the real import. Neither preview writes to the document or undo history.
 
 ACP adapters pass a tool call's input only once it is complete, so a connected agent (Claude Code, Codex, Gemini) is told to write its HTML in a `kalka-html` block of its reply and call `write_html` with `@reply:<name>` (`acp/reply-html.md`). `acp/reply-html.ts` takes the block out of the transcript as it streams, feeds it to the same `write_html` preview, and keeps it until the automation bridge (`automation/bridge/tool-handlers.ts`) swaps it into the call; a block no call writes is dropped when the reply ends. The ACP transport also starts its agent as the chat opens (`ACPChatTransport.warm`), so the first message does not wait for it.
+
+An agent that has had nothing to do for 15 minutes is stopped, since at rest it holds 200 MB or more. The transport keeps its session's id and starts it again as the person writes (`wake`) or sends. `acp/resume.ts` then goes back to that session with `session/resume`, or `session/load` for Gemini, so the agent remembers all of the conversation. An agent that no longer has the session gets a new one, told the end of the conversation as after a restart.
 
 An HTML draft stays visible through import. A call with a visible draft skips the creation hold and second reveal. Stop, request failure, a tab change or a replaced graph disposes the draft. The ordinary tool execution owns validation and undo, including when a provider sends no deltas or the input exceeds the preview limits.
 

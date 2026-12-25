@@ -14,6 +14,8 @@ export interface SVGPlacement extends Partial<Record<'x' | 'y', number>> {
   name?: string
   /** Keep the frame of a drawing with nothing in it, as `figma.createNodeFromSvg` does. */
   keepEmpty?: boolean
+  /** The frame around the drawing is left without its white fill. */
+  transparent?: boolean
 }
 
 /** What SVG markup draws, read once and ready to become layers. */
@@ -60,8 +62,14 @@ export class SVGDrawing {
     }
   }
 
-  /** A white frame of its size or, without a width, height or viewBox, only a group. */
-  #addRoot(graph: SceneGraph, { parentId, x = 0, y = 0, name }: SVGPlacement): SceneNode {
+  /**
+   * A frame of its size, white unless it lets through what is behind; without a width, height
+   * or viewBox, only a group.
+   */
+  #addRoot(
+    graph: SceneGraph,
+    { parentId, x = 0, y = 0, name, transparent }: SVGPlacement
+  ): SceneNode {
     const called = name ?? this.#name
     if (!this.#isSized)
       return graph.createNode('GROUP', parentId, { name: called ?? 'Group', x, y })
@@ -72,7 +80,7 @@ export class SVGDrawing {
       y,
       width,
       height,
-      fills: [{ type: 'SOLID', color: WHITE, opacity: 1, visible: true }],
+      fills: transparent ? [] : [{ type: 'SOLID', color: WHITE, opacity: 1, visible: true }],
       clipsContent: true
     })
   }

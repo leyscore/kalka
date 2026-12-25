@@ -1,5 +1,6 @@
 import type { SceneGraph, SceneNode, Vector } from './'
 import { getWorldMatrix, type LayerReader } from './coordinate'
+import { paintsBackgroundPicture } from './css-model/from-css'
 import { drawnLayers } from './drawn-shifts'
 import Matrix from './matrix'
 import { isShownOnCanvas } from './opened'
@@ -32,8 +33,9 @@ function ownsItsGaps(graph: SceneGraph, node: SceneNode): boolean {
   return node.type === 'FRAME' && node.layoutMode !== 'NONE' && isOnBoard(graph, node)
 }
 
-function isPainted({ fills, strokes }: SceneNode): boolean {
-  return [...fills, ...strokes].some(({ visible }) => visible)
+function isPainted({ fills, strokes, style }: SceneNode): boolean {
+  if ([...fills, ...strokes].some(({ visible }) => visible)) return true
+  return paintsBackgroundPicture(style)
 }
 
 /** How a click looks for a layer. */

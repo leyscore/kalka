@@ -76,16 +76,19 @@ export function createDocumentIOActions({
     editor.zoomToFit()
   }
 
+  /** Shows the first screen of the page; see `fitPageTop`. */
+  async function fitPageTopToViewport(): Promise<void> {
+    await nextFrame()
+    fitPageTop(editor, viewportSize)
+  }
+
   const into: OpeningEditor = {
     editor,
     state,
     preparationController,
     setDocumentSource: saving.setDocumentSource,
     fitCurrentPageToViewport,
-    async fitPageTopToViewport() {
-      await nextFrame()
-      fitPageTop(editor, viewportSize)
-    }
+    fitPageTopToViewport
   }
 
   return {
@@ -95,6 +98,7 @@ export function createDocumentIOActions({
       Object.assign(viewportSize, { width, height })
     },
     fitCurrentPageToViewport,
+    fitPageTopToViewport,
     async openFigFile(file: File, handle?: FileSystemFileHandle, path?: string): Promise<void> {
       await openDocumentFile(into, 'fig', file, handle, path)
     },

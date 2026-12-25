@@ -19,6 +19,7 @@ import {
 import { executeClipboardCommand } from '@/app/editor/clipboard/system'
 import { pickColorForSelection } from '@/app/editor/color/eyedropper'
 import { openFind } from '@/app/editor/find/state'
+import { openGenerate } from '@/app/editor/generate/dialog'
 import { copySelectionLink } from '@/app/editor/selection/link'
 import { rasterizeSelection } from '@/app/editor/selection/rasterize'
 import { requestRenameSelection } from '@/app/editor/selection/rename-dialog'
@@ -171,6 +172,8 @@ function layerActions(store: EditorStore) {
     'insert-icon': () => {
       store.state.iconPickerOpen = true
     },
+    'generate-image': () => openGenerate('image'),
+    'generate-svg': () => openGenerate('svg'),
     'collapse-layers': () => store.collapseLayers(),
     'rasterize-selection': () => void rasterizeSelection(store),
     'set-thumbnail': () => toggleSelectionThumbnail(store),

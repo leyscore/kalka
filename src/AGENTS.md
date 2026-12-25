@@ -8,7 +8,7 @@ The editor people open, in a browser and in the desktop app. What it does is in 
 - Change the selection, the tool or the page by calling the editor (`select()`, `clearSelection()`, `setTool()`). Writing its state skips what must follow (`packages/core/AGENTS.md`, Editor).
 - CanvasKit loads on demand behind the DOM canvas: code that draws or computes with Skia awaits `store.loadCanvasKit()` (or `loadCanvasKit(editor)` from `@kalka/vue`) instead of reading `store.renderer`, which stays null until a feature asked for it (`packages/vue/src/canvas/offscreen.ts`, `src/app/editor/canvas/booleans.ts`).
 - Chrome can write to a file the person picked, in the browser as on the desktop. Safari and Firefox cannot, and get a download instead (`src/app/document/io/download.ts`): release its URL a moment later, not at once, or the download fails.
-- Turning an image into vectors asks an outside service. Which one, its key and its options are in `src/app/editor/vectorize`; making layers of the answer is Core's work.
+- Turning an image into vectors, or words into an SVG or an image, asks an outside service. The services, their keys and the request are in `src/app/editor/drawing-services`, the models that draw from words in `src/app/editor/generate` (`svg-models.ts`, `image-models.ts`) with who can be paid for them, a key, Kalka credits or the person's ChatGPT plan through their own Codex (`payers.ts`, `chatgpt.ts`), the empty layer an image is for (`spot.ts`) the prompt written for it (`suggest.ts`) from a base for each style (`styles.ts`), and which service vectorizes in `src/app/editor/vectorize`; making layers of the answer is Core's work.
 
 ## Settings, keys and storage
 

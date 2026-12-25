@@ -46,6 +46,14 @@ describe('files dropped on the canvas', () => {
     expect([layers(), editor.undo.canUndo]).toEqual([[], false])
   })
 
+  test('tell whether anything was placed, and take the name of the step', async () => {
+    const { editor } = empty()
+    const notes = file('notes.txt', 'words', 'text/plain')
+    expect(await editor.placeFiles([notes], 0, 0)).toBe(false)
+    expect(await editor.placeFiles([file('a.svg', svg(9, 9))], 0, 0, 'Generate image')).toBe(true)
+    expect(editor.undo.undoLabel).toBe('Generate image')
+  })
+
   test('are known for SVG by their name when their type is not told', async () => {
     const { editor, layers } = empty()
     await editor.placeFiles([file('Logo.SVG', svg(10, 10), '')], 50, 50)
@@ -67,6 +75,18 @@ describe('SVG code that is pasted', () => {
     editor.undoAction()
     expect(layers()).toEqual([])
     doAndUndo(editor, look, () => editor.redoAction())
+  })
+
+  test('takes the name and the history label of what made it, on no white', async () => {
+    const { editor, look, result } = empty()
+    await editor.pasteSVG(badge, 200, 100, {
+      name: 'A red dot',
+      label: 'Generate SVG',
+      transparent: true
+    })
+    expect(result().fills).toEqual([])
+    expect(look()).toEqual([['A red dot', 180, 90, true]])
+    expect(editor.undo.undoLabel).toBe('Generate SVG')
   })
 
   test.each(['<p>not a drawing</p>', 'an <svg> in a sentence'])('is not %s', async (text) => {

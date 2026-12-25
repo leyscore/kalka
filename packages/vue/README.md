@@ -2,9 +2,7 @@
 
 Make an editor of your own from the parts of [Kalka](https://kalka.design). `@kalka/core` holds the document, its history and every edit; this package puts them on screen with Vue. It gives a canvas, components that have behavior and no looks, and composables that follow the document. The look is yours.
 
-```bash
-bun add @kalka/core @kalka/scene-graph @kalka/vue
-```
+These packages are not on npm yet: use them from a clone of the [repository](https://github.com/leyscore/kalka), after `bun install` and `bun run build:packages`.
 
 Vue 3.5 is a peer dependency. `canvaskit-wasm` is another, and optional: only work on paths and pixels needs it.
 

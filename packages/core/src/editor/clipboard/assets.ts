@@ -1,6 +1,7 @@
 import { compact } from 'es-toolkit/array'
 import { sumBy } from 'es-toolkit/math'
 
+import type { Fill } from '@kalka/scene-graph'
 import { getWorldMatrix } from '@kalka/scene-graph/coordinate'
 import Matrix from '@kalka/scene-graph/matrix'
 import type { Size, Vector } from '@kalka/scene-graph/primitives'
@@ -64,11 +65,11 @@ export function createClipboardAssetActions(ctx: EditorContext) {
   }
 
   /** `name` is a dropped file's; pasted markup is named as Figma names it. */
-  const svgLayers = (drawing: SVGDrawing, name?: string): Placeable => ({
+  const svgLayers = (drawing: SVGDrawing, name?: string, transparent = false): Placeable => ({
     width: drawing.width,
     height: drawing.height,
     fonts: drawing.fonts,
-    create: (parentId, at) => drawing.addTo(ctx.graph, { parentId, name, ...at })?.id
+    create: (parentId, at) => drawing.addTo(ctx.graph, { parentId, name, transparent, ...at })?.id
   })
 
   const videoLayer = (video: PreparedVideo): Placeable =>
@@ -139,16 +140,26 @@ export function createClipboardAssetActions(ctx: EditorContext) {
     return drewSomething
   }
 
-  /** Places image and SVG files around a canvas point; files of other kinds are left out. */
-  async function placeFiles(files: File[], x: number, y: number): Promise<void> {
+  /**
+   * Places image and SVG files around a canvas point; files of other kinds are left out. False
+   * when there was nothing to place. `label` says in the history where they came from.
+   */
+  async function placeFiles(
+    files: File[],
+    x: number,
+    y: number,
+    label = 'Place files'
+  ): Promise<boolean> {
     // All are read before the first is placed, so a file that fails leaves the document as it was.
     const items = compact(await Promise.all(files.map(readFile)))
     await loadFonts(items)
-    place(items, { x, y }, 'Place files')
+    return place(items, { x, y }, label)
   }
 
   return {
     storeImage: store,
+    /** Keeps an image in the document and returns the paint that covers a layer with it. */
+    coveringImage: (bytes: Uint8Array): Fill => coveringFill({ imageHash: store(bytes) }),
     placeFiles,
     placeImageFiles: (files: File[], x: number, y: number) =>
       placeFiles(files.filter(isPicture), x, y),
@@ -157,13 +168,26 @@ export function createClipboardAssetActions(ctx: EditorContext) {
     placeVideos: (videos: PreparedVideo[], x: number, y: number): boolean =>
       place(videos.map(videoLayer), { x, y }, 'Place video'),
 
-    /** Adds the drawing that `text` holds as SVG; false when it holds none. */
-    pasteSVG: async (markup: string, x: number, y: number): Promise<boolean> => {
+    /**
+     * Adds the drawing that `markup` holds as SVG; false when it holds none. One made for the
+     * person takes the name of what was asked, says in the history where it came from, and can
+     * lie on the design without the white frame Figma puts behind pasted markup.
+     */
+    pasteSVG: async (
+      markup: string,
+      x: number,
+      y: number,
+      {
+        name,
+        label = 'Paste SVG',
+        transparent
+      }: { name?: string; label?: string; transparent?: boolean } = {}
+    ): Promise<boolean> => {
       const drawing = isSVGMarkup(markup) ? SVGDrawing.read(markup) : null
       if (!drawing) return false
-      const items = [svgLayers(drawing)]
+      const items = [svgLayers(drawing, name, transparent)]
       await loadFonts(items)
-      return place(items, { x, y }, 'Paste SVG')
+      return place(items, { x, y }, label)
     }
   }
 }

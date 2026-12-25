@@ -124,7 +124,8 @@ export function createAITools(
     noteAgentEdit(store, runAgentName(store, lane) ?? 'Agent', pageId)
   }
 
-  async function executeRead({ def, figma, args }: AgentCall) {
+  async function executeRead({ def, figma, args, toolCallId }: AgentCall) {
+    const run = currentRun(store, lane)
     // Set by the host hook, which TypeScript cannot see run.
     const work = { released: false }
     figma.finishWorking = (ids) => {
@@ -134,7 +135,12 @@ export function createAITools(
     figma.setAgentStatus = (text) => setRunStatus(store, text, lane)
     figma.setAgentPlan = (sections) => setRunPlan(store, sections, lane)
     figma.commentAuthorName = runAgentName(store, lane)
-    figma.askUser = (questions) => askInAIPanel(questions, runAgentName(store, lane) ?? null)
+    figma.askUser = async (questions) => {
+      // Stopped before it asked: nobody would read the answers.
+      if (!run.active) return null
+      run.askingCalls.add(toolCallId)
+      return askInAIPanel(questions, runAgentName(store, lane) ?? null, toolCallId)
+    }
     const result = await def.execute(figma, args)
     // Letting go of layers is not reading them.
     if (!work.released) recordRunReads(store, touchedNodeIds(store, args, result), lane)

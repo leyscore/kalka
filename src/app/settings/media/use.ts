@@ -1,8 +1,12 @@
 import { tryOnScopeDispose } from '@vueuse/core'
-import { computed, ref, watch } from 'vue'
+import { computed, ref, type Ref } from 'vue'
 
-import { chosenVectorizer } from '@/app/editor/vectorize'
-import { useVectorizeSettings } from '@/app/editor/vectorize/settings/use'
+import {
+  drawingKeys,
+  useDrawingKeyOrigins,
+  type DrawingKeyOrigins
+} from '@/app/editor/drawing-services/keys'
+import type { DrawingServiceID } from '@/app/editor/drawing-services/services'
 import {
   pexelsKeyStatus,
   setPexelsKey,
@@ -17,46 +21,42 @@ const libraries = {
   unsplash: { status: unsplashKeyStatus, set: setUnsplashKey }
 }
 
-export type MediaSettingsService = keyof typeof libraries | 'vectorize'
+/** Whoever takes a key here: a photo library, or a service that draws. */
+export type MediaKeyService = keyof typeof libraries | DrawingServiceID
 
-/** Edits the key of one image service, and for vectorization also which provider does it. */
-export function useMediaSettingsEditor(service: MediaSettingsService) {
+/** A service's own key; one it borrows from the chat is changed where the models are. */
+function drawingKey(service: DrawingServiceID, origins: Ref<DrawingKeyOrigins | null>) {
+  return {
+    status: computed(() => (origins.value?.[service] === 'drawing' ? 'configured' : 'missing')),
+    set: (key: string) => drawingKeys.set(service, key)
+  }
+}
+
+/** Edits the key of one image service. */
+export function useMediaKeyEditor(service: MediaKeyService) {
   const key = ref('')
-  const providerID = ref(chosenVectorizer.value)
-  const chosenBefore = providerID.value
-  const vector = service === 'vectorize' ? useVectorizeSettings(key, providerID) : null
-  const library = service === 'vectorize' ? null : libraries[service]
+  const { status, set } =
+    service === 'pexels' || service === 'unsplash'
+      ? libraries[service]
+      : drawingKey(service, useDrawingKeyOrigins())
   const removed = ref(false)
   const busy = ref(false)
-  const failure = ref('')
+  const error = ref('')
 
   const { isGone } = useLatest()
   tryOnScopeDispose(() => (key.value = ''))
-  // The removal was for the key of the provider shown until now.
-  watch(providerID, () => (removed.value = false), { flush: 'sync' })
-
-  async function store(): Promise<boolean> {
-    const typed = key.value.trim()
-    if (library) {
-      if (typed || removed.value) await library.set(typed)
-      return true
-    }
-    if (!vector) return false
-    const clearing = removed.value && !typed
-    if (!(await (clearing ? vector.clearCredential() : vector.saveCredential()))) return false
-    if (!isGone()) chosenVectorizer.value = providerID.value
-    return true
-  }
 
   /** True once saved, unless the editor was closed meanwhile. */
   async function save(): Promise<boolean> {
     if (busy.value || isGone()) return false
     busy.value = true
-    failure.value = ''
+    error.value = ''
     try {
-      return (await store()) && !isGone()
+      const typed = key.value.trim()
+      if (typed || removed.value) await set(typed)
+      return !isGone()
     } catch (cause) {
-      if (!isGone()) failure.value = failureText(cause)
+      if (!isGone()) error.value = failureText(cause)
       return false
     } finally {
       busy.value = false
@@ -65,16 +65,10 @@ export function useMediaSettingsEditor(service: MediaSettingsService) {
 
   return {
     key,
-    providerID,
-    vector,
     busy,
-    keyStatus: computed(() =>
-      removed.value ? 'missing' : (vector?.keyStatus ?? library?.status)?.value
-    ),
-    error: computed(() => failure.value || vector?.error.value || ''),
-    dirty: computed(
-      () => removed.value || key.value.length > 0 || providerID.value !== chosenBefore
-    ),
+    keyStatus: computed(() => (removed.value ? 'missing' : status.value)),
+    error,
+    dirty: computed(() => removed.value || key.value.length > 0),
     save,
     clearCredential(): void {
       if (busy.value) return

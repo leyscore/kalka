@@ -53,7 +53,7 @@ async function drawPage(html: string, pageName: string): Promise<SceneGraph> {
 }
 
 export default defineCommand({
-  meta: { description: 'Import HTML/CSS/Tailwind into an Kalka document' },
+  meta: { description: 'Import HTML/CSS/Tailwind into a Kalka document' },
   args: {
     file: input('Input HTML file path'),
     output: option('Output file path (default: <name>.<format>)', { alias: 'o' }),

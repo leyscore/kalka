@@ -131,7 +131,7 @@ export const CodingAgentNeedsAdapter: Story = {
 export const CodingAgentNeedsNpm: Story = {
   args: agent('claude-code', foundAgent('claude-code', 'needs-adapter', { npm: false })),
   play: shows(
-    ['npm i -g @agentclientprotocol/claude-agent-acp', /npm i -g @kalka\/mcp@/],
+    ['npm i -g @agentclientprotocol/claude-agent-acp', /npm i -g @kalka-design\/mcp-http@/],
     ['Install adapter']
   )
 }
@@ -149,7 +149,7 @@ export const PiReady: Story = {
 }
 export const PiNeedsNpm: Story = {
   args: pi(foundPi({ npm: false })),
-  play: shows([/npm i -g @kalka\/harness@/])
+  play: shows([/npm i -g @kalka-design\/harness@/])
 }
 /** The update failed, so its command is there to run by hand, for the tool it was installed with. */
 export const PiOutdatedMCPFromBun: Story = {
@@ -157,13 +157,13 @@ export const PiOutdatedMCPFromBun: Story = {
     foundPi({
       defaultModel: MODEL,
       harness: INSTALLED,
-      mcp: { ...INSTALLED, outdated: true, command: 'bun add -g @kalka/mcp@0.15.1' },
+      mcp: { ...INSTALLED, outdated: true, command: 'bun add -g @kalka-design/mcp-http@0.15.1' },
       failure: { step: 'install', target: 'mcp' }
     })
   ),
   play: shows([
     /Kalka MCP server: update needed/,
     'Update MCP server',
-    'bun add -g @kalka/mcp@0.15.1'
+    'bun add -g @kalka-design/mcp-http@0.15.1'
   ])
 }

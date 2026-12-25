@@ -6,8 +6,15 @@ import { isTauri } from '@/app/tauri/env'
 /** The folder of kept pictures; its version changes with how they are drawn. */
 const FOLDER = 'recent-file-thumbnails/v2'
 
-/** What a picture was drawn from: the file as it was, so a saved file is pictured again. */
+const isFig = (path: string) => /\.fig$/i.test(path)
+
+/**
+ * What a picture was drawn from: a `.fig` as it was, so a saved file is pictured again. A Kalka
+ * folder keeps its date when a file inside changes, so its picture goes by the path and each save
+ * replaces it.
+ */
 async function fileVersion(path: string): Promise<string> {
+  if (!isFig(path)) return path
   try {
     const { stat } = await import('@tauri-apps/plugin-fs')
     const { size, mtime } = await stat(path)
@@ -66,8 +73,11 @@ async function readEmbeddedThumbnail(path: string): Promise<Uint8Array | null> {
   }
 }
 
-/** A `.fig` file's picture for Home: its cover as Kalka drew it, or the one the file carries. */
+/**
+ * A file's picture for Home: the one Kalka drew, of a `.fig` file's cover or of a Kalka file, or
+ * the one a `.fig` file carries.
+ */
 export async function loadRecentFileThumbnail(path: string): Promise<Uint8Array | null> {
-  if (!isTauri() || !/\.fig$/i.test(path)) return null
-  return (await loadCachedRecentFileThumbnail(path)) ?? readEmbeddedThumbnail(path)
+  const kept = await loadCachedRecentFileThumbnail(path)
+  return kept ?? (isTauri() && isFig(path) ? readEmbeddedThumbnail(path) : null)
 }

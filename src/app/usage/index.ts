@@ -1,1 +1,1 @@
-export { clearUsage, countUsage } from './ledger'
+export { clearUsage, countUsage, usageRows } from './ledger'

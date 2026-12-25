@@ -42,6 +42,9 @@ jobs:
           # binding) and injects the page capture script the Worker reads from the static files;
           # CAPTURE_COUNTS counts the day's captures against the cap in vite/capture-quota.ts.
           printf '/ /demo 302\n' > dist/_redirects
+          # kalka.design prepares the editor in a frame while its page is read. Same site, so the two
+          # would share a process and the editor's start would freeze the page without this header.
+          printf '/*\n  Origin-Agent-Cluster: ?1\n' > dist/_headers
           # Workers serve static files up to 25 MiB, and the dictation runtime's asyncify build
           # is larger: serve that one file from jsDelivr, at the version the app was built with.
           ort_version=$(grep -o '"onnxruntime-web@[^"]*"' bun.lock | head -1 | sed -E 's/"onnxruntime-web@(.*)"/\1/')
