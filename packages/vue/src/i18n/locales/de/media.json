@@ -1,7 +1,22 @@
 {
   "vectorization": "Bildvektorisierung",
-  "vectorizationDescription": "Sendet Bildebenen an Recraft oder fal.ai und gibt bearbeitbare Vektoren zurück. Es können Anbietergebühren anfallen.",
+  "vectorizationDescription": "Sendet Bildebenen an Recraft, fal.ai oder Quiver und gibt bearbeitbare Vektoren zurück. Es können Anbietergebühren anfallen.",
   "vectorizeProvider": "Vektorisierungsdienst",
+  "svgGeneration": "SVG-Erzeugung",
+  "svgGenerationDescription": "Ein Modell zeichnet aus Ihren Worten ein SVG mit bearbeitbaren Ebenen. Der Dienst rechnet über Ihren eigenen Schlüssel ab.",
+  "svgModel": "Zeichenmodell",
+  "generateSVG": "SVG erzeugen",
+  "svgPrompt": "Was gezeichnet werden soll",
+  "svgPromptExample": "Ein Papierboot auf ruhigem Wasser, flächige Farben, ohne Kontur",
+  "svgGenerate": "Erzeugen",
+  "svgPrice": "{provider} berechnet etwa {price} pro Zeichnung.",
+  "svgNeedsKey": "Dieses Modell braucht Ihren {provider}-API-Schlüssel.",
+  "svgAddKey": "Schlüssel hinzufügen",
+  "svgModelFinest": "Die feinsten Details. Kann einige Minuten dauern.",
+  "svgModelBalanced": "Symbole und Illustrationen, zu geringerem Preis.",
+  "svgModelFlat": "Flächige Illustrationen und Symbole.",
+  "svgModelRich": "Mehr Details als V4.1 Vector.",
+  "svgModelLogo": "Logos und Schriftzüge.",
   "agentReferences": "Bilder in Agent-Fragen",
   "agentReferencesDescription": "Wenn Kalka AI nach dem Look eines Designs fragt, zeigt es Fotos des Dienstes oben, damit Sie mit dem Auge wählen. Benötigt einen Pexels- oder Unsplash-Schlüssel."
 }

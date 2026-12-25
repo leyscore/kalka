@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { DropdownMenuItem } from 'reka-ui'
 import { computed } from 'vue'
+import IconDraw from '~icons/hugeicons/ai-drawing'
 import IconCompare from '~icons/hugeicons/git-compare'
 import IconMic from '~icons/hugeicons/mic-01'
 import IconMore from '~icons/hugeicons/more-horizontal'
 import IconSmilePlus from '~icons/hugeicons/smile-plus'
 
-import { useBriefMessages, useEditorMessages, usePanelMessages } from '@kalka/vue'
+import { useBriefMessages, useEditorMessages, useMediaMessages, usePanelMessages } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
+import { openGenerateSVG } from '@/app/editor/generate-svg/dialog'
 import { aiHidden } from '@/app/settings/preferences/store'
 import BriefToolButton from '@/components/brief/BriefToolButton.vue'
 import { useBriefTool } from '@/components/brief/useBriefTool'
@@ -31,6 +33,7 @@ const side = useToolbarPopoverSide()
 const editor = useEditorMessages()
 const panels = usePanelMessages()
 const briefs = useBriefMessages()
+const media = useMediaMessages()
 const compare = useCompareTool()
 const brief = useBriefTool()
 
@@ -44,6 +47,16 @@ function pickIcon() {
 
 const items = computed((): MoreTool[] => [
   { id: 'insert-icon', icon: IconSmilePlus, label: panels.value.insertIcon, run: pickIcon },
+  ...(aiHidden.value
+    ? []
+    : [
+        {
+          id: 'generate-svg',
+          icon: IconDraw,
+          label: media.value.generateSVG,
+          run: openGenerateSVG
+        }
+      ]),
   { id: 'compare', icon: IconCompare, label: compare.label.value, run: compare.toggle },
   ...(aiHidden.value
     ? []

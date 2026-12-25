@@ -15,6 +15,10 @@ export const OBJECT_MENU: AppMenuGroupSchema = {
       message: 'insertIcon',
       palette: { keywords: ['iconify', 'symbol', 'glyph', 'lucide'] }
     }),
+    item('generate-svg', 'Generate SVG…', {
+      message: 'generateSVG',
+      palette: { keywords: ['ai', 'draw', 'illustration', 'logo', 'vector', 'quiver', 'recraft'] }
+    }),
     SEPARATOR,
     command('selection.toggleMask', 'Use as Mask'),
     command('selection.toggleVisibility', 'Show/Hide'),

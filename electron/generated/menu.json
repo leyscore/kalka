@@ -615,6 +615,10 @@
         "label": "Insert Icon…"
       },
       {
+        "id": "generate-svg",
+        "label": "Generate SVG…"
+      },
+      {
         "type": "separator"
       },
       {

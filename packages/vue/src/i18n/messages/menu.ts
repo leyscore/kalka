@@ -40,6 +40,7 @@ export const menu = {
   keyboardShortcuts: 'Keyboard Shortcuts',
   variables: 'Variables…',
   insertIcon: 'Insert Icon…',
+  generateSVG: 'Generate SVG…',
   rulers: 'Rulers',
   pixelGrid: 'Pixel grid',
   multiplayerCursors: 'Multiplayer cursors',

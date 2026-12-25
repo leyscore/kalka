@@ -6,7 +6,7 @@ import { watch, type Ref } from 'vue'
  * a dialog whose field did not take the focus gives it to its Close button.
  */
 export function useFocusOnShow(
-  field: Readonly<Ref<HTMLInputElement | null>>,
+  field: Readonly<Ref<HTMLInputElement | HTMLTextAreaElement | null>>,
   wanted: () => boolean = () => true
 ) {
   watch(

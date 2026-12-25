@@ -2,11 +2,11 @@ import { afterEach, expect, test } from 'bun:test'
 
 import { effectScope, nextTick, ref } from 'vue'
 
-import type { VectorizerID } from '@/app/editor/vectorize'
-import { useVectorizeSettings } from '@/app/editor/vectorize/settings/use'
+import type { DrawingServiceID } from '@/app/editor/drawing-services/services'
+import { useDrawingKeySettings } from '@/app/editor/drawing-services/settings'
 import { createDeferred } from '@/app/runtime/deferred'
 
-type Services = Parameters<typeof useVectorizeSettings>[2]
+type Services = Parameters<typeof useDrawingKeySettings>[2]
 
 let scope = effectScope()
 afterEach(() => {
@@ -16,8 +16,8 @@ afterEach(() => {
 
 function openEditor(services: Services) {
   const typed = ref('')
-  const service = ref<VectorizerID>('recraft')
-  const editor = scope.run(() => useVectorizeSettings(typed, service, services))
+  const service = ref<DrawingServiceID>('recraft')
+  const editor = scope.run(() => useDrawingKeySettings(typed, service, services))
   if (!editor) throw new Error('The editor did not open')
   return { ...editor, typed, service }
 }
@@ -28,7 +28,6 @@ test('each service has a key of its own', async () => {
     set: async () => undefined
   })
   expect(editor.provider.value.name).toBe('Recraft')
-  expect(editor.providerOptions.map(({ value }) => value)).toEqual(['recraft', 'fal'])
   editor.typed.value = 'for recraft'
   editor.service.value = 'fal'
   expect(editor.typed.value).toBe('')

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Generate an SVG from words: More tools › Generate SVG, or the Object menu, asks what to draw and with which model (Quiver Arrow 2.5 and Arrow 2.5 Telos, Recraft V4.1 Vector and Pro, or Ideogram Vector), says about what it costs, and puts the drawing on the canvas as layers you can edit. You use your own key, kept in Settings › Images and photos. Quiver can also turn an image into vectors.
+
 ### Fixed
 
 - On a tall window, the sidebar of Settings no longer leaves a large empty space around your name: the sections start right under it.

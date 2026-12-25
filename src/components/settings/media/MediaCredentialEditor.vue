@@ -12,7 +12,7 @@ import SettingsSection from '@/components/settings/layout/SettingsSection.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 import { settingsFields } from '@/theme/settings/form'
 
-/** The key of one image service: a photo library, or whichever provider vectorizes images. */
+/** The key of one image service: a photo library, or whichever service or model draws. */
 const { service } = defineProps<{ service: MediaSettingsService }>()
 const emit = defineEmits<{ done: [] }>()
 const credentials = useCredentialMessages()
@@ -20,7 +20,8 @@ const media = useMediaMessages()
 const settings = useSettingsMessages()
 
 const editor = useMediaSettingsEditor(service)
-const { key, providerID, keyStatus, error, dirty, busy, vector } = editor
+const { key, keyStatus, error, dirty, busy, drawing } = editor
+const choice = drawing?.choice
 useSettingsFormGuard({ dirty, busy, cancel: () => emit('done') })
 
 const about = computed(() => {
@@ -31,14 +32,19 @@ const about = computed(() => {
   if (service === 'unsplash') {
     return { title: 'Unsplash', key: accessKey, url: 'https://unsplash.com/oauth/applications' }
   }
-  const provider = vector?.provider.value
+  const provider = drawing?.provider.value
   return {
-    title: media.value.vectorization,
+    title: service === 'generate' ? media.value.svgGeneration : media.value.vectorization,
     key: apiKey,
     url: provider?.keyURL,
     example: provider?.keyPlaceholder
   }
 })
+
+/** What the person picks: a service to vectorize, a model to generate. */
+const choiceLabel = computed(() =>
+  service === 'generate' ? media.value.svgModel : media.value.vectorizeProvider
+)
 
 async function save(): Promise<void> {
   if (await editor.save()) emit('done')
@@ -49,12 +55,12 @@ async function save(): Promise<void> {
   <SettingsForm :busy="busy" @save="save" @cancel="emit('done')">
     <SettingsSection class="gap-5" :heading="about.title">
       <fieldset :disabled="busy" :class="settingsFields({ gap: 'column' })">
-        <label v-if="vector" :class="settingsFields({ gap: 'label' })">
-          {{ media.vectorizeProvider }}
+        <label v-if="drawing && choice" :class="settingsFields({ gap: 'label' })">
+          {{ choiceLabel }}
           <AppSelect
-            v-model="providerID"
-            :options="vector.providerOptions"
-            :label="media.vectorizeProvider"
+            v-model="choice"
+            :options="drawing.options"
+            :label="choiceLabel"
             :disabled="busy"
           />
         </label>

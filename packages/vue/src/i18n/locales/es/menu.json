@@ -95,6 +95,7 @@
   "keyboardShortcuts": "Atajos de teclado",
   "variables": "Variables…",
   "insertIcon": "Insertar icono…",
+  "generateSVG": "Generar SVG…",
   "splitRight": "Dividir a la derecha",
   "splitDown": "Dividir hacia abajo",
   "closeView": "Cerrar vista",

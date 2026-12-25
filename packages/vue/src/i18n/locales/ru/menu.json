@@ -95,6 +95,7 @@
   "keyboardShortcuts": "Сочетания клавиш",
   "variables": "Переменные…",
   "insertIcon": "Вставить иконку…",
+  "generateSVG": "Создать SVG…",
   "splitRight": "Разделить вправо",
   "splitDown": "Разделить вниз",
   "closeView": "Закрыть вид",

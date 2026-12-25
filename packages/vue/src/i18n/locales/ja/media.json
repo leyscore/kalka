@@ -1,7 +1,22 @@
 {
   "vectorization": "画像のベクター化",
-  "vectorizationDescription": "画像レイヤーを Recraft または fal.ai に送信し、編集可能なベクターを返します。プロバイダー料金が発生する場合があります。",
+  "vectorizationDescription": "画像レイヤーを Recraft、fal.ai、Quiver のいずれか に送信し、編集可能なベクターを返します。プロバイダー料金が発生する場合があります。",
   "vectorizeProvider": "ベクター化サービス",
+  "svgGeneration": "SVG の生成",
+  "svgGenerationDescription": "言葉をもとにモデルが SVG を描き、編集できるレイヤーにします。料金はご自身のキーに請求されます。",
+  "svgModel": "描画モデル",
+  "generateSVG": "SVG を生成",
+  "svgPrompt": "描くもの",
+  "svgPromptExample": "静かな水面に浮かぶ紙の船、フラットな配色、輪郭線なし",
+  "svgGenerate": "生成",
+  "svgPrice": "{provider} の料金は 1 点あたり約 {price} です。",
+  "svgNeedsKey": "このモデルには {provider} の API キーが必要です。",
+  "svgAddKey": "キーを追加",
+  "svgModelFinest": "最も細かい描写。数分かかることがあります。",
+  "svgModelBalanced": "アイコンとイラスト向け。料金は控えめです。",
+  "svgModelFlat": "フラットなイラストとアイコン向け。",
+  "svgModelRich": "V4.1 Vector より細かい描写。",
+  "svgModelLogo": "ロゴと文字のデザイン向け。",
   "agentReferences": "エージェントの質問に写真を表示",
   "agentReferencesDescription": "デザインの雰囲気を尋ねるとき、上のサービスの写真を表示して、見て選べるようにします。上でキーの設定が必要です。"
 }

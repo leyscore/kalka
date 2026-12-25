@@ -4,9 +4,9 @@ import type { SkiaRenderer } from '@kalka/core/canvas'
 import { initCanvasKit } from '@kalka/core/io'
 import { SceneGraph } from '@kalka/scene-graph'
 
+import { drawingKeys } from '@/app/editor/drawing-services/keys'
 import { createEditorStore } from '@/app/editor/session'
 import { canVectorizeImageNode, vectorizeImageNode } from '@/app/editor/vectorize'
-import { vectorizerKeys } from '@/app/editor/vectorize/keys'
 import { createDeferred } from '@/app/runtime/deferred'
 import { settingsOpen } from '@/app/settings/open'
 import { toast } from '@/app/shell/ui'
@@ -29,11 +29,11 @@ let fetching = spyOn(globalThis, 'fetch')
 beforeEach(async () => {
   toast.toasts.value = []
   settingsOpen.value = false
-  await vectorizerKeys.set('recraft', 'my-key')
+  await drawingKeys.set('recraft', 'my-key')
 })
 afterEach(async () => {
   fetching.mockRestore()
-  await vectorizerKeys.set('recraft', '')
+  await drawingKeys.set('recraft', '')
 })
 
 /** Answers the first request with where the drawing is, and the second with the drawing. */
@@ -115,7 +115,7 @@ test('a key that is missing or refused opens the settings to give one', async ()
   expect(settingsOpen.value).toBe(true)
 
   settingsOpen.value = false
-  await vectorizerKeys.set('recraft', '')
+  await drawingKeys.set('recraft', '')
   await vectorizeImageNode(store, id)
   expect(said()).toEqual([expect.stringContaining('Add a Recraft API key')])
   expect(settingsOpen.value).toBe(true)

@@ -64,11 +64,11 @@ export function createClipboardAssetActions(ctx: EditorContext) {
   }
 
   /** `name` is a dropped file's; pasted markup is named as Figma names it. */
-  const svgLayers = (drawing: SVGDrawing, name?: string): Placeable => ({
+  const svgLayers = (drawing: SVGDrawing, name?: string, transparent = false): Placeable => ({
     width: drawing.width,
     height: drawing.height,
     fonts: drawing.fonts,
-    create: (parentId, at) => drawing.addTo(ctx.graph, { parentId, name, ...at })?.id
+    create: (parentId, at) => drawing.addTo(ctx.graph, { parentId, name, transparent, ...at })?.id
   })
 
   const videoLayer = (video: PreparedVideo): Placeable =>
@@ -157,13 +157,26 @@ export function createClipboardAssetActions(ctx: EditorContext) {
     placeVideos: (videos: PreparedVideo[], x: number, y: number): boolean =>
       place(videos.map(videoLayer), { x, y }, 'Place video'),
 
-    /** Adds the drawing that `text` holds as SVG; false when it holds none. */
-    pasteSVG: async (markup: string, x: number, y: number): Promise<boolean> => {
+    /**
+     * Adds the drawing that `markup` holds as SVG; false when it holds none. One made for the
+     * person takes the name of what was asked, says in the history where it came from, and can
+     * lie on the design without the white frame Figma puts behind pasted markup.
+     */
+    pasteSVG: async (
+      markup: string,
+      x: number,
+      y: number,
+      {
+        name,
+        label = 'Paste SVG',
+        transparent
+      }: { name?: string; label?: string; transparent?: boolean } = {}
+    ): Promise<boolean> => {
       const drawing = isSVGMarkup(markup) ? SVGDrawing.read(markup) : null
       if (!drawing) return false
-      const items = [svgLayers(drawing)]
+      const items = [svgLayers(drawing, name, transparent)]
       await loadFonts(items)
-      return place(items, { x, y }, 'Paste SVG')
+      return place(items, { x, y }, label)
     }
   }
 }
