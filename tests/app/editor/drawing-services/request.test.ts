@@ -1,20 +1,24 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 
+import { encode } from 'js-base64'
+
 import { answeredDrawing, trustedDrawingURL } from '@/app/editor/drawing-services/drawing'
 import {
   DrawingKeyError,
   requestDrawing,
-  requestPicture
+  requestPicture,
+  withKey,
+  type DrawingRequest
 } from '@/app/editor/drawing-services/request'
-import {
-  DRAWING_SERVICE_IDS,
-  drawingServiceOf,
-  type DrawingServiceID
-} from '@/app/editor/drawing-services/services'
+import { drawingServiceOf, type DrawingServiceID } from '@/app/editor/drawing-services/services'
 import { generationRequest } from '@/app/editor/generate/generate'
 import { imageModels } from '@/app/editor/generate/image-models'
 import { svgModels } from '@/app/editor/generate/svg-models'
-import { vectorizeRequest } from '@/app/editor/vectorize/services'
+import {
+  VECTORIZER_IDS,
+  vectorizeRequest,
+  type VectorizerID
+} from '@/app/editor/vectorize/services'
 import { appCredentialRefs } from '@/app/settings/credentials/persistence'
 import { credentialKey } from '@/app/settings/credentials/reference'
 
@@ -22,7 +26,7 @@ import { fetchStub } from '#tests/helpers/fetch'
 
 const PNG = new Uint8Array([137, 80, 78, 71])
 const DRAWING = '<svg xmlns="http://www.w3.org/2000/svg"/>'
-const FROM: Record<DrawingServiceID, string> = {
+const FROM: Record<VectorizerID, string> = {
   recraft: 'https://cdn.recraft.ai/1.svg',
   fal: 'https://v3.fal.media/1.svg',
   quiver: 'https://cdn.quiver.ai/1.svg'
@@ -49,11 +53,11 @@ function from(url: string, body: string): Response {
   return Object.defineProperty(new Response(body), 'url', { value: url })
 }
 
-const draw = async (id: DrawingServiceID, png = PNG) =>
+const draw = async (id: VectorizerID, png = PNG) =>
   requestDrawing(drawingServiceOf(id), vectorizeRequest(id, png), 'my-key')
 
 describe('having a picture drawn again', () => {
-  test.each([...DRAWING_SERVICE_IDS])('%s gets the picture and gives a drawing', async (id) => {
+  test.each([...VECTORIZER_IDS])('%s gets the picture and gives a drawing', async (id) => {
     answers = [Response.json({ image: { url: FROM[id] } }), from(FROM[id], DRAWING)]
     expect(await draw(id)).toBe(DRAWING)
     expect(requests.map(({ url }) => url)).toEqual([vectorizeRequest(id, PNG).endpoint, FROM[id]])
@@ -100,43 +104,58 @@ describe('having a picture drawn again', () => {
   })
 })
 
-const MODELS = [...svgModels.models, ...imageModels.models]
+const offersOf = ({ models }: typeof svgModels) =>
+  models.flatMap(({ name, offers }) => offers.map((offer) => ({ name, offer })))
+const OFFERS = [...offersOf(svgModels), ...offersOf(imageModels)]
+const ask = async (id: DrawingServiceID, request: DrawingRequest) =>
+  requestPicture(drawingServiceOf(id), withKey(drawingServiceOf(id), request, 'my-key'), 'image')
 
 describe('having words drawn', () => {
-  test.each(MODELS.map((model) => [model.name, model] as const))(
-    '%s is asked by its own service',
-    async (_, model) => {
-      const picture = FROM[model.service]
-      answers = [Response.json({ data: [{ url: picture }] }), from(picture, 'drawn')]
-      const request = generationRequest(model, 'a paper boat', '16:9')
-      const service = drawingServiceOf(model.service)
-      const drawn = await requestPicture(service, request, 'my-key', 'image')
+  test.each(OFFERS.map(({ name, offer }) => [name, offer.service, offer] as const))(
+    '%s is drawn by %s',
+    async (_, service, offer) => {
+      const encoded = service === 'openrouter'
+      const picture = encoded ? '' : FROM[service]
+      answers = encoded
+        ? [Response.json({ data: [{ b64_json: encode('drawn'), media_type: 'image/png' }] })]
+        : [Response.json({ data: [{ url: picture }] }), from(picture, 'drawn')]
+      const drawn = await ask(service, generationRequest(offer, 'a paper boat', '16:9'))
       expect(new TextDecoder().decode(drawn)).toBe('drawn')
-      expect(requests.map(({ url }) => url)).toEqual([model.endpoint, picture])
+      expect(requests.map(({ url }) => url)).toEqual(
+        encoded ? [offer.endpoint] : [offer.endpoint, picture]
+      )
+      expect(requests[0].headers.get('authorization')).toEndWith(' my-key')
       expect(await requests[0].json()).toMatchObject({ prompt: 'a paper boat' })
     }
   )
 
-  test('two models of one service are told apart', () => {
-    const asked = MODELS.map((model) => {
-      const { endpoint, body } = generationRequest(model, 'a boat', '1:1')
+  test('no two offers ask for the same thing', () => {
+    const asked = OFFERS.map(({ offer }) => {
+      const { endpoint, body } = generationRequest(offer, 'a boat', '1:1')
       return `${endpoint} ${String(body)}`
     })
-    expect(new Set(asked).size).toBe(MODELS.length)
+    expect(new Set(asked).size).toBe(OFFERS.length)
+  })
+
+  test('OpenRouter turning words down is not taken for a refused key', async () => {
+    const said = { error: { code: 403, message: 'Flagged by moderation' } }
+    answers = [Response.json(said, { status: 403 }), Response.json(said, { status: 401 })]
+    const request = generationRequest(imageModels.models[0].offers[0], 'a boat', '1:1')
+    await expect(ask('openrouter', request)).rejects.toThrow('(403): Flagged by moderation')
+    await expect(ask('openrouter', request)).rejects.toBeInstanceOf(DrawingKeyError)
   })
 
   test('every image model is told the shape, by its name or in pixels', () => {
-    for (const model of imageModels.models) {
-      const wide = String(generationRequest(model, 'a boat', '16:9').body)
+    for (const { offer } of offersOf(imageModels)) {
+      const wide = String(generationRequest(offer, 'a boat', '16:9').body)
       expect(wide).toMatch(/"16:9"|"width":1536,"height":864/)
     }
   })
 
   test('an answer without an image says so', async () => {
     answers = [Response.json({ images: [] })]
-    const request = generationRequest(imageModels.models[0], 'a boat', '1:1')
-    const asking = requestPicture(drawingServiceOf('fal'), request, 'my-key', 'image')
-    await expect(asking).rejects.toThrow('fal.ai returned no image')
+    const request = generationRequest(imageModels.models[0].offers[0], 'a boat', '1:1')
+    await expect(ask('fal', request)).rejects.toThrow('fal.ai returned no image')
   })
 })
 

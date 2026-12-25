@@ -39,7 +39,16 @@ const aiSchema = v.object({
   /** What can still be spent now. */
   left: v.number(),
   /** OpenRouter ids of the models the workspace may ask. */
-  models: v.array(v.string())
+  models: v.array(v.string()),
+  /** What draws images and SVGs, from a Cloud whose credits pay for them. */
+  images: v.optional(
+    v.object({
+      /** OpenRouter ids too. */
+      models: v.array(v.string()),
+      /** What the Cloud takes for each dollar a drawing costs. */
+      markup: v.number()
+    })
+  )
 })
 export type CloudAI = v.InferOutput<typeof aiSchema>
 

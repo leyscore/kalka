@@ -3,7 +3,7 @@ import { fromUint8Array } from 'js-base64'
 import { computed } from 'vue'
 
 import { jsonRequest, type DrawingRequest } from '@/app/editor/drawing-services/request'
-import { DRAWING_SERVICE_IDS, type DrawingServiceID } from '@/app/editor/drawing-services/services'
+import type { DrawingServiceID } from '@/app/editor/drawing-services/services'
 
 const MIB = 1024 * 1024
 const LARGEST_PICTURE = 5 * MIB
@@ -11,8 +11,11 @@ const PATIENCE_MS = 30_000
 /** Quiver draws with a language model, which takes its time. */
 const MODEL_PATIENCE_MS = 300_000
 
+export type VectorizerID = Exclude<DrawingServiceID, 'openrouter'>
+export const VECTORIZER_IDS: readonly VectorizerID[] = ['recraft', 'fal', 'quiver']
+
 /** How each service is asked to draw a PNG again as SVG. */
-const REQUESTS: Record<DrawingServiceID, (png: Uint8Array) => DrawingRequest> = {
+const REQUESTS: Record<VectorizerID, (png: Uint8Array) => DrawingRequest> = {
   recraft(png) {
     const body = new FormData()
     body.append('file', new File([new Uint8Array(png)], 'image.png', { type: 'image/png' }))
@@ -31,7 +34,7 @@ const REQUESTS: Record<DrawingServiceID, (png: Uint8Array) => DrawingRequest> = 
   })
 }
 
-export function vectorizeRequest(service: DrawingServiceID, png: Uint8Array): DrawingRequest {
+export function vectorizeRequest(service: VectorizerID, png: Uint8Array): DrawingRequest {
   if (png.byteLength > LARGEST_PICTURE) throw new Error('Image is too large to vectorize')
   return REQUESTS[service](png)
 }
@@ -39,7 +42,7 @@ export function vectorizeRequest(service: DrawingServiceID, png: Uint8Array): Dr
 const remembered = useLocalStorage<string>('kalka:vectorize:provider', 'recraft')
 
 /** The service the person chose; Recraft until then, or when the saved one no longer exists. */
-export const chosenVectorizer = computed<DrawingServiceID, string>({
-  get: () => DRAWING_SERVICE_IDS.find((id) => id === remembered.value) ?? 'recraft',
+export const chosenVectorizer = computed<VectorizerID, string>({
+  get: () => VECTORIZER_IDS.find((id) => id === remembered.value) ?? 'recraft',
   set: (id) => (remembered.value = id)
 })
