@@ -26,7 +26,7 @@ export const animationSection = tv({
     range: 'absolute inset-y-0 left-0 rounded-full bg-accent',
     thumb:
       'block size-3 cursor-grab rounded-full border border-border bg-white shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-panel-focus active:cursor-grabbing',
-    value: 'w-12 shrink-0 text-right font-mono text-2xs text-surface tabular-nums',
+    value: 'w-12 shrink-0 text-right text-2xs text-surface tabular-nums',
     settings: 'mt-2 flex flex-col gap-1',
     commands: 'mt-2 flex items-center gap-2',
     hint: 'pt-1 text-2xs text-muted'

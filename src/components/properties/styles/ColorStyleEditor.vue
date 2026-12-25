@@ -79,7 +79,7 @@ function add() {
               :label="panels.fill"
               @update="change(index, { ...fill, color: $event })"
             />
-            <span v-else class="min-w-0 flex-1 truncate font-mono text-xs text-surface">
+            <span v-else class="min-w-0 flex-1 truncate text-xs text-surface">
               {{ fillLabel(fill) }}
             </span>
           </template>

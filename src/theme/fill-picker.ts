@@ -48,7 +48,7 @@ export const gradientEditor = tv({
     position: 'w-11',
     swatch: 'size-4 shrink-0 cursor-pointer rounded border border-border p-0',
     hex: [
-      'min-w-0 flex-1 rounded border border-border bg-input px-1 py-0.5 font-mono text-2xs',
+      'min-w-0 flex-1 rounded border border-border bg-input px-1 py-0.5 text-2xs',
       'text-surface'
     ],
     opacity: 'w-9'

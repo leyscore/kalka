@@ -6,10 +6,10 @@ import { usePrototypeMessages } from '@kalka/vue'
 
 import { changeEasing } from '@/app/prototype/edit'
 import NumberField from '@/components/inputs/NumberField.vue'
-import CheckRow from '@/components/prototype/CheckRow.vue'
 import { DIRECTIONAL, directionOptions, easingOptions } from '@/components/prototype/options'
 import PanelItemRow from '@/components/ui/panel/PanelItemRow.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
+import AppCheckRow from '@/components/ui/toggle/AppCheckRow.vue'
 import { prototypePanel } from '@/theme/prototype/panel'
 
 import EasingEditor from './EasingEditor.vue'
@@ -37,7 +37,7 @@ const set = (changes: Partial<PrototypeTransition>) => emit('update', { ...trans
       :model-value="transition.direction"
       @update:model-value="set({ direction: $event })"
     />
-    <CheckRow
+    <AppCheckRow
       :label="m.matchLayers"
       :model-value="transition.matchLayers"
       @update:model-value="set({ matchLayers: $event })"
