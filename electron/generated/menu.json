@@ -615,6 +615,10 @@
         "label": "Insert Icon…"
       },
       {
+        "id": "generate-image",
+        "label": "Generate Image…"
+      },
+      {
         "id": "generate-svg",
         "label": "Generate SVG…"
       },

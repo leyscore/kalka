@@ -95,6 +95,7 @@
   "keyboardShortcuts": "キーボードショートカット",
   "variables": "変数…",
   "insertIcon": "アイコンを挿入…",
+  "generateImage": "画像を生成…",
   "generateSVG": "SVG を生成…",
   "splitRight": "右に分割",
   "splitDown": "下に分割",

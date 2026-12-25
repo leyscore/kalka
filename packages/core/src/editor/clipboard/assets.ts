@@ -139,12 +139,20 @@ export function createClipboardAssetActions(ctx: EditorContext) {
     return drewSomething
   }
 
-  /** Places image and SVG files around a canvas point; files of other kinds are left out. */
-  async function placeFiles(files: File[], x: number, y: number): Promise<void> {
+  /**
+   * Places image and SVG files around a canvas point; files of other kinds are left out. False
+   * when there was nothing to place. `label` says in the history where they came from.
+   */
+  async function placeFiles(
+    files: File[],
+    x: number,
+    y: number,
+    label = 'Place files'
+  ): Promise<boolean> {
     // All are read before the first is placed, so a file that fails leaves the document as it was.
     const items = compact(await Promise.all(files.map(readFile)))
     await loadFonts(items)
-    place(items, { x, y }, 'Place files')
+    return place(items, { x, y }, label)
   }
 
   return {

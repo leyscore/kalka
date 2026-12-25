@@ -2,13 +2,14 @@
 
 ## Unreleased
 
-### Added
-
-- Generate an SVG from words: More tools › Generate SVG, or the Object menu, asks what to draw and with which model (Quiver Arrow 2.5 and Arrow 2.5 Telos, Recraft V4.1 Vector and Pro, or Ideogram Vector), says about what it costs, and puts the drawing on the canvas as layers you can edit. You use your own key, kept in Settings › Images and photos. Quiver can also turn an image into vectors.
 ### Changed
 
 - Claude Code, Codex and Gemini CLI stop after 15 minutes with nothing to do in the chat, which frees 200 MB of memory or more. They start again as you write and go on with the same session, so they remember the whole conversation.
 - A chat with nothing in it yet shows its question and its ideas in the middle of the panel, not at its foot.
+### Added
+
+- Generate an image from words: More tools › Generate image, or the Object menu, asks what to show, in which shape and with which model (Nano Banana 3, GPT Image 2.6 Sunburst, Seedream 5.5, FLUX.3 Klein, Recraft V4.1 or V4.1 Flash V2), says about what it costs, and puts the image on the canvas. You use your own fal.ai or Recraft key, the same as for SVGs and for turning images into vectors.
+- Generate an SVG from words: More tools › Generate SVG, or the Object menu, asks what to draw and with which model (Quiver Arrow 2.5 and Arrow 2.5 Telos, Recraft V4.1 Vector and Pro, or Ideogram Vector), says about what it costs, and puts the drawing on the canvas as layers you can edit. You use your own key, kept in Settings › Images and photos. Quiver can also turn an image into vectors.
 
 ### Fixed
 

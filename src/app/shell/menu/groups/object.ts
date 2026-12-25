@@ -15,6 +15,10 @@ export const OBJECT_MENU: AppMenuGroupSchema = {
       message: 'insertIcon',
       palette: { keywords: ['iconify', 'symbol', 'glyph', 'lucide'] }
     }),
+    item('generate-image', 'Generate Image…', {
+      message: 'generateImage',
+      palette: { keywords: ['ai', 'photo', 'picture', 'illustration', 'recraft', 'banana', 'gpt'] }
+    }),
     item('generate-svg', 'Generate SVG…', {
       message: 'generateSVG',
       palette: { keywords: ['ai', 'draw', 'illustration', 'logo', 'vector', 'quiver', 'recraft'] }

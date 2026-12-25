@@ -55,6 +55,9 @@ function isChoice(id: string): boolean {
  * The app's menus with their translated names and current state, for the menu behind the logo and
  * the command palette. The native menu bar has the same items (`useEditorMenu`).
  */
+/** Asks a model to draw, so hidden with everything else of AI. */
+const GENERATING = new Set(['generate-image', 'generate-svg'])
+
 export function useAppMenu() {
   const store = useEditorStore()
   const router = useRouter()
@@ -155,8 +158,8 @@ export function useAppMenu() {
 
   function entries(item: AppMenuEntry): MenuEntry[] {
     if (!isShown(item)) return []
-    if (item.type !== 'separator' && item.id === 'generate-svg' && aiHidden.value) return []
     if (item.type === 'separator') return [{ separator: true }]
+    if (GENERATING.has(item.id) && aiHidden.value) return []
     if (item.id === 'language') return [{ label: name(item), sub: languages() }]
     if (item.id === WINDOW_LIST_MENU_ID) return windowDocuments()
     if (item.id === 'selection.moveToPage') return pagesToMoveTo(item)

@@ -6,7 +6,7 @@ import { useMediaMessages, useSettingsMessages } from '@kalka/vue'
 import { isAIToolEnabled } from '@/app/ai/tools/catalog'
 import { aiToolOverrides } from '@/app/ai/tools/preferences'
 import { drawingServiceOf } from '@/app/editor/drawing-services/services'
-import { chosenSVGModel, svgModelOf } from '@/app/editor/generate-svg/models'
+import { kindOf } from '@/app/editor/generate/kinds'
 import { chosenVectorizer } from '@/app/editor/vectorize'
 import { pexelsKeyStatus, unsplashKeyStatus } from '@/app/settings/credentials/media'
 import type { MediaSettingsService } from '@/app/settings/media/use'
@@ -20,7 +20,7 @@ import { settingsFill, settingsParts } from '@/theme/settings/layout'
 
 import MediaCredentialEditor from './MediaCredentialEditor.vue'
 
-/** Settings › Images: the photo libraries, what the agent may look up, and what draws SVGs. */
+/** Settings › Images: the photo libraries, what the agent may look up, and what draws. */
 const media = useMediaMessages()
 const settings = useSettingsMessages()
 const editing = ref<MediaSettingsService | null>(null)
@@ -37,8 +37,30 @@ const rows = computed(() =>
     status: status.value === 'configured' ? settings.value.configured : settings.value.notConfigured
   }))
 )
-const vectorizer = computed(() => drawingServiceOf(chosenVectorizer.value).name)
-const svgModel = computed(() => svgModelOf(chosenSVGModel.value).name)
+/** What draws, for each job it can be asked. */
+const drawings = computed(() => {
+  const words = media.value
+  return [
+    {
+      id: 'image',
+      title: words.imageGeneration,
+      description: words.imageGenerationDescription,
+      chosen: kindOf('image').choice.model.value.name
+    },
+    {
+      id: 'svg',
+      title: words.svgGeneration,
+      description: words.svgGenerationDescription,
+      chosen: kindOf('svg').choice.model.value.name
+    },
+    {
+      id: 'vectorize',
+      title: words.vectorization,
+      description: words.vectorizationDescription,
+      chosen: drawingServiceOf(chosenVectorizer.value).name
+    }
+  ] as const
+})
 
 /** Looking up references is a tool of the agent: this is the same switch as in Tool access. */
 const REFERENCES = 'find_references'
@@ -79,24 +101,13 @@ const agentReferences = computed({
         </SettingsSection>
 
         <SettingsSection
-          :heading="media.svgGeneration"
-          :description="media.svgGenerationDescription"
+          v-for="drawing in drawings"
+          :key="drawing.id"
+          :heading="drawing.title"
+          :description="drawing.description"
         >
-          <AppActionRow data-generate-svg-settings @click="edit('generate')">
-            {{ svgModel }}
-            <template #trailing>
-              {{ settings.edit }}
-              <icon-hugeicons-chevron-right class="size-3.5" />
-            </template>
-          </AppActionRow>
-        </SettingsSection>
-
-        <SettingsSection
-          :heading="media.vectorization"
-          :description="media.vectorizationDescription"
-        >
-          <AppActionRow data-vectorize-settings @click="edit('vectorize')">
-            {{ vectorizer }}
+          <AppActionRow :data-drawing-settings="drawing.id" @click="edit(drawing.id)">
+            {{ drawing.chosen }}
             <template #trailing>
               {{ settings.edit }}
               <icon-hugeicons-chevron-right class="size-3.5" />
