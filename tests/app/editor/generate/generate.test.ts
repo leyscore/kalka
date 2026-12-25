@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
 
+import { until } from '@vueuse/core'
+
 import { SceneGraph } from '@kalka/scene-graph'
 
+import { drawingKeyRequest } from '@/app/editor/drawing-services/ask'
 import { drawingKeys } from '@/app/editor/drawing-services/keys'
 import { generateDialog } from '@/app/editor/generate/dialog'
 import { generate } from '@/app/editor/generate/generate'
@@ -9,7 +12,6 @@ import { imageModels } from '@/app/editor/generate/image-models'
 import { chosenShape } from '@/app/editor/generate/shapes'
 import { svgModels } from '@/app/editor/generate/svg-models'
 import { createEditorStore } from '@/app/editor/session'
-import { settingsOpen } from '@/app/settings/open'
 import { toast } from '@/app/shell/ui'
 
 import { fetchStub } from '#tests/helpers/fetch'
@@ -24,7 +26,6 @@ let answer: () => Promise<Response> = async () => Response.json({ data: [{ svg: 
 let fetching = spyOn(globalThis, 'fetch')
 beforeEach(async () => {
   toast.toasts.value = []
-  settingsOpen.value = false
   prompts.value = { svg: PROMPT, image: PROMPT }
   svgModels.id.value = 'arrow-2.5'
   answer = async () => Response.json({ data: [{ svg: BOAT }] })
@@ -81,11 +82,15 @@ test('what was asked is kept when it could not be drawn', async () => {
   expect([layers(), prompts.value.svg]).toEqual([[], PROMPT])
 })
 
-test('nothing is sent without a key, and the settings open to give one', async () => {
+test('nothing is sent when the key asked for is not given', async () => {
   await drawingKeys.set('quiver', '')
-  await generate(blank().store, 'svg', PROMPT)
-  expect(said()).toEqual([expect.stringContaining('Add a Quiver API key')])
-  expect(settingsOpen.value).toBe(true)
+  const working = generate(blank().store, 'svg', PROMPT)
+  const request = await until(drawingKeyRequest).toMatch((asked) => asked !== null)
+  expect(request).toMatchObject({ service: 'quiver', reason: 'waiting' })
+  request?.done()
+  await working
+  expect(said()).toEqual([])
+  expect(prompts.value.svg).toBe(PROMPT)
   expect(fetching).not.toHaveBeenCalled()
 })
 
