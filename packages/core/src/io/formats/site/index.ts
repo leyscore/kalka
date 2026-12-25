@@ -6,6 +6,7 @@ import {
   reactProject,
   shopifyTheme,
   siteProject,
+  wordpressTheme,
   type SiteProject
 } from '@kalka/dom-css/export'
 import { normalizeLabel, type SceneGraph } from '@kalka/scene-graph'
@@ -17,7 +18,7 @@ import { sitePages } from './pages'
 import type { SiteAddresses } from './screens'
 
 /** The frameworks that a document can be exported to as a project. */
-export const SITE_FRAMEWORKS = ['astro', 'react', 'shopify'] as const
+export const SITE_FRAMEWORKS = ['astro', 'react', 'shopify', 'wordpress'] as const
 export type SiteFramework = (typeof SITE_FRAMEWORKS)[number]
 
 interface SiteWriter {
@@ -33,8 +34,12 @@ const WRITERS: Record<SiteFramework, SiteWriter> = {
   shopify: {
     write: shopifyTheme,
     addresses: { isLatin: true, route: (slug) => `/pages/${slug}` }
-  }
+  },
+  wordpress: { write: wordpressTheme }
 }
+
+/** Whether an archive holds the project in a folder of its name, as WordPress installs a theme. */
+const IN_FOLDER: ReadonlySet<SiteFramework> = new Set<SiteFramework>(['wordpress'])
 
 /** A name as npm takes one: `Été 2026` is `ete-2026`. */
 const packageName = (name: string) =>
@@ -77,12 +82,19 @@ export async function exportSite(
 /** A fixed date for every entry, so that the same site gives the same bytes. */
 const ENTRY_DATE = new Date(Date.UTC(2026, 0, 1))
 
-/** The files of a project as one archive. */
-export function zipSite(files: readonly ExportAsset[]): Uint8Array {
+/** A document as a project of a framework, in one archive. */
+export async function exportSiteArchive(
+  graph: SceneGraph,
+  target: ExportTarget,
+  framework: SiteFramework,
+  options: SiteExportOptions = {}
+): Promise<Uint8Array> {
+  const files = await exportSite(graph, target, framework, options)
+  const folder = IN_FOLDER.has(framework) ? `${packageName(options.name ?? '')}/` : ''
   const entries: Zippable = {}
   for (const { path, content } of files) {
     const bytes = typeof content === 'string' ? new TextEncoder().encode(content) : content
-    entries[path] = [bytes, { mtime: ENTRY_DATE }]
+    entries[folder + path] = [bytes, { mtime: ENTRY_DATE }]
   }
   return zipSync(entries)
 }

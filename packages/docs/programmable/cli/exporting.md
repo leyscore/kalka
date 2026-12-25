@@ -1,6 +1,6 @@
 ---
 title: Exporting
-description: Turn a design into images, PDF, PowerPoint, .fig, HTML, an Astro or React site, a Shopify theme, JSX or design tokens from a terminal.
+description: Turn a design into images, PDF, PowerPoint, .fig, HTML, an Astro or React site, a Shopify or WordPress theme, JSX or design tokens from a terminal.
 ---
 
 # Exporting
@@ -107,6 +107,26 @@ Screens become pages as they do for Astro, at `/pages/pricing` for `Pricing`. A 
 - Products, collections, the cart, the blog and search have plain templates to start from, in the type of the design and styled in `assets/store.css`. They show the store's own products, not the ones drawn in the design.
 
 `--page`, `--node`, `--fonts` and `--overwrite` work as for Astro.
+
+## WordPress
+
+`-f wordpress` writes the whole document as a block theme:
+
+```sh
+kalka export site.kalka -f wordpress -o site.zip  # to upload in Appearance > Themes
+kalka export site.kalka -f wordpress              # a folder, for wp-content/themes
+```
+
+Frames become pages as they do for [Astro](#astro). Activating the theme makes these pages in WordPress and has the home page of the design be that of the site, unless you had chosen one. A page you already have at the same address stays as it is, and the one of the design waits as a draft.
+
+- Texts, links and images are edited in Pages, right on the design. What no block can edit, such as drawings, videos, tables and the fields of forms, is an HTML block.
+- The blocks are those of WordPress where these draw the design exactly: groups, headings, paragraphs and lists. An element with styles or a link of its own is a block of the theme, which saves plain HTML, so it stays on the site if you change themes.
+- The header, the footer and whatever else all pages share are template parts, edited once in Appearance > Editor. The link to the page shown is marked on each page.
+- Every section of a page is a pattern, to use again in other pages.
+- Tabs, accordions, switches, sliders, menus and dialogs work as they do in an Astro site. The editor shows all panels at once, to write in each.
+- Posts, archives and the page for a wrong address have plain templates inside the same header and footer.
+
+Forms are drawn but sent nowhere: that takes a plugin or code of yours. The theme asks for WordPress 6.7 and PHP 7.4.
 
 ## JSX {#jsx-export}
 

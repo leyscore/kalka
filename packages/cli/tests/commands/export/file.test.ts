@@ -173,7 +173,7 @@ describe('the images of an HTML export', () => {
   })
 })
 
-describe('export to Astro', () => {
+describe('export to a project of a framework', () => {
   test('writes the project of the whole document in a folder', async () => {
     await kalka.document('deck.fig', drawSlides)
     await kalka.print(['export', 'deck.fig', '-f', 'astro', '--fonts', 'none'])
@@ -185,6 +185,13 @@ describe('export to Astro', () => {
     await kalka.document('deck.fig', drawSlides)
     await kalka.print(['export', 'deck.fig', '-f', 'shopify', '--fonts', 'none'])
     expect(await kalka.list('deck-shopify/layout')).toEqual(['theme.liquid'])
+  })
+
+  test('writes a WordPress theme the same way', async () => {
+    await kalka.document('deck.fig', drawSlides)
+    await kalka.print(['export', 'deck.fig', '-f', 'wordpress', '--fonts', 'none'])
+    expect(await kalka.list('deck-wordpress/patterns')).toContain('page-second-slide.php')
+    expect(await kalka.text('deck-wordpress/style.css')).toContain('Theme Name: Deck')
   })
 
   test('never writes over files without being told to', async () => {
