@@ -5,14 +5,20 @@ import { computed, watchEffect } from 'vue'
 import { useI18n } from '@kalka/vue'
 
 import { kalkaCloudAI } from '@/app/ai/providers/kalka/availability'
+import { askForDrawingKey } from '@/app/editor/drawing-services/ask'
 import { useDrawingKeyOrigins } from '@/app/editor/drawing-services/keys'
-import { drawingServiceOf } from '@/app/editor/drawing-services/services'
+import { drawingServiceOf, type DrawingServiceID } from '@/app/editor/drawing-services/services'
 import { isChatGPTReady } from '@/app/editor/generate/chatgpt'
 import { kindOf, type GeneratedKind } from '@/app/editor/generate/kinds'
 import { modelFromImages, startsFromImages } from '@/app/editor/generate/models'
-import { chosenPayer, paymentOf, paymentsFor, type PayerID } from '@/app/editor/generate/payers'
+import {
+  chosenPayer,
+  keyedService,
+  paymentOf,
+  paymentsFor,
+  type PayerID
+} from '@/app/editor/generate/payers'
 import { formatPrice } from '@/app/i18n/price'
-import { openSettings } from '@/app/settings/open'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
@@ -23,10 +29,10 @@ const { kind, fromImages = false } = defineProps<{
   /** Only models that can start from images are offered. */
   fromImages?: boolean
 }>()
-/** Whether what is chosen can draw now. */
+/** Whether what is chosen can draw, once it has its key. */
 const ready = defineModel<boolean>('ready', { default: false })
-/** The settings take the place of the window, to give the key that is missing. */
-const emit = defineEmits<{ leave: [] }>()
+/** The service whose key is missing; null when there is nothing to ask for. */
+const missingKey = defineModel<DrawingServiceID | null>('missingKey', { default: null })
 const { media, locale } = useI18n()
 
 const choice = computed(() => kindOf(kind).choice)
@@ -78,19 +84,14 @@ const cost = computed(() => {
 })
 const about = computed(() => `${media.value[model.value.strength]} ${cost.value}`)
 
-const needsKey = computed(() => {
-  const { payer } = payment.value
-  return payer !== 'kalka' && payer !== 'chatgpt' && keys.value?.[payer] === null
+watchEffect(() => {
+  const service = keyedService(payment.value.payer)
+  missingKey.value = service && keys.value?.[service] === null ? service : null
 })
 const withChatGPT = computed(() => payment.value.payer === 'chatgpt')
 /** Asked of Codex only once the person wants it, as that starts a program; null until it answers. */
 const chatGPTReady = computedAsync(async () => !withChatGPT.value || (await isChatGPTReady()), null)
-watchEffect(() => (ready.value = !needsKey.value && chatGPTReady.value !== false))
-
-function addKey() {
-  emit('leave')
-  openSettings('media')
-}
+watchEffect(() => (ready.value = chatGPTReady.value !== false))
 </script>
 
 <template>
@@ -115,9 +116,14 @@ function addKey() {
     />
     <p class="text-xs text-muted">{{ about }}</p>
   </div>
-  <AppAlert v-if="needsKey" :heading="media.modelNeedsKey({ provider: payerName(payment.payer) })">
+  <AppAlert v-if="missingKey" :heading="media.modelNeedsKey({ provider: payerName(missingKey) })">
     <template #actions>
-      <AppButton size="sm" variant="soft" data-test-id="generate-add-key" @click="addKey">
+      <AppButton
+        size="sm"
+        variant="soft"
+        data-test-id="generate-add-key"
+        @click="askForDrawingKey(missingKey)"
+      >
         {{ media.addKey }}
       </AppButton>
     </template>

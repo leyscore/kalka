@@ -5,6 +5,7 @@
   "openWorkspace": "Arbeitsbereich öffnen",
   "loadingWorkspace": "Speicher-Arbeitsbereich wird geladen…",
   "notConfigured": "Konfiguriere den Speicher, bevor du diesen Arbeitsbereich verwendest.",
+  "setUp": "Speicher einrichten",
   "providerS3": "S3-Speicher",
   "providerR2": "Cloudflare R2",
   "providerAmazonS3": "Amazon S3",

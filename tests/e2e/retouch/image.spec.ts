@@ -91,17 +91,28 @@ test.beforeEach(() => {
   asked = []
 })
 
-test('without a key, the settings open to give one', async () => {
+test('without a key, it is asked for over the design, then the retouch goes on', async () => {
   const { page } = editor
-  await placePhoto()
-  await page.getByTestId('image-bar').getByRole('button', { name: 'Remove background' }).click()
-  const settings = page.getByTestId('app-settings')
-  await settings.locator('[data-media-key="fal"]').click()
-  await settings.getByTestId('provider-settings-api-key').fill('test-fal-key')
-  await settings.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(settings.locator('[data-media-key="fal"]')).toContainText('Configured')
-  await page.getByTestId('app-settings-back').click()
+  const id = await placePhoto()
+  const before = await hashOf(id)
+  answer = await drawPatchwork(editor, [800, 600], [[WALL, 200, 100, 400, 400]])
+  const remove = page.getByTestId('image-bar').getByRole('button', { name: 'Remove background' })
+  const key = page.getByTestId('settings-key-dialog')
+
+  // Nothing is asked of the service when none is given.
+  await remove.click()
+  await expect(key).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(key).toHaveCount(0)
   expect(asked).toEqual([])
+  expect(await hashOf(id)).toBe(before)
+
+  await remove.click()
+  await page.getByTestId('provider-settings-api-key').fill('test-fal-key')
+  await key.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(key).toHaveCount(0)
+  await expect.poll(() => hashOf(id)).not.toBe(before)
+  expect(asked).toHaveLength(1)
 })
 
 test('only what is painted changes, in the same layer', async () => {

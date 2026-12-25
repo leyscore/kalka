@@ -13,6 +13,8 @@ export const media = {
   generate: 'Generate',
   svgPrice: params('{provider} bills about {price} a drawing.'),
   modelNeedsKey: params('This model needs your {provider} API key.'),
+  keyThenDraws: 'Your drawing starts as soon as the key is saved.',
+  keyRefused: params('{provider} refused this key. Paste a new one, then try again.'),
   addKey: 'Add a key',
   drawingKeys: 'Keys to generate and vectorize',
   drawingKeysDescription:

@@ -8,7 +8,7 @@ import { drawingServiceOf, type DrawingServiceID } from '@/app/editor/drawing-se
 import { imageModels } from '@/app/editor/generate/image-models'
 import { modelFromImages } from '@/app/editor/generate/models'
 import { paidDrawing } from '@/app/editor/generate/paid'
-import { paymentOf } from '@/app/editor/generate/payers'
+import { keyedService, paymentOf } from '@/app/editor/generate/payers'
 import { notificationMessages } from '@/app/i18n/notifications'
 import { toast } from '@/app/shell/ui'
 import { countUsage } from '@/app/usage'
@@ -25,20 +25,22 @@ const busy = shallowReactive(new WeakSet<EditorStore>())
 
 export const isRetouching = (store: EditorStore): boolean => busy.has(store)
 
-type Work = () => Promise<boolean>
+/** Says through `sentTo` whose key it draws with, for one that is refused to be asked again. */
+type Work = (sentTo: (service: DrawingServiceID | null) => void) => Promise<boolean>
 
 /** Runs one retouch of a document, and tells how it went; `work` says whether anything changed. */
 async function retouch(store: EditorStore, { name }: LayerPicture, work: Work): Promise<boolean> {
   if (busy.has(store)) return false
   const say = notificationMessages.get()
   busy.add(store)
+  let service: DrawingServiceID | null = null
   try {
-    if (!(await work())) return false
+    if (!(await work((id) => (service = id)))) return false
     const undo = { label: say.undo, run: () => store.undoAction() }
     toast.info(say.imageRetouched({ layer: name }), undo)
     return true
   } catch (error) {
-    tellDrawingFailure(error, (reason) => say.imageRetouchFailed({ error: reason }))
+    tellDrawingFailure(service, error, (reason) => say.imageRetouchFailed({ error: reason }))
     return false
   } finally {
     busy.delete(store)
@@ -77,8 +79,9 @@ async function asked({
 
 /** Leaves only the subject of a layer's image. */
 export function removeBackground(store: EditorStore, picture: LayerPicture): Promise<boolean> {
-  return retouch(store, picture, async () => {
+  return retouch(store, picture, async (sentTo) => {
     const service = removerOf(await drawingKeyOrigins())
+    sentTo(service)
     const cutOut = await asked({
       service,
       tool: 'remove-background',
@@ -96,7 +99,8 @@ export function enlargePicture(
   picture: LayerPicture,
   factor: Enlargement
 ): Promise<boolean> {
-  return retouch(store, picture, async () => {
+  return retouch(store, picture, async (sentTo) => {
+    sentTo('fal')
     const larger = await asked({
       service: 'fal',
       tool: 'enlarge',
@@ -121,9 +125,10 @@ export function changePicture(
   strokes: readonly Stroke[],
   wanted: string
 ): Promise<boolean> {
-  return retouch(store, picture, async () => {
+  return retouch(store, picture, async (sentTo) => {
     const model = modelFromImages(imageModels)
     const payment = paymentOf(model, await drawingKeyOrigins(), true)
+    sentTo(keyedService(payment.payer))
     const { brief, apply } = await changeOf(bytesOf(store, picture), strokes, wanted)
     const draw = await paidDrawing(payment, brief, 'image')
     if (!draw) return false

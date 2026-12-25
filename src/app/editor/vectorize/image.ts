@@ -63,13 +63,16 @@ async function redraw(store: EditorStore, id: string, picture: string): Promise<
 export async function vectorizeImageNode(store: EditorStore, nodeId: string): Promise<void> {
   const picture = pictureOf(store.graph.getNode(nodeId))
   if (!picture || waiting.has(store)) return
-  const { name } = drawingServiceOf(chosenVectorizer.value)
+  const service = chosenVectorizer.value
+  const { name } = drawingServiceOf(service)
   waiting.add(store)
   try {
     await redraw(store, nodeId, picture)
   } catch (error) {
     const say = notificationMessages.get()
-    tellDrawingFailure(error, (reason) => say.vectorizeFailed({ provider: name, error: reason }))
+    tellDrawingFailure(service, error, (reason) =>
+      say.vectorizeFailed({ provider: name, error: reason })
+    )
   } finally {
     waiting.delete(store)
   }

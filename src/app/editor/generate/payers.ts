@@ -11,6 +11,10 @@ export type BilledPayerID = DrawingServiceID | 'kalka'
 /** What pays for a drawing: one of those, or the person's ChatGPT plan. */
 export type PayerID = BilledPayerID | 'chatgpt'
 
+/** The service paid with the person's key; null when no key is needed. */
+export const keyedService = (payer: PayerID): DrawingServiceID | null =>
+  payer === 'kalka' || payer === 'chatgpt' ? null : payer
+
 /** A model with one of those that can pay for it. */
 export type Payment = { payer: BilledPayerID; offer: ModelOffer } | { payer: 'chatgpt' }
 

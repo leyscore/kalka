@@ -5,6 +5,7 @@
   "openWorkspace": "Otwórz obszar",
   "loadingWorkspace": "Ładowanie obszaru przechowywania…",
   "notConfigured": "Skonfiguruj przechowywanie przed użyciem tego obszaru.",
+  "setUp": "Skonfiguruj magazyn",
   "providerS3": "Przechowywanie S3",
   "providerR2": "Cloudflare R2",
   "providerAmazonS3": "Amazon S3",

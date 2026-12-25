@@ -42,6 +42,9 @@ async function submit(): Promise<void> {
   if (await save()) close()
 }
 
+/** Dims the window it stands over too, which would be as bright as this one. */
+const ui = { overlay: 'z-50 bg-black/40' }
+
 /** The keyboard starts in the field rather than on the button that closes. */
 function focusField(event: Event): void {
   const panel = event.target
@@ -61,6 +64,7 @@ function holdKey(event: Event): void {
   <AppDialogRoot
     :open="open"
     size="sm"
+    :ui="ui"
     data-test-id="settings-key-dialog"
     @update:open="$event || busy || close()"
     @open-auto-focus="focusField"

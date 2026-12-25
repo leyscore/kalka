@@ -6,6 +6,8 @@ import { computed, ref } from 'vue'
 import { useMediaMessages } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
+import { keyOrAsk } from '@/app/editor/drawing-services/failure'
+import type { DrawingServiceID } from '@/app/editor/drawing-services/services'
 import { forgetRetouch, retouchDialog } from '@/app/editor/retouch/dialog'
 import type { LayerPicture } from '@/app/editor/retouch/picture'
 import { changePicture } from '@/app/editor/retouch/retouch'
@@ -36,11 +38,14 @@ const size = computed<number[]>({
 })
 
 const ready = ref(false)
+/** The service whose key it waits for, asked for when it is to draw. */
+const missingKey = ref<DrawingServiceID | null>(null)
 const canRetouch = computed(() => ready.value && strokes.value.length > 0)
 const isChange = computed(() => wanted.value.trim().length > 0)
 
 async function submit() {
   if (!canRetouch.value) return
+  if (missingKey.value && !(await keyOrAsk(missingKey.value))) return
   open.value = false
   if (await changePicture(store, picture, strokes.value, wanted.value)) forgetRetouch()
 }
@@ -95,7 +100,12 @@ function submitOnEnter(event: KeyboardEvent) {
         />
         <p :class="ui.hint()">{{ media.putInsteadHint }}</p>
       </div>
-      <DrawingModel v-model:ready="ready" kind="image" from-images @leave="open = false" />
+      <DrawingModel
+        v-model:ready="ready"
+        v-model:missing-key="missingKey"
+        kind="image"
+        from-images
+      />
     </div>
   </AppDialogBody>
   <AppDialogFooter>

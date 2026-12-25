@@ -10,7 +10,11 @@ import SettingsKeyField from '@/components/settings/form/SettingsKeyField.vue'
 import SettingsSaveFeedback from '@/components/settings/layout/SettingsSaveFeedback.vue'
 
 /** The key of one image service: a photo library, or one that draws. */
-const { service } = defineProps<{ service: MediaKeyService }>()
+const { service, description } = defineProps<{
+  service: MediaKeyService
+  /** Why it is asked for, when the person did not come for it. */
+  description?: string
+}>()
 const emit = defineEmits<{ done: [] }>()
 const credentials = useCredentialMessages()
 const settings = useSettingsMessages()
@@ -34,6 +38,7 @@ const about = computed(() => {
 <template>
   <SettingsKeyDialog
     :heading="about.title"
+    :description="description"
     :busy="busy"
     :dirty="dirty"
     :save="editor.save"
@@ -43,7 +48,7 @@ const about = computed(() => {
       v-model="key"
       :label="about.key"
       :saved="keyStatus === 'configured'"
-      :hint="settings.optionalCredentialHint"
+      :hint="description ? undefined : settings.optionalCredentialHint"
       :placeholder="about.example ?? ''"
       :key-u-r-l="about.url"
       @clear="editor.clearCredential"

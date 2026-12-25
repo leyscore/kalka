@@ -30,7 +30,8 @@ test('the skills of another project than the one in front bring it to the front'
   await expect.poll(front).not.toBe('First')
   await name('Second')
 
-  await settings.open('Skills')
+  await settings.open()
+  await settings.tab('Skills').click()
   await page.getByRole('button', { name: 'Open: First' }).click()
   await expect(page.getByTestId('project-panel')).toBeVisible()
   await expect(settings.window).toBeHidden()
