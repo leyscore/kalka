@@ -13,6 +13,7 @@ import { HTML_TAGS, htmlClassesSchema, keptHTMLSchema } from '../html-element'
 import { iconSchema, iconTintSchema } from '../icons/schema'
 import type { Rect } from '../primitives'
 import { projectMemorySchema } from '../project-memory'
+import { screenArrowsSchema } from '../screen-arrows/schema'
 import { shaderLayerSchema } from '../shader'
 import { tweaksSchema } from '../tweaks/model'
 import {
@@ -181,7 +182,9 @@ const LAYER_DATA = {
   /** The asset that the layer is a copy of, for one inserted from a library. */
   librarySource: jsonPluginDataField('librarySource', 'bookkeeping', librarySource),
   /** On a page, the style it was designed in, as the agent that designed it put it. */
-  designStyle: jsonPluginDataField('designStyle', 'bookkeeping', designStyle)
+  designStyle: jsonPluginDataField('designStyle', 'bookkeeping', designStyle),
+  /** On a page, the arrows between its screens. */
+  screenArrows: jsonPluginDataField('screenArrows', 'bookkeeping', screenArrowsSchema)
 }
 
 /** On variables and their collections, where it goes by the mode ids of the file. */

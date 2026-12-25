@@ -126,6 +126,11 @@ Set the system up before any screen, so every screen is made of it.
 
 - One top-level frame per screen, named by page and width ("Home — Desktop"), 1440 px wide, its
   height following its content.
+- **Several pages, or the architecture of a site:** put them on the canvas as a site map, the home
+  page first and each level in a row under the one before, at least 200 px apart. Once they are
+  there, link them all in one link_screens call: `links: [{ from, to, label }]`, with the frames'
+  ids and what leads there in a few words. When link_screens is not in your list, call it with
+  run_tool. The arrows stay on the canvas and are never exported.
 - The frame is a vertical flex column with no gap; each section spans the full width and holds a
   `.container` that centres the content at its max width (1200 to 1280 px) with side padding.
 

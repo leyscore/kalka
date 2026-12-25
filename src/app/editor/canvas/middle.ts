@@ -1,3 +1,4 @@
+import type { Editor } from '@kalka/core/editor'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
 const CANVAS = '[data-test-id="canvas-element"]'
@@ -20,6 +21,14 @@ function canvasBox(): Pick<DOMRect, 'left' | 'top' | 'width' | 'height'> {
 export function viewportCanvasCenter(): Vector {
   const { width, height } = canvasBox()
   return { x: width / 2, y: height / 2 }
+}
+
+/** The point of the design that is in the middle of the canvas, however it is moved and zoomed. */
+export function pointInMiddle(
+  editor: Pick<Editor, 'screenToCanvas'> & { viewportCanvasCenter: typeof viewportCanvasCenter }
+): Vector {
+  const { x, y } = editor.viewportCanvasCenter()
+  return editor.screenToCanvas(x, y)
 }
 
 /** The middle of the canvas, from the window's corner. */

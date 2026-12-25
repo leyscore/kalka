@@ -1,3 +1,4 @@
+import { copyScreenArrows } from '@kalka/scene-graph'
 import type { Color } from '@kalka/scene-graph/primitives'
 
 import {
@@ -129,6 +130,7 @@ export function createPageActions(ctx: EditorContext) {
     const copy = graph.addPage(`${original.name} copy`)
     setPageBackgrounds(graph, copy, [...getPageBackgrounds(original)])
     for (const layer of graph.getChildren(pageId)) graph.cloneTree(layer.id, copy.id)
+    copyScreenArrows(graph, pageId, copy.id)
     // Among all of the document's children, as pages kept out of sight count here.
     const place = (id: string) =>
       graph.getChildren(graph.rootId).findIndex((page) => page.id === id)

@@ -307,6 +307,12 @@ export interface DragPrototypeLink {
   sourceId: string
 }
 
+/** An arrow dragged with the Link screens tool, out of the screen where it was pressed. */
+export interface DragScreenArrow {
+  type: 'screen-arrow'
+  sourceId: string
+}
+
 /** Where a manual overlay of the selected layer opens, dragged on the canvas. */
 export interface DragPrototypeOverlay {
   type: 'prototype-overlay'
@@ -347,3 +353,4 @@ export type DragState =
   | DragSmartReorder
   | DragPrototypeLink
   | DragPrototypeOverlay
+  | DragScreenArrow

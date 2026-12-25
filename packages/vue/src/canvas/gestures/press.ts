@@ -4,6 +4,7 @@ import type { Tool } from '@kalka/core/editor'
 
 import { clearPenHover, pressPen } from '#vue/canvas/pen/input'
 import { tryStartScale } from '#vue/canvas/scale/input'
+import type { ScreenArrowInput } from '#vue/canvas/screen-arrows/input'
 import { startShapeBuilderDrag } from '#vue/canvas/shape-builder/input'
 import { tryStartTextOnPath } from '#vue/canvas/text-on-path/input'
 import { startVariableWidthDrag } from '#vue/canvas/variable-width/input'
@@ -15,6 +16,7 @@ import { handlePenNodeEditDown } from '#vue/shared/input/vector'
 import { getNodeEditState } from '#vue/shared/input/vector/state'
 
 interface ToolContext extends PressContext {
+  arrows: ScreenArrowInput
   cursor: Ref<string | null>
 }
 
@@ -59,6 +61,8 @@ export function pressTool(press: CanvasPress, context: ToolContext) {
   } else if (tool === 'PENCIL') {
     editor.pencilBegin(cx, cy)
     setDrag({ type: 'pencil' })
+  } else if (tool === 'CONNECT') {
+    context.arrows.startDrag(press)
   } else if (tool === 'TEXT') {
     if (!tryStartTextOnPath(cx, cy, editor, hitFns)) startTextDraw(cx, cy, editor, setDrag)
   } else {
