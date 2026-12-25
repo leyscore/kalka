@@ -1,4 +1,5 @@
 import {
+  fromPlainObject,
   generate,
   parse,
   toPlainObject,
@@ -58,6 +59,6 @@ export function editorPositions(css: string): string {
   const sheet = toPlainObject(parse(css))
   if (sheet.type !== 'StyleSheet') return ''
   return positionsOf(sheet.children)
-    .map((node) => generate(node))
+    .map((node) => generate(fromPlainObject(node)))
     .join('\n')
 }
