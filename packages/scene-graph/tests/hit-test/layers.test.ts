@@ -11,6 +11,8 @@ import {
   type Stage
 } from '#scene-graph-tests/helpers/stage'
 
+import type { Fill } from '@kalka/scene-graph'
+
 /** The name of the layer that a click finds, in the page or in the layer named. */
 const click = (s: Stage, [x, y]: [number, number], inside?: string) =>
   s.graph.hitTest({ x, y }, inside && s.id(inside))?.name
@@ -41,6 +43,36 @@ describe('a click', () => {
       stage(frame('card', at(0, 0, 200), box('label', { ...at(50, 50, 50), visible })))
     expect(click(card(true), [75, 75])).toBe('label')
     expect(click(card(false), [75, 75])).toBeUndefined()
+  })
+})
+
+describe('a click on a frame of a page written as HTML', () => {
+  const solid: Fill = {
+    type: 'SOLID',
+    color: { r: 1, g: 1, b: 1, a: 1 },
+    opacity: 1,
+    visible: true
+  }
+  const inFrontOf = (style: Record<string, string>) =>
+    stage(
+      frame(
+        'behind',
+        { ...at(0, 0, 300), fills: [solid] },
+        frame('picture', { ...at(50, 50), style })
+      )
+    )
+  const found = (style: Record<string, string>) => deepClick(inFrontOf(style), [100, 100])
+
+  test('finds the picture or the gradient that its CSS draws', () => {
+    expect(found({ 'background-image': 'url("data:image/png;base64,AA==")' })).toBe('picture')
+    expect(found({ background: 'radial-gradient(red, blue)' })).toBe('picture')
+  })
+
+  test('goes through one whose CSS draws nothing, or draws only its text', () => {
+    expect(found({ 'background-image': 'none' })).toBe('behind')
+    expect(
+      found({ 'background-image': 'linear-gradient(red, blue)', 'background-clip': 'text' })
+    ).toBe('behind')
   })
 })
 
