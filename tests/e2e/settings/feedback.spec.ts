@@ -117,10 +117,14 @@ test('an image service says its key is optional, and keeps one that could not be
   settings
 }) => {
   const service = settings.window.getByRole('button', { name: /Pexels/ })
-  const key = settings.field('API key')
+  const dialog = page.getByRole('dialog', { name: 'Pexels', exact: true })
+  const key = dialog.getByRole('textbox', { name: 'API key', exact: true })
+  const save = dialog.getByRole('button', { name: 'Save', exact: true })
   const explanation = 'Optional: a key turns this service on.'
   await settings.open('Images and photos')
   await service.click()
+  // A small window over the list, ready to paste in.
+  await expect(key).toBeFocused()
   await expect(page.getByRole('link', { name: 'Get API key' })).toHaveAttribute(
     'href',
     'https://www.pexels.com/api/'
@@ -129,17 +133,23 @@ test('an image service says its key is optional, and keeps one that could not be
   await key.fill('test-only-replacement')
 
   await whileKeysCannotBeStored(page, async () => {
-    await settings.button('Save').click()
+    await save.click()
     await expect(page.getByRole('alert', { name: NOT_SAVED, exact: true })).toBeVisible()
     // The key itself is not at fault.
     await expect(key).toHaveValue('test-only-replacement')
     await expect(key).not.toHaveAttribute('aria-invalid', 'true')
     await expect(key).toHaveAccessibleDescription(explanation)
-    await expect(settings.button('Save')).toBeEnabled()
+    await expect(save).toBeEnabled()
   })
 
-  await settings.button('Save').click()
-  await expect(service).toBeVisible()
+  // A click beside the window does not throw the key away.
+  await page.mouse.click(5, 5)
+  await expect(key).toHaveValue('test-only-replacement')
+
+  await save.click()
+  await expect(dialog).toBeHidden()
+  await expect(service).toContainText('Configured')
+  await expect(service).toBeFocused()
 })
 
 test('an MCP connection in use asks for its token, and keeps one that could not be saved', async ({

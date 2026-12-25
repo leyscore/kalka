@@ -33,8 +33,8 @@ test('a key is given once, then words and a model make layers, and undo takes th
   await expect(settings.locator('[data-drawing-settings="svg"]')).toContainText('Arrow 2.5')
   const quiver = settings.locator('[data-media-key="quiver"]')
   await quiver.click()
-  await settings.getByTestId('provider-settings-api-key').fill('test-quiver-key')
-  await settings.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByTestId('provider-settings-api-key').fill('test-quiver-key')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(quiver).toContainText('Configured')
   await page.getByTestId('app-settings-back').click()
 

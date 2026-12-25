@@ -1,11 +1,15 @@
 import { tv } from 'tailwind-variants'
 
 /**
- * Home's page: the question, the request to the agent, the sizes to start from and the ways to
- * bring a file in, centered in the room the files leave; the files under them. All share one width, 760 px.
+ * Home's page: the question, the request to the agent and one line of ways to start; the files
+ * under them. All share one width, 760 px.
  */
 export const homeHero = {
-  root: 'relative flex shrink-0 grow scroll-mt-14 flex-col items-center justify-center gap-6 px-1 py-12 text-center text-surface sm:px-4',
+  /** The page as it scrolls: its height is what the request is centered in. */
+  page: 'flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto px-[max(0.75rem,env(safe-area-inset-left))] [container-type:size] md:px-0',
+  /** Starts low enough for the request's field to be centered: its middle is
+   * 150 px under the top of the title, 133 on a phone. */
+  root: 'relative flex shrink-0 scroll-mt-14 flex-col items-center gap-6 px-1 pt-[max(3rem,calc(50cqh-133px))] pb-14 text-center text-surface sm:px-4 sm:pt-[max(3rem,calc(50cqh-150px))]',
   title:
     'font-display text-[clamp(30px,4vw,44px)] leading-tight font-semibold tracking-[-0.03em] text-balance',
   prompt: 'w-full max-w-[760px]',
@@ -81,9 +85,9 @@ export const homeAction = tv({
 /** The panel of other ways to start: the sizes, then the ways to bring something in. */
 export const homeWays = {
   panel:
-    'z-50 flex max-h-(--reka-popover-content-available-height) w-[min(620px,calc(100vw-1.5rem))] flex-col gap-4 overflow-y-auto rounded-2xl px-3 pt-4 pb-3 text-surface',
+    'z-50 flex max-h-(--reka-popover-content-available-height) w-[min(620px,calc(100vw-1.5rem))] flex-col gap-3 overflow-y-auto rounded-2xl px-3 pt-3 pb-2 text-surface',
   chevron: 'size-3.5 transition-transform in-data-[state=open]:rotate-180',
-  list: 'grid border-t border-hairline pt-3 sm:grid-cols-2'
+  list: 'grid border-t border-hairline pt-2 sm:grid-cols-2'
 } as const
 export const homeWay =
   'flex h-9 min-w-0 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-left text-sm text-surface transition-colors outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-panel-focus [&>svg]:shrink-0 [&>svg]:text-muted'

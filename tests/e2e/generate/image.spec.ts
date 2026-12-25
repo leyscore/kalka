@@ -37,8 +37,8 @@ test('words, a model and a shape make an image layer, and undo takes it away', a
   await expect(settings.locator('[data-drawing-settings="image"]')).toContainText('Nano Banana 3')
   const fal = settings.locator('[data-media-key="fal"]')
   await fal.click()
-  await settings.getByTestId('provider-settings-api-key').fill('test-fal-key')
-  await settings.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByTestId('provider-settings-api-key').fill('test-fal-key')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(fal).toContainText('Configured')
   await page.getByTestId('app-settings-back').click()
 
