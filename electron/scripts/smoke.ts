@@ -20,14 +20,14 @@ interface EditorPage {
   document: { getElementById(id: string): { childElementCount: number } | null }
 }
 
-const RELEASE = join(import.meta.dirname, '..', 'release')
+const RELEASE = join(import.meta.dirname, '..', 'release-experimental')
 const TIMEOUT_MS = 60_000
 
 function executable(): string {
   const candidates =
     process.platform === 'darwin'
       ? ['mac-arm64', 'mac', 'mac-universal'].map((dir) =>
-          join(RELEASE, dir, 'Kalka.app', 'Contents', 'MacOS', 'Kalka')
+          join(RELEASE, dir, 'Kalka Experimental.app', 'Contents', 'MacOS', 'Kalka Experimental')
         )
       : process.platform === 'win32'
         ? [join(RELEASE, 'win-unpacked', 'Kalka.exe')]
@@ -87,6 +87,60 @@ try {
     { timeout: TIMEOUT_MS }
   )
   await page.screenshot({ path: join(RELEASE, 'smoke.png') })
+  // Kalka Experimental only: a page dragged to the width of a phone settles, and undo restores it.
+  if (executable().includes('Experimental')) {
+    await page.goto('kalka-app://app/design/smoke')
+    await page.waitForFunction(() => Boolean((globalThis as any).kalka?.getStore?.()), undefined, { timeout: TIMEOUT_MS })
+    await page.waitForTimeout(3000)
+    await page.evaluate(async () => {
+      const store = (globalThis as any).kalka.getStore()
+      await store.importDOMText(
+        '<!doctype html><title>Moka</title><style>body{margin:0;background:#faf5ef}.g{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;padding:48px}.c{background:#fff;padding:24px;height:160px}h1{padding:48px 48px 0;margin:0;font-size:56px}@media(max-width:600px){.g{grid-template-columns:1fr;padding:16px}h1{font-size:28px;padding:16px}}</style><h1>Moka</h1><div class="g"><div class="c">Un</div><div class="c">Deux</div><div class="c">Trois</div></div>',
+        { documentName: 'Moka' }
+      )
+      const [artboard] = store.graph.getChildren(store.state.currentPageId)
+      store.select([artboard.id])
+      store.zoomToFit()
+    })
+    await page.waitForTimeout(5000)
+    const boxes = () =>
+      page.evaluate(() => {
+        const { graph, state } = (globalThis as any).kalka.getStore()
+        const inside = (id: string): number[][] => {
+          const { x, y, width, height, childIds } = graph.getNode(id)
+          return [[x, y, width, height].map(Math.round), ...childIds.flatMap(inside)]
+        }
+        return graph.getChildren(state.currentPageId).flatMap((layer: any) => inside(layer.id)) as number[][]
+      })
+    const before = await boxes()
+    const edge = await page.evaluate(() => {
+      const { graph, state } = (globalThis as any).kalka.getStore()
+      const [artboard] = graph.getChildren(state.currentPageId)
+      const canvas = [...(globalThis as any).document.querySelectorAll('canvas')].filter((one: any) => one.getBoundingClientRect().width > 300).at(-1).getBoundingClientRect()
+      return {
+        x: canvas.x + (artboard.x + artboard.width) * state.zoom + state.panX,
+        y: canvas.y + (artboard.y + artboard.height / 2) * state.zoom + state.panY,
+        by: (artboard.width - 390) * state.zoom
+      }
+    })
+    await page.mouse.move(edge.x, edge.y)
+    await page.mouse.down()
+    await page.mouse.move(edge.x - edge.by, edge.y, { steps: 30 })
+    await page.mouse.up()
+    await page.waitForTimeout(1500)
+    const dragged = await boxes()
+    await page.waitForTimeout(2500)
+    const later = await boxes()
+    await page.screenshot({ path: join(RELEASE, 'smoke.png') })
+    await page.evaluate(() => (globalThis as any).kalka.getStore().undoAction())
+    await page.waitForTimeout(2500)
+    const undone = await boxes()
+    const surface = await page.evaluate(() => Boolean((globalThis as any).document.querySelector('[data-kalka-surface]')))
+    console.log(`Page dragged to a phone: ${JSON.stringify({ surface, before: before[0], dragged: dragged[0], later: later[0], undone: undone[0] })}`)
+    if (Math.abs((dragged[0]?.[2] ?? 0) - 390) > 2) throw new Error('The page was not dragged to 390')
+    if (JSON.stringify(dragged) !== JSON.stringify(later)) throw new Error('The dragged page does not settle')
+    if (JSON.stringify(undone) !== JSON.stringify(before)) throw new Error('Undo does not restore the page')
+  }
   const manifest: unknown = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'package.json'), 'utf8'))
   const version = typeof manifest === 'object' && manifest && 'version' in manifest ? String(manifest.version) : '?'
   console.log(`Kalka ${version} started on ${process.platform}`)
