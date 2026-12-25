@@ -10,6 +10,7 @@ import { latch } from '@/app/shell/latch'
 import { useLeftPanel } from '@/app/shell/left-panel/use'
 import { closeLeftIsland, leftIslandOpen } from '@/app/shell/workspace/islands'
 import { propertiesPinned, setPropertiesPinned } from '@/app/shell/workspace/layout'
+import { timelineOf } from '@/app/timeline/session'
 import BriefRecorder from '@/components/brief/BriefRecorder.vue'
 import CanvasStage from '@/components/editor/CanvasStage.vue'
 import EditorTopBar from '@/components/editor/EditorTopBar.vue'
@@ -35,6 +36,8 @@ import {
 
 /** The canvas across the whole window, with the rest of the editor in islands over it. */
 const store = useEditorStore()
+const timeline = timelineOf(store)
+const TimelinePanel = defineAsyncComponent(() => import('@/components/timeline/TimelinePanel.vue'))
 const { editor, panels } = useI18n()
 const { activePanel } = useLeftPanel()
 
@@ -132,6 +135,7 @@ const styles = islandLayout()
         </template>
       </PropertiesPanel>
     </section>
+    <TimelinePanel v-if="timeline.open" floating />
     <EditorTopBar islands />
     <div :class="styles.banners()">
       <CheckpointPreviewBanner :store="store" class="panel-float rounded-lg" />

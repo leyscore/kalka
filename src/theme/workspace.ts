@@ -4,7 +4,7 @@ import { tv } from 'tailwind-variants'
 export const canvasStage = tv({
   slots: {
     // A container, so the toolbar can shorten its agent field when the canvas is narrow.
-    root: '@container/canvas relative flex min-w-0 flex-1',
+    root: '@container/canvas relative flex min-h-0 min-w-0 flex-1',
     notices:
       'pointer-events-none absolute inset-x-3 top-3 z-30 flex justify-center data-[toolbar-edge=top]:top-[76px]',
     column: 'pointer-events-auto flex w-80 max-w-full flex-col items-center gap-2'
@@ -35,6 +35,7 @@ export const dockedWorkspace = tv({
     // ends on a pixel too: between two, a press lands one pixel off.
     panel: 'flex shrink-0! grow-0! basis-[round(calc(var(--panel-size)*1%),1px)]! overflow-hidden',
     line: 'bg-hairline',
-    canvas: 'flex overflow-hidden'
+    // The timeline docks under the canvas.
+    canvas: 'flex flex-col overflow-hidden'
   }
 })
