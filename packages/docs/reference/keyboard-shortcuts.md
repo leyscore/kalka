@@ -24,6 +24,7 @@ The keys follow Figma's wherever Kalka has the same command. In the app, the sho
 | Pencil | <kbd>⇧</kbd> <kbd>P</kbd> | <kbd>Shift</kbd> <kbd>P</kbd> |
 | Shape builder | <kbd>⇧</kbd> <kbd>M</kbd> | <kbd>Shift</kbd> <kbd>M</kbd> |
 | Variable width | <kbd>⇧</kbd> <kbd>W</kbd> | <kbd>Shift</kbd> <kbd>W</kbd> |
+| Link screens | <kbd>X</kbd> | <kbd>X</kbd> |
 | Hand | <kbd>H</kbd> | <kbd>H</kbd> |
 | Hand (hold) | <kbd>Space</kbd> | <kbd>Space</kbd> |
 | Comment | <kbd>C</kbd> | <kbd>C</kbd> |

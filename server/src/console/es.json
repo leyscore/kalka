@@ -617,7 +617,9 @@
     "What it can do": "Lo que puede hacer",
     "and": "y",
     "Webhook URL": "URL del webhook",
-    "Set it up": "Configurar"
+    "Set it up": "Configurar",
+    "Sign-in stopped": "Inicio de sesión interrumpido",
+    "What happened": "Qué ha pasado"
   },
   "server": {
     "Sign in again.": "Inicia sesión de nuevo.",
@@ -684,12 +686,14 @@
     "The mail server closed the connection.": "El servidor de correo ha cerrado la conexión.",
     "Email is not configured on this server.": "El correo no está configurado en este servidor.",
     "Invalid email header.": "Encabezado de correo no válido.",
-    "This sign-in link is malformed. Start again from Kalka.": "Este enlace de entrada está mal formado. Empieza de nuevo desde Kalka.",
-    "This sign-in was started in another browser, or has expired. Start again from Kalka.": "Este inicio de sesión empezó en otro navegador o ha caducado. Vuelve a empezar desde Kalka.",
+    "This sign-in link is malformed. Start again from Kalka.": "Este enlace de inicio de sesión no es correcto. Empieza de nuevo desde Kalka.",
+    "This sign-in was started in another browser, or has expired. Start again from Kalka.": "Este inicio de sesión empezó en otro navegador o ha caducado. Empieza de nuevo desde Kalka.",
     "This sign-in link is not valid. Start again from your agent.": "Este enlace de entrada no es válido. Empieza de nuevo desde tu agente.",
     "This sign-in link is not valid.": "Este enlace de inicio de sesión no es válido.",
     "Remote agents are turned off on this server.": "Los agentes remotos están desactivados en este servidor.",
     "This account cannot sign in.": "Esta cuenta no puede entrar.",
-    "This ticket is invalid or has expired.": "Este ticket no es válido o ha caducado."
+    "This ticket is invalid or has expired.": "Este ticket no es válido o ha caducado.",
+    "This sign-in expired or was already used. Start again from Kalka.": "Este inicio de sesión ha caducado o ya se usó. Empieza de nuevo desde Kalka.",
+    "This sign-in was not started from Kalka or an allowed address (KALKA_APP_ORIGINS).": "Este inicio de sesión no empezó desde Kalka ni desde una dirección permitida (KALKA_APP_ORIGINS)."
   }
 }

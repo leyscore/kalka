@@ -6,6 +6,7 @@ import { CONSOLE_SETTINGS, listSetting, SECRET_SETTINGS, setting, type Env } fro
 import { clientIp, directoryOf, publicUrl, roomOf, tenantOf } from './http'
 import { tryMail } from './mail'
 import { directoryName } from './names'
+import { signInStoppedPage } from './page'
 
 export type Actor = EventActor
 
@@ -49,6 +50,7 @@ export function enterpriseHost(
         return false
       }
     },
+    signInStopped: signInStoppedPage,
     emit: (action, actor, target, detail) => emitWith(host, request, action, actor, target, detail)
   }
   return host

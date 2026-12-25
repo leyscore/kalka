@@ -1,0 +1,109 @@
+/*
+ * The pages a sign-in ends on: the console's sky, and one card that says where to go. The desktop
+ * app shows them too, written into one file (electron/src/handlers/oauth/page.ts).
+ */
+@font-face {
+  font-family: Geist;
+  src: url(geist.woff2) format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Bricolage Grotesque';
+  src: url(bricolage.woff2) format('woff2');
+  font-weight: 200 800;
+  font-display: swap;
+}
+:root {
+  color-scheme: light;
+  --card: #fdfdfc;
+  --text: #1b1b1d;
+  --sub: #5d5d62;
+  --blue: #2f5bea;
+  --blue-hover: #2448c4;
+  --focus: #6d8ff2;
+  --sky: linear-gradient(180deg, #071b6b 0%, #1236b8 34%, #2f5bea 66%, #7fa2f5 90%, #cfdcfc 108%);
+  --dots: rgba(255, 255, 255, 0.1);
+  --dot-gap: 6px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --card: #29292b;
+    --text: #ededf0;
+    --sub: #adadb4;
+    --sky: linear-gradient(180deg, #060920 0%, #0a1033 38%, #0d1440 68%, #18245f 100%);
+    --dots: rgba(157, 183, 245, 0.14);
+    --dot-gap: 16px;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 24px 16px;
+  display: grid;
+  place-items: center;
+  color: var(--text);
+  font:
+    15px/1.5 Geist,
+    system-ui,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  background:
+    radial-gradient(circle, var(--dots) 0 1px, transparent 1.4px) 0 0 / var(--dot-gap)
+      var(--dot-gap),
+    var(--sky) fixed;
+}
+main {
+  width: 100%;
+  max-width: 420px;
+  padding: 36px 32px;
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: 0 16px 40px rgba(4, 12, 50, 0.28);
+  text-align: center;
+}
+.mark {
+  display: block;
+  width: 44px;
+  height: 44px;
+  margin: 0 auto 20px;
+}
+h1 {
+  margin: 0 0 8px;
+  font:
+    600 26px/1.2 'Bricolage Grotesque',
+    Geist,
+    system-ui,
+    sans-serif;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+p {
+  margin: 0;
+  color: var(--sub);
+  text-wrap: pretty;
+}
+.button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 22px;
+  padding: 0 20px;
+  border-radius: 11px;
+  background: var(--blue);
+  color: #ffffff;
+  font-weight: 500;
+  text-decoration: none;
+}
+.button:hover {
+  background: var(--blue-hover);
+}
+.button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}

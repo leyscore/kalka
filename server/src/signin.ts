@@ -6,6 +6,7 @@ import enterprise from './ee/module'
 import type { EnterpriseHost } from './ee/types'
 import type { Env } from './env'
 import { directoryOf } from './http'
+import { signInStoppedPage } from './page'
 
 export const SIGN_IN_START = '/auth/oidc/start'
 export const SIGN_IN_CALLBACK = '/auth/oidc/callback'
@@ -13,13 +14,6 @@ const STATE_COOKIE = 'kalka_sign_in'
 /** As long as a sign-in may take at the identity provider. */
 const FLOW_MS = 15 * 60 * 1000
 const CHALLENGE = /^[A-Za-z0-9_-]{43}$/
-
-function page(status: number, message: string): Response {
-  return new Response(
-    `<!doctype html><meta charset="utf-8"><title>Sign-in failed</title><body style="font:15px system-ui;max-width:520px;margin:60px auto;padding:0 16px"><h1 style="font-size:18px">Sign-in failed</h1><p>${message}</p></body>`,
-    { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } }
-  )
-}
 
 function cookieOf(request: Request, name: string): string | null {
   for (const part of (request.headers.get('Cookie') ?? '').split(';')) {
@@ -66,7 +60,7 @@ export async function enterpriseRoute(
   const directory = directoryOf(env)
   if (path === SIGN_IN_START && request.method === 'GET') {
     const challenge = new URL(request.url).searchParams.get('code_challenge')
-    if (challenge !== null && !CHALLENGE.test(challenge)) return page(400, 'This sign-in link is malformed. Start again from Kalka.')
+    if (challenge !== null && !CHALLENGE.test(challenge)) return signInStoppedPage('malformed')
     const response = await enterprise.handle(request, host)
     const state = response ? redirectParam(response, 'state') : null
     if (!response || !state) return response
@@ -78,7 +72,7 @@ export async function enterpriseRoute(
     const cookie = cookieOf(request, STATE_COOKIE)
     // A callback link someone else started would sign this browser in to their account.
     if (!state || !cookie || !(await sameSecret(cookie, await hashToken(state)))) {
-      return page(400, 'This sign-in was started in another browser, or has expired. Start again from Kalka.')
+      return signInStoppedPage('elsewhere')
     }
     const challenge = await directory.takeBound('sign-in', state)
     const response = await enterprise.handle(request, host)

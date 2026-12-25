@@ -6,6 +6,12 @@
 
 - Export a whole document as an Astro project, ready for `npm install` and `npm run dev`: each screen is a page, what the pages share is a layout, and the components and repeated cards are Astro components with props. Pick Astro in the Export section, which gives a zip, or run `kalka export design.fig -f astro`.
 - Export a whole document as a Shopify theme: the parts of each page are sections whose words, links and pictures can be changed in the theme editor, and repeated cards are blocks to add, move and remove. Products, the cart and the blog get plain templates to start from. Pick Shopify in the Export section, or run `kalka export design.fig -f shopify`.
+- Link the screens of a page with arrows on the canvas, to see how a site or an app fits together: the Link screens tool (X) drags one from a screen to another, and you can give it a label. Arrows go around the other screens and follow the ones they link. View › Arrows between screens, also in the zoom menu, hides them. They are saved with the document and are never in exported HTML, code or images.
+- Agents link screens too: asked for the architecture of a site, they create its pages and draw the arrows between them, with `link_screens` and `get_screen_links`.
+
+### Changed
+
+- The pages your browser shows as you sign in to OpenRouter, to a Kalka server or to an MCP server have the look of Kalka, by day and by night, and speak your language. When a sign-in is cancelled, they say so. On a self-hosted server, a single sign-on that cannot finish says why, and how to start again.
 
 ### Fixed
 

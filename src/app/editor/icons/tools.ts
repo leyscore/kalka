@@ -1,6 +1,7 @@
 import type { Component } from 'vue'
 import IconArrow from '~icons/hugeicons/arrow-up-right-01'
 import IconEllipse from '~icons/hugeicons/circle'
+import IconConnect from '~icons/hugeicons/flow-connection'
 import IconFrame from '~icons/hugeicons/frame'
 import IconHand from '~icons/hugeicons/hand'
 import IconSection from '~icons/hugeicons/layout-grid'
@@ -35,5 +36,6 @@ export const toolIcons: Readonly<Record<Tool, Component>> = {
   PEN: IconPen,
   PENCIL: IconPencil,
   SHAPE_BUILDER: IconShapeBuilder,
-  VARIABLE_WIDTH: IconVariableWidth
+  VARIABLE_WIDTH: IconVariableWidth,
+  CONNECT: IconConnect
 }

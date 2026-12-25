@@ -40,6 +40,7 @@ import { useFollowView } from '@/app/presence/follow-view'
 import { appRuntimeConfig } from '@/app/runtime/config'
 import { islandsOn } from '@/app/shell/workspace/layout'
 import { artboardThumbnails } from '@/app/storage/thumbnails'
+import ArrowLabelEditor from '@/components/canvas/ArrowLabelEditor.vue'
 import AutoLayoutValueEditor from '@/components/canvas/AutoLayoutValueEditor.vue'
 import CanvasMenu from '@/components/canvas/CanvasMenu.vue'
 import CanvasLabelEditor from '@/components/canvas/labels/CanvasLabelEditor.vue'
@@ -167,7 +168,7 @@ const input = useCanvasInput(
   (from, measurement) => pinMeasurement(store, from, measurement) !== null,
   rulersShown
 )
-const { canvasLabelEdit: labelEdit, autoLayoutValueEdit: valueEdit } = input
+const { canvasLabelEdit: labelEdit, arrowLabelEdit, autoLayoutValueEdit: valueEdit } = input
 watch(isActive, (active) => {
   if (!active) input.cleanupInteractions()
 })
@@ -280,6 +281,13 @@ const cursor = computed(() =>
         @update="input.updateCanvasLabelEdit"
         @commit="input.commitCanvasLabelEdit"
         @cancel="input.cancelCanvasLabelEdit"
+      />
+      <ArrowLabelEditor
+        :edit="arrowLabelEdit"
+        :canvas="canvasRef"
+        @update="input.updateArrowLabelEdit"
+        @commit="input.commitArrowLabelEdit"
+        @cancel="input.cancelArrowLabelEdit"
       />
       <AutoLayoutValueEditor
         :edit="valueEdit"

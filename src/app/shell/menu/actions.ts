@@ -130,7 +130,12 @@ function viewActions(store: EditorStore) {
   /** Shows or hides something drawn on the canvas; what was never set shows as `unset` says. */
   const toggleDrawn =
     (
-      key: 'showRulers' | 'showPixelGrid' | 'showLayoutGrids' | 'showRemoteCursors',
+      key:
+        | 'showRulers'
+        | 'showPixelGrid'
+        | 'showLayoutGrids'
+        | 'showScreenArrows'
+        | 'showRemoteCursors',
       unset = false
     ) =>
     () => {
@@ -152,6 +157,7 @@ function viewActions(store: EditorStore) {
     'view-rulers': toggleDrawn('showRulers'),
     'view-pixel-grid': toggleDrawn('showPixelGrid', true),
     'view-layout-grids': toggleDrawn('showLayoutGrids', true),
+    'view-screen-arrows': toggleDrawn('showScreenArrows', true),
     'view-multiplayer-cursors': toggleDrawn('showRemoteCursors'),
     ...createViewMenuActions(store),
     'keyboard-shortcuts': openShortcutsHelp,

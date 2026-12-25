@@ -57,7 +57,11 @@ export const createDefaultEditorViewState = (pageId: string): EditorViewState =>
 })
 
 /** View fields a copy keeps as they are: a running preview belongs to the canvas that plays it. */
-const KEPT_FIELDS: ReadonlySet<string> = new Set<keyof EditorViewState>(['play', 'prototypeLink'])
+const KEPT_FIELDS: ReadonlySet<string> = new Set<keyof EditorViewState>([
+  'play',
+  'prototypeLink',
+  'screenArrowDrag'
+])
 
 /** A view of its own, which changes without the one it was copied from. */
 export function copyEditorViewState(source: EditorViewState): EditorViewState {
