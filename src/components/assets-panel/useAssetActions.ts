@@ -6,6 +6,7 @@ import { LIBRARY_ASSET_MIME } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
 import type { Asset, DocumentAsset } from '@/app/editor/assets/catalog'
+import { pointInMiddle } from '@/app/editor/canvas/middle'
 import { useLibraryService } from '@/app/libraries'
 
 /** What a drag of an asset carries: a library's own id, as it joins the document on the drop. */
@@ -38,8 +39,7 @@ export function useAssetActions() {
     const { graph, state } = editor
     const page = state.currentPageId
     const parent = cycleSafeParent(graph, state.enteredContainerId ?? page, [component.id])
-    const middle = editor.viewportCanvasCenter()
-    const { x, y } = editor.screenToCanvas(middle.x, middle.y)
+    const { x, y } = pointInMiddle(editor)
     const origin = parent === page ? { x: 0, y: 0 } : graph.getAbsolutePosition(parent)
     editor.createInstanceFromComponent(
       component.id,
