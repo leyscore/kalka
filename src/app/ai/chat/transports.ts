@@ -155,6 +155,7 @@ export function createChatSessionManager({
   const keptMessages = new WeakMap<EditorStore, UIMessage[]>()
   let stopAgent: (() => Promise<void>) | null = null
   let tellAgent: (() => void) | null = null
+  let wakeAgent: (() => void) | null = null
   let overrideTransport: (() => Transport) | null = null
   /** The provider's own error; the chat itself only reports that a reply failed. */
   let providerError: unknown = null
@@ -169,6 +170,7 @@ export function createChatSessionManager({
     const stop = stopAgent
     stopAgent = null
     tellAgent = null
+    wakeAgent = null
     await stop?.()
   }
 
@@ -186,6 +188,7 @@ export function createChatSessionManager({
       )
       stopAgent = () => transport.destroy()
       tellAgent = () => transport.choiceChanged()
+      wakeAgent = () => transport.wake()
       // The agent starts now, before the first message needs it.
       transport.warm()
       return { transport, agentKind: 'acp' as const }
@@ -263,6 +266,9 @@ export function createChatSessionManager({
   return {
     failure,
     markTransportDirty,
+
+    /** Starts the agent of the open chat again when it was stopped at rest. */
+    wakeAgent: () => wakeAgent?.(),
 
     /** The open document's chat, connected again when the document or the agent changed. */
     async ensureChat(messages?: UIMessage[], sessionId?: string) {

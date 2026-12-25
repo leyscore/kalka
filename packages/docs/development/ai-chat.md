@@ -26,6 +26,8 @@ For direct providers that stream tool arguments, `preview/controller.ts` coalesc
 
 ACP adapters pass a tool call's input only once it is complete, so a connected agent (Claude Code, Codex, Gemini) is told to write its HTML in a `kalka-html` block of its reply and call `write_html` with `@reply:<name>` (`acp/reply-html.md`). `acp/reply-html.ts` takes the block out of the transcript as it streams, feeds it to the same `write_html` preview, and keeps it until the automation bridge (`automation/bridge/tool-handlers.ts`) swaps it into the call; a block no call writes is dropped when the reply ends. The ACP transport also starts its agent as the chat opens (`ACPChatTransport.warm`), so the first message does not wait for it.
 
+An agent that has had nothing to do for 15 minutes is stopped, since at rest it holds 200 MB or more. The transport keeps its session's id and starts it again as the person writes (`wake`) or sends. `acp/resume.ts` then goes back to that session with `session/resume`, or `session/load` for Gemini, so the agent remembers all of the conversation. An agent that no longer has the session gets a new one, told the end of the conversation as after a restart.
+
 An HTML draft stays visible through import. A call with a visible draft skips the creation hold and second reveal. Stop, request failure, a tab change or a replaced graph disposes the draft. The ordinary tool execution owns validation and undo, including when a provider sends no deltas or the input exceeds the preview limits.
 
 ## Progress, time and tokens

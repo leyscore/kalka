@@ -103,6 +103,14 @@ function warmAgent(): void {
   history.ensureChat().catch(() => undefined)
 }
 
+/**
+ * Starts the open chat's agent again if it was stopped at rest, as the person starts to write, so
+ * their message does not wait for it.
+ */
+function wakeAgent(): void {
+  tellSession((loaded) => loaded.wakeAgent())
+}
+
 export function useAIChat() {
   return {
     /** The panel the right side shows; the agent's conversation is one of them. */
@@ -117,6 +125,7 @@ export function useAIChat() {
     clearChatFailure,
     /** The next message rebuilds the transport, restarting an agent with its new sign-in. */
     markTransportDirty,
-    warmAgent
+    warmAgent,
+    wakeAgent
   }
 }

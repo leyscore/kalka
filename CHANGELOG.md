@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Claude Code, Codex and Gemini CLI stop after 15 minutes with nothing to do in the chat, which frees 200 MB of memory or more. They start again as you write and go on with the same session, so they remember the whole conversation.
+
 ### Fixed
 
 - On a tall window, the sidebar of Settings no longer leaves a large empty space around your name: the sections start right under it.
