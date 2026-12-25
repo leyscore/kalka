@@ -96,4 +96,13 @@ describe('what React has other words for', () => {
     const site = await siteOf({ index: '<p>One</p>', route: '<p>Two</p>' })
     expect(fileOf(site, 'src/routes/[route].tsx')).toContain('createFileRoute("/route")')
   })
+
+  test('the script of the controls is loaded once, by the root, when there is one', async () => {
+    const root = 'src/routes/__root.tsx'
+    const site = await siteOf({ index: '<p>One</p>' })
+    expect(fileOf(site, root)).not.toContain('controls.js')
+    const withScript = { ...site, script: 'run()\n' }
+    expect(fileOf(withScript, root)).toContain('{ type: "module", src: "/scripts/controls.js" }')
+    expect(fileOf(withScript, 'public/scripts/controls.js')).toContain('run()')
+  })
 })

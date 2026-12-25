@@ -16,6 +16,7 @@ const NODE_VERSION = '>=22.12.0'
 
 const LAYOUT = 'Layout'
 const COMPONENTS = 'components'
+const CONTROLS_SCRIPT = 'scripts/controls.js'
 
 const IMPORT = es.parseModule("import $Name from '$path'")
 const IMPORT_STYLES = es.parseModule("import '$path'")
@@ -118,7 +119,7 @@ class AstroWriter {
   }
 
   layout(): ExportHTMLFile {
-    const { layout, pages, fontCSS } = this.#site
+    const { layout, pages, fontCSS, script: controls } = this.#site
     const options = pages.map(({ slug }) => slug)
     const props: ProjectProp[] = [{ name: 'title', type: 'text', optional: false }]
     if (layout.usesPage) props.push({ name: 'page', type: 'choice', optional: false, options })
@@ -146,7 +147,12 @@ class AstroWriter {
       line,
       astro.element('head', [], [...head.flatMap((node) => [line, node]), line]),
       line,
-      astro.element('body', attributesOf(layout.body), this.#markup(layout.tree)),
+      astro.element('body', attributesOf(layout.body), [
+        ...this.#markup(layout.tree),
+        ...(controls
+          ? [line, astro.element('script', [{ name: 'src', value: `../${CONTROLS_SCRIPT}` }]), line]
+          : [])
+      ]),
       line
     ])
     return this.#file(`src/layouts/${LAYOUT}.astro`, script, [{ type: 'doctype' }, line, root])
@@ -210,6 +216,7 @@ export function astroProject(site: SiteProject): ExportHTMLFile[] {
     ...site.pages.map((page) => writer.page(page)),
     writer.layout(),
     ...site.components.map((component) => writer.component(component)),
+    ...(site.script ? [textFile(`src/${CONTROLS_SCRIPT}`, site.script)] : []),
     ...resourceFiles(site)
   ]
 }

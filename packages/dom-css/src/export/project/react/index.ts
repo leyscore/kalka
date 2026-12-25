@@ -68,6 +68,15 @@ const HEAD_LISTS: Partial<Record<string, string>> = {
   script: 'scripts'
 }
 
+/** What runs the controls of the design. It listens to the document, so one is enough. */
+const CONTROLS_SCRIPT = 'scripts/controls.js'
+const CONTROLS: ProjectElement = {
+  type: 'element',
+  tag: 'script',
+  attributes: { type: 'module', src: `/${CONTROLS_SCRIPT}` },
+  children: []
+}
+
 type Fields = [string, es.SyntaxNode][]
 
 /** `{ a, b }: Type` as the parameter of a function. */
@@ -197,7 +206,7 @@ class ReactWriter {
   }
 
   root(): ExportHTMLFile {
-    const { layout, pages, fontCSS } = this.#site
+    const { layout, pages, fontCSS, script } = this.#site
     const names = ['HeadContent', 'Scripts', 'createRootRoute']
     if (layout.usesPage) names.push('useMatches')
     const imports = [`import { ${names.join(', ')} } from '@tanstack/react-router'`]
@@ -213,7 +222,11 @@ class ReactWriter {
       ]
     ]
     const route = es.fill(ROOT_ROUTE, {
-      $head: this.#head(layout.head, meta, compact([fontCSS && 'fontStyles', 'globalStyles']))
+      $head: this.#head(
+        script ? [...layout.head, CONTROLS] : layout.head,
+        meta,
+        compact([fontCSS && 'fontStyles', 'globalStyles'])
+      )
     })
     const { lang = 'en', ...html } = layout.html
     const own = (tag: string) => jsx.element(tag, [], [], 'inline')
@@ -408,6 +421,7 @@ export function reactProject(site: SiteProject): ExportHTMLFile[] {
     ...elementTypes(site),
     ...(uses(PAGE_SCRIPT) ? [pageScriptFile()] : []),
     ...(uses(INLINE_EVENTS) ? [inlineEventsFile()] : []),
+    ...(site.script ? [textFile(`public/${CONTROLS_SCRIPT}`, site.script)] : []),
     ...resourceFiles(site)
   ]
 }

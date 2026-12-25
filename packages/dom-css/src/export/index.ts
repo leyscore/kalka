@@ -17,6 +17,22 @@ export { astroProject } from './project/astro'
 export { reactProject } from './project/react'
 export { shopifyTheme } from './project/shopify'
 export { paintLayers } from './paint-layers'
+export {
+  canBe,
+  ControlClasses,
+  CONTROLS_CSS,
+  controlsAround,
+  controlsScript,
+  liveScreen,
+  onValue,
+  overlayElement,
+  TOUCHES,
+  withOpeners,
+  type ArtboardDrawings,
+  type DrawnState,
+  type OverlayOpener,
+  type StateDrawing
+} from './live'
 export { encodedImageDataURL, imageDataURL, mediaURL } from './data-url'
 export { answerColorScheme, colorSchemeCSS, type ColorScheme } from '../runtime/color-scheme'
 export { offlineCSS, takeOffline } from '../runtime/offline'

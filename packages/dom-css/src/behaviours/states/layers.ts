@@ -44,7 +44,7 @@ export function layerKind(graph: SceneGraph, node: SceneNode | undefined): strin
  * a layer with other words, or another icon, a layer of its own that comes and goes with its
  * variant, since no style could turn the one into the other.
  */
-function layerKey(path: string, kind: string | undefined, element: DesignElement): string {
+export function layerKey(path: string, kind: string | undefined, element: DesignElement): string {
   const texts = element.children.flatMap((child) => (child.type === 'text' ? [child.text] : []))
   const parts = [path]
   if (kind) parts.push(kind)

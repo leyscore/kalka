@@ -1,7 +1,6 @@
 import { beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 
 import { exportFigFile, initCodec, parseFigFile, SceneGraph } from '@kalka/core'
-import { readKalkaFolder, writeKalkaFolder } from '#core/io/formats/kalka'
 import {
   addCommentThread,
   documentComments,
@@ -9,6 +8,8 @@ import {
   replyToComment,
   setFrameReady
 } from '@kalka/scene-graph'
+
+import { readKalkaFolder, writeKalkaFolder } from '#core/io/formats/kalka'
 
 setDefaultTimeout(30_000)
 
@@ -23,8 +24,15 @@ function commented() {
     '@Claude tighten the spacing',
     { agent: 'Claude', now: 1 }
   )
-  replyToComment(graph, thread.id, { kind: 'agent', name: 'Claude' }, 'Done: 16px gaps.', { now: 2 })
-  addCommentThread(graph, { pageId: page.id, nodeId: null, x: 500, y: 20 }, { kind: 'person', name: 'Baurice' }, 'Hero idea')
+  replyToComment(graph, thread.id, { kind: 'agent', name: 'Claude' }, 'Done: 16px gaps.', {
+    now: 2
+  })
+  addCommentThread(
+    graph,
+    { pageId: page.id, nodeId: null, x: 500, y: 20 },
+    { kind: 'person', name: 'Baurice' },
+    'Hero idea'
+  )
   setFrameReady(graph, card.id, 'Baurice', 3)
   return graph
 }

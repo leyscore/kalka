@@ -1,10 +1,12 @@
 import type { SceneGraph } from '../index'
+import { instanceMainComponent } from '../instances/main-component'
 import type { SceneNode } from '../types'
 import { behaviourOwner, readBehaviour } from './model'
 
 /** Whether a layer is a working control: an instance whose main component, or its set, behaves. */
-export function hasBehaviour(graph: SceneGraph, { type, componentId }: SceneNode): boolean {
-  const main = type === 'INSTANCE' && componentId ? graph.getNode(componentId) : undefined
+export function hasBehaviour(graph: SceneGraph, node: SceneNode): boolean {
+  // An instance inside another one may name the instance it was copied from.
+  const main = node.type === 'INSTANCE' ? instanceMainComponent(graph, node) : undefined
   const owner = main && behaviourOwner(graph, main)
   return owner ? readBehaviour(owner) !== null : false
 }

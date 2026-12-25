@@ -3,33 +3,18 @@ import { zipSync, type Zippable } from 'fflate'
 
 import {
   astroProject,
-  drawnPages,
-  layersByElement,
   reactProject,
   shopifyTheme,
   siteProject,
-  SOURCE_ID_ATTR,
-  type DesignDocument,
-  type DesignElement,
-  type DesignNode,
-  type DesignStyleDeclaration,
-  type SitePageSource,
   type SiteProject
 } from '@kalka/dom-css/export'
-import {
-  normalizeLabel,
-  WRITTEN_ELEMENT_ATTR,
-  WRITTEN_PAGE_CSS,
-  writtenSource,
-  type SceneGraph
-} from '@kalka/scene-graph'
+import { normalizeLabel, type SceneGraph } from '@kalka/scene-graph'
 
-import { nothingToExport } from '#core/io/define'
-import { layerFonts, responsiveDocument } from '#core/io/formats/html'
+import { layerFonts } from '#core/io/formats/html'
 import type { ExportAsset, ExportTarget } from '#core/io/types'
-import { resolveHTMLImageReferences } from '#core/tools/html/images'
 
-import { siteLinks, siteScreens, type SiteAddresses, type SiteScreen } from './screens'
+import { sitePages } from './pages'
+import type { SiteAddresses } from './screens'
 
 /** The frameworks that a document can be exported to as a project. */
 export const SITE_FRAMEWORKS = ['astro', 'react', 'shopify'] as const
@@ -51,46 +36,6 @@ const WRITERS: Record<SiteFramework, SiteWriter> = {
   }
 }
 
-const MARKED = new RegExp(` ${WRITTEN_ELEMENT_ATTR}="(\\d+)"`, 'g')
-
-/** The code a screen was written as, each element marked with its layer; none for a drawn one. */
-function writtenPage(graph: SceneGraph, { layer }: SiteScreen): string | undefined {
-  if (!layer.written) return undefined
-  const source = writtenSource(layer.written)
-  const root = source?.outline().at(0)
-  if (!source || !root) return resolveHTMLImageReferences(graph, layer.written.html)
-  const layers = layersByElement(graph, layer)
-  const marked = source.marked(root.id, WRITTEN_ELEMENT_ATTR).replace(MARKED, (_, own) => {
-    const id = layers.get(own)
-    return id === undefined ? '' : ` ${SOURCE_ID_ATTR}="${id}"`
-  })
-  return resolveHTMLImageReferences(graph, marked)
-}
-
-/** Makes links of the layers of a drawn screen that lead to another. */
-function withLinks(node: DesignNode, links: ReadonlyMap<string, string>): DesignNode {
-  if (node.type === 'text') return node
-  const href = links.get(node.sourceSceneNodeId ?? '')
-  const isBox = node.tagName === 'div' || node.tagName === 'span'
-  if (href === undefined || !isBox || holdsLink(node))
-    return { ...node, children: node.children.map((child) => withLinks(child, links)) }
-  // A link is in a line of text unless it says otherwise.
-  const own: DesignStyleDeclaration = node.tagName === 'div' ? { display: 'block' } : {}
-  return {
-    ...node,
-    tagName: 'a',
-    attrs: { ...node.attrs, href },
-    inlineStyle: { ...own, ...node.inlineStyle }
-  }
-}
-
-const holdsLink = ({ children }: DesignElement): boolean =>
-  children.some(
-    (child) =>
-      child.type === 'element' &&
-      (child.tagName === 'a' || child.tagName === 'button' || holdsLink(child))
-  )
-
 /** A name as npm takes one: `Été 2026` is `ete-2026`. */
 const packageName = (name: string) =>
   kebabCase(normalizeLabel(name)).replaceAll(/[^a-z0-9-]/g, '') || 'site'
@@ -109,27 +54,12 @@ async function readSite(
   { name = '', fonts = true }: SiteExportOptions,
   addresses?: SiteAddresses
 ): Promise<SiteProject> {
-  const screens = siteScreens(graph, target, addresses)
-  if (screens.length === 0) throw nothingToExport()
-  const links = siteLinks(graph, screens)
-  const ids = screens.map(({ layer }) => layer.id)
-  const drawn: DesignDocument = responsiveDocument(graph, ids, { includeSourceIds: true })
-  const codes = screens.map((screen) => writtenPage(graph, screen))
-  const isDrawn = (at: number) => codes[at] === undefined
-  const roots = drawn.children.filter((_, at) => isDrawn(at)).map((root) => withLinks(root, links))
-  const { bodies, css } = await drawnPages({ ...drawn, children: roots })
-  const pages = screens.map(({ name: title, slug, route }, at): SitePageSource => {
-    const page = { name: title, slug, route }
-    const code = codes[at]
-    if (code !== undefined) return { ...page, base: WRITTEN_PAGE_CSS, html: code }
-    return { ...page, base: css, html: `<!doctype html><body>${bodies.shift() ?? ''}</body>` }
-  })
+  const { drawn, layers, ...site } = await sitePages(graph, target, addresses)
   return siteProject({
+    ...site,
     name: packageName(name),
     graph,
-    pages,
-    fonts: fonts ? await layerFonts(graph, ids, drawn, 'fonts') : [],
-    links
+    fonts: fonts ? await layerFonts(graph, layers, drawn, 'fonts') : []
   })
 }
 

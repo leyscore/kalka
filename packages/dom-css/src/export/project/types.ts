@@ -102,6 +102,11 @@ export interface SiteProject {
   components: ProjectComponent[]
   /** The rules every page starts from. */
   css: string
+  /**
+   * A module that runs the tabs, accordions and other controls of the pages, by listening to the
+   * document; empty when they have none that need it.
+   */
+  script: string
   /** `@font-face` rules, for a stylesheet beside the folder `fonts/`. */
   fontCSS: string
   /** Font files, by their path from that stylesheet. */

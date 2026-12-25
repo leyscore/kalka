@@ -120,3 +120,15 @@ test('a removed property is gone from the component, its layers and its instance
   expect(slot.componentPropertyReferences).toEqual([])
   expect(instance.componentPropertyAssignments).toEqual({})
 })
+
+test('two copies of one layer can be read, but not set, as a change could go to the wrong one', () => {
+  const s = stage(component('Button', {}, text('Label', drivenBy('label', 'TEXT'))))
+  s.graph.updateNode(s.id('Button'), defines(['label', 'TEXT', '']))
+  const instance = s.instance('Button')
+  const { componentId } = s.within(instance, 'Label')
+  s.draw(instance.id, text('Label', { componentId }))
+  const find = (strict: boolean) =>
+    findComponentPropertyTargets(s.graph, instance, 'label', { strict })
+  expect(find(false).map(({ field }) => field)).toEqual(['TEXT'])
+  expect(() => find(true)).toThrow('Ambiguous')
+})

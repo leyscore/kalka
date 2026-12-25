@@ -54,11 +54,14 @@ Switching variant gives the layers inside an instance new ids. Islands therefore
 
 `packages/dom-css/src/behaviours/states` turns the variants of a component into one piece of markup with rules. The variant at rest gives the base. Every other one gives only what differs, under the condition that brings it: the attributes that the control sets, such as `data-state`, or `:hover`, `:active` and `:focus-visible`. A layer that some variants lack is there and hidden. The rules come out as CSS or as Tailwind classes.
 
+A site export, such as Astro, works on whole screens instead: `packages/core/src/io/formats/site/live.ts` draws each screen again with its controls in every state, with the same `resolvePlayState`, and `packages/dom-css/src/export/live` makes rules of what differs. No framework runs those controls, only a small script that the site takes along.
+
 ## Adding a control
 
 1. Give it a contract in `kinds.ts`. From there the compiler points out most of what is missing.
 2. Say how it runs, in `packages/vue/src/canvas/islands/parts.ts`.
 3. Name its elements for JSX, in `REKA_PARTS`.
 4. Say how each framework writes it, in `packages/dom-css/src/export/components/kinds.ts`.
-5. Name and describe it in `labels.ts`, and translate that.
-6. Test the contract in the scene graph, the JSX in `packages/core/tests/design-jsx/behaviours.test.ts`, and the control itself in `tests/e2e/components/behaviours.spec.ts`.
+5. Have it work in an exported site: its HTML in `packages/dom-css/src/export/live/wire.ts`, and what a click does in `script.ts`.
+6. Name and describe it in `labels.ts`, and translate that.
+7. Test the contract in the scene graph, the JSX in `packages/core/tests/design-jsx/behaviours.test.ts`, and the control itself in `tests/e2e/components/behaviours.spec.ts`.

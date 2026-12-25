@@ -1,6 +1,7 @@
 import type { DesignElement, DesignNode } from '#dom-css/types'
 
 import { SOURCE_ID_ATTR } from './attributes'
+import { isRestyled } from './restyled'
 
 /** Tags that are only a box: an image or a control draws at no size of its own. */
 const BOX_TAGS: ReadonlySet<string> = new Set(['div', 'span'])
@@ -21,7 +22,7 @@ function drawsNothing(element: DesignElement): boolean {
   const source = element.sourceSceneNode
   if (!source || source.type === 'TEXT' || source.width !== 0 || source.height !== 0) return false
   if (element.children.length > 0 || !BOX_TAGS.has(element.tagName.toLowerCase())) return false
-  if (source.htmlClasses.length > 0 || (element.mediaStyles?.length ?? 0) > 0) return false
+  if (source.htmlClasses.length > 0 || isRestyled(element)) return false
   // A caller mapping the markup back to layers finds every layer in it.
   if (SOURCE_ID_ATTR in element.attrs) return false
   const style = element.inlineStyle ?? {}
