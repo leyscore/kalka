@@ -1,12 +1,14 @@
 /**
  * What `.github/workflows/mcp.yml` publishes for each release beside the installers: the stdio
- * bridge as the `kalka-mcp` npm package, and the MCP Registry entry that lists that package, the
+ * bridge as the `@kalka-design/mcp` npm package, and the MCP Registry entry that lists that package, the
  * `.mcpb` bundle attached to the release, and Kalka Cloud's remote endpoint.
  */
 
 /** Registry name; GitHub sign-in owns the `io.github.leyscore/` namespace. */
 export const MCP_REGISTRY_NAME = 'io.github.leyscore/kalka'
-export const MCP_NPM_PACKAGE = 'kalka-mcp'
+export const MCP_NPM_PACKAGE = '@kalka-design/mcp'
+/** The command the package installs. */
+export const MCP_COMMAND = 'kalka-mcp'
 export const MCP_NPM_ENTRY = 'dist/stdio.mjs'
 
 const REPOSITORY = 'https://github.com/leyscore/kalka'
@@ -29,7 +31,7 @@ export function mcpNpmManifest(version: string) {
     bugs: `${REPOSITORY}/issues`,
     keywords: ['mcp', 'model-context-protocol', 'design', 'html', 'css', 'kalka'],
     type: 'module',
-    bin: { [MCP_NPM_PACKAGE]: `./${MCP_NPM_ENTRY}` },
+    bin: { [MCP_COMMAND]: `./${MCP_NPM_ENTRY}` },
     files: ['dist'],
     engines: { node: '>=20' }
   }

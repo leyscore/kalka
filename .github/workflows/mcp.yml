@@ -1,7 +1,7 @@
 name: MCP
 
 # Every published release ships Kalka's MCP server outside the app too: the `.mcpb` bundle on the
-# release, the `kalka-mcp` npm package, and the entry in the official MCP Registry
+# release, the `@kalka-design/mcp` npm package, and the entry in the official MCP Registry
 # (io.github.leyscore/kalka). Run it by hand with a tag to publish that release again: a manual run
 # builds the branch it runs on, which must carry the tag's version (for a tag cut before this
 # workflow existed, run it on main).
@@ -63,11 +63,15 @@ jobs:
         working-directory: electron/dist/mcp/npm
         run: |
           version="$(jq -r .version package.json)"
-          if npm view "kalka-mcp@$version" version >/dev/null 2>&1; then
-            echo "kalka-mcp@$version is already on npm"
-          else
-            npm publish --provenance --access public --tag latest
-          fi
+          # `kalka-mcp` is the former name: clients set up with it keep getting new versions.
+          for name in @kalka-design/mcp kalka-mcp; do
+            if npm view "$name@$version" version >/dev/null 2>&1; then
+              echo "$name@$version is already on npm"
+            else
+              npm pkg set "name=$name"
+              npm publish --provenance --access public --tag latest
+            fi
+          done
 
       # The registry checks the npm package's mcpName, so it waits until npm serves the version.
       - name: Publish to the MCP Registry
@@ -75,7 +79,7 @@ jobs:
         run: |
           version="$(jq -r .version server.json)"
           for attempt in $(seq 1 30); do
-            if npm view "kalka-mcp@$version" version >/dev/null 2>&1; then break; fi
+            if npm view "@kalka-design/mcp@$version" version >/dev/null 2>&1; then break; fi
             sleep 20
           done
           curl -fsSL "https://github.com/modelcontextprotocol/registry/releases/download/$MCP_PUBLISHER_VERSION/mcp-publisher_linux_amd64.tar.gz" | tar xz mcp-publisher

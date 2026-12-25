@@ -16,7 +16,7 @@ const meta = {
   title: 'Design System/Inputs/Copy Field',
   component: AppCopyField,
   args: {
-    value: 'claude mcp add kalka -- npx -y kalka-mcp',
+    value: 'claude mcp add kalka -- npx -y @kalka-design/mcp',
     copyLabel: 'Copy',
     copiedLabel: 'Copied'
   },

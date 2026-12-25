@@ -58,5 +58,5 @@ Of Pi's files, Kalka opens only `settings.json`, to learn the default model. It 
 
 - **Shown as not found after installing.** Apps started from the Dock or a launcher do not inherit your terminal's `PATH`. On macOS and Linux Kalka reads it once from your login shell (`zsh`, `bash` and other POSIX shells or `fish`, as an interactive login shell, for at most five seconds) and also looks in common global folders for npm, Bun, Volta, mise, and Homebrew. If your package manager installs elsewhere, add that folder to your login shell's `PATH` and restart Kalka; a profile that waits for input or takes longer than that is skipped.
 - **Shown as update needed.** Something on the computer, the MCP server or Pi's companion, is not of the app's version. Press the update button, or run the command shown beside it, then **Check again**.
-- **The agent starts but cannot edit the canvas.** The MCP server is missing or not running. Install the matching `kalka-mcp` version and restart Kalka.
+- **The agent starts but cannot edit the canvas.** The MCP server is missing or not running. Install the matching `@kalka-design/mcp` version and restart Kalka.
 - **The agent asks you to sign in.** Do it in the agent's own program, as above, then send the message again.
