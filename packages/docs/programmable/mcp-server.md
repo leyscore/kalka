@@ -66,7 +66,7 @@ Use the kalka MCP server to look at the current page and add a small hero sectio
 
 ### Any other client
 
-A client that starts its servers as programs can run the one from npm, with `npx -y kalka-mcp`, or from a checkout, with `bun /path/to/kalka/packages/mcp/src/stdio.ts`. It finds the running app without being told where it is.
+A client that starts its servers as programs can run the one from npm, with `npx -y @kalka-design/mcp`, or from a checkout, with `bun /path/to/kalka/packages/mcp/src/stdio.ts`. It finds the running app without being told where it is.
 
 ### Teach the agent
 

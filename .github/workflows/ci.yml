@@ -284,8 +284,9 @@ jobs:
           # Just what the light tests open. The large files are for heavy-tests.yml.
           lfs-include: tests/fixtures/gold-preview.fig,tests/fixtures/circle-text.fig,tests/fixtures/slots.fig,tests/fixtures/variable-override-precedence.fig,tests/fixtures/fonts/*
 
-      - name: Build shared Core test dependency
-        run: bun --filter @kalka/core build
+      # The CLI's tests bundle its npm package from every built package; the others need Core alone.
+      - name: Build what the tests run on
+        run: ${{ matrix.shard.name == 'app' && 'bun run build:packages' || 'bun --filter @kalka/core build' }}
 
       # Layout is the browser's: every shard lays out with Chromium in the desktop app's render
       # host (tests/helpers/layout/browser.ts), as the CLI also draws and prints with it.

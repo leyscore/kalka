@@ -7,6 +7,7 @@ import type { AgentEdit } from '@kalka/vue'
 import { describeUndoneCalls, type CallRef } from '@/app/ai/chat/context'
 import { DEFAULT_AGENT_STEPS, resolveAgentStepLimit } from '@/app/ai/chat/step-limit'
 import type { PreviewFocus } from '@/app/ai/preview/focus'
+import { dropSessionQuestions } from '@/app/ai/questions/queue'
 import { getActiveEditorStore } from '@/app/editor/active-store'
 import type { EditorStore } from '@/app/editor/active-store'
 import {
@@ -49,6 +50,8 @@ export class Run {
   readonly reportedUndone = new Set<string>()
   /** Tool calls that changed the document, which a stopped reply's transcript reports. */
   readonly changedCalls = new Set<string>()
+  /** Tool calls that asked the person something: what still waits leaves with the reply. */
+  readonly askingCalls = new Set<string>()
   /** False once the reply finished, was stopped, or failed; its agent no longer moves. */
   active = true
   private toolsInFlight = 0
@@ -138,6 +141,7 @@ export function endRun(store: EditorStore, run?: Run, lane = LEAD_LANE): void {
   run ??= state.run
   if (!run.active) return
   run.active = false
+  for (const call of run.askingCalls) dropSessionQuestions(call)
   if (state.run !== run) return
   if (state.agent) {
     stopAgentReveals(state.agent)
