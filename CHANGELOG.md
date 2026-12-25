@@ -19,6 +19,7 @@
 - A document with a very large page, over about 500 million pixels on a Retina screen, no longer closes the desktop app as Kalka reads its layout or exports it to PDF.
 - Stopping an agent while it waits for an answer takes its question away, with the pictures it showed over the canvas. They stayed there and hid the design.
 - In Settings › Usage, the lists of models and files offer all of them again, so a choice can be undone. Clear in Diagnostics also works when only usage is left to clear.
+- Claude used through OpenRouter or Kalka AI reads the conversation from the provider's cache at each step, for about a tenth of the price. Every step paid for the whole conversation again, and Settings › Usage always said 0% was read from the cache.
 
 ## 0.3.0 — 2026-12-24
 
