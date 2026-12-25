@@ -3,7 +3,12 @@ import { computed } from 'vue'
 
 import { useDiagnosticsMessages } from '@kalka/vue'
 
-import { USAGE_PERIODS, useUsageSettings, type UsagePeriod } from '@/app/usage/settings/use'
+import {
+  ALL_USED,
+  USAGE_PERIODS,
+  useUsageSettings,
+  type UsagePeriod
+} from '@/app/usage/settings/use'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
 import { usagePage } from '@/theme/settings/usage'
@@ -72,13 +77,13 @@ const conversationRows = computed(() =>
             v-if="files.length > 1"
             v-model="file"
             :label="t.usageAllFiles"
-            :options="[{ value: '', label: t.usageAllFiles }, ...files]"
+            :options="[{ value: ALL_USED, label: t.usageAllFiles }, ...files]"
           />
           <AppSelect
             v-if="models.length > 1"
             v-model="model"
             :label="t.usageAllModels"
-            :options="[{ value: '', label: t.usageAllModels }, ...models]"
+            :options="[{ value: ALL_USED, label: t.usageAllModels }, ...models]"
           />
         </div>
       </div>
