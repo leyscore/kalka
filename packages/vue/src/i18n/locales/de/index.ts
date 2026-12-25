@@ -19,6 +19,7 @@ import effects from './effects.json'
 import files from './files.json'
 import find from './find.json'
 import fonts from './fonts.json'
+import launch from './launch.json'
 import media from './media.json'
 import menu from './menu.json'
 import pages from './pages.json'
@@ -60,6 +61,7 @@ export default {
   files,
   find,
   fonts,
+  launch,
   media,
   menu,
   pages,

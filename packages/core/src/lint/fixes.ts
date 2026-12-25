@@ -1,3 +1,5 @@
+import { isEqual } from 'es-toolkit/predicate'
+
 import { isNumericVariableBindingField, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
 import { colorToHex } from '@kalka/scene-graph/color'
 
@@ -18,10 +20,20 @@ export interface LintFixTarget {
   updateNode(layerId: string, changes: Partial<SceneNode>): void
   bindVariable(layerId: string, path: string, variableId: string): void
   convertToFrame(layerId: string): void
+  /** Puts what a layer holds in the given order, which has all of it. */
+  reorder(layerId: string, childIds: readonly string[]): void
   /** Deletes layers with what is inside them; none of them is inside another. */
   deleteNodes(layerIds: readonly string[]): void
   /** See `replaceWithInstance`; returns whether the instance took the layer's place. */
   replaceWithInstance(layerId: string, componentId: string): boolean
+}
+
+export function reorderChildren(
+  graph: SceneGraph,
+  layerId: string,
+  childIds: readonly string[]
+): void {
+  for (const [index, id] of childIds.entries()) graph.reorderChild(id, layerId, index)
 }
 
 export function graphFixTarget(graph: SceneGraph): LintFixTarget {
@@ -30,6 +42,7 @@ export function graphFixTarget(graph: SceneGraph): LintFixTarget {
     updateNode: graph.updateNode.bind(graph),
     bindVariable: graph.bindVariable.bind(graph),
     convertToFrame: (layerId) => graph.updateNode(layerId, { type: 'FRAME' }),
+    reorder: (layerId, childIds) => reorderChildren(graph, layerId, childIds),
     deleteNodes: (layerIds) => layerIds.forEach((layerId) => graph.deleteNode(layerId)),
     replaceWithInstance: (layerId, componentId) =>
       replaceWithInstance(graph, layerId, componentId) !== null
@@ -75,6 +88,7 @@ class FixPlan {
   private readonly values = new Map<string, Record<string, unknown>>()
   private readonly frames = new Set<string>()
   private readonly instances = new Map<string, string>()
+  private readonly orders = new Map<string, readonly string[]>()
   private readonly deletions = new Set<string>()
 
   constructor(private readonly target: LintFixTarget) {}
@@ -88,6 +102,8 @@ class FixPlan {
         return this.set(layer, fix.changes)
       case 'convert-to-frame':
         return layer.type === 'GROUP' && this.restructure(layer, this.frames)
+      case 'reorder':
+        return this.reorder(layer, fix.childIds)
       case 'delete':
         // Someone made it visible again meanwhile, so it is not to delete.
         return !layer.visible && this.restructure(layer, this.deletions)
@@ -103,6 +119,7 @@ class FixPlan {
     const { graph } = this.target
     let failed = 0
     for (const [layerId, changes] of this.values) this.target.updateNode(layerId, changes)
+    for (const [layerId, childIds] of this.orders) this.target.reorder(layerId, childIds)
     for (const layerId of this.frames) this.target.convertToFrame(layerId)
     for (const [layerId, componentId] of this.instances)
       if (!this.target.replaceWithInstance(layerId, componentId)) failed++
@@ -137,6 +154,15 @@ class FixPlan {
       layer.id,
       Object.assign(this.values.get(layer.id) ?? {}, Object.fromEntries(different))
     )
+    return true
+  }
+
+  private reorder(layer: SceneNode, childIds: readonly string[]): boolean {
+    if (this.orders.has(layer.id) || !isRestructurable(this.target.graph, layer)) return false
+    // Layers came or went since the check, or are in that order already.
+    if (!isEqual(layer.childIds.toSorted(), [...childIds].sort())) return false
+    if (isEqual(layer.childIds, childIds)) return false
+    this.orders.set(layer.id, childIds)
     return true
   }
 

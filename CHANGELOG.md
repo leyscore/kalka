@@ -11,6 +11,11 @@
 - Export a whole document as a Shopify theme: the parts of each page are sections whose words, links and pictures can be changed in the theme editor, and repeated cards are blocks to add, move and remove. Products, the cart and the blog get plain templates to start from. Pick Shopify in the Export section, or run `kalka export design.fig -f shopify`.
 - Link the screens of a page with arrows on the canvas, to see how a site or an app fits together: the Link screens tool (X) drags one from a screen to another, and you can give it a label. Arrows go around the other screens and follow the ones they link. View › Arrows between screens, also in the zoom menu, hides them. They are saved with the document and are never in exported HTML, code or images.
 - Agents link screens too: asked for the architecture of a site, they create its pages and draw the arrows between them, with `link_screens` and `get_screen_links`.
+- Prepare for launch, in the File menu, shows a site as people meet it before they open it: in Google, in a shared link and in the browser's tab. Write the title and the description of each page, pick the icon and the image of the links on the canvas, or let the agent fill what is missing. The Astro, React, Shopify and WordPress exports put it all in their code, and the first two add a sitemap once you give the address of the site.
+- Say what an image shows, or that it only decorates, under Image description in the Design panel. Exports write it for screen readers and search engines, and opening a page from HTML keeps the one it had.
+- View › Color blindness shows the canvas, the preview and the presentation as people see them without red, without green, without blue or without any color.
+- The design check finds images with no description, buttons and links too close to each other to tap, and layers a keyboard or a screen reader would reach in the wrong order, which one click puts right. Large text now needs a contrast of 3:1 and no longer 4.5:1, as WCAG AA asks.
+- Agents prepare a site for its launch with `get_launch_details` and `set_launch_details`: the titles, the descriptions, the icon and what the images show.
 
 ### Changed
 

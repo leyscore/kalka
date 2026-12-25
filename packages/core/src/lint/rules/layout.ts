@@ -1,9 +1,8 @@
 import type { NodeType, SceneNode } from '@kalka/scene-graph'
 
-import type { Place } from '#core/lint/place'
 import { heldToSystem } from '#core/lint/system'
 import type { Finding, LintFixProperty, Rule } from '#core/lint/types'
-import { nameWords, nearestValue } from '#core/lint/utils'
+import { nearestValue } from '#core/lint/utils'
 
 import { numberOption } from './options'
 
@@ -130,49 +129,6 @@ export const consistentRadius: Rule = {
       data: { radius },
       suggestions:
         nearest === null ? undefined : [{ kind: 'set', changes: { cornerRadius: nearest } }]
-    }
-  }
-}
-
-const CONTROL_NAMES =
-  'action btn button checkbox chip close cta dismiss dropdown input link menu radio select switch tab tag toggle'.split(
-    ' '
-  )
-const CONTROL_WORDS = new Set(CONTROL_NAMES.flatMap((word) => [word, `${word}s`]))
-/** Rules out most names before their words are told apart. */
-const MAY_NAME_CONTROL = new RegExp(CONTROL_NAMES.join('|'), 'i')
-
-function namesControl({ name }: SceneNode): boolean {
-  return MAY_NAME_CONTROL.test(name) && nameWords(name).some((word) => CONTROL_WORDS.has(word))
-}
-
-/** A control inside another, such as a button's icon, is pressed as part of it. */
-function isInControl(place: Place | null): boolean {
-  for (let around = place; around; around = around.outer)
-    if (namesControl(around.holder)) return true
-  return false
-}
-
-export const touchTargetSize: Rule = {
-  meta: {
-    id: 'touch-target-size',
-    category: 'accessibility',
-    description:
-      'Interactive elements should be large enough to tap (44×44px, or 24×24px for WCAG AA)'
-  },
-  severity: 'warning',
-  // The WCAG 2.2 AA size; Strict and Accessibility hold controls to the rule's own, AAA.
-  presetOptions: { recommended: { minSize: 24 } },
-  types: ['COMPONENT', 'ELLIPSE', 'FRAME', 'INSTANCE', 'RECTANGLE'],
-  check(layer, place, _system, options) {
-    const { width, height } = layer
-    const minSize = numberOption(options, 'minSize', 44)
-    if (width >= minSize && height >= minSize) return null
-    if (!namesControl(layer) || isInControl(place)) return null
-    return {
-      message: `Touch target too small: ${width}×${height}px`,
-      suggest: `Resize to at least ${minSize}×${minSize}px or add padding`,
-      data: { width, height, minSize }
     }
   }
 }

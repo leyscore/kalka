@@ -80,6 +80,12 @@ Some rules compare the design with its own system:
 - Gaps, paddings, corner radii and text sizes are held against the number variables scoped to them. A value that equals a variable can be bound by `--fix`; another gets the nearest variable as a suggestion. A document without such variables has its spacing and radii checked against steps of 4 px, and its text sizes not at all.
 - `no-detached-instances` finds a frame built like one of the document's components and suggests an instance in its place, with its text and colors kept as overrides. The `strict` preset also goes by the frame's name.
 
+Some look at how people reach the design. They only inform in the recommended preset, and are errors in `accessibility`:
+
+- `image-description` finds the images nobody has described, nor said to be only decoration.
+- `touch-target-spacing` finds small buttons and links that a finger could take for one another.
+- `reading-order` finds the layers of a frame that a keyboard or a screen reader reaches in another order than the eye. `--fix` puts them in order, except where a shadow or a turned layer could then be drawn over another: that one is a suggestion.
+
 ## A design system from a site
 
 When you open a site from its link, Kalka offers **Make design system**, and so does a right-click on the imported artboard. One undo step adds a **System** page with the site's colors, text sizes, fonts, spacing and radii as variables, its shadows as styles, and its buttons, fields and cards as components. The imported page is bound to all of it, so changing a variable changes the page, and `kalka lint` measures new pages against it.

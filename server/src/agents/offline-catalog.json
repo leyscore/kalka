@@ -6434,6 +6434,148 @@
       }
     },
     {
+      "name": "get_launch_details",
+      "description": "Read how the site this document draws will show once it is online: the name, address, language and tab icon of the site; for each page its route and the title and description that Google and shared links show, with what is left to do (`gaps`); and the images that have no description yet for people who cannot see them.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "description": "ID of the document to work on (default: the one in front)"
+          },
+          "page_id": {
+            "type": "string",
+            "description": "ID of the page to work on (default: the one that is open)"
+          }
+        },
+        "required": [],
+        "additionalProperties": false,
+        "$schema": "https://json-schema.org/draft/2020-12/schema"
+      },
+      "annotations": {
+        "title": "Get launch details",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "kalka/capabilities": [
+          "document:read"
+        ]
+      }
+    },
+    {
+      "name": "set_launch_details",
+      "description": "Write what people read of a site before they open it: its name, address, language and tab icon, the title and description of its pages, and what its images show. The site exports put them in the code. Call get_launch_details first, then fill every gap in one call, in the language of the page. Only what you pass changes; an empty text takes a detail away. Never make up an address: leave it out unless the person gave it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "site": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "What the site is called",
+                "maxLength": 1000
+              },
+              "address": {
+                "type": "string",
+                "description": "Where it will be online, such as \"https://example.com\"",
+                "maxLength": 1000
+              },
+              "language": {
+                "type": "string",
+                "description": "The language of its pages as a code, such as \"en\" or \"fr\"",
+                "maxLength": 1000
+              },
+              "icon": {
+                "type": "string",
+                "description": "The layer to draw as the icon of the browser tab, by ID; best a square logo",
+                "maxLength": 1000
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          },
+          "pages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "Node ID"
+                },
+                "title": {
+                  "type": "string",
+                  "description": "What the page is about and whose it is, in at most 60 characters",
+                  "maxLength": 1000
+                },
+                "description": {
+                  "type": "string",
+                  "description": "One or two sentences that say what a visitor finds there, in 70 to 160 characters",
+                  "maxLength": 1000
+                },
+                "share_image": {
+                  "type": "string",
+                  "description": "A layer to show with links to the page, by ID, best 1200 × 630; the top of the page unless set",
+                  "maxLength": 1000
+                }
+              },
+              "required": [
+                "id"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "Node ID"
+                },
+                "description": {
+                  "type": "string",
+                  "description": "What the image shows, in one short sentence without \"image of\"; empty when it only decorates",
+                  "maxLength": 1000
+                }
+              },
+              "required": [
+                "id",
+                "description"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "document_id": {
+            "type": "string",
+            "description": "ID of the document to work on (default: the one in front)"
+          },
+          "page_id": {
+            "type": "string",
+            "description": "ID of the page to work on (default: the one that is open)"
+          }
+        },
+        "required": [],
+        "additionalProperties": false,
+        "$schema": "https://json-schema.org/draft/2020-12/schema"
+      },
+      "annotations": {
+        "title": "Set launch details",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "kalka/capabilities": [
+          "document:write"
+        ]
+      }
+    },
+    {
       "name": "clone_node",
       "description": "Clone (duplicate) a node.",
       "inputSchema": {
@@ -8467,6 +8609,9 @@
                 "consistent-font-size",
                 "color-contrast",
                 "touch-target-size",
+                "touch-target-spacing",
+                "image-description",
+                "reading-order",
                 "text-style-required",
                 "min-text-size",
                 "no-hidden-layers",
@@ -8562,6 +8707,9 @@
                 "consistent-font-size",
                 "color-contrast",
                 "touch-target-size",
+                "touch-target-spacing",
+                "image-description",
+                "reading-order",
                 "text-style-required",
                 "min-text-size",
                 "no-hidden-layers",

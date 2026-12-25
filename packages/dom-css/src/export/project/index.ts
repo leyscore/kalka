@@ -7,6 +7,7 @@ import type { ExportHTMLFile } from '../bundle'
 import { imageFileCollector, replaceDataImages, replaceHTMLDataImages } from '../images'
 import { fontFaceStylesheet, type WebFontFaceAsset } from '../page/fonts'
 import { printedCSS } from '../page/stylesheet'
+import { introduce, searchFiles, type PageAbout, type SiteAbout } from './about'
 import { documentComponents } from './instances'
 import { linkPages, Routes } from './links'
 import { ComponentNames } from './names'
@@ -17,6 +18,7 @@ import { readShell, sharedAttributes, shareHeads } from './shell'
 import { ShownSpaces } from './spaces'
 import type { ProjectComponent, ProjectNode, SiteProject } from './types'
 
+export { readPageAbout, type PageAbout, type SiteAbout } from './about'
 export type * from './types'
 
 /** One screen of the document, as a page of the site to be. */
@@ -28,6 +30,8 @@ export interface SitePageSource {
   base: string
   /** The page's HTML, each element marked with the id of its layer, its images embedded. */
   html: string
+  /** What the design says of the page, beside what its code does. */
+  about?: PageAbout
 }
 
 export interface SiteSource {
@@ -40,6 +44,9 @@ export interface SiteSource {
   fonts: WebFontFaceAsset[]
   /** Where a click on a layer leads, by the layer's id. */
   links: ReadonlyMap<string, string>
+  about?: SiteAbout
+  /** Files to serve that no page draws, such as its icon, by their path from the root. */
+  files?: ExportHTMLFile[]
 }
 
 /** The folder the files of a site go in, which its addresses leave out. */
@@ -89,8 +96,9 @@ export async function siteProject(source: SiteSource): Promise<SiteProject> {
   }
   const all = source.pages.flatMap(({ base, html }) => [base, html]).join('\n')
   const keyframes = printedCSS(animationKeyframesCSS(all), true).trim()
-  const read = source.pages.map(({ base, html }) => {
+  const read = source.pages.map(({ base, html, route, about = {} }) => {
     const { page, css } = takeSheets(readPage(replaceHTMLDataImages(html, link)))
+    introduce(page, about, source.about ?? {}, route)
     const own = printedCSS(replaceDataImages(base, link), true).trim()
     return { page, css: compact([keyframes, own, css]).join('\n') }
   })
@@ -146,9 +154,16 @@ export async function siteProject(source: SiteSource): Promise<SiteProject> {
     script: source.script ?? '',
     fontCSS: printedCSS(await fontFaceStylesheet(fonts, { from: '' }), true),
     fonts: files,
-    assets: images
-      .files()
-      .map(({ path, content }) => ({ path: path.slice(ROOT.length + 1), content })),
+    assets: [
+      ...images
+        .files()
+        .map(({ path, content }) => ({ path: path.slice(ROOT.length + 1), content })),
+      ...(source.files ?? []),
+      ...searchFiles(
+        source.about?.origin,
+        source.pages.map(({ route }) => route)
+      )
+    ],
     keepsSpaces: spaces.everywhere
   }
 }
