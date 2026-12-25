@@ -49,6 +49,16 @@ describe('a Shopify theme', () => {
     expect(store.schema('cards')).toMatchObject({ tag: 'section', class: 'cards' })
   })
 
+  test('names a section after its layer, or its page when nothing in the design names it', async () => {
+    const { store } = await storeOf({
+      index: '<div class="box-2 website-home"><p>One</p><p>Two</p></div>',
+      plans: '<div class="box-3"><a href="/">Back</a><p>Three</p></div>'
+    })
+    expect(store.template('index').order).toEqual(['website-home'])
+    expect(store.schema('website-home').name).toBe('Website home')
+    expect(store.template('page.plans').order).toEqual(['plans'])
+  })
+
   test('has cards that are side by side as blocks, to add, move and take away', async () => {
     const { store } = await storeOf({ index: HOME })
     const { blocks = {}, block_order } = store.template('index').sections.cards

@@ -44,22 +44,35 @@ const RESERVED = new Set(
 const UTILITY =
   /[:[\]/!]|\d|^-|^(?:absolute|relative|fixed|sticky|static|block|inline|flex|grid|hidden|contents|container|group|peer|italic|uppercase|lowercase|capitalize|underline|truncate|antialiased|border|rounded|shadow|transition|isolate)$|^(?:flex|inline|grid|items|justify|content|self|place|space|gap|text|font|position|leading|tracking|bg|border|rounded|shadow|ring|outline|overflow|object|opacity|cursor|select|pointer|whitespace|break|mx|my|mt|mb|ml|mr|px|py|pt|pb|pl|pr|min|max|w|h|z|size|sr|not|aspect|order|col|row|transition|duration|ease|animate|backdrop|list|divide|line)-/
 
-/** The first class that names an element, without the number that tells it from others. */
-export function namingClass({ attributes }: ProjectElement): string | undefined {
+/** The classes that name an element, each without the number that tells it from others. */
+function namingClasses({ attributes }: ProjectElement): string[] {
   const words = attributeWords(plainValue(attributes.class)).map((word) =>
     word.replace(/-\d+$/, '')
   )
-  return words.find((word) => /[a-z]/i.test(word) && !UTILITY.test(word))
+  return words.filter((word) => /[a-z]/i.test(word) && !UTILITY.test(word))
+}
+
+/** The first class that names an element. */
+export function namingClass(element: ProjectElement): string | undefined {
+  return namingClasses(element).at(0)
 }
 
 /** Words for how something is laid out, which say nothing of what it is. */
 const LAYOUTS = new Set(['section', 'box', 'stack', 'row', 'column', 'wrapper', 'shared', 'main'])
 
+/** What an element is called for what it is, and not for how it is laid out: its class or its id. */
+export function ownName(element: ProjectElement): string | undefined {
+  const named = namingClasses(element).find((word) => !LAYOUTS.has(word))
+  if (named) return named
+  const id = plainValue(element.attributes.id)
+  return id && !/\d/.test(id) ? id : undefined
+}
+
 /** How many words of a title name what it is the title of. */
 const TITLE_WORDS = 4
 
 /** The start of the first heading in an element, when it can name a file. */
-function headingWords(element: ProjectElement): string | undefined {
+export function headingWords(element: ProjectElement): string | undefined {
   for (const node of everyNode([element])) {
     if (node.type !== 'element' || !HEADING.test(node.tag)) continue
     const texts = [...everyNode(node.children)].flatMap((own) =>
@@ -132,10 +145,7 @@ export class ComponentNames {
 
   /** A name for what an element is: its class, its id or its title, or else its tag. */
   claimFor(element: ProjectElement): string {
-    const id = plainValue(element.attributes.id)
-    const named = namingClass(element)
-    const own = named && !LAYOUTS.has(named) ? named : undefined
-    const wanted = own ?? (id && !/\d/.test(id) ? id : undefined) ?? headingWords(element)
-    return this.claim(wanted ?? named ?? TAG_NAMES[element.tag] ?? element.tag)
+    const wanted = ownName(element) ?? headingWords(element) ?? namingClass(element)
+    return this.claim(wanted ?? TAG_NAMES[element.tag] ?? element.tag)
   }
 }
