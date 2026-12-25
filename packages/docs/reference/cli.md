@@ -371,7 +371,7 @@ kalka formats [options]
 
 ## import
 
-Import HTML/CSS/Tailwind into an Kalka document.
+Import HTML/CSS/Tailwind into a Kalka document.
 
 ```sh
 kalka import <file> [options]

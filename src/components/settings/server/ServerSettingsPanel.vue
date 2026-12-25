@@ -226,6 +226,7 @@ const card = accountCard()
             <AppButton
               color="primary"
               variant="solid"
+              size="md"
               :disabled="busy || !address.trim()"
               data-test-id="server-continue"
               @click="lookUp"
