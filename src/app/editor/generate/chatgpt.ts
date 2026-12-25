@@ -4,6 +4,8 @@ import * as v from 'valibot'
 
 import { openCodex, type Codex } from '@/app/ai/agents/codex-server'
 
+import { withMaskShown } from './mask'
+import type { DrawingSources } from './models'
 import type { ImageShape } from './shapes'
 
 /**
@@ -110,7 +112,8 @@ function pictureOfTurn(codex: Codex): Promise<Uint8Array<ArrayBuffer>> {
 export async function drawWithChatGPT(
   prompt: string,
   shape: ImageShape,
-  patienceMs: number
+  patienceMs: number,
+  sources: DrawingSources = { images: [] }
 ): Promise<Uint8Array<ArrayBuffer>> {
   return withCodex(patienceMs, async (codex) => {
     if (!(await isSignedIn(codex))) throw new Error('Sign in to Codex with ChatGPT first')
@@ -119,10 +122,14 @@ export async function drawWithChatGPT(
       await codex.request('thread/start', await drawingThread(codex))
     )
     const picture = pictureOfTurn(codex)
-    const text = `${prompt}\n\nAspect ratio: ${shape}.`
+    const shown = withMaskShown(prompt, sources)
+    const text = `${shown.prompt}\n\nAspect ratio: ${shape}.`
     const asked = codex.request('turn/start', {
       threadId: thread.id,
-      input: [{ type: 'text', text, text_elements: [] }]
+      input: [
+        ...shown.images.map((url) => ({ type: 'image', url })),
+        { type: 'text', text, text_elements: [] }
+      ]
     })
     // A refused turn never completes.
     return Promise.race([picture, asked.then(() => picture)])

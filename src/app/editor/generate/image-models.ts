@@ -1,22 +1,46 @@
 import { IS_TAURI } from '@kalka/core/constants'
 
+import { withMaskShown } from './mask'
 import { modelChoice, type GenerativeModel, type ModelOffer } from './models'
-import { throughOpenRouter } from './openrouter'
+import { throughOpenRouter, throughOpenRouterFromImages } from './openrouter'
 import { pixelsOf, type ImageShape } from './shapes'
 
 const inShape = (shape: ImageShape) => ({ aspect_ratio: shape })
 const inPixels = (shape: ImageShape) => ({ image_size: pixelsOf(shape) })
 
+interface FalModel {
+  /** What draws from words, and what starts from images. */
+  words: string
+  images: string
+  size?: (shape: ImageShape) => object
+  /** Whether it is given a mask apart from the images. */
+  takesMask?: true
+}
+
 function throughFal(
-  model: string,
-  price: number,
-  size: (shape: ImageShape) => object = inPixels
+  { words, images: editor, size = inPixels, takesMask }: FalModel,
+  price: number
 ): ModelOffer {
+  const ask = (prompt: string, shape: ImageShape) => ({
+    prompt,
+    ...size(shape),
+    output_format: 'png'
+  })
   return {
     service: 'fal',
     price,
-    endpoint: `https://fal.run/${model}`,
-    ask: (prompt, shape) => ({ prompt, ...size(shape), output_format: 'png' })
+    endpoint: `https://fal.run/${words}`,
+    ask,
+    fromImages: {
+      endpoint: `https://fal.run/${editor}`,
+      ask(prompt, shape, sources) {
+        if (takesMask && sources.mask) {
+          return { ...ask(prompt, shape), image_urls: sources.images, mask_url: sources.mask }
+        }
+        const shown = withMaskShown(prompt, sources)
+        return { ...ask(shown.prompt, shape), image_urls: shown.images }
+      }
+    }
   }
 }
 
@@ -34,8 +58,16 @@ const NANO_BANANA: GenerativeModel = {
   name: 'Nano Banana 3',
   strength: 'imageModelVersatile',
   offers: [
-    throughOpenRouter('google/gemini-nano-banana-3', 0.05, inShape),
-    throughFal('google/nano-banana-3', 0.05, inShape)
+    throughOpenRouterFromImages('google/gemini-nano-banana-3', 0.05, inShape),
+    throughFal(
+      {
+        words: 'google/nano-banana-3',
+        images: 'google/nano-banana-3/edit',
+        size: inShape,
+        takesMask: true
+      },
+      0.05
+    )
   ]
 }
 
@@ -59,8 +91,15 @@ export const imageModels = modelChoice(
       name: 'GPT Image 2.6 Sunburst',
       strength: 'modelFinest',
       offers: [
-        throughOpenRouter('openai/gpt-image-2.6-sunburst', 0.05, inShape),
-        throughFal('openai/gpt-image-2.6/sunburst/text-to-image', 0.05)
+        throughOpenRouterFromImages('openai/gpt-image-2.6-sunburst', 0.05, inShape),
+        throughFal(
+          {
+            words: 'openai/gpt-image-2.6/sunburst/text-to-image',
+            images: 'openai/gpt-image-2.6/sunburst/edit',
+            takesMask: true
+          },
+          0.05
+        )
       ]
     },
     {
@@ -69,11 +108,17 @@ export const imageModels = modelChoice(
       strength: 'imageModelText',
       offers: [
         // It would draw in 2K unless told, for more.
-        throughOpenRouter('bytedance-seed/seedream-5-5', 0.02, (shape) => ({
+        throughOpenRouterFromImages('bytedance-seed/seedream-5-5', 0.02, (shape) => ({
           ...inShape(shape),
           resolution: '1K'
         })),
-        throughFal('bytedance/seedream/v5.5/text-to-image', 0.03)
+        throughFal(
+          {
+            words: 'bytedance/seedream/v5.5/text-to-image',
+            images: 'bytedance/seedream/v5.5/edit'
+          },
+          0.03
+        )
       ]
     },
     {
@@ -81,8 +126,14 @@ export const imageModels = modelChoice(
       name: 'FLUX.3 Klein',
       strength: 'imageModelDraft',
       offers: [
-        throughOpenRouter('black-forest-labs/flux-3-image-klein', 0.01, inShape),
-        throughFal('blackforestlabs/flux-3/klein/text-to-image', 0.01)
+        throughOpenRouterFromImages('black-forest-labs/flux-3-image-klein', 0.01, inShape),
+        throughFal(
+          {
+            words: 'blackforestlabs/flux-3/klein/text-to-image',
+            images: 'blackforestlabs/flux-3/klein/edit-image'
+          },
+          0.01
+        )
       ]
     },
     {

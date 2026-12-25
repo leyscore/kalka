@@ -5,6 +5,7 @@ import {
   formatShortcut,
   useBriefMessages,
   useCommentsMessages,
+  useMediaMessages,
   useEditorCommands,
   useMenuMessages,
   useMenuModel,
@@ -29,11 +30,11 @@ import {
   IconAsk,
   IconComment
 } from '@/app/editor/canvas/menu/icons'
+import { imageRows, vectorizeRows } from '@/app/editor/canvas/menu/image'
 import { reviewTargetOf, toggleReady } from '@/app/editor/canvas/menu/review'
 import { joinGroups, SEPARATOR } from '@/app/editor/canvas/menu/separators'
 import { executeClipboardCommand } from '@/app/editor/clipboard/system'
 import { canMakeDesignSystem, makeDesignSystem } from '@/app/editor/design-system'
-import { canVectorizeImageNode, vectorizeImageNode } from '@/app/editor/vectorize'
 import { openFrameAutomations } from '@/app/frame-automations/settings'
 import { notificationMessages, useNotificationMessages } from '@/app/i18n/notifications'
 import { aiHidden } from '@/app/settings/preferences/store'
@@ -63,6 +64,7 @@ export function useCanvasMenu() {
   const versions = useVersionsMessages()
   const samples = usePrototypeMessages()
   const briefs = useBriefMessages()
+  const media = useMediaMessages()
   const notifications = useNotificationMessages()
 
   /** Pastes where the menu was opened; a browser that keeps the clipboard closed says so. */
@@ -111,6 +113,7 @@ export function useCanvasMenu() {
           ...automationRows()
         ]
       },
+      ...imageRows(store, media.value),
       SEPARATOR
     ]
   }
@@ -227,20 +230,9 @@ export function useCanvasMenu() {
     ]
   }
 
-  function vectorizeRow(): MenuEntry {
-    return {
-      label: t.value.convertToVector,
-      testId: 'context-vectorize',
-      action: () => {
-        const [first] = selectedIds.value
-        if (first) void vectorizeImageNode(store, first)
-      }
-    }
-  }
-
   /** The editor's own commands; turning an image into a vector joins the other conversions. */
   function commandRows(): MenuEntry[] {
-    const vectorize = canVectorizeImageNode(store) ? [SEPARATOR, vectorizeRow()] : []
+    const vectorize = vectorizeRows(store, t.value)
     return canvasMenu.value
       .filter((entry) => !isTopCommand(entry))
       .map((entry) => {

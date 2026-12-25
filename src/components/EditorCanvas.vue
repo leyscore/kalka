@@ -55,6 +55,7 @@ import PreparationOverlay from '@/components/preparation/canvas/Overlay.vue'
 import AgentDoneBadges from '@/components/presence/AgentDoneBadges.vue'
 import AgentGhostFrames from '@/components/presence/AgentGhostFrames.vue'
 import FollowFrame from '@/components/presence/FollowFrame.vue'
+import ImageBar from '@/components/prompt-bar/ImageBar.vue'
 import NewDocumentPrompt from '@/components/prompt-bar/NewDocumentPrompt.vue'
 import SelectionBar from '@/components/prompt-bar/SelectionBar.vue'
 import SelectionPromptBar from '@/components/prompt-bar/SelectionPromptBar.vue'
@@ -265,6 +266,7 @@ const cursor = computed(() =>
         <template v-if="isActive">
           <SelectionPromptBar :view="view" />
           <SelectionBar :view="view" />
+          <ImageBar :view="view" />
           <NewDocumentPrompt v-if="!lastSeen" />
         </template>
         <AnnotationLayer :view="view" />
