@@ -354,7 +354,7 @@ class ThemeWriter {
   }
 
   layout(layout: ProjectLayout): void {
-    const { pages, css, fontCSS } = this.#site
+    const { pages, css, fontCSS, script } = this.#site
     const rules = new PlacedRules([css, ...pages.map((page) => page.css)].join('\n'))
     const writer = new MarkupWriter(this.#theme, {
       use: (use) => this.#fixedSection(use, rules)
@@ -379,6 +379,7 @@ class ThemeWriter {
       ...(fontCSS ? [stylesheet('fonts.css')] : []),
       stylesheet('global.css'),
       stylesheet('store.css'),
+      ...(script ? [CONTROLS] : []),
       ...layout.head.flatMap((node) => writer.nodes([node])),
       ...pageHead
     ]
@@ -453,7 +454,7 @@ class ThemeWriter {
 
   all(): ExportHTMLFile[] {
     const { assets } = this.#theme
-    const { pages, layout, css, fontCSS, fonts } = this.#site
+    const { pages, layout, css, fontCSS, fonts, script } = this.#site
     this.layout(layout)
     for (const page of pages) this.page(page)
     this.#snippets()
@@ -475,6 +476,7 @@ class ThemeWriter {
       ...(fontCSS
         ? [{ path: 'assets/fonts.css', content: `${assets.fontStylesheet(fontCSS).trim()}\n` }]
         : []),
+      ...(script ? [{ path: `assets/${CONTROLS_SCRIPT}`, content: script }] : []),
       ...fonts.map(({ path, content }) => ({ path: `assets/${assets.font(path)}`, content })),
       ...this.#site.assets.map(({ path, content }) => ({
         path: `assets/${assets.image(path)}`,
@@ -491,6 +493,13 @@ const holdsContent = (nodes: readonly ProjectNode[]): boolean =>
 
 const stylesheet = (file: string) =>
   output({ words: file }, { name: 'asset_url' }, { name: 'stylesheet_tag' })
+
+const CONTROLS_SCRIPT = 'controls.js'
+
+const CONTROLS = element('script', [
+  { name: 'src', value: [output({ words: CONTROLS_SCRIPT }, { name: 'asset_url' })] },
+  liquid.attribute('defer', null)
+])
 
 const isDescription = (node: ProjectNode) =>
   node.type === 'element' && node.tag === 'meta' && node.attributes.name === 'description'

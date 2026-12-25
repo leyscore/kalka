@@ -75,7 +75,7 @@ export interface SitePages {
   script: string
   /** Where the layers that lead to a page go, by the layer's id. */
   links: ReadonlyMap<string, string>
-  /** The screens and the overlays that the pages are of, and what is drawn of them. */
+  /** The screens and the overlays that the pages are of, and all that is drawn of them. */
   layers: string[]
   drawn: DesignDocument
 }
@@ -103,8 +103,7 @@ export async function sitePages(
     if (at >= screens.length) return withLinks(live.overlay(layers[at], root), links)
     return codes[at] === undefined ? withLinks(live.screen(layers[at], root), links) : []
   })
-  const drawn = { ...design, children: roots }
-  const { bodies, css } = await drawnPages(drawn)
+  const { bodies, css } = await drawnPages({ ...design, children: roots })
   const script = controlsScript(bodies.join(''))
   const base = css + (script ? CONTROLS_CSS : '')
   const firstOverlay = bodies.length - overlayIds.length
@@ -118,5 +117,7 @@ export async function sitePages(
     const body = [screen, ...opened[at].map((id) => overlayBodies.get(id))].join('\n')
     return { ...page, base, html: `<!doctype html><body>${body}</body>` }
   })
-  return { pages, script, links, layers, drawn }
+  // The text of a page kept as its code needs its fonts too.
+  const written = design.children.filter((_, at) => codes[at] !== undefined)
+  return { pages, script, links, layers, drawn: { ...design, children: [...roots, ...written] } }
 }

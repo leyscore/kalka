@@ -113,6 +113,16 @@ describe('a Shopify theme', () => {
     expect(store.schema('hero').settings).toMatchObject([{ type: 'image_picker', id: 'image' }])
   })
 
+  test('loads the script of its controls on every page, when the design has any', async () => {
+    const site = await siteOf({ index: HOME })
+    const store = new Storefront(shopifyTheme({ ...site, script: 'run()' }))
+    expect(store.file('assets/controls.js')).toBe('run()')
+    expect(await store.raw('index')).toContain('<script src="/assets/controls.js" defer></script>')
+    expect((await storeOf({ index: HOME })).store.file('layout/theme.liquid')).not.toContain(
+      'controls.js'
+    )
+  })
+
   test('says which pages to create, which a theme cannot hold', async () => {
     const { store } = await storeOf({ index: HOME, plans: PLANS })
     expect(store.file('README.md')).toContain('| plans | `plans` | `plans` |')
