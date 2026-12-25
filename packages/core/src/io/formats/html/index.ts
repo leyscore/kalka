@@ -2,11 +2,13 @@ import { compact, omit } from 'es-toolkit'
 
 import {
   exportHTMLBundle,
+  FontFaceRequests,
   layerProjection,
   withResponsiveStyles,
   writtenLayerDocument,
   type DesignDocument,
   type ProjectionOptions,
+  type WebFontFaceAsset,
   type WebFontFaceResolver
 } from '@kalka/dom-css/export'
 import type { SceneGraph } from '@kalka/scene-graph'
@@ -84,6 +86,31 @@ function pageDocument(
   }
 }
 
+/** The given layers as one page whose breakpoints are media rules, which need a stylesheet. */
+export function responsiveDocument(
+  graph: SceneGraph,
+  nodeIds: readonly string[],
+  projection: Projection
+): DesignDocument {
+  return withResponsiveStyles(
+    graph,
+    pageDocument(graph, nodeIds, projection),
+    (id) => pageDocument(graph, [id], projection).children[0]
+  )
+}
+
+/** The font files that the layers' text is drawn with, in `folder`. */
+export async function layerFonts(
+  graph: SceneGraph,
+  nodeIds: readonly string[],
+  drawn: DesignDocument,
+  folder: string
+): Promise<WebFontFaceAsset[]> {
+  const resolve = withProjectFonts(graph.fonts, fontResolver({ fonts: 'used' }, graph, nodeIds))
+  const faces = new FontFaceRequests().addDocument(drawn).all()
+  return resolve === 'none' || faces.length === 0 ? [] : resolve(faces, folder)
+}
+
 /** Every character the layers draw, for the font files that hold them. */
 function drawnText(graph: SceneGraph, nodeIds: readonly string[]): string {
   const characters = new Set<string>()
@@ -145,18 +172,13 @@ export async function renderNodesToHTML(
     fontFallbacks: options.fonts === 'loaded' ? fontManager.fallbackFamilies() : [],
     hairlineScale
   }
-  const drawn = pageDocument(graph, nodeIds, projection)
   const written = writtenCode(graph, nodeIds, options)
   const utilities = writtenUtilities(graph, nodeIds, options)
-  // A page's breakpoints become media rules, which only a stylesheet can hold.
-  const page =
+  const project =
     written === undefined && html === 'standalone' && style !== 'tailwind'
-      ? withResponsiveStyles(
-          graph,
-          drawn,
-          (id) => pageDocument(graph, [id], projection).children[0]
-        )
-      : drawn
+      ? responsiveDocument
+      : pageDocument
+  const page = project(graph, nodeIds, projection)
 
   const name = baseName(fileName)
   const { files, entrypoint } = await exportHTMLBundle(page, {

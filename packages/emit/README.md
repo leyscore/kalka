@@ -39,3 +39,14 @@ const toggle = vue.element('SwitchRoot', [
 ])
 vue.printTemplate(toggle) // <SwitchRoot v-model="sound" class="toggle" />
 ```
+
+`astro` writes `.astro` files: a script between `---` fences and a template, where words are never read as code:
+
+```ts
+import { astro, es } from '@kalka/emit'
+
+astro.printComponent({
+  script: es.parseModule('const { label } = Astro.props'),
+  template: [astro.element('b', [], [astro.expression(es.identifier('label'))])]
+})
+```

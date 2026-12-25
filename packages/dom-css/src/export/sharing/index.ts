@@ -99,6 +99,11 @@ export interface ShareStylesOptions {
    * into a class of the layer's own, as a page with a stylesheet does, which breakpoints need.
    */
   own: 'inline' | 'classes'
+  /**
+   * Has layers named alike whose own style is the same share its class too, for several pages
+   * that draw the same parts.
+   */
+  acrossPages?: boolean
   /** Class names the page defines already, which generated ones must not take. */
   reserved?: Iterable<string>
 }
@@ -115,7 +120,8 @@ class StyleSharing {
   constructor(
     document: DesignDocument,
     private readonly taken: Set<string>,
-    private readonly own: ShareStylesOptions['own']
+    private readonly own: ShareStylesOptions['own'],
+    private readonly acrossPages: boolean
   ) {
     const alike = new Map<string, DesignElement[]>()
     for (const node of document.children)
@@ -142,13 +148,16 @@ class StyleSharing {
    */
   private ownClass(element: DesignElement, style: DesignStyleDeclaration, whole: boolean): string {
     const declarations = styleToCSS(style)
+    const base = ownClassBase(element)
     // A layer with breakpoints keeps a class its media rules alone target.
-    const reuse = whole && (element.mediaStyles?.length ?? 0) === 0
-    const existing = reuse ? this.ownClasses.get(declarations) : undefined
+    const alone = !whole || (element.mediaStyles?.length ?? 0) > 0
+    const reuse = !alone || this.acrossPages
+    const key = alone ? JSON.stringify([base, declarations, element.mediaStyles]) : declarations
+    const existing = reuse ? this.ownClasses.get(key) : undefined
     if (existing) return existing
-    const className = claimClassName(ownClassBase(element), this.taken)
+    const className = claimClassName(base, this.taken)
     if (declarations) this.ownRules.push(`.${className}{${declarations}}`)
-    if (reuse) this.ownClasses.set(declarations, className)
+    if (reuse) this.ownClasses.set(key, className)
     for (const style of element.mediaStyles ?? []) this.media.push(mediaRule(className, style))
     return className
   }
@@ -190,7 +199,8 @@ export function shareStyles(document: DesignDocument, options: ShareStylesOption
   const sharing = new StyleSharing(
     document,
     takenClassNames(document, options.reserved),
-    options.own
+    options.own,
+    options.acrossPages ?? false
   )
   const children = document.children.map((node) => shareNode(node, sharing))
   return { document: { ...document, children }, css: sharing.css(), media: sharing.media }

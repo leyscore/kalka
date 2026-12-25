@@ -1,11 +1,11 @@
 ---
 title: Exporting
-description: Turn a design into images, PDF, PowerPoint, .fig, HTML, JSX or design tokens from a terminal.
+description: Turn a design into images, PDF, PowerPoint, .fig, HTML, an Astro site, JSX or design tokens from a terminal.
 ---
 
 # Exporting
 
-`kalka export` writes one file from a design. `-f` picks the format, `-o` the place, and `--page` or `--node` a part of the document:
+`kalka export` writes one file from a design, or a folder for a site. `-f` picks the format, `-o` the place, and `--page` or `--node` a part of the document:
 
 ```sh
 kalka export landing.fig                          # the first page as landing.png
@@ -48,6 +48,25 @@ The markup is meant to be read. CSS that several layers share becomes a class na
 Images go in `card.assets/images/`, named by a hash of their content, so an image used five times is one file and a second export gives the same names. A standalone page puts its CSS beside them, in `card.assets/kalka.css`. Move the page and its `.assets` folder together and it still opens. `--fonts assets` adds the font files the text needs, with their `@font-face` rules.
 
 Tailwind classes in a standalone page are compiled while exporting; the page loads nothing from Tailwind.
+
+## Astro
+
+`-f astro` writes the whole document as an [Astro](https://astro.build) project, ready to run:
+
+```sh
+kalka export site.kalka -f astro              # a folder, site-astro
+kalka export site.kalka -f astro -o site.zip  # the same as one archive
+cd site-astro && npm install && npm run dev
+```
+
+Each large frame is a page, at an address made of its name: `Pricing` is `/pricing`. The home page is the frame the prototype starts at, or else the one called Home, or the first one. A frame only called Desktop takes the name of its canvas page. `--page` keeps to the screens of one canvas page, and `--node` to one frame.
+
+- What all pages have around them, such as the header and the footer, goes in `src/layouts/Layout.astro`, with the link to the page itself marked on each page.
+- The components of the document become Astro components, with props for what differs between their instances. So do the cards and rows a page repeats, and each section has its file.
+- Prototype links become links between the pages.
+- The CSS all pages share is in `src/styles/global.css`, and the rest in a file for each page. Images go in `public/images`, and fonts in `src/styles/fonts` unless `--fonts none` leaves them out.
+
+A folder that already has files is left alone unless you pass `--overwrite`, which replaces the files of the export and keeps the others. In the app, pick Astro in the Export section: the frames selected, or those of the page, come as one zip.
 
 ## JSX {#jsx-export}
 
