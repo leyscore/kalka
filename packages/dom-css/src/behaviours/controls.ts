@@ -6,7 +6,6 @@ import {
   findComponentPropertyTargets,
   hasBehaviour,
   instanceMainComponent,
-  instanceSlotFrames,
   layerPath,
   partBinding,
   readBehaviour,
@@ -81,7 +80,7 @@ class ControlReader {
     const { kind } = behaviour
     const properties = new Map(behaviourProperties(graph, owner).map((it) => [it.id, it]))
     const slots = new Map<string, SceneNode>()
-    for (const frame of instanceSlotFrames(graph, instance)) {
+    for (const frame of this.#slotFrames(instance)) {
       const propertyId = slotPropertyId(frame)
       if (propertyId && !slots.has(propertyId)) slots.set(propertyId, frame)
     }
@@ -109,6 +108,14 @@ class ControlReader {
   }
 
   readonly #path = (node: SceneNode) => layerPath(this.#graph, this.#rootId, node.id)
+
+  /** The slots of an instance, with those in one of its slots, as a slider's range is in its track. */
+  #slotFrames(layer: SceneNode): SceneNode[] {
+    return this.#graph.getChildren(layer.id).flatMap((child) => {
+      const inside = child.type === 'INSTANCE' ? [] : this.#slotFrames(child)
+      return slotPropertyId(child) ? [child, ...inside] : inside
+    })
+  }
 
   #children(frame: SceneNode | undefined): SceneNode[] {
     return frame ? this.#graph.getChildren(frame.id) : []
@@ -169,7 +176,9 @@ class ControlReader {
     for (const valueId of Object.keys(behaviour.texts)) {
       const propertyId = textBinding(behaviour, valueId)
       if (!propertyId) continue
-      const layer = findComponentPropertyTargets(this.#graph, instance, propertyId)
+      const layer = findComponentPropertyTargets(this.#graph, instance, propertyId, {
+        strict: false
+      })
         .map((target) => target.node)
         .find((node) => node.type === 'TEXT')
       if (layer) texts[valueId] = { path: this.#path(layer), designed: layer.text }

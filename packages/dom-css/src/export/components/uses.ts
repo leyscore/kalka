@@ -36,7 +36,7 @@ export function shownText(
     ({ id, defaultValue }) => id === propertyId && defaultValue === value
   )
   if (value !== undefined && !isDefault) return value
-  const layer = findComponentPropertyTargets(graph, instance, propertyId).find(
+  const layer = findComponentPropertyTargets(graph, instance, propertyId, { strict: false }).find(
     ({ field, node }) => field === 'TEXT' && node.type === 'TEXT'
   )
   return layer?.node.text ?? value
