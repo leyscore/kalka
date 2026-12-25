@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computedAsync } from '@vueuse/core'
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 
 import { useI18n } from '@kalka/vue'
 
@@ -14,6 +14,7 @@ import { generate } from '@/app/editor/generate/generate'
 import { kindOf, type GeneratedKind } from '@/app/editor/generate/kinds'
 import { chosenPayer, paymentOf, paymentsFor, type PayerID } from '@/app/editor/generate/payers'
 import { chosenShape, type ImageShape } from '@/app/editor/generate/shapes'
+import { nearestShape, selectedSpot } from '@/app/editor/generate/spot'
 import { openSettings } from '@/app/settings/open'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import { AppDialogActions, AppDialogBody, AppDialogFooter } from '@/components/ui/dialog'
@@ -22,11 +23,27 @@ import AppTextarea from '@/components/ui/input/AppTextarea.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 import { namedChoices } from '@/components/ui/select/choices'
 
+import { usePromptSuggestion } from './usePromptSuggestion'
+
 /** What to draw, the model that draws it and who pays, with what it costs and the key it needs. */
 const { kind } = defineProps<{ kind: GeneratedKind }>()
 const store = useEditorStore()
 const { media, locale } = useI18n()
 const { open, prompts } = generateDialog
+
+/** Where the image goes, as selected when the dialog opened. */
+const spot = kind === 'image' ? selectedSpot(store) : null
+const suggestion = usePromptSuggestion(store, spot)
+const { writing, failure } = suggestion
+/** A spot asks for its own shape, which leaves the usual one as it is. */
+const spotShape = ref(spot && nearestShape(spot))
+const shape = computed({
+  get: () => spotShape.value ?? chosenShape.value,
+  set(value: ImageShape) {
+    if (spotShape.value) spotShape.value = value
+    else chosenShape.value = value
+  }
+})
 
 const { models, model, id: chosenModel } = kindOf(kind).choice
 const options = models.map(({ id, name }) => ({ value: id, label: name }))
@@ -69,9 +86,10 @@ const cost = computed(() => {
   return kind === 'svg' ? media.value.svgPrice(billed) : media.value.imagePrice(billed)
 })
 const about = computed(() => `${media.value[model.value.strength]} ${cost.value}`)
-const example = computed(() =>
-  kind === 'svg' ? media.value.svgPromptExample : media.value.imagePromptExample
-)
+const example = computed(() => {
+  if (writing.value) return media.value.suggestingPrompt
+  return kind === 'svg' ? media.value.svgPromptExample : media.value.imagePromptExample
+})
 
 const shapes = computed(() =>
   namedChoices<typeof media.value, ImageShape>(media.value, {
@@ -97,7 +115,7 @@ const canGenerate = computed(
 function submit() {
   if (!canGenerate.value) return
   open.value = false
-  void generate(store, kind, prompts.value[kind])
+  void generate(store, kind, prompts.value[kind], { shape: shape.value, spot })
 }
 
 /** Enter asks and Shift+Enter starts a line, as in the chat. */
@@ -124,6 +142,31 @@ function addKey() {
       data-test-id="generate-prompt"
       @keydown.enter="submitOnEnter"
     />
+    <div v-if="spot" class="flex min-h-7 items-center gap-2" data-test-id="generate-spot">
+      <p class="min-w-0 flex-1 text-xs text-muted">{{ media.imageSpot({ layer: spot.name }) }}</p>
+      <AppButton
+        v-if="suggestion.available"
+        size="sm"
+        variant="soft"
+        :loading="writing"
+        data-test-id="generate-suggest"
+        @click="suggestion.suggest"
+      >
+        <template #leading
+          ><icon-hugeicons-sparkles aria-hidden="true" class="size-3.5"
+        /></template>
+        {{ media.suggestPrompt }}
+      </AppButton>
+    </div>
+    <p v-else-if="kind === 'image'" class="text-xs text-muted">{{ media.imageSpotHint }}</p>
+    <p
+      v-if="failure"
+      role="alert"
+      class="text-xs text-error"
+      data-test-id="generate-suggest-failed"
+    >
+      {{ media.suggestPromptFailed({ error: failure }) }}
+    </p>
     <div class="flex flex-col gap-1.5">
       <div class="flex gap-2">
         <AppSelect
@@ -135,7 +178,7 @@ function addKey() {
         />
         <AppSelect
           v-if="kind === 'image'"
-          v-model="chosenShape"
+          v-model="shape"
           class="min-w-0 flex-1"
           :options="shapes"
           :label="media.imageShape"

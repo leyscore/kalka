@@ -11,6 +11,7 @@ import {
 } from '@/app/automatic-agents/run'
 import { agentsFor, type AutomaticAgent } from '@/app/automatic-agents/settings'
 import type { EditorStore } from '@/app/editor/active-store'
+import { languageName } from '@/app/i18n/language'
 import { useLeftPanel } from '@/app/shell/left-panel/use'
 import { toast } from '@/app/shell/ui'
 
@@ -21,11 +22,6 @@ import {
   readFrameAutomations,
   type FrameAutomations
 } from './settings'
-
-/** A language's name in English, which the model reads best: "Spanish" for `es`. */
-function languageName(tag: string): string {
-  return new Intl.DisplayNames(['en'], { type: 'language' }).of(tag) ?? tag
-}
 
 /** The tasks to run, as the model reads them; empty when none is on. */
 export function automationTasks(settings: FrameAutomations): string[] {

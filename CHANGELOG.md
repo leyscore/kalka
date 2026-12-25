@@ -4,6 +4,7 @@
 
 ### Added
 
+- Select an empty shape or frame, then Generate image: Kalka looks at the design around it and writes the prompt of the ideal image for that spot, with the model or the coding agent of your chat. You can change it or ask for another, the shape follows the spot, and the image fills it.
 - In the desktop app, generate images with your ChatGPT plan: pick ChatGPT in Generate image, and Kalka asks the Codex installed on your computer and signed in with ChatGPT. The images count toward your plan's limits, with no key to give and nothing more to pay.
 - One OpenRouter key generates images with every model offered, and SVGs with Recraft's. The key your chat already uses works without being typed again. When a model runs at several services, the dialog lets you choose who is paid, and in the app of Kalka Cloud your workspace's AI credits can pay, with the price told in credits. Settings › Images and photos lists the key of every service in one place, and the models are chosen there directly.
 - Generate an image from words: More tools › Generate image, or the Object menu, asks what to show, in which shape and with which model (Nano Banana 3, GPT Image 2.6 Sunburst, Seedream 5.5, FLUX.3 Klein, Recraft V4.1 or V4.1 Flash V2), says about what it costs, and puts the image on the canvas. You use your own OpenRouter, fal.ai or Recraft key, the same as for SVGs.

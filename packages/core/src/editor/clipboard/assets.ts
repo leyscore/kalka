@@ -1,6 +1,7 @@
 import { compact } from 'es-toolkit/array'
 import { sumBy } from 'es-toolkit/math'
 
+import type { Fill } from '@kalka/scene-graph'
 import { getWorldMatrix } from '@kalka/scene-graph/coordinate'
 import Matrix from '@kalka/scene-graph/matrix'
 import type { Size, Vector } from '@kalka/scene-graph/primitives'
@@ -157,6 +158,8 @@ export function createClipboardAssetActions(ctx: EditorContext) {
 
   return {
     storeImage: store,
+    /** Keeps an image in the document and returns the paint that covers a layer with it. */
+    coveringImage: (bytes: Uint8Array): Fill => coveringFill({ imageHash: store(bytes) }),
     placeFiles,
     placeImageFiles: (files: File[], x: number, y: number) =>
       placeFiles(files.filter(isPicture), x, y),

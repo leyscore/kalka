@@ -23,6 +23,7 @@ import { kindOf, type GeneratedKind } from './kinds'
 import type { ModelOffer } from './models'
 import { paymentOf, type Payment } from './payers'
 import { chosenShape, type ImageShape } from './shapes'
+import { fillSpot, type Spot } from './spot'
 
 const LONGEST_NAME = 40
 
@@ -43,8 +44,12 @@ const KALKA: DrawingSource = { name: 'Kalka AI', drawingDomains: [], keyRefusals
 type Draw = () => Promise<Uint8Array<ArrayBuffer>>
 
 /** How it is drawn once paid; null when the key it takes is missing, which the person is told. */
-async function paidDrawing(payment: Payment, prompt: string, noun: string): Promise<Draw | null> {
-  const shape = chosenShape.value
+async function paidDrawing(
+  payment: Payment,
+  prompt: string,
+  shape: ImageShape,
+  noun: string
+): Promise<Draw | null> {
   if (payment.payer === 'chatgpt') return () => drawWithChatGPT(prompt, shape, PATIENCE_MS)
   const { payer, offer } = payment
   const request = generationRequest(offer, prompt, shape)
@@ -64,13 +69,14 @@ async function paidDrawing(payment: Payment, prompt: string, noun: string): Prom
 
 /**
  * Has the model chosen for this kind draw what is asked, and puts it in the document in the
- * middle of the view. The person goes on working meanwhile, and what was asked stays in the
- * dialog until it is drawn.
+ * spot it is for, or in the middle of the view. The person goes on working meanwhile, and what
+ * was asked stays in the dialog until it is drawn.
  */
 export async function generate(
   store: EditorStore,
   kind: GeneratedKind,
-  asked: string
+  asked: string,
+  { shape = chosenShape.value, spot = null }: { shape?: ImageShape; spot?: Spot | null } = {}
 ): Promise<void> {
   const prompt = asked.trim()
   if (!prompt) return
@@ -80,12 +86,17 @@ export async function generate(
   const { name } = model
   try {
     const payment = paymentOf(model, await drawingKeyOrigins())
-    const draw = await paidDrawing(payment, prompt, noun)
+    const draw = await paidDrawing(payment, prompt, shape, noun)
     if (!draw) return
     const progress = toast.startProgress(say.modelDrawing({ model: name }))
     const drawn = await draw().finally(progress.dismiss)
     countUsage({ provider: payment.payer, model: model.id, conversation: null, replies: 1 })
-    if (!(await place(store, drawn, prompt.slice(0, LONGEST_NAME).trim()))) {
+    // The spot may have been deleted meanwhile.
+    const placed =
+      spot && store.graph.getNode(spot.id)
+        ? await fillSpot(store, spot, drawn)
+        : await place(store, drawn, prompt.slice(0, LONGEST_NAME).trim())
+    if (!placed) {
       throw new Error(`The answer is not an ${noun} that can be read`)
     }
     const { prompts } = generateDialog
