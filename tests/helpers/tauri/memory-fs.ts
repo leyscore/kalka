@@ -25,6 +25,12 @@ function renameFile(files: Map<string, Uint8Array>, args: unknown): void {
   files.set(to, content)
 }
 
+function readFile(files: Map<string, Uint8Array>, path: string): number[] {
+  const content = files.get(path)
+  if (!content) throw new Error(`No file to read at ${path}`)
+  return [...content]
+}
+
 /** A date for each content a file was given, later for each one seen later. */
 const dates = new WeakMap<Uint8Array, number>()
 let lastDate = 0
@@ -55,7 +61,8 @@ export interface MemoryWatch {
  */
 export async function memoryFileSystem(
   initial: Record<string, string> = {},
-  watches: MemoryWatch[] = []
+  watches: MemoryWatch[] = [],
+  picture?: Uint8Array
 ) {
   const files = new Map<string, Uint8Array>(
     Object.entries(initial).map(([path, text]) => [path, new TextEncoder().encode(text)])
@@ -69,7 +76,9 @@ export async function memoryFileSystem(
         files.set(path, new Uint8Array(args as ArrayBuffer))
         return null
       case 'plugin:fs|read_file':
-        return [...(files.get(path) ?? [])]
+        return readFile(files, path)
+      case 'render_html_image':
+        return picture ?? null
       case 'plugin:fs|watch':
         return watches.push(args as MemoryWatch)
       case 'plugin:resources|close':
