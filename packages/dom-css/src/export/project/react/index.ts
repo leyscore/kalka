@@ -300,17 +300,20 @@ const VITE_CONFIG = dedent`
   import { nitro } from 'nitro/vite'
   import { defineConfig } from 'vite'
 
-  export default defineConfig({
+  export default defineConfig(({ command, isPreview }) => ({
+    // The preview of v0 opens the site at an address of its own, which Vite refuses unless named.
+    server: { allowedHosts: ['.vercel.run'] },
     // Leaves the CSS as it was designed, without rewriting it for older browsers.
     build: { cssTarget: 'esnext' },
     plugins: [
       // Every page is written as HTML when the site is built.
       tanstackStart({ prerender: { enabled: true, crawlLinks: false } }),
       viteReact(),
-      // Has the build fit the host it runs on: Vercel, Netlify, Cloudflare or a Node server.
-      nitro()
+      // Has the build fit the host it runs on: Vercel, Netlify, Cloudflare or a Node server. Left
+      // out while the site is worked on: it refuses the pages to a preview shown in another site.
+      (command === 'build' || isPreview) && nitro()
     ]
-  })
+  }))
 `
 
 /** The router, and the name each page has for the layout to tell them apart. */
