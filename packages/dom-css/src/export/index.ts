@@ -33,6 +33,7 @@ export {
   type OverlayOpener,
   type StateDrawing
 } from './live'
+export { wordpressTheme } from './project/wordpress'
 export { encodedImageDataURL, imageDataURL, mediaURL } from './data-url'
 export { answerColorScheme, colorSchemeCSS, type ColorScheme } from '../runtime/color-scheme'
 export { offlineCSS, takeOffline } from '../runtime/offline'

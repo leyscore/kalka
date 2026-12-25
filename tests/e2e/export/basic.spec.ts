@@ -184,3 +184,16 @@ test('frames exported to Astro download as the pages of one project', async () =
   const pages = Object.keys(archive).filter((path) => path.startsWith('src/pages/'))
   expect(pages).toEqual(['src/pages/index.astro', 'src/pages/square-2.astro'])
 })
+
+test('frames exported to WordPress download as one theme', async () => {
+  await selectSquares([as('png')], [as('png')])
+  await panel.chooseFormat('WordPress')
+  await expect(panel.scale()).toHaveCount(0)
+  const download = await panel.download()
+  const archive = unzipSync(new Uint8Array(await readFile(await download.path())))
+  const files = Object.keys(archive)
+  const folders = new Set(files.map((path) => path.split('/')[0]))
+  expect(folders.size).toBe(1)
+  const [theme] = folders
+  expect(files).toEqual(expect.arrayContaining([`${theme}/style.css`, `${theme}/theme.json`]))
+})

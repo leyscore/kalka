@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 
-import type { UserConfig } from 'tsdown'
+import type { Rolldown, UserConfig } from 'tsdown'
 import * as v from 'valibot'
 
 const EntriesSchema = v.object({
@@ -17,6 +18,18 @@ function publishedFiles(folder: string): Record<string, string> {
   const manifest: unknown = JSON.parse(readFileSync(path.join(folder, 'package.json'), 'utf8'))
   const files = Object.values(v.parse(EntriesSchema, manifest).exports).filter(({ bun }) => bun)
   return Object.fromEntries(files.map((file) => [path.parse(file.import).name, file.bun]))
+}
+
+const RAW = /\?raw$/
+
+/** Puts a file imported with `?raw`, such as a schema, in the code as its text. */
+export const rawImports: Rolldown.Plugin = {
+  name: 'raw-imports',
+  load: {
+    filter: { id: RAW },
+    handler: async (id) =>
+      `export default ${JSON.stringify(await readFile(id.replace(RAW, ''), 'utf8'))}`
+  }
 }
 
 /**
@@ -37,6 +50,7 @@ export function sharedModules(folder: string): UserConfig {
     platform: 'neutral',
     dts: true,
     sourcemap: true,
+    plugins: [rawImports],
     hash: false,
     treeshake: { moduleSideEffects: false },
     deps: { onlyBundle: false },

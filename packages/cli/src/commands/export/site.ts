@@ -3,8 +3,8 @@ import { basename, extname, resolve } from 'node:path'
 
 import {
   exportSite,
+  exportSiteArchive,
   SITE_FRAMEWORKS,
-  zipSite,
   type SiteFramework
 } from '@kalka/core/io/formats/site'
 
@@ -52,10 +52,12 @@ export async function exportSiteFromFile(
 
   const part: ExportTarget = pageId ? { scope: 'page', pageId } : { scope: 'document' }
   const target: ExportTarget = node ? { scope: 'node', nodeId: node } : part
-  const files = await orStop(() =>
-    exportSite(graph, target, framework, { name: title, fonts: fonts !== 'none' })
-  )
-  if (isArchive) return writeExportFile(path, zipSite(files))
+  const options = { name: title, fonts: fonts !== 'none' }
+  if (isArchive) {
+    const archive = await orStop(() => exportSiteArchive(graph, target, framework, options))
+    return writeExportFile(path, archive)
+  }
+  const files = await orStop(() => exportSite(graph, target, framework, options))
   await writeFolderFiles(path, files)
   print(ok(`Exported ${plural(files.length, 'file')} to ${path}`))
 }
