@@ -2,7 +2,7 @@ import { resolveCommand } from 'package-manager-detector/commands'
 import { detect, getUserAgent } from 'package-manager-detector/detect'
 
 async function findInstallCommand(version: string): Promise<string> {
-  const target = `kalka-mcp@${version}`
+  const target = `@kalka-design/mcp-http@${version}`
   const detected =
     getUserAgent() ??
     (
