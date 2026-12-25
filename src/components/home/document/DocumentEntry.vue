@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import type { HTMLAttributes } from 'vue'
+import { ref, type HTMLAttributes } from 'vue'
 
+import { tintOf } from '@/app/home/folder-tint'
 import { useSlotClasses } from '@/components/ui/styles'
 import { documentEntry } from '@/theme/home/document-entry'
+
+import FolderShape from './FolderShape.vue'
 
 interface DocumentEntryProps {
   name: string
@@ -15,7 +18,7 @@ interface DocumentEntryProps {
   class?: HTMLAttributes['class']
 }
 
-/** A file on Home: a card in the grid, a row in the list. */
+/** A file on Home: a folder in the grid, a row in the list. */
 const {
   view = 'grid',
   disabled = false,
@@ -33,6 +36,11 @@ const classes = useSlotClasses(
   () => undefined,
   () => ({ slot: 'root', class: className })
 )
+
+const tint = ref<string | null>(null)
+function readTint({ currentTarget }: Event): void {
+  if (currentTarget instanceof HTMLImageElement) tint.value = tintOf(currentTarget)
+}
 </script>
 
 <template>
@@ -44,15 +52,28 @@ const classes = useSlotClasses(
       :disabled="disabled"
       @click="emit('open')"
     >
-      <span data-slot="body" :class="classes.body">
-        <span data-slot="name" :class="classes.name">{{ name }}</span>
-        <span v-if="badge" data-slot="badge" :class="classes.badge">{{ badge }}</span>
-        <span data-slot="metadata" :class="classes.metadata">{{ metadata }}</span>
-      </span>
-      <span data-slot="preview" :class="classes.preview">
-        <img v-if="previewURL" alt="" :class="classes.image" :src="previewURL" />
+      <FolderShape v-if="view === 'grid'" :tint="tint" :opens="!disabled">
+        <img v-if="previewURL" alt="" :class="classes.image" :src="previewURL" @load="readTint" />
         <icon-hugeicons-file-image v-else :class="classes.fallback" />
-      </span>
+        <template #front>
+          <span data-slot="body" :class="classes.body">
+            <span data-slot="name" :class="classes.name">{{ name }}</span>
+            <span v-if="badge" data-slot="badge" :class="classes.badge">{{ badge }}</span>
+            <span data-slot="metadata" :class="classes.metadata">{{ metadata }}</span>
+          </span>
+        </template>
+      </FolderShape>
+      <template v-else>
+        <span data-slot="body" :class="classes.body">
+          <span data-slot="name" :class="classes.name">{{ name }}</span>
+          <span v-if="badge" data-slot="badge" :class="classes.badge">{{ badge }}</span>
+          <span data-slot="metadata" :class="classes.metadata">{{ metadata }}</span>
+        </span>
+        <span data-slot="preview" :class="classes.preview">
+          <img v-if="previewURL" alt="" :class="classes.image" :src="previewURL" />
+          <icon-hugeicons-file-image v-else :class="classes.fallback" />
+        </span>
+      </template>
     </button>
     <div v-if="$slots.actions || view === 'list'" data-slot="actions" :class="classes.actions">
       <slot name="actions" />

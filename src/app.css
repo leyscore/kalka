@@ -699,6 +699,15 @@ html[data-theme='light'][data-effects='reduced'] {
 html:not([data-theme='light']) {
   --color-canvas: #141415;
   --color-design-canvas: #171718;
+  /* The folders of Home: how light their paper is; its color comes from the design inside. */
+  --folder-tint: 0.006 280;
+  --folder-back: 0.36;
+  --folder-front: 0.42;
+  --folder-paper: #d9d9d6;
+  --folder-sheet: #2c2c2f;
+  --size-sheet: #cdcdd0;
+  --folder-edge: rgb(255 255 255 / 0.14);
+  --folder-quiet: rgb(255 255 255 / 0.72);
   --color-panel: #222224;
   --color-panel-secondary: #1e1e20;
   --color-page: #29292b;
@@ -732,6 +741,14 @@ html:not([data-theme='light']) {
 html[data-theme='light'] {
   --color-canvas: #e9e9e7;
   --color-design-canvas: #eeeeec;
+  --folder-tint: 0.006 90;
+  --folder-back: 0.8;
+  --folder-front: 0.88;
+  --folder-paper: #ffffff;
+  --folder-sheet: #ffffff;
+  --size-sheet: #ffffff;
+  --folder-edge: rgb(255 255 255 / 0.6);
+  --folder-quiet: rgb(20 20 20 / 0.68);
   --color-panel: #fbfbfa;
   --color-panel-secondary: #efefec;
   --color-page: #fdfdfc;

@@ -6,7 +6,7 @@ export const chatComposerTheme = tv({
     // Alone in the toolbar's place, the field is its own card.
     root: 'shrink-0 p-2.5 in-data-[slot=canvas-prompt]:p-0 in-data-[slot=home-prompt]:p-0',
     form: 'relative',
-    text: 'block min-h-14 w-full resize-none overflow-y-auto bg-transparent px-3 pt-2.5 pb-1 text-sm text-surface outline-none placeholder:text-muted disabled:cursor-not-allowed disabled:opacity-60 in-data-[slot=home-prompt]:min-h-14 in-data-[slot=home-prompt]:px-3.5 in-data-[slot=home-prompt]:pt-3 in-data-[slot=home-prompt]:text-md',
+    text: 'block min-h-14 w-full resize-none overflow-y-auto bg-transparent px-3 pt-2.5 pb-1 text-sm text-surface outline-none placeholder:text-muted disabled:cursor-not-allowed disabled:opacity-60 in-data-[slot=home-prompt]:min-h-28 in-data-[slot=home-prompt]:px-4.5 in-data-[slot=home-prompt]:pt-4 in-data-[slot=home-prompt]:text-lg',
     toolIcon: 'size-4',
     // Who answers.
     model: '@container flex min-w-0 items-center gap-1 pr-1',
