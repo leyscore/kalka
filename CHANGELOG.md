@@ -24,6 +24,7 @@
 
 ### Changed
 
+- Home draws each design as a folder in the color the design shows most, with its first page inside; the folder opens under the pointer. The field for the AI is larger, with one line under it: New project, Open a folder, and Other ways to start, which holds the sizes, now drawn as blank sheets in their real proportions, and every import.
 - The whole app is calmer and lines up: in the right panel every icon ends where the fields do, values start in one column, sections are set apart by room rather than by lines, and empty ones step back in grey. Numbers use the app's own typeface, the dark theme tells the canvas from the panels, a selected layer is tinted rather than solid blue, and Home keeps to one width.
 - The pages your browser shows as you sign in to OpenRouter, to a Kalka server or to an MCP server have the look of Kalka, by day and by night, and speak your language. When a sign-in is cancelled, they say so. On a self-hosted server, a single sign-on that cannot finish says why, and how to start again.
 - The canvas is smoother on very large pages: scrolling, zooming, moving everything at once, and dragging or resizing a frame among thousands. Dropping thousands of frames holds the app up for less time.
@@ -32,6 +33,7 @@
 ### Fixed
 
 - Settings › Usage says that an image made with your ChatGPT plan was on your subscription, not on an API key.
+- In a table of a page written as HTML, deleting a row keeps cells that span several rows in their order when they are side by side. Adding a row under one where such a cell ends puts its new cell in the right column.
 - A page of 100,000 layers and more stays much more fluid when a large locked background is behind it: select everything, move it all, or pan with it all selected.
 - In the Tailwind JSX of a page written as HTML, a style with a browser's prefix, such as `-webkit-line-clamp`, now has the name React knows.
 - A `.fig` file saved while Kalka draws a picture of it keeps the glyphs of all its texts. Some could be written without theirs, and the app that opened the file had to lay them out again.

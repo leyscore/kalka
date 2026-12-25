@@ -59,13 +59,9 @@ export function insertRow(
       setSpan(source, cell.id, 'rowspan', cell.rowSpan + 1)
       continue
     }
-    const at = beside.cells.findIndex((other) => other.column > cell.column)
-    const copy = copyElement(
-      source,
-      cell.id,
-      made,
-      copies.at(at === -1 ? copies.length : at) ?? null
-    )
+    // The copies of the cells that grew over the new row are gone from it.
+    const at = beside.cells.findIndex((other) => other.column > cell.column && other.rowSpan === 1)
+    const copy = copyElement(source, cell.id, made, at === -1 ? null : copies[at])
     if (copy !== null) setSpan(source, copy, 'rowspan', 1)
   }
   return true
@@ -76,7 +72,8 @@ export function removeRow(source: HTMLSource, table: PageTable, row: number): bo
   const gone = table.rows[row]
   if (table.rows.length < 2) return false
   const next = follows(table, row)
-  for (const cell of gone.cells.toReversed()) {
+  // From the left, so that those that go before the same cell stay in order.
+  for (const cell of gone.cells) {
     if (cell.rowSpan === 1 || !next) continue
     setSpan(source, cell.id, 'rowspan', cell.rowSpan - 1)
     source.edit({ op: 'move', id: cell.id, parent: next.id, before: cellPast(next, cell.column) })

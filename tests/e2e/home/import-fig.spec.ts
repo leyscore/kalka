@@ -12,6 +12,7 @@ test('Import from Figma on Home opens a .fig file chosen on disk', async ({ page
   await new CanvasHelper(page).waitForInit()
   await page.keyboard.press('ControlOrMeta+t')
 
+  await page.getByTestId('home-ways').click()
   const chooser = page.waitForEvent('filechooser')
   await page.getByRole('button', { name: 'Import from Figma…' }).click()
   await (await chooser).setFiles(testPath('fixtures', 'gold-preview.fig'))
