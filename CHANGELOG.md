@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- The pages your browser shows as you sign in to OpenRouter, to a Kalka server or to an MCP server have the look of Kalka, by day and by night, and speak your language. When a sign-in is cancelled, they say so. On a self-hosted server, a single sign-on that cannot finish says why, and how to start again.
+
 ### Fixed
 
 - A `.fig` file saved while Kalka draws a picture of it keeps the glyphs of all its texts. Some could be written without theirs, and the app that opened the file had to lay them out again.

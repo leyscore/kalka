@@ -617,7 +617,9 @@
     "What it can do": "Что он сможет делать",
     "and": "и",
     "Webhook URL": "Адрес вебхука",
-    "Set it up": "Настроить"
+    "Set it up": "Настроить",
+    "Sign-in stopped": "Вход прерван",
+    "What happened": "Что произошло"
   },
   "server": {
     "Sign in again.": "Войдите ещё раз.",
@@ -684,12 +686,14 @@
     "The mail server closed the connection.": "Почтовый сервер закрыл соединение.",
     "Email is not configured on this server.": "Почта на этом сервере не настроена.",
     "Invalid email header.": "Недопустимый заголовок письма.",
-    "This sign-in link is malformed. Start again from Kalka.": "Эта ссылка для входа повреждена. Начните заново в Kalka.",
-    "This sign-in was started in another browser, or has expired. Start again from Kalka.": "Этот вход начат в другом браузере или истёк. Начните заново в Kalka.",
+    "This sign-in link is malformed. Start again from Kalka.": "Эта ссылка для входа неверна. Начните заново из Kalka.",
+    "This sign-in was started in another browser, or has expired. Start again from Kalka.": "Этот вход начат в другом браузере или его срок истёк. Начните заново из Kalka.",
     "This sign-in link is not valid. Start again from your agent.": "Эта ссылка для входа недействительна. Начните заново в вашем агенте.",
     "This sign-in link is not valid.": "Эта ссылка для входа недействительна.",
     "Remote agents are turned off on this server.": "Удалённые агенты отключены на этом сервере.",
     "This account cannot sign in.": "Этот аккаунт не может войти.",
-    "This ticket is invalid or has expired.": "Этот билет недействителен или истёк."
+    "This ticket is invalid or has expired.": "Этот билет недействителен или истёк.",
+    "This sign-in expired or was already used. Start again from Kalka.": "Срок этого входа истёк, или он уже использован. Начните заново из Kalka.",
+    "This sign-in was not started from Kalka or an allowed address (KALKA_APP_ORIGINS).": "Этот вход начат не из Kalka и не с разрешённого адреса (KALKA_APP_ORIGINS)."
   }
 }

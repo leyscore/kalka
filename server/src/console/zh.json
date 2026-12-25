@@ -617,7 +617,9 @@
     "What it can do": "它可以做什么",
     "and": "和",
     "Webhook URL": "Webhook 网址",
-    "Set it up": "设置"
+    "Set it up": "设置",
+    "Sign-in stopped": "登录已中断",
+    "What happened": "发生了什么"
   },
   "server": {
     "Sign in again.": "请重新登录。",
@@ -684,12 +686,14 @@
     "The mail server closed the connection.": "邮件服务器关闭了连接。",
     "Email is not configured on this server.": "此服务器未配置邮件。",
     "Invalid email header.": "邮件标头无效。",
-    "This sign-in link is malformed. Start again from Kalka.": "此登录链接格式有误。请从 Kalka 重新开始。",
+    "This sign-in link is malformed. Start again from Kalka.": "此登录链接不正确。请从 Kalka 重新开始。",
     "This sign-in was started in another browser, or has expired. Start again from Kalka.": "此登录是在其他浏览器中开始的，或已过期。请从 Kalka 重新开始。",
     "This sign-in link is not valid. Start again from your agent.": "此登录链接无效。请从你的智能体重新开始。",
     "This sign-in link is not valid.": "此登录链接无效。",
     "Remote agents are turned off on this server.": "此服务器已关闭远程智能体。",
     "This account cannot sign in.": "此账户无法登录。",
-    "This ticket is invalid or has expired.": "此票据无效或已过期。"
+    "This ticket is invalid or has expired.": "此票据无效或已过期。",
+    "This sign-in expired or was already used. Start again from Kalka.": "此登录已过期或已被使用。请从 Kalka 重新开始。",
+    "This sign-in was not started from Kalka or an allowed address (KALKA_APP_ORIGINS).": "此登录不是从 Kalka 或允许的地址（KALKA_APP_ORIGINS）开始的。"
   }
 }

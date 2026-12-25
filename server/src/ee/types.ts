@@ -29,9 +29,14 @@ export interface EnterpriseHost {
   notifyAdmins(subject: string, text: string): Promise<void>
   /** Whether a sign-in may hand its one-time code to this address. */
   isAllowedReturn(url: string): boolean
+  /** The page a browser sign-in stops on, in the console's look and the member's language. Older servers lack it. */
+  signInStopped?(reason: SignInStop | { problem: string }): Response
   /** Emits an event as the core does (it reaches `EnterpriseModule.event`). */
   emit(action: string, actor: EventActor, target: string | null, detail?: Record<string, unknown>): Promise<void>
 }
+
+/** Why a browser sign-in stops, for what the server has words in every language. */
+export type SignInStop = 'malformed' | 'elsewhere' | 'expired' | 'return'
 
 export type EventActor = Pick<User, 'id' | 'email' | 'name'> | null
 
