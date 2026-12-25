@@ -78,11 +78,11 @@ async function utilityContent(
   return { body: html, css: await tailwindCSS(classes, await usedTokensCSS(document, 'tailwind')) }
 }
 
-/** The body with classes on its elements, and a stylesheet with a rule for each. */
-async function classContent(
+/** The document with classes on its elements, and a stylesheet with a rule for each. */
+async function classedDocument(
   document: DesignDocument,
-  layout: { pretty: boolean; depth: number }
-): Promise<PageContent> {
+  acrossPages = false
+): Promise<{ document: DesignDocument; css: string }> {
   const graph = document.sourceGraph
   // The document's classes are rules of their own; each layer's rule then adds what is its own.
   const authored = graph ? documentCSSClasses(graph) : []
@@ -90,6 +90,7 @@ async function classContent(
     tidyDesignDocument(graph ? withClassRules(graph, document) : document),
     {
       own: 'classes',
+      acrossPages,
       reserved: [STAGE_CLASS, ...authored.map(({ name }) => name)]
     }
   )
@@ -99,7 +100,30 @@ async function classContent(
     shared.css,
     mediaCSS(shared.media)
   ]
-  return { body: writeHTML(shared.document, layout).html, css: css.join('') }
+  return { document: shared.document, css: css.join('') }
+}
+
+/** The body with classes on its elements, and the stylesheet they are in. */
+async function classContent(
+  page: DesignDocument,
+  layout: { pretty: boolean; depth: number }
+): Promise<PageContent> {
+  const { document, css } = await classedDocument(page)
+  return { body: writeHTML(document, layout).html, css }
+}
+
+/**
+ * Each root of a document as a page of its own, all with one stylesheet: what several of them
+ * draw alike is one rule there.
+ */
+export async function drawnPages(
+  roots: DesignDocument
+): Promise<{ bodies: string[]; css: string }> {
+  const { document, css } = await classedDocument(roots, true)
+  const bodies = document.children.map(
+    (root) => writeHTML({ ...document, children: [root] }, { pretty: true }).html
+  )
+  return { bodies, css: PAGE_RESET_CSS + css }
 }
 
 async function pageContent(

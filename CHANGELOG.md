@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Export a whole document as an Astro project, ready for `npm install` and `npm run dev`: each screen is a page, what the pages share is a layout, and the components and repeated cards are Astro components with props. Pick Astro in the Export section, which gives a zip, or run `kalka export design.fig -f astro`.
+
 ## 0.3.1 — 2026-12-25
 
 ### Added

@@ -1,3 +1,5 @@
+import { groupBy, uniq } from 'es-toolkit/array'
+
 import type { Editor } from '@kalka/core/editor'
 import {
   documentFrames,
@@ -39,7 +41,7 @@ export interface ExportTargetRequest {
 }
 
 /** Formats written as text, which never draw with Skia. */
-const TEXT_FORMATS = new Set(['svg', 'html', 'jsx', 'tailwind-jsx', 'kalka', 'pen'])
+const TEXT_FORMATS = new Set(['svg', 'html', 'jsx', 'tailwind-jsx', 'kalka', 'pen', 'astro'])
 /** Formats the desktop app draws and prints from an offscreen window rather than with Skia. */
 const DESKTOP_DRAWN_FORMATS = new Set(['png', 'jpg', 'pdf'])
 const BROWSER_DRAWING = { rasterize: domRasterize, printPDF: domPrintPDF }
@@ -111,7 +113,8 @@ export function createDocumentExportActions(
   }: ExportTargetRequest): Promise<ExportedFile> {
     const format = io.getFormat(formatId)
     if (!format) throw new Error(`Unknown export format: ${formatId}`)
-    const name = targetName(editor.graph, target)
+    const isProject = format.category === 'project'
+    const name = isProject ? state.documentName || 'Site' : targetName(editor.graph, target)
     const nameWith = (extension: string) =>
       safeFileName(
         format.exportOptions?.scale
@@ -126,14 +129,27 @@ export function createDocumentExportActions(
       {
         graph: editor.graph,
         target,
-        // A page is told the name it is saved under, which names the folder of the files it links.
-        fileName: format.id === 'html' ? nameWith('html') : undefined
+        // A page is told the name it is saved under, which names the folder of the files it links,
+        // and a project is called by it.
+        fileName: format.id === 'html' || isProject ? nameWith(format.extensions[0]) : undefined
       },
       formatOptions(format, options),
       renderer ? { canvasKit: renderer.ck, renderer, ...BROWSER_DRAWING } : BROWSER_DRAWING
     )
     const type = { label: format.label, extension, mime: mimeType }
     return { name: nameWith(extension), type, content: data, assets }
+  }
+
+  /** Layers that go in one project, as its pages, asked for together. */
+  function withWholeProjects(requests: readonly ExportTargetRequest[]): ExportTargetRequest[] {
+    const isPage = ({ target, formatId }: ExportTargetRequest) =>
+      target.scope === 'node' && io.getFormat(formatId)?.category === 'project'
+    const pages = groupBy(requests.filter(isPage), ({ formatId }) => formatId)
+    const projects = Object.entries(pages).map(([formatId, parts]): ExportTargetRequest => {
+      const nodeIds = parts.flatMap(({ target }) => (target.scope === 'node' ? target.nodeId : []))
+      return { formatId, target: { scope: 'selection', nodeIds: uniq(nodeIds) } }
+    })
+    return [...requests.filter((request) => !isPage(request)), ...projects]
   }
 
   /** Files that belong together travel as one: a page beside the images it links, or several. */
@@ -148,7 +164,7 @@ export function createDocumentExportActions(
   async function exportTargets(requests: readonly ExportTargetRequest[]): Promise<void> {
     if (requests.length === 0) return
     const files: ExportedFile[] = []
-    for (const request of requests) files.push(await exportFile(request))
+    for (const request of withWholeProjects(requests)) files.push(await exportFile(request))
     const names = new Set(requests.map(({ target }) => targetName(editor.graph, target)))
     const archiveName = names.size === 1 ? safeFileName([...names][0]) : 'export'
     await deliverFile(packed(files, archiveName), download)
