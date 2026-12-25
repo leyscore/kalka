@@ -17,6 +17,7 @@ import { notificationMessages } from '@/app/i18n/notifications'
 import { toast } from '@/app/shell/ui'
 import { countUsage } from '@/app/usage'
 
+import { drawWithChatGPT } from './chatgpt'
 import { generateDialog } from './dialog'
 import { kindOf, type GeneratedKind } from './kinds'
 import type { ModelOffer } from './models'
@@ -39,23 +40,26 @@ export function generationRequest(
 /** Kalka Cloud's relay, which answers as OpenRouter does. */
 const KALKA: DrawingSource = { name: 'Kalka AI', drawingDomains: [], keyRefusals: [] }
 
-/** Where to ask, paid for; null when the key it takes is missing, which the person is told. */
-async function paidRequest(
-  { payer, offer }: Payment,
-  prompt: string
-): Promise<{ source: DrawingSource; request: DrawingRequest } | null> {
-  const request = generationRequest(offer, prompt, chosenShape.value)
+type Draw = () => Promise<Uint8Array<ArrayBuffer>>
+
+/** How it is drawn once paid; null when the key it takes is missing, which the person is told. */
+async function paidDrawing(payment: Payment, prompt: string, noun: string): Promise<Draw | null> {
+  const shape = chosenShape.value
+  if (payment.payer === 'chatgpt') return () => drawWithChatGPT(prompt, shape, PATIENCE_MS)
+  const { payer, offer } = payment
+  const request = generationRequest(offer, prompt, shape)
   if (payer === 'kalka') {
     const cloud = kalkaCloudAI.value
     if (!cloud) throw new Error('Sign in to Kalka Cloud again')
     const { credentials, headers } = KALKA_RELAY_REQUEST
     const endpoint = `${kalkaRelayURL(cloud)}/images`
     const described = { ...Object.fromEntries(new Headers(request.headers)), ...headers }
-    return { source: KALKA, request: { ...request, endpoint, credentials, headers: described } }
+    const relayed = { ...request, endpoint, credentials, headers: described }
+    return () => requestPicture(KALKA, relayed, noun)
   }
   const service = drawingServiceOf(payer)
   const key = await keyOrAsk(payer)
-  return key ? { source: service, request: withKey(service, request, key) } : null
+  return key ? () => requestPicture(service, withKey(service, request, key), noun) : null
 }
 
 /**
@@ -76,10 +80,10 @@ export async function generate(
   const { name } = model
   try {
     const payment = paymentOf(model, await drawingKeyOrigins())
-    const paid = await paidRequest(payment, prompt)
-    if (!paid) return
+    const draw = await paidDrawing(payment, prompt, noun)
+    if (!draw) return
     const progress = toast.startProgress(say.modelDrawing({ model: name }))
-    const drawn = await requestPicture(paid.source, paid.request, noun).finally(progress.dismiss)
+    const drawn = await draw().finally(progress.dismiss)
     countUsage({ provider: payment.payer, model: model.id, conversation: null, replies: 1 })
     if (!(await place(store, drawn, prompt.slice(0, LONGEST_NAME).trim()))) {
       throw new Error(`The answer is not an ${noun} that can be read`)

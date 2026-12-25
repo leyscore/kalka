@@ -1,3 +1,5 @@
+import { IS_TAURI } from '@kalka/core/constants'
+
 import { modelChoice, type GenerativeModel, type ModelOffer } from './models'
 import { throughOpenRouter } from './openrouter'
 import { pixelsOf, type ImageShape } from './shapes'
@@ -37,11 +39,21 @@ const NANO_BANANA: GenerativeModel = {
   ]
 }
 
+/** The person's ChatGPT plan, asked through the Codex of this computer: only the desktop app can. */
+export const CHATGPT: GenerativeModel = {
+  id: 'chatgpt',
+  name: 'ChatGPT',
+  strength: 'imageModelVersatile',
+  offers: [],
+  withChatGPT: true
+}
+
 /** Prices are the services' own of December 2026, for the sizes asked here. */
 export const imageModels = modelChoice(
   'kalka:generate-image:model',
   [
     NANO_BANANA,
+    ...(IS_TAURI ? [CHATGPT] : []),
     {
       id: 'gpt-image-2.6-sunburst',
       name: 'GPT Image 2.6 Sunburst',

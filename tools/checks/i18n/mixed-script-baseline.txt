@@ -239,6 +239,9 @@ ja:fonts.dropFonts
 ja:fonts.filesRejected
 ja:fonts.searchCataloguePlaceholder
 ja:fonts.unsupportedFormat
+ja:media.chatGPTNeedsCodex
+ja:media.chatGPTNeedsCodexHint
+ja:media.chatGPTPrice
 ja:media.drawingKeysDescription
 ja:media.generateSVG
 ja:media.kalkaCredits
@@ -647,6 +650,9 @@ zh-cn:fonts.dropFonts
 zh-cn:fonts.filesRejected
 zh-cn:fonts.searchCataloguePlaceholder
 zh-cn:fonts.unsupportedFormat
+zh-cn:media.chatGPTNeedsCodex
+zh-cn:media.chatGPTNeedsCodexHint
+zh-cn:media.chatGPTPrice
 zh-cn:media.drawingKeysDescription
 zh-cn:media.generateSVG
 zh-cn:media.kalkaCredits

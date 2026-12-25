@@ -22,6 +22,10 @@ export const media = {
   paidWith: params('Paid with {payer}'),
   kalkaCredits: 'Kalka credits',
   creditsPrice: params('It takes about {credits} credits from your workspace.'),
+  chatGPTPrice: 'It counts toward the limits of your ChatGPT plan, with nothing more to pay.',
+  chatGPTNeedsCodex: 'Codex is not ready on this computer',
+  chatGPTNeedsCodexHint:
+    'Kalka asks Codex for the images of your ChatGPT plan. Install Codex, sign in to it with ChatGPT, then open this window again.',
   modelFinest: 'The finest detail. Can take a few minutes.',
   svgModelBalanced: 'Icons and illustrations, at a lower price.',
   svgModelFlat: 'Flat illustrations and icons.',
