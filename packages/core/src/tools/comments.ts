@@ -103,7 +103,7 @@ export function claimWaitingComments(graph: SceneGraph): ThreadView[] {
 export const getComments = defineTool({
   name: 'get_comments',
   description:
-    'Read the comment threads people pinned on layers and points of the design: who said what, on which layer, and whether a thread asks you (asks_agent). Annotations (notes for developers, with the layer properties they pin) and measurements kept on the canvas are threads too; read them before you build a layer in code. Threads waiting for an agent are yours once you read them: act on each, then answer with reply_to_comment, or ask your question there if you need a decision. Resolved threads are left out unless include_resolved.',
+    'List the comment threads pinned on layers and points of the design: who wrote what, on which layer, and whether a thread waits for an agent (asks_agent). Annotations (notes for developers, with the layer properties they pin) and measurements kept on the canvas are listed too, and help when building a layer in code. Listing shows the threads that wait for an agent as in progress; reply_to_comment answers one. Resolved threads are left out unless include_resolved.',
   execution: RUN.read,
   exposure: { webmcp: false },
   input: v.strictObject({

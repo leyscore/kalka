@@ -199,6 +199,14 @@ function refusal(
   })
 }
 
+const Problem = v.pipe(v.string(), v.parseJson(), v.object({ error: v.string() }))
+
+/** What a failed answer from the app says is wrong. */
+function problemOf(body: string): string | undefined {
+  const parsed = v.safeParse(Problem, body)
+  return parsed.success ? parsed.output.error : undefined
+}
+
 async function mcp(env: Env, request: Request, origin: string): Promise<Response> {
   if (request.method === 'GET') {
     // Server-initiated streams need a connection the relay does not keep open; the spec allows
@@ -233,15 +241,15 @@ async function mcp(env: Env, request: Request, origin: string): Promise<Response
   }
   const forwarded: RelayRequest = { method: request.method, path: MCP_PATH, headers, body, agent }
   const answer = await relayOf(env, user.id).forward(forwarded)
-  if (answer.status === 503 || answer.status === 504) {
-    // Kalka was not there to take the calls: they do not count.
-    if (answer.status === 503 && toolCalls > 0) await directory.refundAgentCalls(user.id, toolCalls)
+  if (answer.status === 502 || answer.status === 503 || answer.status === 504) {
+    // Kalka was not there to take the calls, or could not: they do not count.
+    if (answer.status !== 504 && toolCalls > 0) await directory.refundAgentCalls(user.id, toolCalls)
     if (answer.status === 504) return refusal(body, 504, 'Kalka did not answer in time.')
-    // Without the app the server still says what Kalka offers, so agents and directories can
+    // Without the app, or its MCP server, this server still says what Kalka offers, so agents and directories can
     // list the tools; a tool call answers that Kalka has to be opened.
     const headers = { ...CORS_HEADERS, 'Access-Control-Expose-Headers': MCP_EXPOSED, 'Cache-Control': 'no-store' }
     if (request.method === 'DELETE') return new Response(null, { status: 204, headers })
-    return offlineAnswer(body, headers)
+    return offlineAnswer(body, headers, answer.status === 502 ? problemOf(answer.body) : undefined)
   }
   const out = new Headers({ ...CORS_HEADERS, 'Access-Control-Expose-Headers': MCP_EXPOSED, 'Cache-Control': 'no-store' })
   for (const name of ['content-type', 'mcp-session-id', 'mcp-protocol-version']) {

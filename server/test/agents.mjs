@@ -103,6 +103,8 @@ const { ticket } = await call('POST', '/api/agents/relay-ticket', {}, designer.t
 const app = new WebSocket(`${BASE.replace(/^http/, 'ws')}/agents/relay?ticket=${ticket}`)
 await new Promise((resolve, reject) => { app.once('open', resolve); app.once('error', reject) })
 const seen = []
+// The app is connected but its own MCP server is down.
+let broken = false
 const LONG = 'x'.repeat(600 * 1024)
 const incoming = new Map()
 app.on('message', (raw) => {
@@ -122,6 +124,10 @@ function answer(message, body) {
   const request = JSON.parse(body || '{}')
   if (message.path.startsWith('/assets/')) {
     app.send(JSON.stringify({ type: 'response', id: message.id, status: 200, headers: { 'content-type': 'image/png' }, base64: true, body: Buffer.from('PNG!').toString('base64') }))
+    return
+  }
+  if (broken) {
+    app.send(JSON.stringify({ type: 'response', id: message.id, status: 502, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ error: 'Restart the MCP server.' }) }))
     return
   }
   const text = JSON.stringify({ jsonrpc: '2.0', id: request.id, result: { echo: request.method, long: request.method === 'big' ? LONG : '' } })
@@ -149,6 +155,15 @@ assert.equal(seen.at(-1).agent?.name, 'Test agent', 'the app learns which allowe
 const big = await mcp(tokens.access_token, { jsonrpc: '2.0', id: 9, method: 'big', params: { pad: 'y'.repeat(300 * 1024) } })
 assert.equal(JSON.parse(big.text).result.long.length, LONG.length, 'long answers come back whole')
 assert.equal(JSON.parse(seen.at(-1).body ?? 'null'), null, 'a long request travels in parts')
+
+// An app that cannot reach its MCP server: discovery still works, a tool call says what is wrong.
+broken = true
+const listedAnyway = await mcp(tokens.access_token, { jsonrpc: '2.0', id: 11, method: 'tools/list' })
+assert.equal(listedAnyway.status, 200)
+assert.equal(JSON.parse(listedAnyway.text).result.tools.length, offlineTools.length)
+const brokenCall = JSON.parse((await mcp(tokens.access_token, { jsonrpc: '2.0', id: 12, method: 'tools/call', params: { name: 'get_selection', arguments: {} } })).text)
+assert.deepEqual(brokenCall.result, { content: [{ type: 'text', text: 'Restart the MCP server.' }], isError: true })
+broken = false
 
 // Files a tool returned are served through the relay.
 const file = await fetch(`${BASE}/agents/assets/${designer.user.id}/${'a'.repeat(32)}.png`)
