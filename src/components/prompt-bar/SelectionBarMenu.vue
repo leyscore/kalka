@@ -14,10 +14,11 @@ import { selectionBarTheme } from '@/theme/chat/prompt-bar'
 import type { SelectionChoice } from './handle'
 
 /** An action of the bar under a screen that first asks which one, each said in a few words. */
-const { label, heading, choices } = defineProps<{
+const { label, heading, choices, disabled } = defineProps<{
   label: string
   heading: string
   choices: readonly SelectionChoice[]
+  disabled?: boolean
 }>()
 
 const ui = selectionBarTheme()
@@ -26,7 +27,7 @@ const menu = useMenuUI({ content: 'min-w-60', item: ui.choice() })
 
 <template>
   <MenuRoot :modal="false">
-    <MenuTrigger :class="ui.action()">
+    <MenuTrigger :class="ui.action()" :disabled="disabled">
       <slot name="icon" />
       {{ label }}
     </MenuTrigger>

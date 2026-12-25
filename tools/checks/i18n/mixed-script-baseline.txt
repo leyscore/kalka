@@ -243,6 +243,7 @@ ja:media.chatGPTNeedsCodex
 ja:media.chatGPTNeedsCodexHint
 ja:media.chatGPTPrice
 ja:media.drawingKeysDescription
+ja:media.exampleUnreadable
 ja:media.generateSVG
 ja:media.kalkaCredits
 ja:media.modelNeedsKey
@@ -654,6 +655,7 @@ zh-cn:media.chatGPTNeedsCodex
 zh-cn:media.chatGPTNeedsCodexHint
 zh-cn:media.chatGPTPrice
 zh-cn:media.drawingKeysDescription
+zh-cn:media.exampleUnreadable
 zh-cn:media.generateSVG
 zh-cn:media.kalkaCredits
 zh-cn:media.modelNeedsKey

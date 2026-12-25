@@ -4,6 +4,8 @@
 
 ### Added
 
+- Retouch an image without leaving Kalka: select it, and the bar under it removes its background, erases or changes what you paint over, or makes it two or four times larger. The result takes the place of the image, in the same layer, and Undo brings the old one back. Only what you paint changes, the rest keeps its pixels. The same choices are in the context menu, under Edit image. You use your own key: fal for all of it, OpenRouter or, in the desktop app, your ChatGPT plan to erase or change, Recraft to remove a background.
+- Start a new image from others: Start from this image, or Add under Example images in Generate image, shows up to four pictures to the model, which follows their subject, colors and light.
 - Export a whole document as an Astro project, ready for `npm install` and `npm run dev`: each screen is a page, what the pages share is a layout, and the components and repeated cards are Astro components with props. Pick Astro in the Export section, which gives a zip, or run `kalka export design.fig -f astro`.
 - Export a whole document as a WordPress block theme, in a zip to upload under Appearance, Themes. Activating it creates the pages of the design. Their texts, links and images can be edited in WordPress, and the header and footer are template parts. Pick WordPress in the Export section, or run `kalka export design.fig -f wordpress`.
 - Export a whole document as a React project on TanStack Start, to run as it is or to go on with in Lovable and v0: each screen is a route, and the components are typed React components. Pick React in the Export section, which gives a zip, or run `kalka export design.fig -f react`.

@@ -317,6 +317,7 @@ fr:find.kindInstance
 fr:find.kindSection
 fr:fonts.documentSource
 fr:fonts.variable
+fr:media.pixels
 fr:menu.aboutVersion
 fr:menu.documentation
 fr:menu.variables
