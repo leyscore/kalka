@@ -60,6 +60,16 @@ test('the drawing becomes layers named after what was asked, in one step', async
   expect(layers()).toEqual([])
 })
 
+test('the drawing lands in the middle of a view that is moved and zoomed', async () => {
+  const { store, layers } = blank()
+  Object.assign(store, { viewportCanvasCenter: () => ({ x: 400, y: 300 }) })
+  Object.assign(store.state, { panX: -1600, panY: 100, zoom: 0.5 })
+  await generate(store, 'svg', PROMPT)
+  const [drawing] = layers()
+  expect(drawing.x + drawing.width / 2).toBe(4000)
+  expect(drawing.y + drawing.height / 2).toBe(400)
+})
+
 test('what was asked is kept when it could not be drawn', async () => {
   const { store, layers } = blank()
   answer = async () => Response.json({ message: 'Out of credit' }, { status: 402 })

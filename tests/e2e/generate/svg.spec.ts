@@ -56,3 +56,31 @@ test('a key is given once, then words and a model make layers, and undo takes th
   await editor.canvas.undo()
   expect(await editor.layers()).toEqual([])
 })
+
+test('a drawing lands whole in the middle of a view that is moved and zoomed', async () => {
+  const { page } = editor
+  const dialog = page.getByRole('dialog', { name: 'Generate SVG' })
+  const middle = await page.evaluate(() => {
+    const store = window.kalka?.getStore?.()
+    if (!store) throw new Error('No document is open')
+    const { x, y } = store.viewportCanvasCenter()
+    Object.assign(store.state, { zoom: 0.5, panX: x - 2000, panY: y - 1000 })
+    const small = store.graph.createNode('FRAME', store.state.currentPageId, {
+      x: 3980,
+      y: 1980,
+      width: 40,
+      height: 40
+    })
+    store.select([small.id])
+    return { x: 4000, y: 2000 }
+  })
+  await pickMoreTool(page, 'generate-svg')
+  await dialog.getByTestId('generate-prompt').fill('A blue paper boat')
+  await dialog.getByTestId('generate-submit').click()
+  await expect(dialog).toHaveCount(0)
+
+  await expect.poll(async () => (await editor.layers()).length).toBe(2)
+  const { name, x, y, width, height } = await editor.selected()
+  expect(name).toBe('A blue paper boat')
+  expect({ x: x + width / 2, y: y + height / 2 }).toEqual(middle)
+})
