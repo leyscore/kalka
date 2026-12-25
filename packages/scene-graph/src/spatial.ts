@@ -137,25 +137,44 @@ export class LayerIndex {
   /** Layers a lookup writes at most while a page is being indexed; tests lower it. */
   buildStep = BUILD_STEP
 
+  private readonly watchers = new Set<(id: string | null) => void>()
+
   constructor(private readonly graph: IndexedGraph) {}
+
+  /**
+   * Tells `watcher` of each layer whose place or size changes, whether the page is indexed or
+   * not, and null when any may have; returns how to stop. For what keeps the boxes of a few
+   * layers across frames.
+   */
+  watch(watcher: (id: string | null) => void): () => void {
+    this.watchers.add(watcher)
+    return () => this.watchers.delete(watcher)
+  }
 
   /** A layer appeared, moved, was resized or left: its box and those inside it change. */
   moved(id: string): void {
+    for (const watcher of this.watchers) watcher(id)
     if (this.stale || (this.pages.size === 0 && !this.building)) return
     this.changed.add(id)
     // Many scattered changes cost more one by one than indexing the page again.
-    if (this.changed.size > Math.max(1000, this.slots.size / 8)) this.reset()
+    if (this.changed.size > Math.max(1000, this.slots.size / 8)) this.startOver()
   }
 
   /** A layer changed size without moving what is inside it: only its own box changes. */
   resized(id: string): void {
+    for (const watcher of this.watchers) watcher(id)
     if (this.stale || (this.pages.size === 0 && !this.building)) return
     this.resizedOnly.add(id)
-    if (this.resizedOnly.size > Math.max(1000, this.slots.size / 8)) this.reset()
+    if (this.resizedOnly.size > Math.max(1000, this.slots.size / 8)) this.startOver()
   }
 
   /** Layers changed without telling which, as a snapshot restore does: start over. */
   reset(): void {
+    for (const watcher of this.watchers) watcher(null)
+    this.startOver()
+  }
+
+  private startOver(): void {
     if (this.pages.size > 0 || this.building) this.stale = true
     this.changed.clear()
     this.resizedOnly.clear()

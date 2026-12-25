@@ -1,3 +1,4 @@
+import type { CarriedLayers } from '@kalka/core/editor'
 import {
   LAYER_ID_ATTR,
   artboardAttributes,
@@ -20,6 +21,7 @@ import {
   type SceneNode
 } from '@kalka/scene-graph'
 import { blendModeToCSS } from '@kalka/scene-graph/css-model'
+import type { Vector } from '@kalka/scene-graph/primitives'
 
 import { buildNode, isElementNode, patchAttributes, setAttribute } from './build'
 import { deviceScale, HAIRLINE_SCALE, setDeviceScale } from './device-scale'
@@ -38,7 +40,7 @@ import type { ArtboardOverview } from './overview'
 import { PatternUsers } from './patterns'
 import { readShifts } from './shifts'
 import { ArtboardSlot } from './slot'
-import { ArtboardSlots, type ArtboardSlotsHost, type ProjectorView } from './slots'
+import { ArtboardSlots, LIVE_IFRAMES, type ArtboardSlotsHost, type ProjectorView } from './slots'
 import { RestingSurface } from './surface'
 import type { ThumbnailCache } from './thumbnails'
 import { isLive, type ArtboardTier } from './tiers'
@@ -71,6 +73,9 @@ const PARENT_STYLE_KEYS = new Set<keyof SceneNode>([
   'layoutAlignSelf',
   'layoutPositioning'
 ])
+
+/** Changes to an artboard that decide whether the page shows it. */
+const PAGE_KEYS = new Set<keyof SceneNode>(['visible', 'internalOnly', 'parentId'])
 
 /** The stacking order of the artboard of the `index`th shown page child; odd orders lie between. */
 function artboardStackOrder(index: number): number {
@@ -162,6 +167,8 @@ export class DomSceneProjector {
   private readonly dirty = new Set<string>()
   /** Artboards that only changed place: nothing they draw did, nor how their layers lie. */
   private readonly moved = new Set<string>()
+  /** Artboards that changed in another way, to be sized and placed again. */
+  private readonly resized = new Set<string>()
   /** What each text element was last built from, so unchanged text is left alone. */
   private readonly textContent = new WeakMap<Element, string>()
   /** Layers edited in place, such as text under the in-page editor, with their artboards. */
@@ -196,7 +203,13 @@ export class DomSceneProjector {
 
   get needsFlush(): boolean {
     // A switch to an empty page changes nothing else, yet must clear the previous page's artboards.
-    return this.pageDirty || this.dirty.size > 0 || this.moved.size > 0 || this.projectionChanged()
+    return (
+      this.pageDirty ||
+      this.dirty.size > 0 ||
+      this.moved.size > 0 ||
+      this.resized.size > 0 ||
+      this.projectionChanged()
+    )
   }
 
   /** The fallback families as text was last projected with them. */
@@ -348,6 +361,8 @@ export class DomSceneProjector {
   private activeArtboards(): ReadonlySet<string> {
     const active = new Set<string>()
     for (const id of this.options.activeLayers?.() ?? []) {
+      // More than can be live at once are not told apart: which ones they are goes unread.
+      if (active.size > LIVE_IFRAMES) break
       const artboard = this.artboardIdOf(id)
       if (artboard) active.add(artboard)
     }
@@ -497,6 +512,7 @@ export class DomSceneProjector {
     this.opened.clear()
     this.dirty.clear()
     this.moved.clear()
+    this.resized.clear()
     this.pageDirty = true
   }
 
@@ -542,8 +558,18 @@ export class DomSceneProjector {
     for (const userId of this.patternUsers.affectedBy(this.graph, node)) this.dirty.add(userId)
     if (node.parentId) {
       if (keys.some((key) => PARENT_STYLE_KEYS.has(key))) this.dirty.add(node.parentId)
-      if (node.parentId === pageId) this.pageDirty = true
+      if (node.parentId === pageId) this.artboardChanged(node, keys)
     }
+  }
+
+  /**
+   * An artboard already on the page is only placed again: going through every other one for each
+   * frame of a resize cost more than the resize. One that shows or hides changes the page.
+   */
+  private artboardChanged(node: SceneNode, keys: readonly (keyof SceneNode)[]): void {
+    const isKept = this.artboards.get(node.id) && !keys.some((key) => PAGE_KEYS.has(key))
+    if (isKept) this.resized.add(node.id)
+    else this.pageDirty = true
   }
 
   /**
@@ -603,9 +629,19 @@ export class DomSceneProjector {
       this.pageDirty = false
       this.reconcileArtboards(touched)
     }
+    this.placeResized()
     this.moveArtboards()
     if (this.dirty.size > 0) this.patchDirty(touched)
     if (touched.size > 0) this.options.onPatched?.(touched)
+  }
+
+  private placeResized(): void {
+    for (const id of this.resized) {
+      const slot = this.artboards.get(id)
+      const node = this.graph.getNode(id)
+      if (slot && node) this.placeArtboard(node, slot)
+    }
+    this.resized.clear()
   }
 
   /** Takes the artboards that only moved to their place, with all they hold and draw. */
@@ -615,6 +651,27 @@ export class DomSceneProjector {
       if (node) this.artboards.get(id)?.moveTo(artboardOrigin(this.graph, node))
     }
     this.moved.clear()
+  }
+
+  /** Layers last drawn away from their place in the world, which a drag moves without them. */
+  private held: ReadonlySet<string> | null = null
+
+  /**
+   * Keeps the layers a drag of the rest of the page leaves behind where they are on screen: the
+   * world moves with what is dragged, so they move the other way in it.
+   */
+  private holdStill(carried: CarriedLayers | null): void {
+    const held = carried?.held ?? null
+    for (const id of this.held ?? []) if (!held?.has(id)) this.placeAside(id, { x: 0, y: 0 })
+    if (carried) for (const id of held ?? []) this.placeAside(id, { x: carried.dx, y: carried.dy })
+    this.held = held
+  }
+
+  private placeAside(id: string, by: Vector): void {
+    const node = this.graph.getNode(id)
+    if (!node) return
+    const { x, y } = artboardOrigin(this.graph, node)
+    this.artboards.get(id)?.moveTo({ x: x - by.x, y: y - by.y })
   }
 
   /** Patches the dirty layers of live artboards; those of sleeping ones only date their stand-ins. */
@@ -680,9 +737,10 @@ export class DomSceneProjector {
     return true
   }
 
-  /** Draws what changed, with what is worked in open. */
-  draw(): void {
+  /** Draws what changed, with what is worked in open, around what a drag carries. */
+  draw(carried: CarriedLayers | null = null): void {
     if (this.needsFlush) this.flush()
+    this.holdStill(carried)
     this.syncOpened()
   }
 

@@ -63,7 +63,7 @@ const CAPTURES_IN_FLIGHT = 4
  * Artboards held live at most, on screen and near it: an iframe holds a whole document and
  * script realm, so a view near many keeps only the nearest live and pictures the rest.
  */
-const LIVE_IFRAMES = 16
+export const LIVE_IFRAMES = 16
 /** Kept thumbnails looked up at once at most: reading one costs the page little. */
 const LOOKUPS_IN_FLIGHT = 64
 /**
@@ -73,6 +73,12 @@ const LOOKUPS_IN_FLIGHT = 64
 const KEEPS_IN_FLIGHT = 4
 /** Pictures redrawn from their display lists at once at most while a gesture zooms. */
 const REFINES_IN_FLIGHT = 2
+/**
+ * How many artboards may be due sharper pictures for a gesture to draw them as it goes. Past that
+ * they are a few pixels wide and never done before it ends, while each one takes the graphics card
+ * from the gesture and has the whole view drawn again: they wait for the view to rest.
+ */
+const REFINES_IN_GESTURE = 100
 /**
  * A picture drawn from a display list stands in for an artboard on screen at any zoom, within
  * {@link LIST_PICTURE_MAX_PIXELS}.
@@ -102,7 +108,8 @@ export interface ArtboardSlotsHost {
   holdsLock(artboardId: string): boolean
   /**
    * The artboards that hold what the user works on, such as the selection: each stays live
-   * where it would be pictured, so a gesture on it draws as it goes.
+   * where it would be pictured, so a gesture on it draws as it goes. Past {@link LIVE_IFRAMES},
+   * only that there are more.
    */
   activeArtboards(): ReadonlySet<string>
   /** Asks for an artboard's layout to be read on the next frame. */
@@ -387,6 +394,7 @@ export class ArtboardSlots {
       const stretch = this.stretch(slot, view)
       if (stretch > PICTURE_STRETCH || stretch < 1 / PICTURE_STRETCH / 2) due.push(slot)
     }
+    if (due.length > REFINES_IN_GESTURE) return
     due.sort((a, b) => this.priority(a, view) - this.priority(b, view))
     for (const slot of due.slice(0, REFINES_IN_FLIGHT - this.inFlight.size)) {
       const box = slot.box
@@ -418,8 +426,10 @@ export class ArtboardSlots {
     }
     const room = Math.max(0, LIVE_IFRAMES - live)
     if (near.length <= room) return
-    near.sort((a, b) => this.priority(a, view) - this.priority(b, view))
-    for (const slot of near.slice(room)) targets.set(slot, { target: 'far', urgent: false })
+    // Reckoned once for each: a pan over thousands of artboards sorts hundreds on every frame.
+    const ranked = near.map((slot) => ({ slot, priority: this.priority(slot, view) }))
+    ranked.sort((a, b) => a.priority - b.priority)
+    for (const { slot } of ranked.slice(room)) targets.set(slot, { target: 'far', urgent: false })
   }
 
   /** How many times the view's zoom blows up the picture a slot shows; 1 without one. */

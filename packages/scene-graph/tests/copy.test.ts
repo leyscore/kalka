@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import type { Effect, Fill, GeometryPath, Stroke, StyleRun } from '@kalka/scene-graph'
 import {
+  copyDeep,
   copyEffect,
   copyFill,
   copyFills,
@@ -70,4 +71,12 @@ test('scaled outlines keep the paints they have, and leave the original as it is
   expect(painted.fills).toEqual([solid])
   expect(plain.fills).toBeUndefined()
   expect(painted.commandsBlob).not.toBe(paths[0].commandsBlob)
+})
+
+test('a deep copy is what structuredClone makes of a layer, and shares nothing with it', () => {
+  const layer = { fills: [gradient], paths, none: undefined, empty: null, by: new Map([['a', 1]]) }
+  const copy = copyDeep(layer)
+  expect(copy).toStrictEqual(structuredClone(layer))
+  const originals = new Set(objectsIn(layer))
+  expect(objectsIn(copy).filter((object) => originals.has(object))).toEqual([])
 })

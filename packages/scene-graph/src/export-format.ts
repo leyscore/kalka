@@ -12,7 +12,8 @@ export const EXPORT_FORMAT_IDS = [
   'html',
   'astro',
   'react',
-  'shopify'
+  'shopify',
+  'wordpress'
 ] as const
 
 export type ExportFormatId = (typeof EXPORT_FORMAT_IDS)[number]

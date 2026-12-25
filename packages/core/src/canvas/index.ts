@@ -16,7 +16,8 @@ export {
   canMakeBooleanSourceNode,
   canMakeBooleanSourcePath,
   hasVisibleStrokeSourceNode,
-  nodeHasVisibleStroke
+  nodeHasVisibleStroke,
+  type LayersToRead
 } from './boolean'
 export {
   flattenNodesToVectorProps,

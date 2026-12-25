@@ -85,6 +85,10 @@ const SECTION_ELEMENTS = 8
 
 const SECTIONS = new Set(['header', 'nav', 'section', 'article', 'aside', 'footer', 'div', 'form'])
 
+/** Whether a part of a page is large enough to be a section of its own. */
+export const isSection = (node: ProjectNode): boolean =>
+  node.type === 'element' && SECTIONS.has(node.tag) && countElements([node]) >= SECTION_ELEMENTS
+
 /** Cuts a page into its sections, a component each, so its file reads as an outline. */
 export function sectionComponents(content: ProjectNode[], names: ComponentNames) {
   const components: ProjectComponent[] = []
@@ -98,7 +102,7 @@ export function sectionComponents(content: ProjectNode[], names: ComponentNames)
   for (const [at, node] of content.entries()) {
     if (node.type !== 'element') continue
     if (node.tag === 'main') components.push(...sectionComponents(node.children, names))
-    if (!SECTIONS.has(node.tag) || countElements([node]) < SECTION_ELEMENTS) continue
+    if (!isSection(node)) continue
     const name = names.claimFor(node)
     components.push({ name, props: [], tree: [node] })
     content[at] = { type: 'use', component: name, props: {}, content: {} }

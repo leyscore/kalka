@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 
+import { GLIDE_MARGIN } from '#vue/canvas/dom-scene/glide'
 import { ArtboardSlot } from '#vue/canvas/dom-scene/slot'
 import type { ProjectorView } from '#vue/canvas/dom-scene/slots'
-import { artboardsLeftToPage, RestingSurface } from '#vue/canvas/dom-scene/surface'
+import { RestingSurface, sheetsOf } from '#vue/canvas/dom-scene/surface'
 
 const INK = { top: 0, right: 0, bottom: 0, left: 0 }
 const VIEW: ProjectorView = {
@@ -25,37 +26,61 @@ function artboards(...at: { x: number; live?: boolean; blended?: boolean }[]) {
   }))
 }
 
-describe('the artboards left to the page', () => {
-  test('are those above a live one they cover, and those above them in turn', () => {
-    const [under, live, over, apart, overOver] = artboards(
-      { x: 0 },
-      { x: 50, live: true },
-      { x: 120 },
-      { x: 900 },
-      { x: 200 }
-    )
-    const left = artboardsLeftToPage([under, live, over, apart, overOver])
-    expect(left).toEqual(new Set([over, overOver]))
+/** Where each canvas lies and what it draws, and what the page is left to draw. */
+function shared(ordered: ReturnType<typeof artboards>, coveredFrom?: number) {
+  const found = sheetsOf(ordered, coveredFrom)
+  const places = (slots: Iterable<(typeof ordered)[number]>) =>
+    Array.from(slots, (slot) => ordered.indexOf(slot))
+  return (
+    found && {
+      sheets: found.sheets.map(({ order, slots }) => [order, places(slots)]),
+      left: places(found.left)
+    }
+  )
+}
+
+describe('the artboards that rest', () => {
+  test('go on a canvas above a live one from the first that covers it', () => {
+    const page = artboards({ x: 0 }, { x: 50, live: true }, { x: 900 }, { x: 120 }, { x: 0 })
+    expect(shared(page)).toEqual({
+      sheets: [
+        [null, [0, 2]],
+        [5, [3, 4]]
+      ],
+      left: []
+    })
   })
 
-  test('are those above a preview, wherever they lie', () => {
-    const [below, above] = artboards({ x: 0 }, { x: 900 })
-    expect(artboardsLeftToPage([below, above], 3)).toEqual(new Set([above]))
+  test('are left to the page where they would take one canvas too many', () => {
+    const pair = [{ x: 0, live: true }, { x: 0 }]
+    const page = artboards(...pair, ...pair, ...pair, ...pair, { x: 50 }, { x: 900 })
+    const { sheets, left } = shared(page) ?? {}
+    expect(sheets).toEqual([
+      [null, []],
+      [3, [1]],
+      [7, [3]],
+      [11, [5, 9]]
+    ])
+    expect(left).toEqual([7, 8])
   })
 
-  test('are all of them when one blends with what lies below it', () => {
-    expect(artboardsLeftToPage(artboards({ x: 0 }, { x: 900, blended: true }))).toBeNull()
+  test('are left to the page above a preview, wherever they lie', () => {
+    expect(shared(artboards({ x: 0 }, { x: 900 }), 3)).toEqual({ sheets: [[null, [0]]], left: [1] })
+  })
+
+  test('are all left to it when one blends with what lies below it', () => {
+    expect(shared(artboards({ x: 0 }, { x: 900, blended: true }))).toBeNull()
   })
 })
 
-/** A surface whose context records what it is asked to draw and can be lost. */
+/** A surface whose contexts record what they are asked to draw and can be lost. */
 function surface() {
   const drawn: unknown[][] = []
   const state = { lost: false, redraws: 0 }
   const listeners = new Map<string, () => void>()
-  const canvas = {
+  const canvas = () => ({
     dataset: {},
-    style: {},
+    style: { transform: '' },
     width: 0,
     height: 0,
     addEventListener: (event: string, listener: () => void) => listeners.set(event, listener),
@@ -66,15 +91,28 @@ function surface() {
       },
       drawImage: (...call: unknown[]) => drawn.push(call)
     })
+  })
+  const under: HTMLElement[] = []
+  const inWorld: HTMLElement[] = []
+  const world = {
+    ownerDocument: { createElement: canvas },
+    before: (element: HTMLElement) => under.push(element),
+    append: (element: HTMLElement) => inWorld.push(element)
   }
-  const world = { ownerDocument: { createElement: () => canvas }, before: () => undefined }
   const resting = new RestingSurface(
     Reflect.get<object, string>({ world }, 'world') as HTMLElement,
     () => {
       state.redraws++
     }
   )
-  return { resting, drawn, state, emit: (event: string) => listeners.get(event)?.() }
+  return {
+    resting,
+    drawn,
+    under,
+    inWorld,
+    state,
+    emit: (event: string) => listeners.get(event)?.()
+  }
 }
 
 /** An artboard a picture stands in for, which counts who draws it. */
@@ -101,13 +139,51 @@ describe('the surface', () => {
     const { resting, drawn } = surface()
     const near = pictured(resting, 10)
     const away = pictured(resting, 5000)
+    const edge = GLIDE_MARGIN * VIEW.pixelRatio
     resting.draw([near.slot, away.slot], VIEW)
-    expect(drawn).toEqual([[near.source, 11, 0, 100, 100]])
+    expect(drawn).toEqual([[near.source, edge + 11, edge, 100, 100]])
 
+    // Off whole pixels while the view moves, where artboards would tremble on them.
+    resting.invalidate()
     resting.draw([near.slot, away.slot], { ...VIEW, resting: false })
     expect(drawn).toHaveLength(1)
-    expect(drawn[0][1]).toBeCloseTo(10.8)
+    expect(drawn[0][1]).toBeCloseTo(edge + 10.8)
     expect(drawn[0][3]).toBeCloseTo(100.3)
+  })
+
+  test('lies over a live artboard with those above it, still on the screen', () => {
+    const { resting, drawn, inWorld } = surface()
+    const live = pictured(resting, 0)
+    live.slot.picture = null
+    live.slot.order = 2
+    const over = pictured(resting, 10)
+    over.slot.order = 4
+    resting.draw([live.slot, over.slot], VIEW)
+    expect(over.onSurface).toEqual([true])
+    expect(drawn).toHaveLength(1)
+    const { zIndex, transform } = inWorld[0].style
+    expect([zIndex, transform]).toEqual([
+      '3',
+      `scale(2) translate(${-0.4 - GLIDE_MARGIN}px, ${-GLIDE_MARGIN}px)`
+    ])
+  })
+
+  test('only moves with the view until it rests or shows what was not drawn', () => {
+    const { resting, drawn, under } = surface()
+    const { style } = under[0]
+    const slots = [pictured(resting, 0).slot, pictured(resting, 5000).slot]
+    resting.draw(slots, VIEW)
+    drawn.length = 0
+    resting.draw(slots, { ...VIEW, panX: -99.6, resting: false })
+    expect(drawn).toHaveLength(0)
+    expect(style.transform).toBe(`translate(${-100 - GLIDE_MARGIN}px, ${-GLIDE_MARGIN}px) scale(1)`)
+
+    resting.draw(slots, { ...VIEW, panX: -99.6 })
+    expect(drawn).toHaveLength(1)
+    expect(style.transform).toBe(`translate(${-GLIDE_MARGIN}px, ${-GLIDE_MARGIN}px) scale(1)`)
+    resting.draw(slots, { ...VIEW, panX: -2000, resting: false })
+    expect(drawn).toHaveLength(1)
+    expect(style.transform).toBe(`translate(${-GLIDE_MARGIN}px, ${-GLIDE_MARGIN}px) scale(1)`)
   })
 
   test('draws again only when the view or an artboard changed', () => {
@@ -122,6 +198,35 @@ describe('the surface', () => {
     expect(state.redraws).toBe(1)
     resting.draw([slot], VIEW)
     expect(drawn).toHaveLength(1)
+  })
+
+  test('stays as it is while a live artboard moves, until that covers or frees another', () => {
+    const { resting, drawn, inWorld, state } = surface()
+    const live = pictured(resting, 500)
+    live.slot.picture = null
+    const { slot, onSurface } = pictured(resting, 0)
+    slot.setOrder(2)
+    resting.draw([live.slot, slot], VIEW)
+    drawn.length = 0
+    state.redraws = 0
+
+    live.slot.moveTo({ x: 400, y: 0 })
+    expect(state.redraws).toBe(1)
+    resting.draw([live.slot, slot], VIEW)
+    expect(drawn).toHaveLength(0)
+    expect(onSurface).toEqual([true])
+    expect(inWorld).toHaveLength(0)
+
+    // It goes on a canvas above the live one, then back under.
+    live.slot.moveTo({ x: 50, y: 0 })
+    resting.draw([live.slot, slot], VIEW)
+    expect(inWorld[0].style.zIndex).toBe(String(live.slot.order + 1))
+    expect(drawn).toHaveLength(1)
+    live.slot.moveTo({ x: 400, y: 0 })
+    resting.draw([live.slot, slot], VIEW)
+    expect(Reflect.get(inWorld[0], 'width')).toBe(0)
+    expect(drawn).toHaveLength(1)
+    expect(onSurface).toEqual([true, true, true])
   })
 
   test('gives the artboards back to the page while the graphics card has let it go', () => {

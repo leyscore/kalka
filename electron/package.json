@@ -1,6 +1,6 @@
 {
   "name": "@kalka/electron",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "private": true,
   "description": "Design like you do in Figma. Every layer is real HTML and CSS.",
   "type": "module",
@@ -17,7 +17,7 @@
     "smoke": "bun scripts/smoke.ts"
   },
   "devDependencies": {
-    "electron": "44.10.2",
+    "electron": "45.8.2",
     "electron-builder": "26.15.3",
     "electron-updater": "6.8.10",
     "fflate": "^0.8.3",

@@ -1,19 +1,8 @@
-import { readFile } from 'node:fs/promises'
 import { basename } from 'node:path'
 
-import { defineConfig, type Rolldown } from 'tsdown'
+import { defineConfig } from 'tsdown'
 
-const RAW = /\?raw$/
-
-/** Puts a file imported with `?raw`, as the schema is, in the code as its text. */
-const rawImports: Rolldown.Plugin = {
-  name: 'raw-imports',
-  load: {
-    filter: { id: RAW },
-    handler: async (id) =>
-      `export default ${JSON.stringify(await readFile(id.replace(RAW, ''), 'utf8'))}`
-  }
-}
+import { rawImports } from '../../tools/release/package-artifacts/src/bundle.ts'
 
 /** The files published on their own, each under the path of its source. */
 const PUBLIC = ['codec', 'container', 'guid', 'parse'].map((name) => `fig/${name}`)

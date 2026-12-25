@@ -2,9 +2,11 @@ import { describe, expect, test } from 'bun:test'
 
 import { sampleProjectFont } from '#core-tests/helpers/project-fonts'
 
+import { unzipSync } from 'fflate'
+
 import { createPrototypeReaction, SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
-import { exportSite } from '#core/io/formats/site'
+import { exportSite, exportSiteArchive } from '#core/io/formats/site'
 import { siteLinks, siteScreens } from '#core/io/formats/site/screens'
 
 const DOCUMENT = { scope: 'document' } as const
@@ -96,6 +98,17 @@ test('a screen that is kept as its code has the files of its fonts', async () =>
   graph.updateNode(home.id, { written: { html: '<body><p>Hello</p></body>' } })
   const files = await exportSite(graph, DOCUMENT, 'shopify')
   expect(files.map(({ path }) => path)).toContain('assets/fonts.css')
+})
+
+test('a WordPress theme is zipped in a folder of its name, as WordPress installs it', async () => {
+  const graph = new SceneGraph()
+  screenOn(graph, graph.getPages()[0].id, 'Home')
+  const options = { name: 'Été 2026', fonts: false }
+  const paths = Object.keys(
+    unzipSync(await exportSiteArchive(graph, DOCUMENT, 'wordpress', options))
+  )
+  expect(paths).toContain('ete-2026/style.css')
+  expect(paths.every((path) => path.startsWith('ete-2026/'))).toBe(true)
 })
 
 test('a document without a layer has no site', () => {
