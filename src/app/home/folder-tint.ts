@@ -35,7 +35,7 @@ export function mainTint(pixels: Uint8ClampedArray): string | null {
     hues.set(step, hue)
     total += c
   }
-  const [main] = [...hues.values()].sort((a, b) => b.weight - a.weight)
+  const main = [...hues.values()].sort((a, b) => b.weight - a.weight).at(0)
   if (!main) return null
   // A few colored pixels on a grey page tint its folder a little, a colored page tints it fully.
   const chroma = Math.min(STRONGEST, (total / (pixels.length / 4)) * 1.6)
