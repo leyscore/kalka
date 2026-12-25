@@ -40,6 +40,13 @@ describe('a React project', () => {
   })
 })
 
+test('the dev server of a React project answers the preview of v0, on another host', async () => {
+  const config = fileOf(await siteOf({ index: '<p>Hi</p>' }), 'vite.config.ts')
+  expect(config).toContain(`allowedHosts: ['.vercel.run']`)
+  // Nitro's own guard turns away what comes from another site, as such a preview does.
+  expect(config).toContain(`(command === 'build' || isPreview) && nitro()`)
+})
+
 describe('spaces between elements', () => {
   test('are left out next to a block, and in what lays things out in a row', async () => {
     const blocks = await pageOf('<main>\n<p>One</p>\n<p>Two</p>\n</main>')
