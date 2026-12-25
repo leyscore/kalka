@@ -3,7 +3,7 @@
 Headless command line for [Kalka](https://kalka.design) and `.fig` files: inspect documents and layers, query with XPath, export to PNG, JPG, WEBP, SVG, PDF, PPTX, JSX, HTML, or `.fig`, import HTML/CSS/Tailwind, lint design files, analyze and extract design tokens, and script documents through `eval` with a Figma Plugin API-compatible `figma` global and a `kalka` global for what Kalka adds, such as component behaviours and slots.
 
 ```sh
-npm install -g kalka   # or: npx kalka --help
+npm install -g kalka-cli   # or: npx kalka-cli --help
 kalka --help
 kalka eval design.fig -c "return figma.currentPage.children.length"
 ```

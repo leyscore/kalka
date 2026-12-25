@@ -19,7 +19,7 @@ kalka tree              # the open document
 ## Requirements
 
 - The Kalka desktop app, from [kalka.design](https://kalka.design), open with a document.
-- For headless work on `.fig` files and Kalka folders, the Kalka CLI, `npx kalka` (see the [CLI reference](https://github.com/leyscore/kalka/blob/main/packages/docs/reference/cli.md)).
+- For headless work on `.fig` files and Kalka folders, the Kalka CLI, `npx kalka-cli` (see the [CLI reference](https://github.com/leyscore/kalka/blob/main/packages/docs/reference/cli.md)).
 - An MCP client connected to Kalka. In Claude Code and Claude Cowork, the Kalka plugin connects it. For other clients, follow the [MCP server guide](https://github.com/leyscore/kalka/blob/main/packages/docs/programmable/mcp-server.md).
 
 While it runs, the desktop app serves automation on this computer only:

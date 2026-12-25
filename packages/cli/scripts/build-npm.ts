@@ -11,8 +11,8 @@ import { fileURLToPath } from 'node:url'
 
 import * as v from 'valibot'
 
-/** The name the CLI is published under: `npx kalka`, `npm install -g kalka`. */
-export const CLI_NPM_PACKAGE = 'kalka'
+/** The CLI's name on npm, which refuses `kalka` as too close to others. The command is `kalka`. */
+export const CLI_NPM_PACKAGE = 'kalka-cli'
 
 const cli = join(dirname(fileURLToPath(import.meta.url)), '..')
 const root = join(cli, '..', '..')

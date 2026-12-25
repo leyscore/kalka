@@ -3,8 +3,8 @@
 The command line for [Kalka](https://kalka.design), the design app where every layer is real HTML and CSS. It works on `.fig` and `.kalka` files and on Kalka folders, the plain HTML, CSS and JSON a design is saved as, so it fits in a Git repository and a CI job.
 
 ```sh
-npx kalka --help
-npm install -g kalka   # then: kalka --help
+npx kalka-cli --help
+npm install -g kalka-cli   # then: kalka --help
 
 kalka info my-design/                                  # pages, layers, fonts
 kalka convert design.fig -f folder -o my-design        # a .fig as a Kalka folder
