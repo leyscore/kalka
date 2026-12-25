@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import { sampleProjectFont } from '#core-tests/helpers/project-fonts'
+
 import { createPrototypeReaction, SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
 import { exportSite } from '#core/io/formats/site'
@@ -84,6 +86,16 @@ test('a Shopify theme links its pages where a store has them', async () => {
   const written = files.map(({ content }) => String(content)).join('')
   expect(files.map(({ path }) => path)).toContain('layout/theme.liquid')
   expect(written).toContain('"/pages/plans"')
+})
+
+test('a screen that is kept as its code has the files of its fonts', async () => {
+  const graph = new SceneGraph()
+  const home = screenOn(graph, graph.getPages()[0].id, 'Home')
+  graph.createNode('TEXT', home.id, { text: 'Hello', fontFamily: 'Inter Tight', fontWeight: 600 })
+  graph.setProjectFont(sampleProjectFont())
+  graph.updateNode(home.id, { written: { html: '<body><p>Hello</p></body>' } })
+  const files = await exportSite(graph, DOCUMENT, 'shopify')
+  expect(files.map(({ path }) => path)).toContain('assets/fonts.css')
 })
 
 test('a document without a layer has no site', () => {
