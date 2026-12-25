@@ -162,20 +162,30 @@ function hasUnshapedText(graph: SceneGraph): boolean {
   return false
 }
 
-/** Lends `use` the loaded fonts as `ck` takes them: a renderer's, or a set made for this once. */
+/**
+ * Lends `use` the loaded fonts as `ck` takes them: a renderer's, or a set made for this once. They
+ * are asked for at each text, as a renderer can close before a long write ends.
+ */
 async function withFontsOf<T>(
   ck: CanvasKit,
-  use: (fonts: TypefaceFontProvider) => Promise<T>
+  use: (fonts: () => TypefaceFontProvider) => Promise<T>
 ): Promise<T> {
-  const attached = fontManager.providerFor(ck)
-  if (attached) return use(attached)
-  const own = ck.TypefaceFontProvider.Make()
-  fontManager.attachProvider(ck, own)
+  const made: TypefaceFontProvider[] = []
+  function fonts(): TypefaceFontProvider {
+    const attached = fontManager.providerFor(ck)
+    if (attached) return attached
+    const own = ck.TypefaceFontProvider.Make()
+    fontManager.attachProvider(ck, own)
+    made.push(own)
+    return own
+  }
   try {
-    return await use(own)
+    return await use(fonts)
   } finally {
-    fontManager.detachProvider(own)
-    own.delete()
+    for (const own of made) {
+      fontManager.detachProvider(own)
+      own.delete()
+    }
   }
 }
 
@@ -188,6 +198,6 @@ export async function withFigExportRuntime<T>(
   if (!hasUnshapedText(graph)) return write(EMPTY_EXPORT_RUNTIME)
   const kit = ck ?? (await getCanvasKit())
   return withFontsOf(kit, (fonts) =>
-    write({ shapeText: (node) => shapeText(kit, fonts, node, graph.interVersion) })
+    write({ shapeText: (node) => shapeText(kit, fonts(), node, graph.interVersion) })
   )
 }
