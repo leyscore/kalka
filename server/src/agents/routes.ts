@@ -2,10 +2,10 @@ import * as v from 'valibot'
 
 import { challengeOf, sameSecret } from '../crypto'
 import type { Env, User } from '../env'
-import { clientIp, CORS_HEADERS, directoryOf, HttpError, json, publicUrl, relayOf } from '../http'
 import { agentLimits, setting } from '../env'
-import { authorizePage } from './page'
+import { clientIp, CORS_HEADERS, directoryOf, HttpError, json, publicUrl, relayOf } from '../http'
 import { offlineAnswer } from './offline'
+import { authorizePage } from './page'
 import type { RelayRequest } from './relay'
 import { RATE_LIMIT_MESSAGE, toolCallCount, weeklyLimitMessage } from './usage'
 
@@ -19,14 +19,24 @@ import { RATE_LIMIT_MESSAGE, toolCallCount, weeklyLimitMessage } from './usage'
 export const MCP_PATH = '/mcp'
 const RESOURCE_METADATA = '/.well-known/oauth-protected-resource'
 const SERVER_METADATA = '/.well-known/oauth-authorization-server'
-const MCP_HEADERS = ['content-type', 'accept', 'mcp-session-id', 'mcp-protocol-version', 'last-event-id']
+const MCP_HEADERS = [
+  'content-type',
+  'accept',
+  'mcp-session-id',
+  'mcp-protocol-version',
+  'last-event-id'
+]
 const MCP_EXPOSED = 'Mcp-Session-Id, Mcp-Protocol-Version, WWW-Authenticate'
 const MAX_REQUEST_BYTES = 4 * 1024 * 1024
 const MINUTE = 60 * 1000
 
 const Registration = v.object({
   client_name: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(120))),
-  redirect_uris: v.pipe(v.array(v.pipe(v.string(), v.maxLength(2000))), v.minLength(1), v.maxLength(10)),
+  redirect_uris: v.pipe(
+    v.array(v.pipe(v.string(), v.maxLength(2000))),
+    v.minLength(1),
+    v.maxLength(10)
+  ),
   token_endpoint_auth_method: v.optional(v.string())
 })
 const Approval = v.object({
@@ -81,7 +91,10 @@ export function isRedirectUri(uri: string): boolean {
   const scheme = url.protocol.slice(0, -1)
   if (scheme === 'https') return true
   if (scheme === 'http') return ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
-  return /^[a-z][a-z0-9+.-]*$/.test(scheme) && !['javascript', 'data', 'file', 'vbscript', 'blob', 'about', 'ws', 'wss'].includes(scheme)
+  return (
+    /^[a-z][a-z0-9+.-]*$/.test(scheme) &&
+    !['javascript', 'data', 'file', 'vbscript', 'blob', 'about', 'ws', 'wss'].includes(scheme)
+  )
 }
 
 /**
@@ -93,7 +106,9 @@ export function redirectMatches(registered: readonly string[], uri: string): boo
   const loopback = (text: string): URL | null => {
     try {
       const url = new URL(text)
-      return url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) ? url : null
+      return url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+        ? url
+        : null
     } catch {
       return null
     }
@@ -102,13 +117,19 @@ export function redirectMatches(registered: readonly string[], uri: string): boo
   if (!asked) return false
   return registered.some((item) => {
     const known = loopback(item)
-    return known !== null && known.hostname === asked.hostname && known.pathname === asked.pathname && known.search === asked.search
+    return (
+      known !== null &&
+      known.hostname === asked.hostname &&
+      known.pathname === asked.pathname &&
+      known.search === asked.search
+    )
   })
 }
 
 function withQuery(uri: string, params: Record<string, string | undefined>): string {
   const url = new URL(uri)
-  for (const [key, value] of Object.entries(params)) if (value !== undefined) url.searchParams.set(key, value)
+  for (const [key, value] of Object.entries(params))
+    if (value !== undefined) url.searchParams.set(key, value)
   return url.toString()
 }
 
@@ -119,7 +140,11 @@ function oauthError(error: string, description: string, status = 400): Response 
   })
 }
 
-function tokenResponse(tokens: { accessToken: string; refreshToken: string; expiresIn: number }): Response {
+function tokenResponse(tokens: {
+  accessToken: string
+  refreshToken: string
+  expiresIn: number
+}): Response {
   return new Response(
     JSON.stringify({
       access_token: tokens.accessToken,
@@ -128,7 +153,14 @@ function tokenResponse(tokens: { accessToken: string; refreshToken: string; expi
       refresh_token: tokens.refreshToken,
       scope: 'mcp'
     }),
-    { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', Pragma: 'no-cache', ...CORS_HEADERS } }
+    {
+      headers: {
+        'Content-Type': 'application/json',
+        'Cache-Control': 'no-store',
+        Pragma: 'no-cache',
+        ...CORS_HEADERS
+      }
+    }
   )
 }
 
@@ -137,9 +169,16 @@ async function fields(request: Request): Promise<Record<string, string>> {
   const type = request.headers.get('Content-Type') ?? ''
   const text = await request.text()
   if (type.includes('application/json')) {
-    const parsed = v.safeParse(v.pipe(v.string(), v.parseJson(), v.record(v.string(), v.unknown())), text)
+    const parsed = v.safeParse(
+      v.pipe(v.string(), v.parseJson(), v.record(v.string(), v.unknown())),
+      text
+    )
     if (!parsed.success) return {}
-    return Object.fromEntries(Object.entries(parsed.output).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
+    return Object.fromEntries(
+      Object.entries(parsed.output).filter(
+        (entry): entry is [string, string] => typeof entry[1] === 'string'
+      )
+    )
   }
   return Object.fromEntries(new URLSearchParams(text))
 }
@@ -186,7 +225,11 @@ function refusal(
 ): Response {
   const parsed = v.safeParse(v.pipe(v.string(), v.parseJson()), body)
   const batch = parsed.success && Array.isArray(parsed.output)
-  const messages: unknown[] = !parsed.success ? [] : Array.isArray(parsed.output) ? parsed.output : [parsed.output]
+  const messages: unknown[] = !parsed.success
+    ? []
+    : Array.isArray(parsed.output)
+      ? parsed.output
+      : [parsed.output]
   const error = { code: -32000, message, ...(extra.data ? { data: extra.data } : {}) }
   const answers = messages.flatMap((item) => {
     const withId = v.safeParse(WithId, item)
@@ -195,8 +238,21 @@ function refusal(
   const payload = answers.length === 0 ? { error: message } : batch ? answers : answers[0]
   return new Response(JSON.stringify(payload), {
     status,
-    headers: { 'Content-Type': 'application/json', ...CORS_HEADERS, 'Access-Control-Expose-Headers': MCP_EXPOSED, ...extra.headers }
+    headers: {
+      'Content-Type': 'application/json',
+      ...CORS_HEADERS,
+      'Access-Control-Expose-Headers': MCP_EXPOSED,
+      ...extra.headers
+    }
   })
+}
+
+const Problem = v.pipe(v.string(), v.parseJson(), v.object({ error: v.string() }))
+
+/** What a failed answer from the app says is wrong. */
+function problemOf(body: string): string | undefined {
+  const parsed = v.safeParse(Problem, body)
+  return parsed.success ? parsed.output.error : undefined
 }
 
 async function mcp(env: Env, request: Request, origin: string): Promise<Response> {
@@ -224,38 +280,58 @@ async function mcp(env: Env, request: Request, origin: string): Promise<Response
   const toolCalls = request.method === 'POST' ? toolCallCount(body) : 0
   const meter = await directory.meterAgent(user.id, toolCalls, agentLimits(env))
   if (meter.refused === 'rate') {
-    return refusal(body, 429, RATE_LIMIT_MESSAGE, { data: { reason: 'rate_limit' }, headers: { 'Retry-After': '60' } })
+    return refusal(body, 429, RATE_LIMIT_MESSAGE, {
+      data: { reason: 'rate_limit' },
+      headers: { 'Retry-After': '60' }
+    })
   }
   if (meter.refused === 'weekly') {
     // Answered as JSON-RPC, with a 200: MCP clients show the message of an error they can read,
     // and many drop the body of a failed HTTP request.
-    return refusal(body, 200, weeklyLimitMessage(meter.usage), { data: { reason: 'weekly_limit', ...meter.usage } })
+    return refusal(body, 200, weeklyLimitMessage(meter.usage), {
+      data: { reason: 'weekly_limit', ...meter.usage }
+    })
   }
   const forwarded: RelayRequest = { method: request.method, path: MCP_PATH, headers, body, agent }
   const answer = await relayOf(env, user.id).forward(forwarded)
-  if (answer.status === 503 || answer.status === 504) {
-    // Kalka was not there to take the calls: they do not count.
-    if (answer.status === 503 && toolCalls > 0) await directory.refundAgentCalls(user.id, toolCalls)
+  if (answer.status === 502 || answer.status === 503 || answer.status === 504) {
+    // Kalka was not there to take the calls, or could not: they do not count.
+    if (answer.status !== 504 && toolCalls > 0) await directory.refundAgentCalls(user.id, toolCalls)
     if (answer.status === 504) return refusal(body, 504, 'Kalka did not answer in time.')
-    // Without the app the server still says what Kalka offers, so agents and directories can
+    // Without the app, or its MCP server, this server still says what Kalka offers, so agents and directories can
     // list the tools; a tool call answers that Kalka has to be opened.
-    const headers = { ...CORS_HEADERS, 'Access-Control-Expose-Headers': MCP_EXPOSED, 'Cache-Control': 'no-store' }
+    const headers = {
+      ...CORS_HEADERS,
+      'Access-Control-Expose-Headers': MCP_EXPOSED,
+      'Cache-Control': 'no-store'
+    }
     if (request.method === 'DELETE') return new Response(null, { status: 204, headers })
-    return offlineAnswer(body, headers)
+    return offlineAnswer(body, headers, answer.status === 502 ? problemOf(answer.body) : undefined)
   }
-  const out = new Headers({ ...CORS_HEADERS, 'Access-Control-Expose-Headers': MCP_EXPOSED, 'Cache-Control': 'no-store' })
+  const out = new Headers({
+    ...CORS_HEADERS,
+    'Access-Control-Expose-Headers': MCP_EXPOSED,
+    'Cache-Control': 'no-store'
+  })
   for (const name of ['content-type', 'mcp-session-id', 'mcp-protocol-version']) {
     const value = answer.headers[name]
     if (value) out.set(name, value)
   }
-  return new Response(answer.base64 ? Uint8Array.from(atob(answer.body), (c) => c.charCodeAt(0)) : answer.body, {
-    status: answer.status,
-    headers: out
-  })
+  return new Response(
+    answer.base64 ? Uint8Array.from(atob(answer.body), (c) => c.charCodeAt(0)) : answer.body,
+    {
+      status: answer.status,
+      headers: out
+    }
+  )
 }
 
 /** Answers the routes remote agents use, or null for a path that is not one of them. */
-export async function agentRoute(env: Env, request: Request, path: string): Promise<Response | null> {
+export async function agentRoute(
+  env: Env,
+  request: Request,
+  path: string
+): Promise<Response | null> {
   const method = request.method
   const origin = publicUrl(env, request)
   const directory = directoryOf(env)
@@ -270,25 +346,47 @@ export async function agentRoute(env: Env, request: Request, path: string): Prom
     path.startsWith('/api/me/agents/')
   if (!isAgentPath) return null
   if (!remoteAgentsEnabled(env)) {
-    return path.startsWith('/api/') ? json({ error: 'Remote agents are turned off on this server.' }, 404) : new Response('Not found', { status: 404 })
+    return path.startsWith('/api/')
+      ? json({ error: 'Remote agents are turned off on this server.' }, 404)
+      : new Response('Not found', { status: 404 })
   }
 
   if (path.startsWith(RESOURCE_METADATA) && method === 'GET') {
-    return json({ resource: `${origin}${MCP_PATH}`, resource_name: setting(env, 'KALKA_SERVER_NAME') ?? 'Kalka', authorization_servers: [origin], scopes_supported: ['mcp'], bearer_methods_supported: ['header'] })
+    return json({
+      resource: `${origin}${MCP_PATH}`,
+      resource_name: setting(env, 'KALKA_SERVER_NAME') ?? 'Kalka',
+      authorization_servers: [origin],
+      scopes_supported: ['mcp'],
+      bearer_methods_supported: ['header']
+    })
   }
   if (path.startsWith(SERVER_METADATA) && method === 'GET') return json(metadata(origin))
   if (path === MCP_PATH) return mcp(env, request, origin)
 
   if (path === '/oauth/register' && method === 'POST') {
     await limit(env, `agent-register:${clientIp(request, env)}`, 20, 60 * MINUTE)
-    const parsed = v.safeParse(v.pipe(v.string(), v.parseJson(), Registration), await request.text())
-    if (!parsed.success) return oauthError('invalid_client_metadata', parsed.issues[0]?.message ?? 'Invalid registration.')
+    const parsed = v.safeParse(
+      v.pipe(v.string(), v.parseJson(), Registration),
+      await request.text()
+    )
+    if (!parsed.success)
+      return oauthError(
+        'invalid_client_metadata',
+        parsed.issues[0]?.message ?? 'Invalid registration.'
+      )
     const { client_name, redirect_uris, token_endpoint_auth_method } = parsed.output
     if (token_endpoint_auth_method && token_endpoint_auth_method !== 'none') {
-      return oauthError('invalid_client_metadata', 'Only public clients (token_endpoint_auth_method "none") can register.')
+      return oauthError(
+        'invalid_client_metadata',
+        'Only public clients (token_endpoint_auth_method "none") can register.'
+      )
     }
-    if (!redirect_uris.every(isRedirectUri)) return oauthError('invalid_redirect_uri', 'A redirect URI is not allowed.')
-    const client = await directory.registerAgentClient(client_name || 'An MCP client', redirect_uris)
+    if (!redirect_uris.every(isRedirectUri))
+      return oauthError('invalid_redirect_uri', 'A redirect URI is not allowed.')
+    const client = await directory.registerAgentClient(
+      client_name || 'An MCP client',
+      redirect_uris
+    )
     return new Response(
       JSON.stringify({
         client_id: client.id,
@@ -299,7 +397,14 @@ export async function agentRoute(env: Env, request: Request, path: string): Prom
         token_endpoint_auth_method: 'none',
         client_id_issued_at: Math.floor(Date.now() / 1000)
       }),
-      { status: 201, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...CORS_HEADERS } }
+      {
+        status: 201,
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'no-store',
+          ...CORS_HEADERS
+        }
+      }
     )
   }
 
@@ -310,12 +415,25 @@ export async function agentRoute(env: Env, request: Request, path: string): Prom
     const serverName = setting(env, 'KALKA_SERVER_NAME') ?? 'Kalka'
     // Without a known client and one of its own redirect URIs, nothing may be sent anywhere.
     if (!client || !redirectMatches(client.redirectUris, redirectUri)) {
-      return authorizePage(serverName, origin, { error: 'This sign-in link is not valid. Start again from your agent.' })
+      return authorizePage(serverName, origin, {
+        error: 'This sign-in link is not valid. Start again from your agent.'
+      })
     }
     const state = params.get('state') ?? undefined
     const challenge = params.get('code_challenge') ?? ''
-    if (params.get('response_type') !== 'code' || params.get('code_challenge_method') !== 'S256' || !/^[A-Za-z0-9_-]{43}$/.test(challenge)) {
-      return Response.redirect(withQuery(redirectUri, { error: 'invalid_request', error_description: 'PKCE with S256 is required.', state }), 302)
+    if (
+      params.get('response_type') !== 'code' ||
+      params.get('code_challenge_method') !== 'S256' ||
+      !/^[A-Za-z0-9_-]{43}$/.test(challenge)
+    ) {
+      return Response.redirect(
+        withQuery(redirectUri, {
+          error: 'invalid_request',
+          error_description: 'PKCE with S256 is required.',
+          state
+        }),
+        302
+      )
     }
     return authorizePage(serverName, origin, {
       clientId: client.id,
@@ -333,8 +451,11 @@ export async function agentRoute(env: Env, request: Request, path: string): Prom
     if (!parsed.success) throw new HttpError(400, 'Invalid request.')
     const { clientId, redirectUri, codeChallenge, state } = parsed.output
     const client = await directory.agentClient(clientId)
-    if (!client || !redirectMatches(client.redirectUris, redirectUri)) throw new HttpError(400, 'This sign-in link is not valid.')
-    const code = await directory.createAgentCode(JSON.stringify({ userId: user.id, clientId, redirectUri, challenge: codeChallenge }))
+    if (!client || !redirectMatches(client.redirectUris, redirectUri))
+      throw new HttpError(400, 'This sign-in link is not valid.')
+    const code = await directory.createAgentCode(
+      JSON.stringify({ userId: user.id, clientId, redirectUri, challenge: codeChallenge })
+    )
     return json({ redirect: withQuery(redirectUri, { code, state, iss: origin }) })
   }
 
@@ -343,23 +464,33 @@ export async function agentRoute(env: Env, request: Request, path: string): Prom
     const clientId = form.client_id ?? ''
     if (form.grant_type === 'authorization_code') {
       const stored = await directory.takeAgentCode(form.code ?? '')
-      const parsed = stored ? v.safeParse(v.pipe(v.string(), v.parseJson(), CodeValue), stored) : null
-      if (!parsed?.success) return oauthError('invalid_grant', 'This code is invalid or has expired.')
+      const parsed = stored
+        ? v.safeParse(v.pipe(v.string(), v.parseJson(), CodeValue), stored)
+        : null
+      if (!parsed?.success)
+        return oauthError('invalid_grant', 'This code is invalid or has expired.')
       const code = parsed.output
       if (code.clientId !== clientId || code.redirectUri !== form.redirect_uri) {
         return oauthError('invalid_grant', 'This code was issued to another client.')
       }
       const verifier = form.code_verifier ?? ''
-      if (!/^[A-Za-z0-9._~-]{43,128}$/.test(verifier) || !(await sameSecret(await challengeOf(verifier), code.challenge))) {
+      if (
+        !/^[A-Za-z0-9._~-]{43,128}$/.test(verifier) ||
+        !(await sameSecret(await challengeOf(verifier), code.challenge))
+      ) {
         return oauthError('invalid_grant', 'The code verifier does not match.')
       }
       const tokens = await directory.createAgentGrant(code.userId, clientId)
-      return tokens ? tokenResponse(tokens) : oauthError('invalid_grant', 'This account cannot sign in.')
+      return tokens
+        ? tokenResponse(tokens)
+        : oauthError('invalid_grant', 'This account cannot sign in.')
     }
     if (form.grant_type === 'refresh_token') {
       await limit(env, `agent-refresh:${clientIp(request, env)}`, 120, 15 * MINUTE)
       const tokens = await directory.refreshAgentGrant(clientId, form.refresh_token ?? '')
-      return tokens ? tokenResponse(tokens) : oauthError('invalid_grant', 'This refresh token is invalid or has expired.')
+      return tokens
+        ? tokenResponse(tokens)
+        : oauthError('invalid_grant', 'This refresh token is invalid or has expired.')
     }
     return oauthError('unsupported_grant_type', 'Use authorization_code or refresh_token.')
   }
@@ -370,7 +501,9 @@ export async function agentRoute(env: Env, request: Request, path: string): Prom
     return json({ ticket: await directory.createRelayTicket(user.id) })
   }
   if (path === '/agents/relay' && method === 'GET') {
-    const user = await directory.consumeRelayTicket(new URL(request.url).searchParams.get('ticket') ?? '')
+    const user = await directory.consumeRelayTicket(
+      new URL(request.url).searchParams.get('ticket') ?? ''
+    )
     if (!user) return new Response('This ticket is invalid or has expired.', { status: 401 })
     return relayOf(env, user.id).fetch(request)
   }
@@ -378,15 +511,23 @@ export async function agentRoute(env: Env, request: Request, path: string): Prom
   // Files a tool returned (screenshots, exports): their names are random, as on the computer.
   const asset = /^\/agents\/assets\/([A-Za-z0-9]{1,64})\/([a-f0-9]{32}\.[a-z0-9]{2,5})$/.exec(path)
   if (asset?.[1] && asset[2] && method === 'GET') {
-    const answer = await relayOf(env, asset[1]).forward({ method: 'GET', path: `/assets/${asset[2]}`, headers: {}, body: '' })
-    if (answer.status !== 200) return new Response('Not found', { status: 404 })
-    return new Response(answer.base64 ? Uint8Array.from(atob(answer.body), (c) => c.charCodeAt(0)) : answer.body, {
-      headers: {
-        'Content-Type': answer.headers['content-type'] ?? 'application/octet-stream',
-        'Cache-Control': 'no-store',
-        'X-Content-Type-Options': 'nosniff'
-      }
+    const answer = await relayOf(env, asset[1]).forward({
+      method: 'GET',
+      path: `/assets/${asset[2]}`,
+      headers: {},
+      body: ''
     })
+    if (answer.status !== 200) return new Response('Not found', { status: 404 })
+    return new Response(
+      answer.base64 ? Uint8Array.from(atob(answer.body), (c) => c.charCodeAt(0)) : answer.body,
+      {
+        headers: {
+          'Content-Type': answer.headers['content-type'] ?? 'application/octet-stream',
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff'
+        }
+      }
+    )
   }
 
   if (path === '/api/me/agents' && method === 'GET') {
@@ -408,8 +549,11 @@ export async function agentRoute(env: Env, request: Request, path: string): Prom
   const grant = /^\/api\/me\/agents\/([A-Za-z0-9]{1,64})$/.exec(path)
   if (grant?.[1] && method === 'DELETE') {
     const user = await sessionUser(env, request)
-    if (!(await directory.revokeAgentGrant(user.id, grant[1]))) throw new HttpError(404, 'No such agent.')
+    if (!(await directory.revokeAgentGrant(user.id, grant[1])))
+      throw new HttpError(404, 'No such agent.')
     return json({ revoked: true })
   }
-  return path.startsWith('/api/') ? json({ error: 'Not found.' }, 404) : new Response('Not found', { status: 404 })
+  return path.startsWith('/api/')
+    ? json({ error: 'Not found.' }, 404)
+    : new Response('Not found', { status: 404 })
 }

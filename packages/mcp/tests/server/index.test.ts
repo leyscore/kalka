@@ -163,6 +163,8 @@ describe('the tools listed to a client', () => {
     expect(hints('import_design_tokens')?.destructiveHint).toBe(true)
     // A reply or a review state changes what others see, though no layer.
     expect(hints('resolve_comment')).toMatchObject({ readOnlyHint: false, destructiveHint: false })
+    // Reading the comments takes those that wait for an agent.
+    expect(hints('get_comments')).toMatchObject({ readOnlyHint: false, destructiveHint: false })
     // The agent cannot foresee what the person answers.
     expect(hints('ask_user')?.openWorldHint).toBe(true)
   })
@@ -346,6 +348,8 @@ describe('sessions the app shows as agents', () => {
     expect(names).toContain('get_page_tree')
     for (const changing of ['render', 'write_html', 'save_file', 'undo', 'update_settings'])
       expect(names).not.toContain(changing)
-    expect(tools.every(({ annotations }) => annotations?.readOnlyHint)).toBe(true)
+    // Reading the comments marks those that wait as taken, and an agent that only looks may.
+    const traced = tools.filter(({ annotations }) => !annotations?.readOnlyHint)
+    expect(traced.map(({ name }) => name)).toEqual(['get_comments'])
   })
 })
