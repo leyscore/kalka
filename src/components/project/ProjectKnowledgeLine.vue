@@ -25,6 +25,7 @@ const items = computed(() => {
   const known = knowledge.value
   return [
     known.brief ? m.value.knowsBrief : null,
+    known.pages > 0 ? m.value.knowsPages(known.pages) : null,
     known.rules > 0 ? m.value.knowsRules(known.rules) : null,
     known.decisions > 0 ? m.value.knowsDecisions(known.decisions) : null
   ].filter((item): item is string => item !== null)

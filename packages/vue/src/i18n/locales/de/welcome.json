@@ -167,5 +167,10 @@
   "sourceOther": "Anderes",
   "sourceIntro": "So wissen wir, wo wir Neuigkeiten teilen sollten.",
   "useKey": "API-Schlüssel verwenden",
-  "ideasHint": "Ohne Bibliothek suche ich im Web. Ändern kannst du das unter Einstellungen, MCP, oder unter dem Eingabefeld."
+  "ideasHint": "Ohne Bibliothek suche ich im Web. Ändern kannst du das unter Einstellungen, MCP, oder unter dem Eingabefeld.",
+  "newProjectHint": "Zuerst der Brief, dann die Seiten und ihre Abschnitte",
+  "existingFolder": "Vorhandenen Ordner öffnen",
+  "existingFolderHint": "Ein Projekt auf diesem Computer fortsetzen",
+  "existingFile": "Vorhandene Datei öffnen",
+  "existingFileHint": "Mit einer Kalka- oder Figma-Datei weitermachen"
 }

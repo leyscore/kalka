@@ -11,11 +11,12 @@ import { projectPanel } from '@/theme/panel/project'
 
 import ProjectBrief from './ProjectBrief.vue'
 import ProjectDecisions from './ProjectDecisions.vue'
+import ProjectPages from './ProjectPages.vue'
 import ProjectReferences from './ProjectReferences.vue'
 import ProjectRules from './ProjectRules.vue'
 
 /**
- * What Kalka knows about the project, on one page: the brief, the rules, the decisions taken and
+ * What Kalka knows about the project, on one page: the brief, the pages, the rules, the decisions taken and
  * the references, then the skills and documents agents can be given. Everything here is read by
  * every agent before it designs.
  */
@@ -44,10 +45,13 @@ async function addImages(files: File[]): Promise<void> {
     </header>
     <ProjectBrief
       :brief="project.memory.value.brief"
+      :kind="project.memory.value.kind"
       :ai-available="!aiHidden"
       @set="project.setBrief"
+      @kind="project.setKind"
       @agent="project.fillBriefWithAgent"
     />
+    <ProjectPages :memory="project.memory.value" :ai-available="!aiHidden" />
     <ProjectRules
       :rules="project.memory.value.rules"
       :removed="project.removal.value?.block === 'rules'"

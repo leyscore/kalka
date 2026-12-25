@@ -1,24 +1,13 @@
-import { generateText, type FilePart, type TextPart } from 'ai'
 import { sortBy } from 'es-toolkit'
-import { fromUint8Array } from 'js-base64'
 
-import { ACP_AGENTS, HARNESS_PROVIDER_ID } from '@kalka/core/constants'
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 import type { Rect } from '@kalka/scene-graph/primitives'
 import { locale } from '@kalka/vue'
 
 import { shrinkingScale } from '@/app/ai/attachment/image/scale'
-import { reasoningCallSettings } from '@/app/ai/chat/reasoning'
-import { isConfigured } from '@/app/ai/chat/storage'
-import {
-  createAIModelRuntime,
-  resolveAIModelRole,
-  type AIModelRole,
-  type DirectAIModelRuntime
-} from '@/app/ai/models'
+import { askWriter, canAskWriter } from '@/app/ai/writer'
 import type { EditorStore } from '@/app/editor/active-store'
 import { languageName } from '@/app/i18n/language'
-import { countUsage } from '@/app/usage'
 
 import type { ImageShape } from './shapes'
 import type { Spot } from './spot'
@@ -66,16 +55,6 @@ function questionFor(graph: SceneGraph, { spot, idea, style, shape }: PromptRequ
     ...(idea ? [`The idea: ${JSON.stringify(idea)}`] : [])
   ].join('\n\n')
 }
-
-/** Who writes the prompt: a model that sees the design before one that only reads its words. */
-function writerRole(): AIModelRole | null {
-  if (resolveAIModelRole('vision')) return 'vision'
-  const design = isConfigured.value ? resolveAIModelRole('design') : null
-  return design && design.connection.providerID !== HARNESS_PROVIDER_ID ? 'design' : null
-}
-
-/** Whether a model or an agent the person connected can write prompts. */
-export const canSuggestPrompt = (): boolean => writerRole() !== null
 
 /** The layer on the page that holds `id`: the screen it belongs to. */
 function screenOf(graph: SceneGraph, id: string): SceneNode | undefined {
@@ -130,60 +109,6 @@ async function pictureAround(store: EditorStore, spot: Spot): Promise<Uint8Array
   return scale === 0 ? null : store.renderExportImage([screen.id], scale, 'PNG')
 }
 
-async function askModel(
-  { model, role }: DirectAIModelRuntime,
-  question: string,
-  picture: Uint8Array | null,
-  abortSignal: AbortSignal
-): Promise<string> {
-  const { profile, connection } = role
-  const content: Array<TextPart | FilePart> = [{ type: 'text', text: question }]
-  if (picture) content.push({ type: 'file', mediaType: 'image/png', data: picture })
-  const { text, usage } = await generateText({
-    model,
-    abortSignal,
-    maxOutputTokens: Math.min(profile.maxOutputTokens, MAX_ANSWER_TOKENS),
-    ...reasoningCallSettings(connection.providerID, profile.thinkingLevel),
-    messages: [{ role: 'user', content }]
-  })
-  countUsage({
-    provider: connection.providerID,
-    model: profile.customModelID || profile.modelID,
-    conversation: null,
-    replies: 1,
-    input: usage.inputTokens ?? 0,
-    output: usage.outputTokens ?? 0
-  })
-  return text
-}
-
-async function askCodingAgent(
-  providerID: string,
-  question: string,
-  picture: Uint8Array | null,
-  signal: AbortSignal
-): Promise<string> {
-  const agentDef = ACP_AGENTS.find(({ id }) => `acp:${id}` === providerID)
-  if (!agentDef) throw new Error(`Unknown agent: ${providerID}`)
-  const [{ askAgent }, { homeDir }] = await Promise.all([
-    import('@/app/ai/acp/ask'),
-    import('@tauri-apps/api/path')
-  ])
-  const answer = await askAgent(
-    agentDef,
-    await homeDir(),
-    [
-      { type: 'text', text: question },
-      ...(picture
-        ? [{ type: 'image' as const, mimeType: 'image/png', data: fromUint8Array(picture) }]
-        : [])
-    ],
-    signal
-  )
-  countUsage({ provider: providerID, model: agentDef.name, conversation: null, replies: 1 })
-  return answer
-}
-
 /** Models like to dress an answer up; the field wants the words alone. */
 function promptIn(answer: string): string {
   const words = answer.replace(/\s+/g, ' ').trim()
@@ -191,23 +116,24 @@ function promptIn(answer: string): string {
   return bare.slice(0, MAX_PROMPT_LENGTH)
 }
 
+/** Whether a model or an agent the person connected can write prompts. */
+export const canSuggestPrompt = canAskWriter
+
 /** The prompt of an image, written by the person's own model or agent. */
 export async function suggestPrompt(
   store: EditorStore,
   request: PromptRequest,
   signal: AbortSignal
 ): Promise<string> {
-  const role = writerRole()
-  const runtime = role && (await createAIModelRuntime(role))
-  if (!runtime) throw new Error('No model is connected')
   const { spot } = request
-  const question = questionFor(store.graph, request)
-  const sees = role === 'vision' || runtime.kind === 'acp'
-  const picture = sees && spot ? await pictureAround(store, spot) : null
-  const answer =
-    runtime.kind === 'direct'
-      ? await askModel(runtime, question, picture, signal)
-      : await askCodingAgent(runtime.role.connection.providerID, question, picture, signal)
+  const answer = await askWriter(
+    {
+      text: questionFor(store.graph, request),
+      maxTokens: MAX_ANSWER_TOKENS,
+      ...(spot && { picture: () => pictureAround(store, spot) })
+    },
+    signal
+  )
   const prompt = promptIn(answer)
   if (!prompt) throw new Error('The model wrote nothing')
   return prompt

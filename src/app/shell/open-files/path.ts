@@ -1,13 +1,15 @@
 import { zipSync } from 'fflate'
 
 import { isClaudeDesignProject } from '@kalka/core/io/formats/claude-design'
+import { KALKA_PROJECT_FILE } from '@kalka/core/io/formats/kalka'
 
 import {
   finishInterruptedFolderSave,
   folderName,
   joinFolderPath,
   listFolderFiles,
-  readKalkaFolderAsFile
+  readKalkaFolderAsFile,
+  STAGING_FOLDER
 } from '@/app/document/io/kalka-folder'
 import { offerDocumentPreview } from '@/app/document/preview'
 import { rememberRecentFile } from '@/app/recent-files'
@@ -55,6 +57,29 @@ async function packClaudeDesignFolder(path: string): Promise<File | null> {
   for (const name of names) files[name] = await readFile(joinFolderPath(path, name))
   const archive = zipSync(files, { level: 0 })
   return new File([archive.slice().buffer], `${folderName(path)}.zip`, { type: 'application/zip' })
+}
+
+/** The names in a folder; none in one the app may not read. */
+async function namesIn(folder: string) {
+  const { readDir } = await import('@tauri-apps/plugin-fs')
+  return readDir(folder).catch(() => [])
+}
+
+/**
+ * Whether a folder holds a design to open: a Kalka folder, one whose first save was cut short, or
+ * a project of Claude Design, whose files can sit one folder down. Looks no deeper, since a
+ * folder of code can hold a great many files.
+ */
+export async function holdsProject(folder: string): Promise<boolean> {
+  const entries = await namesIn(folder)
+  const names = entries.map(({ name }) => name)
+  if (names.includes(KALKA_PROJECT_FILE) || names.includes(STAGING_FOLDER)) return true
+  for (const { name, isDirectory } of entries) {
+    if (!isDirectory || name.startsWith('.') || name === 'node_modules') continue
+    const inside = await namesIn(joinFolderPath(folder, name))
+    names.push(...inside.map((entry) => `${name}/${entry.name}`))
+  }
+  return isClaudeDesignProject(names)
 }
 
 /**

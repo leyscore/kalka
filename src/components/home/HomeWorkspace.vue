@@ -10,6 +10,7 @@ import { homeSidebarCollapsed } from '@/app/shell/sidebar/collapsed'
 import { teamPageFromPath } from '@/app/team/route'
 import HomeFiles from '@/components/home/files/HomeFiles.vue'
 import HomePrompt from '@/components/home/prompt/HomePrompt.vue'
+import HomeProject from '@/components/home/start/HomeProject.vue'
 import HomeStart from '@/components/home/start/HomeStart.vue'
 import AppSidebar from '@/components/shell/AppSidebar.vue'
 import ShellFrame from '@/components/shell/ShellFrame.vue'
@@ -20,7 +21,7 @@ import { homeHero } from '@/theme/home/start'
 
 /**
  * Home, in the app's shell: the sidebar with the places, documentation and account; beside it, in
- * the middle of the page, the question, the request to the agent, the sizes to start from and the
+ * the middle of the page, the question, a new project or one there is, the request to the agent, the sizes to start from and the
  * ways to bring a file in; then the recent files from every place. At a list's address
  * (`/files/<list>`) the page is that list in full instead, and at a team page's (`/team/<page>`)
  * that page.
@@ -53,6 +54,7 @@ const teamPage = computed(() => teamPageFromPath(route.path))
       </div>
       <section v-else-if="!onList" id="home-top" :class="homeHero.root">
         <h1 :class="homeHero.title">{{ welcome.homeTitle }}</h1>
+        <HomeProject />
         <HomePrompt v-if="!aiHidden" :class="homeHero.prompt" />
         <HomeStart />
       </section>

@@ -167,5 +167,10 @@
   "sourceOther": "Autre",
   "sourceIntro": "Ça nous aide à savoir où partager les nouveautés.",
   "useKey": "Utiliser une clé API",
-  "ideasHint": "Sans aucune, je cherche sur le web. Vous pourrez changer dans Paramètres, MCP, ou sous la zone de saisie."
+  "ideasHint": "Sans aucune, je cherche sur le web. Vous pourrez changer dans Paramètres, MCP, ou sous la zone de saisie.",
+  "newProjectHint": "Le brief d’abord, puis les pages et leurs sections",
+  "existingFolder": "Ouvrir un dossier existant",
+  "existingFolderHint": "Continuer un projet de cet ordinateur",
+  "existingFile": "Ouvrir un fichier existant",
+  "existingFileHint": "Continuer un fichier Kalka ou Figma"
 }

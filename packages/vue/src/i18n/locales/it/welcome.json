@@ -167,5 +167,10 @@
   "sourceOther": "Altro",
   "sourceIntro": "Ci aiuta a capire dove condividere le novità.",
   "useKey": "Usa una chiave API",
-  "ideasHint": "Senza nessuna, cerco sul web. Puoi cambiare in Impostazioni, MCP, o sotto il campo della chat."
+  "ideasHint": "Senza nessuna, cerco sul web. Puoi cambiare in Impostazioni, MCP, o sotto il campo della chat.",
+  "newProjectHint": "Prima il brief, poi le pagine e le loro sezioni",
+  "existingFolder": "Apri una cartella esistente",
+  "existingFolderHint": "Continua un progetto su questo computer",
+  "existingFile": "Apri un file esistente",
+  "existingFileHint": "Continua con un file Kalka o Figma"
 }

@@ -3104,7 +3104,7 @@
     },
     {
       "name": "get_project_memory",
-      "description": "Read what this project's people told Kalka about it: the brief (who it is for, the problem, the goal), the rules every design here must respect, the latest decisions (what was kept, what was set aside, why), the references, and how each component is meant to be used. Read it before you design in a document you did not start, and respect every rule.",
+      "description": "Read what this project's people told Kalka about it: the brief (what it is, who it is for, the problem, the goal), the pages planned with their sections in order, the rules every design here must respect, the latest decisions (what was kept, what was set aside, why), the references, and how each component is meant to be used. Read it before you design in a document you did not start, and respect every rule.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -3135,13 +3135,28 @@
     },
     {
       "name": "update_project_memory",
-      "description": "Write to the project's memory what the person told you that should last beyond this conversation: the brief, a rule (\"never a purple gradient\"), a decision they took and why, or how a component is meant to be used. Only what the person said or confirmed; never invent rules. Each rule is one short line.",
+      "description": "Write to the project's memory what the person told you that should last beyond this conversation: the brief, the pages to draw with their sections, a rule (\"never a purple gradient\"), a decision they took and why, or how a component is meant to be used. Only what the person said or confirmed; never invent rules. Each rule is one short line.",
       "inputSchema": {
         "type": "object",
         "properties": {
+          "kind": {
+            "enum": [
+              "website",
+              "shop",
+              "app",
+              "mobile"
+            ],
+            "type": "string",
+            "description": "What is being made"
+          },
           "brief": {
             "type": "object",
             "properties": {
+              "about": {
+                "type": "string",
+                "maxLength": 2000,
+                "description": "What it is, in a sentence or two"
+              },
               "audience": {
                 "type": "string",
                 "maxLength": 2000,
@@ -3160,6 +3175,36 @@
             },
             "required": [],
             "additionalProperties": false
+          },
+          "pages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "maxLength": 80,
+                  "description": "The name of the page, which its artboard takes",
+                  "minLength": 1
+                },
+                "sections": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "maxItems": 30,
+                  "description": "Its sections from top to bottom, a few words each",
+                  "default": []
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 60,
+            "description": "The whole plan of the project, which replaces the one there: include the pages that stay"
           },
           "add_rules": {
             "type": "array",

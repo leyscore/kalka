@@ -6,6 +6,7 @@ import CommandPalette from '@/components/commands/CommandPalette.vue'
 import GenerateDialog from '@/components/generate/GenerateDialog.vue'
 import FrameAutomationsDialog from '@/components/handoff/FrameAutomationsDialog.vue'
 import KeyboardShortcutsDialog from '@/components/keyboard-shortcuts/KeyboardShortcutsDialog.vue'
+import NewProjectDialog from '@/components/project/plan/NewProjectDialog.vue'
 import FlowMapDialog from '@/components/prototype/FlowMapDialog.vue'
 import RenameSelectionDialog from '@/components/selection/RenameSelectionDialog.vue'
 import AccountSwitchDialog from '@/components/shell/AccountSwitchDialog.vue'
@@ -28,6 +29,7 @@ import { IS_TAURI } from '@/constants'
   <OffsetPathDialog />
   <SimplifyVectorDialog />
   <DataFillDialog />
+  <NewProjectDialog />
   <GenerateDialog />
   <FrameAutomationsDialog />
   <AutomaticAgentCard />

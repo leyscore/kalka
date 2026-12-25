@@ -37,6 +37,7 @@ describe('project memory', () => {
     setProjectBrief(graph, { audience: 'Bike shops' })
     setProjectBrief(graph, { goal: 'Book a repair in a minute' })
     expect(projectMemoryOf(graph).brief).toEqual({
+      about: '',
       audience: 'Bike shops',
       problem: '',
       goal: 'Book a repair in a minute'
@@ -133,7 +134,7 @@ describe('project memory', () => {
     expect(parsed.rules).toEqual([{ id: 'a', text: 'Kept', at: 1 }])
     expect(parsed.decisions).toEqual([])
     expect(parsed.components).toEqual({ x: { when: 'w', avoid: '', accessibility: '' } })
-    expect(parsed.brief).toEqual({ audience: '', problem: '', goal: '' })
+    expect(parsed.brief).toEqual({ about: '', audience: '', problem: '', goal: '' })
   })
 
   test('a copied root keeps its own memory', () => {

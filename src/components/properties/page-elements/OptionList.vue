@@ -3,8 +3,8 @@ import type { PageField, PageFieldEdit } from '@kalka/core/editor'
 import { useI18n } from '@kalka/vue'
 
 import DraftField from '@/components/properties/fields/DraftField.vue'
-import ReorderList from '@/components/properties/item-list/ReorderList.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
+import ReorderList from '@/components/ui/list/ReorderList.vue'
 
 /** The choices of a drop-down, in their order: which shows, what each says, and one more. */
 const { field } = defineProps<{ field: PageField }>()

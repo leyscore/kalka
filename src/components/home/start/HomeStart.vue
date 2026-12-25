@@ -4,7 +4,7 @@ import { computed, ref } from 'vue'
 import { useI18n, vTestId } from '@kalka/vue'
 
 import { FRAME_PRESETS, startBlank, startWithFrame, type FramePresetID } from '@/app/home/start'
-import { importClaudeDesignDialog, openFileDialog, openFolderDialog } from '@/app/shell/menu/use'
+import { importClaudeDesignDialog, openFileDialog } from '@/app/shell/menu/use'
 import { isTauri } from '@/app/tauri/env'
 import HomeJoinRoom from '@/components/home/search/HomeJoinRoom.vue'
 import { homeAction, homeActions, homeSizes, sizeChip } from '@/theme/home/start'
@@ -19,7 +19,7 @@ import HomePasteHTMLDialog from './HomePasteHTMLDialog.vue'
 const { welcome, menu } = useI18n()
 const pasteOpen = ref(false)
 const urlOpen = ref(false)
-/** Folders open through the desktop app's file system access. */
+/** In the browser, which opens no folder, files open from the project choices over the request. */
 const canOpenFolder = isTauri()
 
 /** The longest side of a chip's frame, in pixels; the other side follows the preset's ratio. */
@@ -92,17 +92,14 @@ const presets = computed(() => {
 
   <div :class="homeActions">
     <HomeJoinRoom />
-    <button type="button" :class="homeAction" data-test-id="home-open-file" @click="openFileDialog">
-      <icon-hugeicons-file-import class="size-4" />{{ menu.open }}
-    </button>
     <button
       v-if="canOpenFolder"
       type="button"
       :class="homeAction"
-      data-test-id="home-open-folder"
-      @click="openFolderDialog"
+      data-test-id="home-open-file"
+      @click="openFileDialog"
     >
-      <icon-hugeicons-folder-open class="size-4" />{{ menu.openFolder }}
+      <icon-hugeicons-file-import class="size-4" />{{ menu.open }}
     </button>
     <!-- Open takes a .fig too; someone coming from Figma looks for the word Import. -->
     <button
