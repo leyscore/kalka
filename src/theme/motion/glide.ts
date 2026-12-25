@@ -8,7 +8,7 @@ export const glidePills = {
   /** The pill behind the active item of a panel's tabs or a segmented control. */
   active: `rounded-md bg-(--pill-active-bg) shadow-(--pill-active-shadow) ${glideMotion}`,
   /** The chosen option of a segmented control: a raised chip in the track. */
-  segment: `rounded-md bg-(--pill-active-bg) shadow-(--pill-active-shadow) ${glideMotion}`,
+  segment: `rounded-sm bg-(--pill-active-bg) shadow-(--pill-active-shadow) ${glideMotion}`,
   /** The current place in a page's navigation, such as Home's sidebar: a roomier chip. */
   navActive: `rounded-lg bg-(--pill-active-bg) shadow-(--pill-active-shadow) ${glideMotion}`,
   /** The open panel in the editor's rail: grey, so color stays with the document. */

@@ -8,7 +8,7 @@ import { openWelcome } from '@/app/onboarding/welcome'
 import { sampleTile } from '@/theme/home/start'
 
 /**
- * The sample file among the recent files: its name opens it, and its blue tile lists the first
+ * The sample file among the recent files: its name opens it, and its tile lists the first
  * steps to take on it (the tour, the code of every layer, an AI agent).
  */
 const { welcome } = useI18n()

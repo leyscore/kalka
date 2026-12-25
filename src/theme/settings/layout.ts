@@ -32,7 +32,7 @@ export const settingsHeading = tv({
 /** A part of a page: its words on the left and its choices on the right when there is room. */
 export const settingsSection = tv({
   slots: {
-    root: 'flex flex-col gap-2.5 in-data-[slot=settings-page]:border-t in-data-[slot=settings-page]:border-hairline in-data-[slot=settings-page]:pt-6 @2xl/settings:grid @2xl/settings:grid-cols-[12.5rem_minmax(0,1fr)] @2xl/settings:gap-x-8',
+    root: 'flex flex-col gap-2.5 in-data-[slot=settings-page]:pt-4 @2xl/settings:grid @2xl/settings:grid-cols-[12.5rem_minmax(0,1fr)] @2xl/settings:gap-x-8',
     header:
       'flex min-h-7 items-center justify-between gap-4 px-0.5 @2xl/settings:flex-col @2xl/settings:items-start @2xl/settings:justify-start @2xl/settings:gap-3 @2xl/settings:px-0',
     words: 'min-w-0 flex-1 @2xl/settings:flex-none',

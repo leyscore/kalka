@@ -8,7 +8,7 @@ const segmentedControlTheme = parts(
       base: [
         centered,
         focusRing,
-        'h-6 min-w-max flex-auto cursor-pointer gap-1 rounded-md text-muted transition-colors duration-150 hover:text-surface disabled:cursor-not-allowed disabled:opacity-50 data-[state=on]:text-surface'
+        'h-6 min-w-max flex-auto cursor-pointer gap-1 rounded-sm text-muted transition-colors duration-150 hover:text-surface disabled:cursor-not-allowed disabled:opacity-50 data-[state=on]:text-surface'
       ],
       on: {
         size: {
@@ -20,7 +20,7 @@ const segmentedControlTheme = parts(
         }
       }
     },
-    root: 'inline-flex items-center gap-0.5 rounded-lg bg-track p-[3px]'
+    root: 'inline-flex items-center gap-0.5 rounded-md bg-track p-0.5'
   },
   { size: 'sm' }
 )

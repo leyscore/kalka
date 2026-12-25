@@ -4,8 +4,8 @@ import { ref } from 'vue'
 import type { PrototypeAction } from '@kalka/scene-graph'
 import { usePrototypeMessages } from '@kalka/vue'
 
-import CheckRow from '@/components/prototype/CheckRow.vue'
 import AppInput from '@/components/ui/input/AppInput.vue'
+import AppCheckRow from '@/components/ui/toggle/AppCheckRow.vue'
 
 /** Open link: the address, and whether it opens in a new tab. */
 type LinkAction = Extract<PrototypeAction, { type: 'URL' }>
@@ -34,7 +34,7 @@ function commit() {
     @update:model-value="typed = String($event)"
     @change="commit"
   />
-  <CheckRow
+  <AppCheckRow
     :label="m.openInNewTab"
     :model-value="action.openInNewTab"
     @update:model-value="emit('update', { ...action, openInNewTab: $event })"

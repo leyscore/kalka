@@ -7,10 +7,10 @@ import { usePrototypeMessages, useSceneComputed } from '@kalka/vue'
 import { useEditorStore } from '@/app/editor/active-store'
 import { changeAnimation } from '@/app/prototype/edit'
 import NumberField from '@/components/inputs/NumberField.vue'
-import CheckRow from '@/components/prototype/CheckRow.vue'
 import { animationOptions } from '@/components/prototype/options'
 import PanelItemRow from '@/components/ui/panel/PanelItemRow.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
+import AppCheckRow from '@/components/ui/toggle/AppCheckRow.vue'
 
 import { useActionTargets } from './targets'
 import TransitionFields from './TransitionFields.vue'
@@ -62,7 +62,7 @@ const moveOverlay = (to: Partial<Vector>) =>
       @commit="(y: number) => moveOverlay({ y })"
     />
   </PanelItemRow>
-  <CheckRow
+  <AppCheckRow
     v-if="action.navigation === 'NAVIGATE'"
     :label="m.preserveScroll"
     :model-value="action.preserveScrollPosition"

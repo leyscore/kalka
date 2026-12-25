@@ -99,10 +99,7 @@ function recolor(binding: BindableValueActions<Color>, color: Color) {
             :label="panels[LIST_KINDS[list].title]"
             @update="recolor(actions, $event)"
           />
-          <span
-            v-else-if="list === 'fills'"
-            class="min-w-0 flex-1 truncate font-mono text-xs text-surface"
-          >
+          <span v-else-if="list === 'fills'" class="min-w-0 flex-1 truncate text-xs text-surface">
             {{ fillLabel(paint) }}
           </span>
         </template>

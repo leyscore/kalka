@@ -13,7 +13,7 @@ const { panels } = useI18n()
 </script>
 
 <template>
-  <div class="flex h-6 items-center justify-end gap-0.5">
+  <div class="flex h-7 items-center justify-around rounded-md bg-panel-field">
     <IconButton :label="panels.flipHorizontal" size="xs" @click="flip('horizontal')">
       <icon-hugeicons-flip-horizontal2 class="size-3.5" />
     </IconButton>

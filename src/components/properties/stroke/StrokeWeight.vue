@@ -54,7 +54,7 @@ function toggleSides() {
     </Tip>
     <StrokeSettingsPopover v-if="advanced" :stroke="stroke" @patch="emit('patch', $event)" />
     <IconButton
-      class="size-[26px] shrink-0"
+      class="-mr-[5px] shrink-0"
       data-property="stroke-sides"
       size="xs"
       :label="panels.strokeSides"

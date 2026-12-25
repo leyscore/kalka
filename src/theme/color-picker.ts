@@ -15,7 +15,7 @@ export const colorPickerPanel = tv({
     channels:
       'grid min-w-0 flex-1 grid-cols-3 gap-px overflow-hidden rounded border border-border bg-border',
     channel: 'min-w-0 bg-input px-1 py-1 text-center text-xs text-surface outline-none',
-    hex: 'min-w-0 flex-1 rounded bg-input px-2 py-1 font-mono text-xs text-surface uppercase outline-none',
+    hex: 'min-w-0 flex-1 rounded bg-input px-2 py-1 text-xs text-surface uppercase outline-none',
     hint: 'text-3xs leading-4 text-muted',
     gamut: 'flex items-start justify-between gap-2 text-3xs text-muted',
     gamutHint: 'min-w-0 flex-1 leading-4 break-words',
@@ -28,8 +28,8 @@ export const colorPickerPanel = tv({
 export const colorField = tv({
   slots: {
     row: 'flex items-center gap-1.5',
-    input: 'min-w-0 flex-1 border-none bg-transparent font-mono text-xs text-surface outline-none',
-    text: 'min-w-0 flex-1 truncate font-mono text-xs text-muted'
+    input: 'min-w-0 flex-1 border-none bg-transparent text-xs text-surface outline-none',
+    text: 'min-w-0 flex-1 truncate text-xs text-muted'
   }
 })
 
