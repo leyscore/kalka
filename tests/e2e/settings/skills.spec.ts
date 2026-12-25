@@ -13,3 +13,29 @@ test("a project's skills are one press away from Settings", async ({ page, setti
   // On the skills themselves, below the brief and the rules.
   await expect(page.getByTestId('instructions-skills')).toBeInViewport({ ratio: 0.9 })
 })
+
+test('the skills of another project than the one in front bring it to the front', async ({
+  page,
+  settings
+}) => {
+  const front = () => page.evaluate(() => window.kalka?.getStore?.().state.documentName)
+  const name = (documentName: string) =>
+    page.evaluate((given) => {
+      const store = window.kalka?.getStore?.()
+      if (store) store.state.documentName = given
+    }, documentName)
+  await name('First')
+  await page.keyboard.press('ControlOrMeta+t')
+  await page.getByTestId('home-new-document').click()
+  await expect.poll(front).not.toBe('First')
+  await name('Second')
+
+  await settings.open('Skills')
+  await page.getByRole('button', { name: 'Open: First' }).click()
+  await expect(page.getByTestId('project-panel')).toBeVisible()
+  await expect(settings.window).toBeHidden()
+  await expect.poll(front).toBe('First')
+  // Still in front once the address has settled.
+  await expect(page).not.toHaveURL(/settings/)
+  expect(await front()).toBe('First')
+})

@@ -1,4 +1,5 @@
-import { watch, type WatchStopHandle } from 'vue'
+import { until } from '@vueuse/core'
+import { ref, watch, type WatchStopHandle } from 'vue'
 import type { Router } from 'vue-router'
 
 import {
@@ -11,6 +12,17 @@ import {
 
 /** Read afresh: closing may be held back by a question about unsaved edits. */
 const isOpen = (): boolean => settingsOpen.value
+
+/** Whether the address is still one of Settings, a moment after they close. */
+const isAddressed = ref(false)
+
+/**
+ * Settles once the address has left Settings. Going back to the entry before them shows the tab it
+ * remembers, which would undo a switch of tab made sooner.
+ */
+export async function settingsLeft(): Promise<void> {
+  await until(isAddressed).toBe(false)
+}
 
 /** Also where an address of an older version leads, such as that of the former Preferences. */
 const FIRST_PAGE: SettingsSection = 'appearance'
@@ -66,6 +78,7 @@ export function syncSettingsRoute(router: Router): WatchStopHandle {
     () => router.currentRoute.value.path,
     (path) => {
       const section = settingsSectionFromPath(path)
+      isAddressed.value = section !== null
       if (section) {
         settingsSection.value = section
         settingsOpen.value = true
