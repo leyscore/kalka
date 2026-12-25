@@ -4,7 +4,7 @@ import { readBoundedBody } from '@/app/document/io/web/body'
 import { createTauriFetch } from '@/app/tauri/http'
 
 import { answeredDrawing, refusalReason, trustedDrawingURL } from './drawing'
-import type { DrawingService } from './services'
+import type { DrawingService, DrawingSource } from './services'
 
 const KIB = 1024
 const MIB = 1024 * KIB
@@ -17,8 +17,8 @@ const DOWNLOAD_PATIENCE_MS = 30_000
 /** The desktop's own limit comes after, so that the one told is always ours. */
 const DESKTOP_MARGIN_MS = 1000
 
-/** What is asked of a service, without the key. */
-export interface DrawingRequest extends Pick<RequestInit, 'body' | 'headers'> {
+/** What is asked of a service. */
+export interface DrawingRequest extends Pick<RequestInit, 'body' | 'headers' | 'credentials'> {
   endpoint: string
   /** How long the service may take to draw. */
   patienceMs: number
@@ -33,13 +33,13 @@ class DrawingTimeoutError extends Error {
   override readonly name = 'DrawingTimeoutError'
 }
 
-/** One request, sent without cookies and never redirected, that gives up when nobody answers. */
+/** One request, sent without cookies unless it asks for them and never redirected, that gives up when nobody answers. */
 async function send(url: string, patienceMs: number, init: RequestInit = {}): Promise<Response> {
   const patience = new AbortController()
   const timer = setTimeout(() => patience.abort(), patienceMs)
   const request: RequestInit = {
-    ...init,
     credentials: 'omit',
+    ...init,
     redirect: 'error',
     signal: patience.signal
   }
@@ -64,8 +64,8 @@ async function textOf(response: Response, largest: number, sizeError: string): P
 }
 
 /** What to tell of a request the service refused, with its own words when it gave some. */
-async function refusal(name: string, response: Response): Promise<Error> {
-  if (response.status === 401 || response.status === 403) {
+async function refusal({ name, keyRefusals }: DrawingSource, response: Response): Promise<Error> {
+  if (keyRefusals.includes(response.status)) {
     return new DrawingKeyError(`${name} API key was rejected`)
   }
   const failed = `Request refused (${response.status})`
@@ -75,7 +75,7 @@ async function refusal(name: string, response: Response): Promise<Error> {
 }
 
 async function download(
-  service: DrawingService,
+  service: DrawingSource,
   address: string,
   noun: string
 ): Promise<Uint8Array<ArrayBuffer>> {
@@ -92,25 +92,31 @@ async function download(
 
 /** Has a service draw, and gives the file it answers with; `noun` names it in what is told. */
 export async function requestPicture(
-  service: DrawingService,
-  { endpoint, patienceMs, headers: described, body }: DrawingRequest,
-  key: string,
+  source: DrawingSource,
+  { endpoint, patienceMs, ...asked }: DrawingRequest,
   noun: string
 ): Promise<Uint8Array<ArrayBuffer>> {
-  const { name, keyScheme } = service
-  const headers = new Headers(described)
-  headers.set('Authorization', `${keyScheme} ${key}`)
-  const response = await send(endpoint, patienceMs, { method: 'POST', headers, body })
-  if (!response.ok) throw await refusal(name, response)
+  const { name } = source
+  const response = await send(endpoint, patienceMs, { ...asked, method: 'POST' })
+  if (!response.ok) throw await refusal(source, response)
 
   const answer: unknown = JSON.parse(
     await textOf(response, LARGEST_DRAWING, `${name} response is too large`)
   )
   const drawing = answeredDrawing(answer)
   if (!drawing) throw new Error(`${name} returned no ${noun}`)
-  return 'svg' in drawing
-    ? new TextEncoder().encode(drawing.svg)
-    : download(service, drawing.url, noun)
+  return 'file' in drawing ? drawing.file : download(source, drawing.url, noun)
+}
+
+/** The request, paid with the person's key. */
+export function withKey(
+  { keyScheme }: Pick<DrawingService, 'keyScheme'>,
+  request: DrawingRequest,
+  key: string
+): DrawingRequest {
+  const headers = new Headers(request.headers)
+  headers.set('Authorization', `${keyScheme} ${key}`)
+  return { ...request, headers }
 }
 
 /** Has a service draw an SVG, and gives its markup. */
@@ -119,7 +125,8 @@ export async function requestDrawing(
   request: DrawingRequest,
   key: string
 ): Promise<string> {
-  return new TextDecoder().decode(await requestPicture(service, request, key, 'SVG'))
+  const paid = withKey(service, request, key)
+  return new TextDecoder().decode(await requestPicture(service, paid, 'SVG'))
 }
 
 /** The body and headers of a request in JSON, as most services take it. */

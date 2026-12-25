@@ -1,6 +1,10 @@
 import { createOpenRouter } from '@openrouter/ai-sdk-provider'
 
-import { kalkaCloudAI } from '@/app/ai/providers/kalka/availability'
+import {
+  KALKA_RELAY_REQUEST,
+  kalkaCloudAI,
+  kalkaRelayURL
+} from '@/app/ai/providers/kalka/availability'
 import { withoutCredentials } from '@/app/ai/providers/keyless'
 import type { ModelProviderAdapter } from '@/app/ai/providers/types'
 
@@ -9,7 +13,7 @@ const UNUSED_KEY = 'kalka-cloud'
 
 /**
  * Kalka AI asks the Cloud's relay, which pays OpenRouter and takes the request's price from the
- * workspace's AI credits. The Cloud knows the person by its session cookie and the app's header.
+ * workspace's AI credits.
  */
 export const kalkaAIAdapter: ModelProviderAdapter = {
   create(config, runtime) {
@@ -19,11 +23,8 @@ export const kalkaAIAdapter: ModelProviderAdapter = {
     }
     const provider = createOpenRouter({
       apiKey: UNUSED_KEY,
-      baseURL: `${cloud.origin}/api/cloud/workspaces/${cloud.workspaceId}/ai`,
-      fetch: withoutCredentials(runtime.fetch, {
-        headers: { 'X-Kalka-App': '1' },
-        credentials: 'same-origin'
-      })
+      baseURL: kalkaRelayURL(cloud),
+      fetch: withoutCredentials(runtime.fetch, KALKA_RELAY_REQUEST)
     })
     // The price comes back with the reply, so the Cloud charges without asking OpenRouter again.
     return provider(config.modelID, { usage: { include: true } })

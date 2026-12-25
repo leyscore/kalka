@@ -1,18 +1,26 @@
+import {
+  KALKA_RELAY_REQUEST,
+  kalkaCloudAI,
+  kalkaRelayURL
+} from '@/app/ai/providers/kalka/availability'
 import type { EditorStore } from '@/app/editor/active-store'
 import { keyOrAsk, tellDrawingFailure } from '@/app/editor/drawing-services/failure'
+import { drawingKeyOrigins } from '@/app/editor/drawing-services/keys'
 import {
   jsonRequest,
   requestPicture,
+  withKey,
   type DrawingRequest
 } from '@/app/editor/drawing-services/request'
-import { drawingServiceOf } from '@/app/editor/drawing-services/services'
+import { drawingServiceOf, type DrawingSource } from '@/app/editor/drawing-services/services'
 import { notificationMessages } from '@/app/i18n/notifications'
 import { toast } from '@/app/shell/ui'
 import { countUsage } from '@/app/usage'
 
 import { generateDialog } from './dialog'
 import { kindOf, type GeneratedKind } from './kinds'
-import type { GenerativeModel } from './models'
+import type { ModelOffer } from './models'
+import { paymentOf, type Payment } from './payers'
 import { chosenShape, type ImageShape } from './shapes'
 
 const LONGEST_NAME = 40
@@ -21,11 +29,33 @@ const LONGEST_NAME = 40
 const PATIENCE_MS = 300_000
 
 export function generationRequest(
-  { endpoint, ask }: GenerativeModel,
+  { endpoint, ask }: ModelOffer,
   prompt: string,
   shape: ImageShape
 ): DrawingRequest {
   return { endpoint, patienceMs: PATIENCE_MS, ...jsonRequest(ask(prompt, shape)) }
+}
+
+/** Kalka Cloud's relay, which answers as OpenRouter does. */
+const KALKA: DrawingSource = { name: 'Kalka AI', drawingDomains: [], keyRefusals: [] }
+
+/** Where to ask, paid for; null when the key it takes is missing, which the person is told. */
+async function paidRequest(
+  { payer, offer }: Payment,
+  prompt: string
+): Promise<{ source: DrawingSource; request: DrawingRequest } | null> {
+  const request = generationRequest(offer, prompt, chosenShape.value)
+  if (payer === 'kalka') {
+    const cloud = kalkaCloudAI.value
+    if (!cloud) throw new Error('Sign in to Kalka Cloud again')
+    const { credentials, headers } = KALKA_RELAY_REQUEST
+    const endpoint = `${kalkaRelayURL(cloud)}/images`
+    const described = { ...Object.fromEntries(new Headers(request.headers)), ...headers }
+    return { source: KALKA, request: { ...request, endpoint, credentials, headers: described } }
+  }
+  const service = drawingServiceOf(payer)
+  const key = await keyOrAsk(payer)
+  return key ? { source: service, request: withKey(service, request, key) } : null
 }
 
 /**
@@ -43,16 +73,14 @@ export async function generate(
   const say = notificationMessages.get()
   const { choice, noun, place } = kindOf(kind)
   const model = choice.model.value
-  const { name, service } = model
-  const request = generationRequest(model, prompt, chosenShape.value)
+  const { name } = model
   try {
-    const key = await keyOrAsk(service)
-    if (!key) return
+    const payment = paymentOf(model, await drawingKeyOrigins())
+    const paid = await paidRequest(payment, prompt)
+    if (!paid) return
     const progress = toast.startProgress(say.modelDrawing({ model: name }))
-    const drawn = await requestPicture(drawingServiceOf(service), request, key, noun).finally(
-      progress.dismiss
-    )
-    countUsage({ provider: service, model: model.id, conversation: null, replies: 1 })
+    const drawn = await requestPicture(paid.source, paid.request, noun).finally(progress.dismiss)
+    countUsage({ provider: payment.payer, model: model.id, conversation: null, replies: 1 })
     if (!(await place(store, drawn, prompt.slice(0, LONGEST_NAME).trim()))) {
       throw new Error(`The answer is not an ${noun} that can be read`)
     }

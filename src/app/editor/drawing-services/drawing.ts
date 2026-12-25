@@ -1,14 +1,16 @@
 import { attempt, isPlainObject } from 'es-toolkit'
+import { toUint8Array } from 'js-base64'
 
-import type { DrawingService } from './services'
+import type { DrawingSource } from './services'
 
-/** A drawing as an answer gives it: the SVG itself, or where to fetch it. */
-export type AnsweredDrawing = { svg: string } | { url: string }
+/** A drawing as an answer gives it: the file itself, or where to fetch it. */
+export type AnsweredDrawing = { file: Uint8Array<ArrayBuffer> } | { url: string }
 
 function drawingIn(file: unknown): AnsweredDrawing | null {
   if (!isPlainObject(file)) return null
-  const { svg, url } = file
-  if (typeof svg === 'string' && svg) return { svg }
+  const { svg, url, b64_json: encoded } = file
+  if (typeof svg === 'string' && svg) return { file: new TextEncoder().encode(svg) }
+  if (typeof encoded === 'string' && encoded) return { file: new Uint8Array(toUint8Array(encoded)) }
   return typeof url === 'string' && url ? { url } : null
 }
 
@@ -30,7 +32,7 @@ export function answeredDrawing(answer: unknown): AnsweredDrawing | null {
 
 /** The address, when it is the service's own: an answer must not send the app anywhere else. */
 export function trustedDrawingURL(
-  { drawingDomains }: Pick<DrawingService, 'drawingDomains'>,
+  { drawingDomains }: Pick<DrawingSource, 'drawingDomains'>,
   address: string
 ): URL {
   const url = new URL(address)
@@ -41,9 +43,17 @@ export function trustedDrawingURL(
   return url
 }
 
+function sentenceIn(answer: unknown): string | null {
+  if (typeof answer === 'string') return answer || null
+  if (!isPlainObject(answer)) return null
+  const { message, detail, error } = answer
+  if (typeof message === 'string' && message) return message
+  if (typeof detail === 'string' && detail) return detail
+  return sentenceIn(error)
+}
+
 /** The sentence in a refusal: services wrap theirs in JSON; one sent plain is given as it came. */
 export function refusalReason(said: string): string {
   const [, answer] = attempt((): unknown => JSON.parse(said))
-  const parts = isPlainObject(answer) ? [answer.message, answer.detail, answer.error] : []
-  return parts.find((part) => typeof part === 'string' && part !== '') ?? said.trim()
+  return sentenceIn(answer) ?? said.trim()
 }

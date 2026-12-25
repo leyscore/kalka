@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import { computedAsync } from '@vueuse/core'
 import { computed } from 'vue'
 
 import { useI18n } from '@kalka/vue'
 
+import { kalkaCloudAI } from '@/app/ai/providers/kalka/availability'
 import { useEditorStore } from '@/app/editor/active-store'
-import { drawingKeys } from '@/app/editor/drawing-services/keys'
+import { useDrawingKeyOrigins } from '@/app/editor/drawing-services/keys'
 import { drawingServiceOf } from '@/app/editor/drawing-services/services'
 import { generateDialog } from '@/app/editor/generate/dialog'
 import { generate } from '@/app/editor/generate/generate'
 import { kindOf, type GeneratedKind } from '@/app/editor/generate/kinds'
+import { chosenPayer, paymentOf, paymentsFor, type PayerID } from '@/app/editor/generate/payers'
 import { chosenShape, type ImageShape } from '@/app/editor/generate/shapes'
 import { openSettings } from '@/app/settings/open'
 import AppButton from '@/components/ui/button/AppButton.vue'
@@ -19,7 +20,7 @@ import AppTextarea from '@/components/ui/input/AppTextarea.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 import { namedChoices } from '@/components/ui/select/choices'
 
-/** What to draw and the model that draws it, with what it costs and the key it still needs. */
+/** What to draw, the model that draws it and who pays, with what it costs and the key it needs. */
 const { kind } = defineProps<{ kind: GeneratedKind }>()
 const store = useEditorStore()
 const { media, locale } = useI18n()
@@ -27,20 +28,42 @@ const { open, prompts } = generateDialog
 
 const { models, model, id: chosenModel } = kindOf(kind).choice
 const options = models.map(({ id, name }) => ({ value: id, label: name }))
-const provider = computed(() => drawingServiceOf(model.value.service).name)
-const about = computed(() => {
-  const { price: dollars, strength } = model.value
+
+/** Unknown until the store has answered; one that fails is told when the drawing is asked for. */
+const keys = useDrawingKeyOrigins()
+const payment = computed(() => paymentOf(model.value, keys.value ?? {}))
+const payerName = (payer: PayerID) =>
+  payer === 'kalka' ? media.value.kalkaCredits : drawingServiceOf(payer).name
+const payers = computed(() =>
+  paymentsFor(model.value).map(({ payer }) => ({ value: payer, label: payerName(payer) }))
+)
+const chosen = computed({
+  get: () => payment.value.payer,
+  set: (payer: PayerID) => (chosenPayer.value = payer)
+})
+
+/** A credit is a cent. */
+const CREDITS_IN_DOLLAR = 100
+const cost = computed(() => {
+  const { payer, offer } = payment.value
+  if (payer === 'kalka') {
+    const markup = kalkaCloudAI.value?.images?.markup ?? 1
+    const credits = new Intl.NumberFormat(locale.value, { maximumFractionDigits: 1 })
+    return media.value.creditsPrice({
+      credits: credits.format(offer.price * markup * CREDITS_IN_DOLLAR)
+    })
+  }
   const price = new Intl.NumberFormat(locale.value, {
     style: 'currency',
     currency: 'USD',
     currencyDisplay: 'narrowSymbol',
     // The cheapest ones cost less than a cent.
     maximumFractionDigits: 3
-  }).format(dollars)
-  const billed = { provider: provider.value, price }
-  const cost = kind === 'svg' ? media.value.svgPrice(billed) : media.value.imagePrice(billed)
-  return `${media.value[strength]} ${cost}`
+  }).format(offer.price)
+  const billed = { provider: payerName(payer), price }
+  return kind === 'svg' ? media.value.svgPrice(billed) : media.value.imagePrice(billed)
 })
+const about = computed(() => `${media.value[model.value.strength]} ${cost.value}`)
 const example = computed(() =>
   kind === 'svg' ? media.value.svgPromptExample : media.value.imagePromptExample
 )
@@ -55,11 +78,10 @@ const shapes = computed(() =>
   })
 )
 
-/** Unknown until the store has answered; one that fails is told when the drawing is asked for. */
-const keyStatus = computedAsync(() => drawingKeys.status(model.value.service), null, {
-  onError: () => undefined
+const needsKey = computed(() => {
+  const { payer } = payment.value
+  return payer !== 'kalka' && keys.value?.[payer] === null
 })
-const needsKey = computed(() => keyStatus.value === 'missing')
 const canGenerate = computed(() => prompts.value[kind].trim().length > 0 && !needsKey.value)
 
 function submit() {
@@ -110,9 +132,20 @@ function addKey() {
           data-test-id="generate-shape"
         />
       </div>
+      <AppSelect
+        v-if="payers.length > 1"
+        v-model="chosen"
+        :options="payers"
+        :label="media.payWith"
+        :display-label="media.paidWith({ payer: payerName(chosen) })"
+        data-test-id="generate-payer"
+      />
       <p class="text-xs text-muted">{{ about }}</p>
     </div>
-    <AppAlert v-if="needsKey" :heading="media.modelNeedsKey({ provider })">
+    <AppAlert
+      v-if="needsKey"
+      :heading="media.modelNeedsKey({ provider: payerName(payment.payer) })"
+    >
       <template #actions>
         <AppButton size="sm" variant="soft" data-test-id="generate-add-key" @click="addKey">
           {{ media.addKey }}
