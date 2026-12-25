@@ -2,9 +2,9 @@ import { expect, test } from 'bun:test'
 
 import { BLUE, GREEN, RED, solid, withStage } from '#core-tests/helpers/canvas/stage'
 
-import { initCanvasKit } from '@kalka/core/io'
 import type { BlendMode } from '@kalka/scene-graph'
 
+import { initCanvasKit } from '@kalka/core/io'
 import { skiaBlend } from '#core/canvas/paint/blend'
 
 test('every Figma blend mode has its Skia one, and the normal ones draw over', async () => {

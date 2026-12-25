@@ -65,7 +65,9 @@ test(
     const { editor, pageId, late, uninstall } = await opening(false)
     try {
       let isReady = false
-      const preparing = editor.preparePage(pageId, { partial: true }).then(() => (isReady = true))
+      const preparing = editor
+        .preparePage(pageId, { partial: true })
+        .then(() => (isReady = true))
       await Bun.sleep(600)
       expect(isReady).toBe(false)
       late.resolve(null)

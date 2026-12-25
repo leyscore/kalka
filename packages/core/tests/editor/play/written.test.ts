@@ -27,9 +27,7 @@ const codeOf = (graph: SceneGraph, { id }: SceneNode) => graph.getNode(id)?.writ
 describe('presenting a page kept as it was written', () => {
   test('a persona changes the code of the copy it is shown, and no other', async () => {
     const { graph, screen } = await written()
-    const text = expectDefined(
-      graph.flattenTree(screen.id).find(({ node }) => node.text === 'Ann Lee')
-    )
+    const text = expectDefined(graph.flattenTree(screen.id).find(({ node }) => node.text === 'Ann Lee'))
     const copy = resolvePlayState(graph, screen.id, new Map(), undefined, (shown) => {
       shown.updateNode(text.node.id, { text: 'Zoe' })
       shown.updateNode(expectDefined(text.node.parentId), { visible: false })
