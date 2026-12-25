@@ -88,6 +88,7 @@ kalka export design.fig -f pdf -o page.pdf
 kalka export design.fig -f fig -o roundtrip.fig
 kalka export design.fig -f jsx -o component.jsx
 kalka export design.fig -f jsx --style tailwind -o component.tsx
+kalka export design.fig -f astro -o site    # every screen as a page of an Astro project, components included
 kalka export design.pen -f storybook -o src/stories --watch  # stories + design images per component, re-exported on save
 kalka export 'src/**/*.pen' -f storybook --beside  # stories next to each design file
 kalka export design.fig --thumbnail --width 1920 --height 1080
@@ -160,6 +161,8 @@ kalka eval design.fig -w -c '
 When you pick a typeface, keep it with the document: `kalka.searchFonts("grotesk")` lists open-licence families of the free catalogue (Google Fonts and Fontsource), and `await kalka.addFont("Space Grotesk")` downloads one with its licence into the document, so it draws the same offline, for teammates and in exported HTML. Over MCP, `search_fonts` and `add_font` do the same.
 
 Prototypes use the Plugin API's shapes: `node.reactions = [{ trigger: { type: "ON_CLICK" }, actions: [{ type: "SET_VARIABLE", variableId: count.id, variableValue: { type: "EXPRESSION", value: { expressionFunction: "ADDITION", expressionArguments: [{ type: "VARIABLE_ALIAS", value: { type: "VARIABLE_ALIAS", id: count.id } }, { type: "FLOAT", value: 1 }] } } }] }]`, with `NODE` (navigate, overlay, swap, scroll to, change to), `BACK`, `CLOSE`, `URL`, `SET_VARIABLE_MODE` and `CONDITIONAL` actions too, and `figma.currentPage.flowStartingPoints` for flows; over MCP, `get_interactions`, `set_interactions` and `set_prototype_flows`.
+
+To show how the pages of a site fit together, lay the screens out as a site map and link them over MCP with one `link_screens` call: `links: [{ from: "1:2", to: "1:9", label: "Sign in" }]`. It draws labelled arrows between them, which `get_screen_links` reads back. They are notes on the canvas: a click in the prototype does not follow them, and no export has them.
 
 A vector's or line's stroke can taper along its path or be drawn with a brush: `kalka.setStrokeDraw(line, { widthProfile: "taper", brush: "SCATTER:stars" })`, with `kalka.strokeDrawCatalog` listing the presets and brushes; over MCP, `set_stroke_draw`.
 

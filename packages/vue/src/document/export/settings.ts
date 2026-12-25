@@ -46,10 +46,11 @@ export type ExportFormatOption = Option<ExportFormatId>
 
 const writers = new IORegistry(BUILTIN_IO_FORMATS)
 
-/** The formats by the extension people know them by: PNG, JPG, PPTX… */
+/** The formats by the extension people know them by: PNG, JPG, PPTX… A project by its framework. */
 export const EXPORT_FORMAT_OPTIONS = EXPORT_FORMATS.map((value): ExportFormatOption => {
-  const [extension = value] = writers.getFormat(value)?.extensions ?? []
-  return { value, label: extension.toUpperCase() }
+  const { category, label = value, extensions = [] } = writers.getFormat(value) ?? {}
+  const [extension = value] = extensions
+  return { value, label: category === 'project' ? label : extension.toUpperCase() }
 })
 
 /** Whether the format has pixels to scale, unlike a vector or a page. */

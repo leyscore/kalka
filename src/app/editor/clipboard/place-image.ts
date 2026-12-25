@@ -3,6 +3,7 @@ import { useFileDialog } from '@vueuse/core'
 import { placeCanvasFiles } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
+import { pointInMiddle } from '@/app/editor/canvas/middle'
 
 const store = useEditorStore()
 
@@ -14,7 +15,7 @@ const imageDialog = useFileDialog({
 
 imageDialog.onChange((files) => {
   if (!files || files.length === 0) return
-  const center = store.viewportCanvasCenter()
+  const center = pointInMiddle(store)
   void placeCanvasFiles(store, [...files], center.x, center.y)
 })
 

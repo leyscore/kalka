@@ -56,6 +56,9 @@ function editingOverlays(state: EditorState): RenderOverlays {
     showFrameOutlines: state.showFrameOutlines === true,
     prototyping: state.prototyping === true,
     prototypeLink: state.prototypeLink ?? null,
+    showScreenArrows: state.showScreenArrows !== false,
+    screenArrowDrag: state.screenArrowDrag ?? null,
+    pickedScreenArrow: state.pickedScreenArrow ?? null,
     smartSelection: state.activeTool === 'SELECT' && !state.viewOnly
   }
 }

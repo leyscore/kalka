@@ -617,7 +617,9 @@
     "What it can do": "できること",
     "and": "と",
     "Webhook URL": "Webhook URL",
-    "Set it up": "設定する"
+    "Set it up": "設定する",
+    "Sign-in stopped": "サインインが中断されました",
+    "What happened": "何が起きたか"
   },
   "server": {
     "Sign in again.": "もう一度ログインしてください。",
@@ -684,12 +686,14 @@
     "The mail server closed the connection.": "メールサーバーが接続を閉じました。",
     "Email is not configured on this server.": "このサーバーではメールが設定されていません。",
     "Invalid email header.": "メールヘッダーが無効です。",
-    "This sign-in link is malformed. Start again from Kalka.": "このログインリンクは正しくありません。Kalka からやり直してください。",
-    "This sign-in was started in another browser, or has expired. Start again from Kalka.": "このログインは別のブラウザで始まったか、期限切れです。Kalka からやり直してください。",
+    "This sign-in link is malformed. Start again from Kalka.": "このサインインリンクは正しくありません。Kalka からやり直してください。",
+    "This sign-in was started in another browser, or has expired. Start again from Kalka.": "このサインインは別のブラウザで開始されたか、期限が切れています。Kalka からやり直してください。",
     "This sign-in link is not valid. Start again from your agent.": "このログインリンクは無効です。エージェントからやり直してください。",
     "This sign-in link is not valid.": "このログインリンクは無効です。",
     "Remote agents are turned off on this server.": "このサーバーではリモートエージェントがオフになっています。",
     "This account cannot sign in.": "このアカウントではログインできません。",
-    "This ticket is invalid or has expired.": "このチケットは無効か、期限切れです。"
+    "This ticket is invalid or has expired.": "このチケットは無効か、期限切れです。",
+    "This sign-in expired or was already used. Start again from Kalka.": "このサインインは期限が切れているか、すでに使用されています。Kalka からやり直してください。",
+    "This sign-in was not started from Kalka or an allowed address (KALKA_APP_ORIGINS).": "このサインインは Kalka または許可されたアドレス（KALKA_APP_ORIGINS）から開始されていません。"
   }
 }

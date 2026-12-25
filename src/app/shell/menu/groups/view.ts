@@ -47,6 +47,7 @@ export const VIEW_MENU: AppMenuGroupSchema = {
       message: 'layoutGrids',
       shortcut: 'CTRL+SHIFT+4'
     }),
+    check('view-screen-arrows', 'Arrows Between Screens', { message: 'screenArrows' }),
     // Figma's Cmd+Y shows outlines; Kalka keeps Cmd+Y for Redo, so the items have no key.
     submenu(
       'view-outlines',

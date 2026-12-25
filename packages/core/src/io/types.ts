@@ -10,7 +10,8 @@ import type { RasterExportFormat } from './formats/raster'
 
 export type IOFormatRole = 'native-document' | 'interchange-document' | 'derived-export'
 
-export type IOFormatCategory = 'document' | 'raster' | 'vector' | 'code' | 'print'
+/** `project` is a site to build, zipped: all the layers asked for are pages of one. */
+export type IOFormatCategory = 'document' | 'raster' | 'vector' | 'code' | 'print' | 'project'
 
 export type IOTextEncoding = 'utf8'
 

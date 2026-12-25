@@ -70,3 +70,25 @@ describe('HTML export', () => {
     expect(strFromU8(download.data)).toContain('src="data:image/png;base64,')
   })
 })
+
+test('several frames exported to Astro are the pages of one project, named after the document', async () => {
+  const editor = createEditor()
+  const { currentPageId } = editor.state
+  const frames = ['Home', 'Plans'].map((name) =>
+    editor.graph.createNode('FRAME', currentPageId, { name, width: 1440, height: 900 })
+  )
+  editor.state.documentName = 'Nimbus'
+  const downloads: Download[] = []
+  const actions = createDocumentExportActions(editor, {
+    io: new IORegistry(BUILTIN_IO_FORMATS),
+    download: (data, filename, mime) => downloads.push({ data, filename, mime })
+  })
+  await actions.exportTargets(
+    frames.map(({ id }) => ({ target: { scope: 'node', nodeId: id }, formatId: 'astro' }))
+  )
+  expect(downloads.map(({ filename }) => filename)).toEqual(['Nimbus.zip'])
+  const entries = unzipSync(downloads[0].data)
+  expect(Object.keys(entries)).toContain('src/pages/index.astro')
+  expect(Object.keys(entries)).toContain('src/pages/plans.astro')
+  expect(JSON.parse(strFromU8(entries['package.json'])).name).toBe('nimbus')
+})

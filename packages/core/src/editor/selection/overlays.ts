@@ -67,6 +67,7 @@ export function createSelectionOverlayActions(ctx: EditorContext) {
     setCornerRadiusHandle: overlay('cornerRadiusHandle', isEqual),
     setGradientEdit: overlay('gradientEdit', isEqual),
     setBlurEdit: overlay('blurEdit', isEqual),
-    setSmartSelectionHandle: overlay('smartSelectionHandle', isEqual)
+    setSmartSelectionHandle: overlay('smartSelectionHandle', isEqual),
+    setScreenArrowDrag: overlay('screenArrowDrag', isEqual)
   }
 }

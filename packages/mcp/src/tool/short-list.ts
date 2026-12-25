@@ -47,7 +47,7 @@ export const SHORT_LIST_TOOLS: ReadonlySet<string> = new Set([
 export const FIND_TOOLS: ToolDescriptor = {
   name: 'find_tools',
   description:
-    'Find Kalka tools that are not in your list: writing variables and components, design tokens, prototypes, vectors, icons, photos, comments, reviews, pages, files, exports, settings. Returns the best matches with their description and input schema; call one with run_tool.',
+    'Find Kalka tools that are not in your list: writing variables and components, design tokens, prototypes, arrows between the screens of a site map, vectors, icons, photos, comments, reviews, pages, files, exports, settings. Returns the best matches with their description and input schema; call one with run_tool.',
   effect: 'read',
   availability: 'default',
   capabilities: [],

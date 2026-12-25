@@ -15,5 +15,7 @@
   "pencil": "Matita",
   "scale": "Scala",
   "shapeBuilder": "Generatore di forme",
-  "variableWidth": "Spessore variabile"
+  "variableWidth": "Spessore variabile",
+  "linkScreens": "Collega schermate",
+  "arrowLabel": "Testo della freccia"
 }
