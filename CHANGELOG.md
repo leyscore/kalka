@@ -13,6 +13,9 @@
 - Export a whole document as a Shopify theme: the parts of each page are sections whose words, links and pictures can be changed in the theme editor, and repeated cards are blocks to add, move and remove. Products, the cart and the blog get plain templates to start from. Pick Shopify in the Export section, or run `kalka export design.fig -f shopify`.
 - Link the screens of a page with arrows on the canvas, to see how a site or an app fits together: the Link screens tool (X) drags one from a screen to another, and you can give it a label. Arrows go around the other screens and follow the ones they link. View › Arrows between screens, also in the zoom menu, hides them. They are saved with the document and are never in exported HTML, code or images.
 - Agents link screens too: asked for the architecture of a site, they create its pages and draw the arrows between them, with `link_screens` and `get_screen_links`.
+- Animate a screen on a timeline: set keys for a layer's opacity, position, scale, rotation and blur, drag them, choose how each move eases, and watch it on the canvas as you go. The animations play in Present and in exported pages. Open it from the Prototype tab, or from More tools.
+- Export a frame's animations as an MP4 or WebM video, or as a GIF.
+- Agents animate screens too, with `animate_layers` and `get_animations`.
 
 ### Changed
 

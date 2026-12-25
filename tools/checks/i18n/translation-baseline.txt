@@ -46,6 +46,9 @@ de:find.kindText
 de:menu.aboutVersion
 de:menu.text
 de:menu.textLinkHeading
+de:motion.format
+de:motion.pause
+de:motion.position
 de:panels.alpha
 de:panels.behaviourMax
 de:panels.behaviourMin
@@ -321,6 +324,10 @@ fr:media.pixels
 fr:menu.aboutVersion
 fr:menu.documentation
 fr:menu.variables
+fr:motion.format
+fr:motion.pause
+fr:motion.position
+fr:motion.rotation
 fr:pages.pageName
 fr:pages.pages
 fr:panels.alpha
@@ -633,6 +640,7 @@ pl:diagnostics.durationMs
 pl:diagnostics.usageModel
 pl:dictation.modelHint
 pl:menu.textLinkHeading
+pl:motion.format
 pl:panels.ai
 pl:panels.auto
 pl:panels.behaviourMin

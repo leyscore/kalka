@@ -269,6 +269,7 @@ ja:menu.exportSelectionAsSVG
 ja:menu.generateSVG
 ja:menu.importClaudeDesign
 ja:menu.toggleUI
+ja:motion.needsChromium
 ja:panels.behaviourAddVariants
 ja:panels.breakpointOf
 ja:panels.builtInLibrary
@@ -680,6 +681,7 @@ zh-cn:menu.exportSelectionAsPPTX
 zh-cn:menu.exportSelectionAsSVG
 zh-cn:menu.generateSVG
 zh-cn:menu.importClaudeDesign
+zh-cn:motion.needsChromium
 zh-cn:panels.behaviourAddVariants
 zh-cn:panels.breakpointOf
 zh-cn:panels.builtInLibrary

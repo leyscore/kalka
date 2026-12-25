@@ -11,13 +11,17 @@ type DesktopRenderCommand = 'render_html_image' | 'render_html_pdf'
 /** Layers to draw as a page of their own, with what else the drawing depends on. */
 type DrawnLayers = Pick<NodeRasterRequest, 'graph' | 'nodeIds'>
 
-/** A standalone page of the layers, `scale` being that of an image; null for nothing to draw. */
-async function pageOf({ graph, nodeIds }: DrawnLayers, scale?: number) {
+/**
+ * A standalone page of the layers, `scale` being that of an image; null for nothing to draw. One
+ * that `plays` carries the layers' animations.
+ */
+export async function pageOf({ graph, nodeIds }: DrawnLayers, scale?: number, plays = false) {
   await readClipFrames(
     graph,
     nodeIds.map((id) => graph.getNode(id))
   )
-  return rasterDocument(graph, nodeIds, fontManager.browserFacesFor(graph.interVersion), scale)
+  const fonts = fontManager.browserFacesFor(graph.interVersion)
+  return rasterDocument(graph, nodeIds, fonts, scale, plays)
 }
 
 /** Null, for the fallback to draw instead, when the browser fails to. */

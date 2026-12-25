@@ -135,3 +135,8 @@ export function animateOnCanvas(
     for (const step of steps)
       scene.projector?.elementOf(step.id)?.animate(step.keyframes, step.options)
 }
+
+/** The elements that draw a layer now, one for each pane showing its artboard. */
+export function elementsOnCanvas(store: EditorStore, id: string): Element[] {
+  return [...effectsOf(store).scenes].flatMap((scene) => scene.projector?.elementOf(id) ?? [])
+}

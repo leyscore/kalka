@@ -4,15 +4,23 @@ import { computed } from 'vue'
 import IconDraw from '~icons/hugeicons/ai-drawing'
 import IconImage from '~icons/hugeicons/ai-image'
 import IconCompare from '~icons/hugeicons/git-compare'
+import IconTimeline from '~icons/hugeicons/keyframes-double'
 import IconMic from '~icons/hugeicons/mic-01'
 import IconMore from '~icons/hugeicons/more-horizontal'
 import IconSmilePlus from '~icons/hugeicons/smile-plus'
 
-import { useBriefMessages, useEditorMessages, useMediaMessages, usePanelMessages } from '@kalka/vue'
+import {
+  useBriefMessages,
+  useEditorMessages,
+  useMediaMessages,
+  useMotionMessages,
+  usePanelMessages
+} from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
 import { openGenerate } from '@/app/editor/generate/dialog'
 import { aiHidden } from '@/app/settings/preferences/store'
+import { openTimeline } from '@/app/timeline/session'
 import BriefToolButton from '@/components/brief/BriefToolButton.vue'
 import { useBriefTool } from '@/components/brief/useBriefTool'
 import InsertIconButton from '@/components/icon-picker/InsertIconButton.vue'
@@ -35,6 +43,7 @@ const editor = useEditorMessages()
 const panels = usePanelMessages()
 const briefs = useBriefMessages()
 const media = useMediaMessages()
+const motion = useMotionMessages()
 const compare = useCompareTool()
 const brief = useBriefTool()
 
@@ -64,6 +73,12 @@ const items = computed((): MoreTool[] => [
           run: () => openGenerate('svg')
         }
       ]),
+  {
+    id: 'timeline',
+    icon: IconTimeline,
+    label: motion.value.openTimeline,
+    run: () => openTimeline(store)
+  },
   { id: 'compare', icon: IconCompare, label: compare.label.value, run: compare.toggle },
   ...(aiHidden.value
     ? []

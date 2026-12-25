@@ -20,6 +20,7 @@ import { find } from '#vue/i18n/messages/find'
 import { fonts } from '#vue/i18n/messages/fonts'
 import { media } from '#vue/i18n/messages/media'
 import { menu } from '#vue/i18n/messages/menu'
+import { motion } from '#vue/i18n/messages/motion'
 import { pages } from '#vue/i18n/messages/pages'
 import { panels } from '#vue/i18n/messages/panels'
 import { project } from '#vue/i18n/messages/project'
@@ -62,6 +63,7 @@ export const messageDefaults = {
   fonts,
   media,
   menu,
+  motion,
   pages,
   panels,
   project,
@@ -108,6 +110,7 @@ export const findMessages = inUse('find')
 export const fontsMessages = inUse('fonts')
 export const mediaMessages = inUse('media')
 export const menuMessages = inUse('menu')
+export const motionMessages = inUse('motion')
 export const pageMessages = inUse('pages')
 export const panelMessages = inUse('panels')
 export const projectMessages = inUse('project')
