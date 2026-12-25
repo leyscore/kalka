@@ -15,5 +15,7 @@ export const tools = {
   pencil: 'Pencil',
   scale: 'Scale',
   shapeBuilder: 'Shape builder',
-  variableWidth: 'Variable width'
+  variableWidth: 'Variable width',
+  linkScreens: 'Link screens',
+  arrowLabel: 'Arrow label'
 } as const

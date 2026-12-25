@@ -15,5 +15,7 @@
   "pencil": "Bleistift",
   "scale": "Skalieren",
   "shapeBuilder": "Formen-Builder",
-  "variableWidth": "Variable Breite"
+  "variableWidth": "Variable Breite",
+  "linkScreens": "Bildschirme verbinden",
+  "arrowLabel": "Beschriftung des Pfeils"
 }

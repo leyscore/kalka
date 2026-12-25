@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+
+- Link the screens of a page with arrows on the canvas, to see how a site or an app fits together: the Link screens tool (X) drags one from a screen to another, and you can give it a label. Arrows go around the other screens and follow the ones they link. View › Arrows between screens, also in the zoom menu, hides them. They are saved with the document and are never in exported HTML, code or images.
+- Agents link screens too: asked for the architecture of a site, they create its pages and draw the arrows between them, with `link_screens` and `get_screen_links`.
+
 ### Changed
 
 - The pages your browser shows as you sign in to OpenRouter, to a Kalka server or to an MCP server have the look of Kalka, by day and by night, and speak your language. When a sign-in is cancelled, they say so. On a self-hosted server, a single sign-on that cannot finish says why, and how to start again.

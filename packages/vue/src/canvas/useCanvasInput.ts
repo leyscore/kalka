@@ -15,7 +15,8 @@ import { createMeasurementPin } from '#vue/canvas/measurement/pin'
 import { useWebKitPinch } from '#vue/canvas/navigation/pinch'
 import { useTouchNavigation } from '#vue/canvas/navigation/touch'
 import { useWheelNavigation } from '#vue/canvas/navigation/wheel'
-import { createPrototypeLinkPan, startPrototypeDrag } from '#vue/canvas/prototype-link'
+import { createLinkPan, startPrototypeDrag } from '#vue/canvas/prototype-link'
+import { createScreenArrowInput } from '#vue/canvas/screen-arrows/input'
 import { bindShapeBuilder } from '#vue/canvas/shape-builder/input'
 import { createTextEditInput } from '#vue/canvas/text-edit/input'
 import { bindVariableWidth } from '#vue/canvas/variable-width/input'
@@ -76,13 +77,15 @@ export function useCanvasInput(
     },
     rulersShown
   })
-  const linkPan = createPrototypeLinkPan(editor, canvasRef)
-  const gestures = createGestures({ editor, guides, linkPan, spaceHeld })
+  const linkPan = createLinkPan(editor, canvasRef)
+  const arrows = createScreenArrowInput({ editor, hitFns, setDrag })
+  const gestures = createGestures({ editor, guides, linkPan, arrows, spaceHeld })
   const hover = createCanvasHover({
     editor,
     hitFns,
     cursor: cursorOverride,
     guideCursor: guides.updateHover,
+    arrowCursor: arrows.hover,
     isEnabled,
     isDragging: () => drag.value !== null
   })
@@ -109,11 +112,13 @@ export function useCanvasInput(
   }
 
   /** Picks up what is drawn over the layers whichever tool is on: links, overlays and guides. */
-  function pressOverlay({ sx, sy, cx, cy, event }: CanvasPress): boolean {
+  function pressOverlay(press: CanvasPress): boolean {
+    const { sx, sy, cx, cy, event } = press
     return (
       startPrototypeDrag(editor, { sx, sy, cx, cy }, setDrag) ||
       guides.tryStartExisting(sx, sy, event.altKey) ||
-      guides.tryStartFromRuler(sx, sy, cx, cy)
+      guides.tryStartFromRuler(sx, sy, cx, cy) ||
+      arrows.press(press)
     )
   }
 
@@ -130,7 +135,7 @@ export function useCanvasInput(
     editor.setSelectedGuide(null)
     const selected = new Set(editor.state.selectedIds)
     if (clicks.add(press.sx, press.sy) === 1) selectedBefore = selected
-    pressTool(press, { editor, hitFns, setDrag, pressEditedText, cursor: cursorOverride })
+    pressTool(press, { editor, hitFns, setDrag, pressEditedText, arrows, cursor: cursorOverride })
   }
 
   function onPress(event: MouseEvent) {
@@ -182,8 +187,9 @@ export function useCanvasInput(
   function onDoubleClick(event: MouseEvent) {
     // Double-clicks edit text, values and vectors, which neither a preview nor a viewer does.
     if (editor.state.play || editor.state.viewOnly) return
-    const { cx, cy } = pressAt(event)
-    if (valueEdit.start(cx, cy)) {
+    const press = pressAt(event)
+    const { cx, cy } = press
+    if (arrows.open(press) || valueEdit.start(cx, cy)) {
       event.preventDefault()
       event.stopPropagation()
     } else if (!toggleNodeEditVertexAt(editor, cx, cy)) {
@@ -295,6 +301,10 @@ export function useCanvasInput(
     updateCanvasLabelEdit: labelEdit.update,
     commitCanvasLabelEdit: labelEdit.commit,
     cancelCanvasLabelEdit: labelEdit.cancel,
+    arrowLabelEdit: arrows.edit,
+    updateArrowLabelEdit: arrows.update,
+    commitArrowLabelEdit: arrows.commit,
+    cancelArrowLabelEdit: arrows.cancel,
     autoLayoutValueEdit: valueEdit.edit,
     updateAutoLayoutValueEdit: valueEdit.update,
     commitAutoLayoutValueEdit: valueEdit.commit,

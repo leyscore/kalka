@@ -5,7 +5,7 @@ description: Every tool of the Kalka MCP server, with its arguments and what it 
 
 # MCP Tools
 
-The [MCP server](../programmable/mcp-server) offers these 164 tools to coding agents. An argument that ends in `?` may be left out. Nearly every tool also takes `document_id` and `page_id`, for a document or a page other than the one in front. A server may offer fewer: people can turn tools off, and share only what they select.
+The [MCP server](../programmable/mcp-server) offers these 166 tools to coding agents. An argument that ends in `?` may be left out. Nearly every tool also takes `document_id` and `page_id`, for a document or a page other than the one in front. A server may offer fewer: people can turn tools off, and share only what they select.
 
 The same tools run from a terminal: `kalka tool describe <name>` prints the full schema of one, and `kalka tool call <name>` runs it.
 
@@ -60,6 +60,7 @@ They leave the design as it is.
 | `fetch_icons` | `names` `size?` | Pre-fetch icons from Iconify into cache. Batches by prefix (one HTTP request per set). Call this once with all needed icons, then use insert_icon to place them instantly. Popular sets: lucide (outline), mdi (filled), heroicons, tabler, solar, mingcute, ri (remix). |
 | `get_behaviour` | `id?` | See which control a component works as, the properties and slots it uses for that, and what it still lacks. Without an ID, see every kind of control there is, with the values and parts each one takes. |
 | `get_interactions` | `id` | Read a layer's prototype interactions (triggers and actions) in the Figma Plugin API reactions shape, and the flow that starts at it when it is a frame. |
+| `get_screen_links` |  | Read the arrows between the screens of the current page: which screen leads to which, and the label of each. They show how a site or an app fits together. |
 | `node_bounds` | `id` | Get absolute bounding box of a node. |
 | `node_ancestors` | `id` `depth?` | Get the ancestor chain from a node to the page root. |
 | `node_children` | `id` | Get direct children of a node. |
@@ -109,6 +110,7 @@ Each call is one step that undo takes back, unless its description says otherwis
 | `update_css_class` | `name` `styles` `kind?` | Create a CSS class or change its CSS, such as { "background-color": "#2F5BEA", "border-radius": "999px", "padding": "14px 26px" }, or on a text class { "font-size": "18px", "color": "#121214" }. Only the given properties change, and every layer with the class follows unless it set that value itself. kind says whether a new class styles boxes or text. |
 | `edit_css_class` | `action` `name?` `id?` `new_name?` | Manage a CSS class: update_from_layer makes the layer's own values (id) part of the class, so all its layers take them; reset_layer drops the layer's own values for its classes'; rename gives the class and its layers new_name; delete removes the class and leaves its layers as they look. |
 | `add_breakpoint` | `id` `width` `name?` | Add a breakpoint to a top-level artboard: a linked copy at a narrower width (810 for tablet, 390 for phone) placed next to it. Its layers follow the wider artboard until you change them in the breakpoint with update_styles or update_node; those changes become @media rules in the HTML export. Adding, deleting or moving a layer in any of the artboards changes the shared structure. |
+| `link_screens` | `links` `replace?` | Draw arrows between screens on the canvas, each with a short label, to show how the pages of a site or an app fit together. Call it once when you design a site map or several screens, after creating them, with every link at the same time. Arrows follow the screens when they move and are never exported to HTML or images. They read best with the home screen first and each level of pages in a row under it or in a column beside it, 200 px or more apart. What a click does when presenting is set with set_interactions instead. |
 | `set_layout` | `id` `direction?` `spacing?` `padding?` `padding_horizontal?` `padding_vertical?` `align?` `counter_align?` `flow_direction?` | Set auto-layout (flexbox) on a frame. Direction, alignment, spacing, padding. |
 | `set_layout_child` | `id` `sizing_horizontal?` `sizing_vertical?` `grow?` `align_self?` `positioning?` | Configure auto-layout child: sizing (FIXED/HUG/FILL), grow, alignment, absolute positioning. |
 | `set_radius` | `id` `radius?` `top_left?` `top_right?` `bottom_right?` `bottom_left?` | Set corner radius. Use individual corners for independent values. |
