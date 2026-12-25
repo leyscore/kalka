@@ -170,7 +170,7 @@
 </p>
 
 - **Open what you have.** Figma `.fig` files, saved back as `.fig`, Pencil `.pen` files, HTML pasted from a code editor, or a web page from its address.
-- **Export what you drew.** HTML with plain CSS or Tailwind, a whole site as an Astro project or a Shopify theme, React with Tailwind, Storybook stories, PNG, JPG, WebP, SVG, PDF and PowerPoint, from the app or the `kalka` command line.
+- **Export what you drew.** HTML with plain CSS or Tailwind, a whole site as an Astro or React project or a Shopify theme, React with Tailwind, Storybook stories, PNG, JPG, WebP, SVG, PDF and PowerPoint, from the app or the `kalka` command line.
 
 <br />
 

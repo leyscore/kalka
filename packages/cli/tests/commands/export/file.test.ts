@@ -197,6 +197,13 @@ describe('export to Astro', () => {
     expect(await kalka.text('site/src/pages/index.astro')).not.toBe('mine')
   })
 
+  test('writes a React project the same way', async () => {
+    await kalka.document('deck.fig', drawSlides)
+    await kalka.print(['export', 'deck.fig', '-f', 'react', '--fonts', 'none'])
+    const routes = await kalka.list('deck-react/src/routes')
+    expect(routes).toEqual(['__root.tsx', 'index.tsx', 'second-slide.tsx'])
+  })
+
   test('writes one archive when the output is a .zip', async () => {
     await kalka.document('deck.fig', drawSlides)
     const page = ['--page', 'Second Page', '-o', 'site.zip']
