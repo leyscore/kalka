@@ -49,3 +49,17 @@ test('the sections of Settings start at the same height on a tall window', async
   await settings.open()
   expect(await top(1440)).toBe(await top(800))
 })
+
+test('the name in Account keeps its room in a window with little beside the sidebar', async ({
+  page,
+  settings
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await settings.open()
+  await settings.tab('Account').click()
+  const field = page.getByTestId('settings-collab-name')
+  for (const width of [768, 800, 900, 1280]) {
+    await page.setViewportSize({ width, height: 800 })
+    expect((await boxOf(field)).width).toBeGreaterThan(200)
+  }
+})

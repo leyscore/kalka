@@ -6,6 +6,7 @@ import { createAutosave } from '@/app/document/autosave'
 import { createDocumentChanges } from '@/app/document/io/changes'
 import { createDocumentContents } from '@/app/document/io/contents'
 import { downloadBlob } from '@/app/document/io/download'
+import { createHomePicture } from '@/app/document/io/home-picture'
 import {
   canHoldKalkaFolder,
   folderName,
@@ -64,6 +65,7 @@ export function createDocumentSaving({ editor, state, watcher, onChangedOutside 
     documentName: () => state.documentName,
     onOwnWrite: watcher.noteOwnWrite
   })
+  const picture = createHomePicture(editor)
   let place: DocumentPlace = { kind: 'none' }
   let source: DocumentSourceIdentity = NO_SOURCE
   /** Whether a save to another place is under way. */
@@ -97,7 +99,10 @@ export function createDocumentSaving({ editor, state, watcher, onChangedOutside 
       if (place.kind === 'folder' && (await kalkaFolderChangedOutside(place.path)))
         return onChangedOutside()
       const revision = changes.capture()
-      if (await writeTo(place)) await settle(revision)
+      const target = place
+      if (!(await writeTo(target))) return
+      picture.saved(target)
+      await settle(revision)
     },
     onFailure: (failure) => {
       const { message } = errorFacts(failure)
@@ -152,6 +157,7 @@ export function createDocumentSaving({ editor, state, watcher, onChangedOutside 
     const revision = changes.capture()
     if (await writeTo(target)) {
       source = sourceOfPlace(target)
+      picture.saved(target)
       await settle(revision)
       return true
     }
@@ -268,6 +274,7 @@ export function createDocumentSaving({ editor, state, watcher, onChangedOutside 
       watcher.stop()
       autosave.dispose()
       recovery.dispose()
+      picture.dispose()
     }
   }
 }

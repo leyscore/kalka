@@ -87,7 +87,8 @@ export const shellSidebar = tv({
     joined: {
       true: {
         root: 'gap-1.5 bg-transparent py-3 shadow-none backdrop-blur-none',
-        workspace: 'px-1 py-2',
+        // The picture starts where the icons and the names of the groups do.
+        workspace: 'px-2.5 py-2',
         group: 'px-2.5 pt-3.5 pb-1.5 font-sans text-xs tracking-normal normal-case',
         item: 'h-8 text-surface'
       }
