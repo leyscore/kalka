@@ -48,28 +48,27 @@ export const homeLink = tv({
   }
 })
 
-/** The sizes under the request: quiet chips, each with its frame drawn to its proportions. */
-export const sizeChip = tv({
+/** The sizes under the request: blank sheets drawn to their proportions, standing on one line. */
+export const sizeSheet = tv({
   slots: {
-    root: 'flex h-12 min-w-0 cursor-pointer items-center gap-2.5 rounded-xl border border-border ps-2.5 pe-3 text-muted transition-[background-color,border-color,color] duration-150 outline-none hover:border-separator hover:bg-card-hover hover:text-surface focus-visible:ring-2 focus-visible:ring-panel-focus',
-    device: 'flex size-[26px] shrink-0 items-center justify-center',
-    outline: 'rounded-[2px] border-[1.5px] border-current',
-    body: 'flex min-w-0 flex-col items-start gap-px text-left',
-    name: 'max-w-full truncate text-sm font-semibold text-surface',
-    detail: 'text-2xs text-muted tabular-nums'
+    root: 'group/size flex min-w-0 cursor-pointer flex-col items-center gap-2 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-panel-focus',
+    stand: 'flex h-[54px] items-end',
+    sheet:
+      'flex items-center justify-center rounded-[4px] bg-(--size-sheet) text-muted shadow-[0_1px_2px_rgb(0_0_0/0.16)] ring-1 ring-hairline transition-transform duration-200 ease-out group-hover/size:text-surface motion-safe:group-hover/size:-translate-y-1',
+    name: 'max-w-full truncate text-sm font-medium text-surface',
+    detail: '-mt-1.5 text-2xs text-muted tabular-nums'
   },
   variants: {
     custom: {
       true: {
-        device: 'rounded-sm border-[1.5px] border-dashed border-current',
-        detail: 'font-sans'
+        sheet: 'size-11 border border-dashed border-muted/60 bg-transparent shadow-none ring-0'
       }
     }
   }
 })
 
 /** The sizes in columns, as wide as the request over them. */
-export const homeSizes = 'grid w-full max-w-[760px] grid-cols-2 gap-2 sm:grid-cols-3'
+export const homeSizes = 'grid w-full max-w-[760px] grid-cols-3 gap-x-2 gap-y-4 sm:grid-cols-6'
 
 /** The ways to bring something in, as quiet text buttons on two centered lines. */
 export const homeActions = 'flex max-w-[760px] flex-wrap items-center justify-center gap-x-1'
@@ -82,11 +81,11 @@ export const filesHeading = tv({
   variants: { place: { home: 'text-md', files: 'font-display text-2xl tracking-[-0.03em]' } }
 })
 
-/** The files under the title: cards in columns, or rows whose pictures line up with the title. */
+/** The files under the title: folders in columns, or rows whose pictures line up with the title. */
 export const filesLayout = tv({
   variants: {
     view: {
-      grid: 'grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2 lg:grid-cols-3 @5xl/files:grid-cols-4',
+      grid: 'grid grid-cols-1 gap-x-5 gap-y-7 sm:grid-cols-2 lg:grid-cols-3 @5xl/files:grid-cols-4',
       list: '-mx-2 flex flex-col gap-0.5'
     }
   }
@@ -116,14 +115,13 @@ export const homeSearch = {
   leading: 'left-3'
 }
 
-/** The sample file among the recent files: a card listing the first steps to take on it. */
+/** The sample file among the recent files: a folder whose sheet lists the first steps to take. */
 export const sampleTile = {
-  root: 'flex min-w-0 flex-col gap-2',
+  root: 'min-w-0',
   label:
-    'flex cursor-pointer flex-col gap-0.5 rounded-sm px-px text-left outline-none focus-visible:ring-2 focus-visible:ring-accent/50',
+    'flex w-full cursor-pointer flex-col gap-0.5 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-accent/50',
   name: 'max-w-full truncate text-sm font-medium text-surface',
-  metadata: 'text-2xs text-muted',
-  panel:
-    'flex aspect-[16/10] flex-col justify-end gap-px overflow-hidden rounded-xl bg-card p-1.5 ring-1 ring-border ring-inset',
-  step: 'flex min-h-7 cursor-pointer items-center gap-1.5 rounded-lg px-1.5 py-0.5 text-left text-2xs leading-tight font-medium text-surface [&>svg]:shrink-0 [&>svg]:text-muted transition-colors outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-panel-focus'
+  metadata: 'text-2xs text-(--folder-quiet)',
+  panel: 'flex flex-col p-1',
+  step: 'flex h-7 cursor-pointer items-center gap-1.5 rounded-md px-1.5 text-left text-2xs leading-tight font-medium text-surface [&>svg]:shrink-0 [&>svg]:text-muted transition-colors outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-panel-focus'
 } as const

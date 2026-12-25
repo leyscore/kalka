@@ -5,6 +5,7 @@ import { useAIChat } from '@/app/ai/chat/use'
 import { startWithSample } from '@/app/home/start'
 import { startTour } from '@/app/onboarding/tour'
 import { openWelcome } from '@/app/onboarding/welcome'
+import FolderShape from '@/components/home/document/FolderShape.vue'
 import { sampleTile } from '@/theme/home/start'
 
 /**
@@ -27,25 +28,29 @@ async function seeCode(): Promise<void> {
 
 <template>
   <div data-slot="document-entry" :class="sampleTile.root">
-    <div :class="sampleTile.panel">
-      <button type="button" :class="sampleTile.step" @click="takeTour">
-        <icon-hugeicons-arrow-right-01 class="size-3.5" />{{ welcome.learnTour }}
-      </button>
-      <button type="button" :class="sampleTile.step" @click="seeCode">
-        <icon-hugeicons-code-xml class="size-3.5" />{{ welcome.learnCode }}
-      </button>
-      <button type="button" :class="sampleTile.step" @click="openWelcome('claude')">
-        <icon-hugeicons-ai-magic class="size-3.5" />{{ welcome.learnClaude }}
-      </button>
-    </div>
-    <button
-      type="button"
-      :aria-label="welcome.openSample"
-      :class="sampleTile.label"
-      @click="startWithSample"
-    >
-      <span :class="sampleTile.name">{{ welcome.learnBasics }}</span>
-      <span :class="sampleTile.metadata">{{ welcome.sampleFile }}</span>
-    </button>
+    <FolderShape tint="0.075 264">
+      <span :class="sampleTile.panel">
+        <button type="button" :class="sampleTile.step" @click="takeTour">
+          <icon-hugeicons-arrow-right-01 class="size-3.5" />{{ welcome.learnTour }}
+        </button>
+        <button type="button" :class="sampleTile.step" @click="seeCode">
+          <icon-hugeicons-code-xml class="size-3.5" />{{ welcome.learnCode }}
+        </button>
+        <button type="button" :class="sampleTile.step" @click="openWelcome('claude')">
+          <icon-hugeicons-ai-magic class="size-3.5" />{{ welcome.learnClaude }}
+        </button>
+      </span>
+      <template #front>
+        <button
+          type="button"
+          :aria-label="welcome.openSample"
+          :class="sampleTile.label"
+          @click="startWithSample"
+        >
+          <span :class="sampleTile.name">{{ welcome.learnBasics }}</span>
+          <span :class="sampleTile.metadata">{{ welcome.sampleFile }}</span>
+        </button>
+      </template>
+    </FolderShape>
   </div>
 </template>

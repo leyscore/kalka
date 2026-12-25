@@ -7,14 +7,14 @@ import { FRAME_PRESETS, startBlank, startWithFrame, type FramePresetID } from '@
 import { importClaudeDesignDialog, openFileDialog, openFolderDialog } from '@/app/shell/menu/use'
 import { isTauri } from '@/app/tauri/env'
 import HomeJoinRoom from '@/components/home/search/HomeJoinRoom.vue'
-import { homeAction, homeActions, homeSizes, sizeChip } from '@/theme/home/start'
+import { homeAction, homeActions, homeSizes, sizeSheet } from '@/theme/home/start'
 
 import HomeOpenURLDialog from './HomeOpenURLDialog.vue'
 import HomePasteHTMLDialog from './HomePasteHTMLDialog.vue'
 
 /**
- * Under the request on Home: the sizes to start a design with, as chips on the sky, then the ways
- * to bring something in.
+ * Under the request on Home: the sizes to start a design with, as blank sheets, then the ways to
+ * bring something in.
  */
 const { welcome, menu } = useI18n()
 const pasteOpen = ref(false)
@@ -22,13 +22,13 @@ const urlOpen = ref(false)
 /** Folders open through the desktop app's file system access. */
 const canOpenFolder = isTauri()
 
-/** The longest side of a chip's frame, in pixels; the other side follows the preset's ratio. */
-const FRAME_SIDE = 22
-/** Below this a portrait frame would read as a line. */
-const FRAME_MIN = 7
+/** The longest side of a sheet, in pixels; the other side follows the preset's ratio. */
+const FRAME_SIDE = 52
+/** Below this a sheet is hard to see. */
+const FRAME_MIN = 20
 
-const size = sizeChip()
-const custom = sizeChip({ custom: true })
+const size = sizeSheet()
+const custom = sizeSheet({ custom: true })
 
 const presets = computed(() => {
   const w = welcome.value
@@ -65,13 +65,11 @@ const presets = computed(() => {
         v-test-id="`home-preset-${preset.id}`"
         @click="startWithFrame(preset.name, preset.width, preset.height)"
       >
-        <span :class="size.device()" aria-hidden="true">
-          <span :class="size.outline()" :style="preset.frame" />
+        <span :class="size.stand()" aria-hidden="true">
+          <span :class="size.sheet()" :style="preset.frame" />
         </span>
-        <span :class="size.body()">
-          <span :class="size.name()">{{ preset.name }}</span>
-          <span :class="size.detail()">{{ preset.width }} × {{ preset.height }}</span>
-        </span>
+        <span :class="size.name()">{{ preset.name }}</span>
+        <span :class="size.detail()">{{ preset.width }} × {{ preset.height }}</span>
       </button>
       <button
         type="button"
@@ -79,13 +77,11 @@ const presets = computed(() => {
         data-test-id="home-new-document"
         @click="startBlank"
       >
-        <span :class="custom.device()" aria-hidden="true">
-          <icon-hugeicons-plus class="size-3.5" />
+        <span :class="custom.stand()" aria-hidden="true">
+          <span :class="custom.sheet()"><icon-hugeicons-plus class="size-4" /></span>
         </span>
-        <span :class="custom.body()">
-          <span :class="custom.name()">{{ welcome.presetCustom }}</span>
-          <span :class="custom.detail()">{{ welcome.presetCustomHint }}</span>
-        </span>
+        <span :class="custom.name()">{{ welcome.presetCustom }}</span>
+        <span :class="custom.detail()">{{ welcome.presetCustomHint }}</span>
       </button>
     </div>
   </div>

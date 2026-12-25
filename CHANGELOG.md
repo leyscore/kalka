@@ -14,6 +14,7 @@
 
 ### Changed
 
+- Home draws each design as a folder in the color the design shows most, with its first page inside; the folder opens under the pointer. The sizes to start from are blank sheets in their real proportions.
 - The whole app is calmer and lines up: in the right panel every icon ends where the fields do, values start in one column, sections are set apart by room rather than by lines, and empty ones step back in grey. Numbers use the app's own typeface, the dark theme tells the canvas from the panels, a selected layer is tinted rather than solid blue, and Home keeps to one width.
 - The pages your browser shows as you sign in to OpenRouter, to a Kalka server or to an MCP server have the look of Kalka, by day and by night, and speak your language. When a sign-in is cancelled, they say so. On a self-hosted server, a single sign-on that cannot finish says why, and how to start again.
 
