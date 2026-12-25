@@ -5,6 +5,7 @@
 ### Changed
 
 - Claude Code, Codex and Gemini CLI stop after 15 minutes with nothing to do in the chat, which frees 200 MB of memory or more. They start again as you write and go on with the same session, so they remember the whole conversation.
+- A chat with nothing in it yet shows its question and its ideas in the middle of the panel, not at its foot.
 
 ### Fixed
 
