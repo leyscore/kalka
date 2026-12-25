@@ -1,4 +1,4 @@
-import { controlsScript } from '#dom-css/export'
+import { controlsScript } from '#dom-css/export/live'
 import type { Page } from '@playwright/test'
 
 import { expect, test } from '#tests/e2e/fixtures'
