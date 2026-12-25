@@ -15,6 +15,7 @@
 - In the desktop app, Kalka folders and `.kalka` files show their picture on Home, as `.fig` files do.
 - The `kalka` npm package brings the fonts Kalka comes with, which text is measured and drawn with, and Tailwind for `kalka import --tailwind` and the Tailwind exports. It looked for both in Kalka's repository. It runs on Node 20 again, and says when a command needs the desktop app.
 - `--write` and `--output` on a Kalka folder remove the file of a page that was renamed or deleted. It stayed in `pages/` and came back as one more page.
+- A document with a very large page, over about 500 million pixels on a Retina screen, no longer closes the desktop app as Kalka reads its layout or exports it to PDF.
 - Stopping an agent while it waits for an answer takes its question away, with the pictures it showed over the canvas. They stayed there and hid the design.
 - In Settings › Usage, the lists of models and files offer all of them again, so a choice can be undone. Clear in Diagnostics also works when only usage is left to clear.
 
