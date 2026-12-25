@@ -41,10 +41,7 @@ export interface ChosenKey {
 }
 
 /** When a layer plays. */
-export interface Span {
-  start: number
-  end: number
-}
+export type Span = NonNullable<TimelineLayer['span']>
 
 /** The timeline of the document in front: what it shows, and every change made on it. */
 function createTimeline() {

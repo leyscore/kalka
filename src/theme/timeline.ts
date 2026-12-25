@@ -14,7 +14,7 @@ export const timeline = tv(
       root: {
         base: [
           column,
-          'relative h-64 shrink-0 overflow-hidden bg-panel text-xs text-surface select-none [--timeline-names:15rem]'
+          'relative h-74 max-h-1/2 shrink-0 overflow-hidden bg-panel text-xs text-surface select-none [--timeline-names:15rem]'
         ],
         on: {
           floating: {
@@ -58,7 +58,7 @@ export const timeline = tv(
       ],
       barLabel: 'truncate',
       barEnd: 'absolute inset-y-0 right-0 w-2 cursor-ew-resize rounded-r-[5px] hover:bg-accent/60',
-      property: 'h-7',
+      property: 'h-8',
       setting: [row, 'gap-1.5 border-r border-hairline pr-2 pl-3'],
       settingName: [fills, 'truncate text-2xs text-muted'],
       number: 'w-16',
