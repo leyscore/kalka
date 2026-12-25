@@ -47,7 +47,12 @@ test('Usage adds up a period, a model at a time', async ({ configuredChat: chat,
   await panel.getByRole('combobox', { name: 'All models' }).click()
   await page.getByRole('option', { name: 'gpt-x' }).click()
   await expect(totals).toContainText('9K')
+  await panel.getByRole('combobox', { name: 'All models' }).click()
+  await page.getByRole('option', { name: 'All models' }).click()
+  await expect(totals).toContainText('512K')
 
+  await panel.getByRole('combobox', { name: 'All models' }).click()
+  await page.getByRole('option', { name: 'gpt-x' }).click()
   // Today has only Codex, so the choice of the other model goes with it.
   await panel.getByRole('button', { name: 'Today' }).click()
   await expect(totals).toContainText('3K')

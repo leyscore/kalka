@@ -1,3 +1,4 @@
+import { VARIABLE } from '#dom-css/runtime/variables'
 import type { DesignElement, DesignStyleDeclaration } from '#dom-css/types'
 
 /** Turns the CSS read for an element into what a layer holds, where the two count differently. */
@@ -30,10 +31,6 @@ export function sizeWithBorders(element: DesignElement, computed: CSSStyleDeclar
     }
   if (element.inlineStyle) Reflect.deleteProperty(element.inlineStyle, 'box-sizing')
 }
-
-/** A `var()` with no other in its fallback, which has at most two calls inside one another. */
-const VARIABLE =
-  /var\(\s*(--[^\s,()]+)\s*(?:,((?:(?!var\()[^()]|\((?:(?!var\()[^()]|\([^()]*\))*\))*))?\)/g
 
 /** Stands for a `var()` left as written, which the one around it is then read without. */
 const LEFT = /<(\d+)>/g

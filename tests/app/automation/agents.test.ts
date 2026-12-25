@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test'
 
 import { SceneGraph, type Vector } from '@kalka/scene-graph'
 
+import { askUserInPanel, currentQuestions, skipQuestions } from '@/app/ai/questions/queue'
 import {
   MCP_AGENT_DONE_MS,
   MCP_AGENT_GONE_MS,
@@ -126,6 +127,17 @@ describe('the agent of a chat in the app', () => {
     call(CLAUDE)
     restAgents('harness')
     expect([PI, CLAUDE].map((session) => agentOf(session)?.status)).toEqual(['idle', 'thinking'])
+  })
+
+  test('takes its open question with it, and leaves those of others', async () => {
+    call(PI)
+    const asked = askUserInPanel([{ question: 'Which one?' }], 'Pi', PI.session)
+    const other = askUserInPanel([{ question: 'Colours?' }], 'Claude', CLAUDE.session)
+    restAgents('harness')
+    expect(await asked).toBeNull()
+    expect(currentQuestions.value?.agent).toBe('Claude')
+    skipQuestions()
+    expect(await other).toBeNull()
   })
 
   test('ignores the calls that a reply left running', () => {

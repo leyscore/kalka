@@ -22,6 +22,12 @@ import {
 export const USAGE_PERIODS = ['1', '7', '30'] as const
 export type UsagePeriod = (typeof USAGE_PERIODS)[number]
 
+/**
+ * The choice of every model, or every file. A list refuses an empty value, and the line break
+ * keeps it apart from the name of any document.
+ */
+export const ALL_USED = '\nall'
+
 const modelKey = ({ provider, model }: Pick<UsageRow, 'provider' | 'model'>) =>
   `${provider}\n${model}`
 
@@ -35,9 +41,9 @@ function splitModelKey(key: string): { provider: string; model: string } {
 export function useUsageSettings() {
   const { usageEnabled } = useDiagnosticsSettings()
   const period = ref<UsagePeriod>('30')
-  /** A model's key, or a document's name; empty for all of them. */
-  const model = ref('')
-  const file = ref('')
+  /** A model's key, or a document's name, or `ALL_USED`. */
+  const model = ref(ALL_USED)
+  const file = ref(ALL_USED)
 
   const prices = shallowRef(new Map<string, ModelPrice | null>())
   const priceOf: PriceOf = (row) => prices.value.get(modelKey(row)) ?? null
@@ -56,8 +62,8 @@ export function useUsageSettings() {
   const rows = computed(() =>
     recent.value.filter(
       (row) =>
-        (!model.value || modelKey(row) === model.value) &&
-        (!file.value || fileOf(row) === file.value)
+        (model.value === ALL_USED || modelKey(row) === model.value) &&
+        (file.value === ALL_USED || fileOf(row) === file.value)
     )
   )
 
@@ -100,10 +106,10 @@ export function useUsageSettings() {
   )
   // A choice the period no longer offers would leave the page empty without a reason.
   watch(models, (offered) => {
-    if (model.value && !offered.includes(model.value)) model.value = ''
+    if (!offered.includes(model.value)) model.value = ALL_USED
   })
   watch(files, (offered) => {
-    if (file.value && !offered.includes(file.value)) file.value = ''
+    if (!offered.includes(file.value)) file.value = ALL_USED
   })
 
   watch(

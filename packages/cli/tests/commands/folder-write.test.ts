@@ -31,3 +31,17 @@ test('--write on a Kalka folder rewrites only the page that changed', async () =
   const saved = readKalkaFolder(await readFolderFiles(site))
   expect([...saved.getAllNodes()].map((layer) => layer.name)).toContain('Renamed hero')
 })
+
+test('--write on a Kalka folder drops the file of a page it renamed', async () => {
+  const site = await kalka.document('site', (graph, home) => {
+    graph.updateNode(home, { name: 'Home' })
+    graph.addPage('About')
+  })
+  await kalka.write('site/pages/notes.txt', 'Mine')
+
+  await kalka.print(['eval', 'site', '-c', "figma.currentPage.name = 'Landing'", '-w', '-q'])
+
+  expect(await kalka.list('site/pages')).toEqual(['about.html', 'landing.html', 'notes.txt'])
+  const saved = readKalkaFolder(await readFolderFiles(site))
+  expect(saved.getPages().map((page) => page.name)).toEqual(['Landing', 'About'])
+})

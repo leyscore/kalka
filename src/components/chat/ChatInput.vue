@@ -8,6 +8,7 @@ import { MAX_IMAGE_ATTACHMENTS } from '@/app/ai/attachment/image/types'
 import { selectionAskPending, takeSelectionAsk } from '@/app/ai/chat/ask-selection'
 import { appendReferencedNodeContext } from '@/app/ai/chat/context'
 import type { ChatSubmission } from '@/app/ai/chat/submission/types'
+import { useAIChat } from '@/app/ai/chat/use'
 import { versionCount } from '@/app/ai/versions/requests'
 import { useInstructionCatalog } from '@/app/document/instructions/catalog'
 import { useEditorStore } from '@/app/editor/active-store'
@@ -120,6 +121,7 @@ watch(
 )
 
 const agent = useLeadAgent(store)
+const { wakeAgent } = useAIChat()
 const hint = computed(() => {
   const count = versionCount.value
   return versions && count > 1 ? versionTexts.value.placeholder({ count }) : placeholder
@@ -138,6 +140,7 @@ const hint = computed(() => {
     @stop="emit('stop')"
     @submit="submit"
     @suggest="instructions.refresh"
+    @write="wakeAgent"
   >
     <template #about>
       <ChatAboutRow
