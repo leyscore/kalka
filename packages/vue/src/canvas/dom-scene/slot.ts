@@ -4,6 +4,7 @@ import { colorToCSS } from '@kalka/scene-graph/color'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
 import { createArtboardFrame, placeBox, type ArtboardFrameBox } from './frame'
+import type { RestingSurface } from './surface'
 import { releaseCanvas, type ArtboardThumbnail } from './thumbnails'
 import { rank, type ArtboardTier } from './tiers'
 
@@ -158,7 +159,7 @@ export class ArtboardSlot {
     private readonly world: HTMLElement,
     tier: ArtboardTier,
     /** The surface that may draw its stand-in, told when what draws it, or where, changes. */
-    private readonly surface: { invalidate(): void } | null = null
+    private readonly surface: Pick<RestingSurface, 'invalidate' | 'review'> | null = null
   ) {
     this.tier = tier
     this.target = tier
@@ -419,7 +420,9 @@ export class ArtboardSlot {
   private applyStyle(): void {
     const box = this.box
     const order = String(this.order)
-    this.surface?.invalidate()
+    // A live artboard is not on the surface: where it goes only says what the page draws over it.
+    if (this.picture) this.surface?.invalidate()
+    else this.surface?.review()
     for (const element of this.elements) {
       // Placed again when the page takes it back.
       if (element === this.standIn && this.onSurface) continue

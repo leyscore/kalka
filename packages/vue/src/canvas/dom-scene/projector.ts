@@ -74,6 +74,9 @@ const PARENT_STYLE_KEYS = new Set<keyof SceneNode>([
   'layoutPositioning'
 ])
 
+/** Changes to an artboard that decide whether the page shows it. */
+const PAGE_KEYS = new Set<keyof SceneNode>(['visible', 'internalOnly', 'parentId'])
+
 /** The stacking order of the artboard of the `index`th shown page child; odd orders lie between. */
 function artboardStackOrder(index: number): number {
   return 2 * index + 2
@@ -164,6 +167,8 @@ export class DomSceneProjector {
   private readonly dirty = new Set<string>()
   /** Artboards that only changed place: nothing they draw did, nor how their layers lie. */
   private readonly moved = new Set<string>()
+  /** Artboards that changed in another way, to be sized and placed again. */
+  private readonly resized = new Set<string>()
   /** What each text element was last built from, so unchanged text is left alone. */
   private readonly textContent = new WeakMap<Element, string>()
   /** Layers edited in place, such as text under the in-page editor, with their artboards. */
@@ -198,7 +203,13 @@ export class DomSceneProjector {
 
   get needsFlush(): boolean {
     // A switch to an empty page changes nothing else, yet must clear the previous page's artboards.
-    return this.pageDirty || this.dirty.size > 0 || this.moved.size > 0 || this.projectionChanged()
+    return (
+      this.pageDirty ||
+      this.dirty.size > 0 ||
+      this.moved.size > 0 ||
+      this.resized.size > 0 ||
+      this.projectionChanged()
+    )
   }
 
   /** The fallback families as text was last projected with them. */
@@ -501,6 +512,7 @@ export class DomSceneProjector {
     this.opened.clear()
     this.dirty.clear()
     this.moved.clear()
+    this.resized.clear()
     this.pageDirty = true
   }
 
@@ -546,8 +558,18 @@ export class DomSceneProjector {
     for (const userId of this.patternUsers.affectedBy(this.graph, node)) this.dirty.add(userId)
     if (node.parentId) {
       if (keys.some((key) => PARENT_STYLE_KEYS.has(key))) this.dirty.add(node.parentId)
-      if (node.parentId === pageId) this.pageDirty = true
+      if (node.parentId === pageId) this.artboardChanged(node, keys)
     }
+  }
+
+  /**
+   * An artboard already on the page is only placed again: going through every other one for each
+   * frame of a resize cost more than the resize. One that shows or hides changes the page.
+   */
+  private artboardChanged(node: SceneNode, keys: readonly (keyof SceneNode)[]): void {
+    const isKept = this.artboards.get(node.id) && !keys.some((key) => PAGE_KEYS.has(key))
+    if (isKept) this.resized.add(node.id)
+    else this.pageDirty = true
   }
 
   /**
@@ -607,9 +629,19 @@ export class DomSceneProjector {
       this.pageDirty = false
       this.reconcileArtboards(touched)
     }
+    this.placeResized()
     this.moveArtboards()
     if (this.dirty.size > 0) this.patchDirty(touched)
     if (touched.size > 0) this.options.onPatched?.(touched)
+  }
+
+  private placeResized(): void {
+    for (const id of this.resized) {
+      const slot = this.artboards.get(id)
+      const node = this.graph.getNode(id)
+      if (slot && node) this.placeArtboard(node, slot)
+    }
+    this.resized.clear()
   }
 
   /** Takes the artboards that only moved to their place, with all they hold and draw. */

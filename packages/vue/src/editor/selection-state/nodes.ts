@@ -41,6 +41,13 @@ const SELECTION_EVENTS = [
   'node:reordered'
 ] as const
 
+/**
+ * Past this many selected layers an edit waits for the catch-up that ends its task, since a gesture
+ * writes them all at once: each one brought up to date alone had what reads the selection look at
+ * every layer again, thousands of times as a page was dropped.
+ */
+const SYNCED_ONE_BY_ONE = 50
+
 const isPlain = (value: object) => Object.getPrototypeOf(value) === Object.prototype
 
 /**
@@ -87,10 +94,13 @@ const goneFields = (copy: SceneNode, layer: SceneNode) =>
  */
 export function createSelectedNodeState(editor: Editor, active?: Activity): SelectedNodeState {
   const generation = shallowRef(0)
+  /** The generation last copied. Until something reads a newer one there is nothing to update. */
+  let copied = -1
   const nodes = computed<SceneNode[]>((shown) => {
     if (shown && active?.value === false) return shown
     // The page and the events that end a generation say when to copy again.
-    void [generation.value, editor.state.currentPageId]
+    void editor.state.currentPageId
+    copied = generation.value
     return editor.getSelectedNodes().map((layer) => shallowReactive(structuredClone(layer)))
   })
   // Read off the raw copies: following the id of each made every field that changes on one of them
@@ -106,7 +116,9 @@ export function createSelectedNodeState(editor: Editor, active?: Activity): Sele
   }
 
   function syncEdit(id: string, changes: Partial<SceneNode>) {
-    if (!editor.state.selectedIds.has(id)) return
+    const { selectedIds } = editor.state
+    if (copied !== generation.value) return
+    if (!selectedIds.has(id) || selectedIds.size > SYNCED_ONE_BY_ONE) return
     const copy = copyOf(id)
     const layer = editor.graph.getNode(id)
     if (copy && layer) syncFields(copy, layer, Object.keys(changes))
@@ -119,6 +131,7 @@ export function createSelectedNodeState(editor: Editor, active?: Activity): Sele
   }
 
   function syncAll() {
+    if (copied !== generation.value) return
     const layers = Array.from(selectedLayers(editor))
     const isSame = layers.length === nodes.value.length && layers.every(({ id }) => copyOf(id))
     if (!isSame) return copyAgain()

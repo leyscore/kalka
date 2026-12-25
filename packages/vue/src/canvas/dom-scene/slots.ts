@@ -74,6 +74,12 @@ const KEEPS_IN_FLIGHT = 4
 /** Pictures redrawn from their display lists at once at most while a gesture zooms. */
 const REFINES_IN_FLIGHT = 2
 /**
+ * How many artboards may be due sharper pictures for a gesture to draw them as it goes. Past that
+ * they are a few pixels wide and never done before it ends, while each one takes the graphics card
+ * from the gesture and has the whole view drawn again: they wait for the view to rest.
+ */
+const REFINES_IN_GESTURE = 100
+/**
  * A picture drawn from a display list stands in for an artboard on screen at any zoom, within
  * {@link LIST_PICTURE_MAX_PIXELS}.
  */
@@ -388,6 +394,7 @@ export class ArtboardSlots {
       const stretch = this.stretch(slot, view)
       if (stretch > PICTURE_STRETCH || stretch < 1 / PICTURE_STRETCH / 2) due.push(slot)
     }
+    if (due.length > REFINES_IN_GESTURE) return
     due.sort((a, b) => this.priority(a, view) - this.priority(b, view))
     for (const slot of due.slice(0, REFINES_IN_FLIGHT - this.inFlight.size)) {
       const box = slot.box
@@ -419,8 +426,10 @@ export class ArtboardSlots {
     }
     const room = Math.max(0, LIVE_IFRAMES - live)
     if (near.length <= room) return
-    near.sort((a, b) => this.priority(a, view) - this.priority(b, view))
-    for (const slot of near.slice(room)) targets.set(slot, { target: 'far', urgent: false })
+    // Reckoned once for each: a pan over thousands of artboards sorts hundreds on every frame.
+    const ranked = near.map((slot) => ({ slot, priority: this.priority(slot, view) }))
+    ranked.sort((a, b) => a.priority - b.priority)
+    for (const { slot } of ranked.slice(room)) targets.set(slot, { target: 'far', urgent: false })
   }
 
   /** How many times the view's zoom blows up the picture a slot shows; 1 without one. */

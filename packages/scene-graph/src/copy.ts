@@ -36,6 +36,20 @@ function copyItems<T extends object>(items: readonly T[] | undefined): T[] {
   return (items ?? []).map((item) => ({ ...item }))
 }
 
+/**
+ * A copy like that of `structuredClone`, of a value made of plain records and lists, as a layer is.
+ * Anything else inside it, such as bytes, is left to `structuredClone`. It is for keeping
+ * thousands of layers as they are before a gesture writes them all.
+ */
+export function copyDeep<T>(value: T): T {
+  if (typeof value !== 'object' || value === null) return value
+  if (Array.isArray(value)) return value.map(copyDeep) as T
+  if (Object.getPrototypeOf(value) !== Object.prototype) return structuredClone(value)
+  const copy: Record<string, unknown> = {}
+  for (const [key, held] of Object.entries(value)) copy[key] = copyDeep(held)
+  return copy as T
+}
+
 const PAINT_OBJECTS = [
   'gradientTransform',
   'gradientFocus',
