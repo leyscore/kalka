@@ -49,8 +49,23 @@ export const noHardcodedColors: Rule = {
   }
 }
 
-/** WCAG AA for text of any size. */
+/** What WCAG AA asks of a text, and of a large one, whose thicker letters are easier to tell. */
 const AA_RATIO = 4.5
+const AA_LARGE_RATIO = 3
+/** Large is 18 points, or 14 in bold. */
+const LARGE_SIZE = 24
+const LARGE_BOLD_SIZE = 18.66
+const BOLD_WEIGHT = 700
+
+/** Whether every letter of a text is large. */
+function isLarge({ fontSize, fontWeight, styleRuns }: SceneNode): boolean {
+  const styles = [{ fontSize, fontWeight }, ...styleRuns.map(({ style }) => style)]
+  return styles.every((style) => {
+    const size = style.fontSize ?? fontSize
+    const isBold = (style.fontWeight ?? fontWeight) >= BOLD_WEIGHT
+    return size >= (isBold ? LARGE_BOLD_SIZE : LARGE_SIZE)
+  })
+}
 
 export const colorContrast: Rule = {
   meta: {
@@ -66,14 +81,15 @@ export const colorContrast: Rule = {
     if (!ink) return null
     const foreground = compositeOver(ink, background)
     const ratio = contrastRatio(foreground, background)
-    if (ratio >= AA_RATIO) return null
+    const minRatio = isLarge(layer) ? AA_LARGE_RATIO : AA_RATIO
+    if (ratio >= minRatio) return null
     return {
-      message: `Contrast ratio ${ratio.toFixed(2)}:1 is below WCAG AA`,
+      message: `Contrast ratio ${ratio.toFixed(2)}:1 is below the ${minRatio}:1 of WCAG AA`,
       suggest: 'Increase contrast between text and background',
       data: {
         // Rounded down, so a ratio just short of the minimum does not read as meeting it.
         ratio: Math.floor(ratio * 100) / 100,
-        minRatio: AA_RATIO,
+        minRatio,
         foreground: colorToHex(foreground),
         background: colorToHex(background)
       }

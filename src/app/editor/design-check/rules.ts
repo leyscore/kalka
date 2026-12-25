@@ -70,6 +70,12 @@ const RULES: Readonly<Record<string, RuleDisplay>> = {
       return width && height && `${width} × ${height}`
     }
   },
+  'touch-target-spacing': {
+    title: 'ruleTouchTargetSpacing',
+    detail: (facts) => facts.pixels('gap')
+  },
+  'image-description': { title: 'ruleImageDescription' },
+  'reading-order': { title: 'ruleReadingOrder', detail: (facts) => facts.text('layer') },
   'consistent-spacing': {
     title: 'ruleConsistentSpacing',
     systemTitle: 'ruleConsistentSpacingSystem',

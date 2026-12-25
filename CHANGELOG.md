@@ -16,6 +16,11 @@
 - Animate a screen on a timeline: set keys for a layer's opacity, position, scale, rotation and blur, drag them, choose how each move eases, and watch it on the canvas as you go. The animations play in Present and in exported pages. Open it from the Prototype tab, or from More tools.
 - Export a frame's animations as an MP4 or WebM video, or as a GIF.
 - Agents animate screens too, with `animate_layers` and `get_animations`.
+- Prepare for launch, in the File menu, shows a site as people meet it before they open it: in Google, in a shared link and in the browser's tab. Write the title and the description of each page, pick the icon and the image of the links on the canvas, or let the agent fill what is missing. The Astro, React, Shopify and WordPress exports put it all in their code, and the first two add a sitemap once you give the address of the site.
+- Say what an image shows, or that it only decorates, under Image description in the Design panel. Exports write it for screen readers and search engines, and opening a page from HTML keeps the one it had.
+- View › Color blindness shows the canvas, the preview and the presentation as people see them without red, without green, without blue or without any color.
+- The design check finds images with no description, buttons and links too close to each other to tap, and layers a keyboard or a screen reader would reach in the wrong order, which one click puts right. Large text now needs a contrast of 3:1 and no longer 4.5:1, as WCAG AA asks.
+- Agents prepare a site for its launch with `get_launch_details` and `set_launch_details`: the titles, the descriptions, the icon and what the images show.
 
 ### Changed
 

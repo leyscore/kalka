@@ -18,6 +18,7 @@ import { effects } from '#vue/i18n/messages/effects'
 import { files } from '#vue/i18n/messages/files'
 import { find } from '#vue/i18n/messages/find'
 import { fonts } from '#vue/i18n/messages/fonts'
+import { launch } from '#vue/i18n/messages/launch'
 import { media } from '#vue/i18n/messages/media'
 import { menu } from '#vue/i18n/messages/menu'
 import { motion } from '#vue/i18n/messages/motion'
@@ -61,6 +62,7 @@ export const messageDefaults = {
   files,
   find,
   fonts,
+  launch,
   media,
   menu,
   motion,
@@ -108,6 +110,7 @@ export const effectMessages = inUse('effects')
 export const filesMessages = inUse('files')
 export const findMessages = inUse('find')
 export const fontsMessages = inUse('fonts')
+export const launchMessages = inUse('launch')
 export const mediaMessages = inUse('media')
 export const menuMessages = inUse('menu')
 export const motionMessages = inUse('motion')

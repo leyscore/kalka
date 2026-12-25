@@ -17,6 +17,7 @@ import FramePresetSelect from '@/components/properties/frame-presets/FramePreset
 import HTMLSection from '@/components/properties/HTMLSection.vue'
 import IconSection from '@/components/properties/IconSection.vue'
 import IconSetSection from '@/components/properties/IconSetSection.vue'
+import ImageDescriptionSection from '@/components/properties/ImageDescriptionSection.vue'
 import LayoutGridSection from '@/components/properties/layout/guides/LayoutGridSection.vue'
 import LayoutSection from '@/components/properties/layout/LayoutSection.vue'
 import MaskSection from '@/components/properties/MaskSection.vue'
@@ -106,6 +107,7 @@ const SECTIONS: Record<string, [section: Component, shown: Rule]> = {
   theme: [ThemeSection, (target) => alone(target) && editable(target)],
   shader: [ShaderSection, alone],
   iconSet: [IconSetSection, editable],
+  image: [ImageDescriptionSection, (target) => alone(target) && editable(target)],
   html: [HTMLSection, alone],
   states: [PageStatesSection, (target) => alone(target) && editable(target)],
   guides: [LayoutGridSection, ({ guides }) => guides],

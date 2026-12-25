@@ -1,6 +1,12 @@
 import { isValid, toUint8Array } from 'js-base64'
 
-import type { Fill, ImageScaleMode, SceneGraph, SceneNode } from '@kalka/scene-graph'
+import {
+  imageDescriptionChange,
+  type Fill,
+  type ImageScaleMode,
+  type SceneGraph,
+  type SceneNode
+} from '@kalka/scene-graph'
 import { TRANSPARENT } from '@kalka/scene-graph/constants'
 import { parseCSSColor } from '@kalka/scene-graph/css'
 import {
@@ -94,6 +100,8 @@ function readImage(
   element: DesignElement,
   resolveImage: ImageSourceResolver | undefined
 ): void {
+  if ('alt' in element.attrs)
+    layer.pluginData = imageDescriptionChange(layer, element.attrs.alt).pluginData
   const source = 'src' in element.attrs ? element.attrs.src : ''
   if ('data-photo' in element.attrs) {
     const description = element.attrs['data-photo']

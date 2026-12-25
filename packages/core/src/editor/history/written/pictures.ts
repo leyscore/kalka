@@ -2,7 +2,7 @@ import { omit, pick } from 'es-toolkit'
 
 import { encodedImageDataURL, imageDataURL, paintLayers } from '@kalka/dom-css/export'
 import type { HTMLSource } from '@kalka/engine'
-import { drawsImage, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
+import { drawsImage, imageDescription, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
 import { layerCSS, type CSSDeclarations } from '@kalka/scene-graph/css-model'
 
 /** An edit of a layer, and the one it is in. */
@@ -82,4 +82,19 @@ export function writePicture(
   const value = named(imageDataURL(bytes), to, graph)
   source.edit({ op: 'attribute', id, name: 'src', value })
   source.edit({ op: 'attribute', id, name: 'srcset', value: null })
+}
+
+/** Has an element say of its picture what its layer now does, and not what it did. */
+export function writeDescription(source: HTMLSource, id: number, { from, to }: LayerEdit): void {
+  const description = imageDescription(to)
+  if (description === imageDescription(from)) return
+  const set = (name: string, value: string | null) =>
+    source.edit({ op: 'attribute', id, name, value })
+  if (source.element(id)?.name === 'img') {
+    set('alt', description ?? null)
+    return
+  }
+  set('role', description ? 'img' : null)
+  set('aria-label', description || null)
+  set('aria-hidden', description === '' ? 'true' : null)
 }

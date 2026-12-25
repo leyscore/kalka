@@ -14,6 +14,7 @@ import { createFindActions } from '#core/editor/find'
 import { createGuideActions } from '#core/editor/guides'
 import { createIconActions } from '#core/editor/icons'
 import { createDesignIssueActions } from '#core/editor/issues'
+import { createLaunchActions } from '#core/editor/launch'
 import { createNodeActions } from '#core/editor/nodes'
 import { createPageElementActions } from '#core/editor/page-elements/actions'
 import { createPageActions } from '#core/editor/pages'
@@ -62,6 +63,7 @@ export function createEditorActions(ctx: EditorContext) {
     ...createPlayActions(ctx),
     ...createPrototypeActions(ctx, updateNodeWithUndo),
     ...createScreenArrowActions(ctx),
+    ...createLaunchActions(ctx, updateNodeWithUndo),
     ...createVectorizeActions(ctx),
     ...createIconActions(ctx),
     ...variables,

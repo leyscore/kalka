@@ -7,6 +7,7 @@ import * as comments from './comments'
 import * as create from './create'
 import * as describe from './describe'
 import * as html from './html'
+import * as launch from './launch'
 import * as modify from './modify'
 import * as presence from './presence'
 import * as project from './project'
@@ -148,6 +149,9 @@ export const EXTENDED_TOOLS: ToolDef[] = [
   screenArrows.getScreenLinks,
   motion.getAnimations,
   motion.animateLayers,
+  // Launch
+  launch.getLaunchDetails,
+  launch.setLaunchDetails,
   // Structure (advanced)
   structure.cloneNode,
   structure.nodeMove,

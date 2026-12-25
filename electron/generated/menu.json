@@ -102,6 +102,10 @@
         "label": "Export Frames to PDF…"
       },
       {
+        "id": "prepare-launch",
+        "label": "Prepare for Launch…"
+      },
+      {
         "id": "color-profile",
         "label": "Color Profile",
         "sub": [
@@ -451,6 +455,37 @@
           {
             "id": "view-pixel-preview-2x",
             "label": "2x",
+            "checkbox": true
+          }
+        ]
+      },
+      {
+        "id": "view-color-vision",
+        "label": "Color Blindness",
+        "sub": [
+          {
+            "id": "view-color-vision-off",
+            "label": "Off",
+            "checkbox": true
+          },
+          {
+            "id": "view-color-vision-protanopia",
+            "label": "No Red (Protanopia)",
+            "checkbox": true
+          },
+          {
+            "id": "view-color-vision-deuteranopia",
+            "label": "No Green (Deuteranopia)",
+            "checkbox": true
+          },
+          {
+            "id": "view-color-vision-tritanopia",
+            "label": "No Blue (Tritanopia)",
+            "checkbox": true
+          },
+          {
+            "id": "view-color-vision-achromatopsia",
+            "label": "No Color (Achromatopsia)",
             "checkbox": true
           }
         ]

@@ -118,6 +118,10 @@ kalka lint design.fig --fix -o fixed.fig     # bind matching color variables, ro
 
 The `lint` tool gives each finding with a `fix`, when there is a safe one, and `suggestions`. `lint_fix` applies the safe ones; with `suggestions: true` it also takes the first suggestion of each.
 
+### Prepare a launch
+
+`get_launch_details` tells what people will read of a site before they open it: the title and description of each page, the site's name, address, language and tab icon, and the images with no description. `set_launch_details` writes them all in one call, and the site exports put them in the code. Write in the language of the page, and never invent an address.
+
 ### Eval (Figma Plugin API)
 
 A script runs on a design file, and gets `figma`, which works like Figma's Plugin API on it. The installed app refuses scripts on its open document; change that one with its tools:

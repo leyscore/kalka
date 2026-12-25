@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { openSheet, paint, SILVER, SKY, suggestedBy, WHITE } from '#core-tests/helpers/lint'
 
 import { createLinter } from '@kalka/core/lint'
-import type { SceneNode } from '@kalka/scene-graph'
+import { imageDescriptionChange, type SceneNode } from '@kalka/scene-graph'
 
 const BLACK = { r: 0, g: 0, b: 0, a: 1 }
 
@@ -228,5 +228,111 @@ describe('a glow', () => {
     draw('FRAME', { ...button, ...glow(1, { radius: 0 }) })
     draw('FRAME', { name: 'Project', htmlTag: 'a', width: 400, height: 320, ...glow(0.4) })
     expect(found('button-glow')).toEqual([])
+  })
+})
+
+test('large text needs less contrast than small text, unless a part of it is small', () => {
+  const { draw, found } = openSheet()
+  const grey = { r: 0.55, g: 0.55, b: 0.55, a: 1 }
+  const card = draw('FRAME', { fills: [paint(WHITE)] })
+  const label = (fields: Partial<SceneNode>) =>
+    draw('TEXT', { text: 'Large and small', fills: [paint(grey)], ...fields }, card.id).id
+  label({ fontSize: 32, fontWeight: 400 })
+  label({ fontSize: 20, fontWeight: 700 })
+  const light = label({ fontSize: 20, fontWeight: 400 })
+  const styleRuns = [{ start: 10, length: 5, style: { fontSize: 14 } }]
+  const mixed = label({ fontSize: 32, fontWeight: 400, styleRuns })
+  expect(found('color-contrast')).toEqual([light, mixed])
+})
+
+describe('small controls side by side', () => {
+  const RULE = 'touch-target-spacing'
+  const button = (name: string, x: number, width = 32) => ({ name, x, width, height: 32 })
+
+  test('are apart enough for a finger', () => {
+    const { draw, check } = openSheet()
+    const layout = { name: 'Toolbar', layoutMode: 'HORIZONTAL', itemSpacing: 4 } as const
+    const bar = draw('FRAME', layout)
+    draw('FRAME', button('Like button', 0), bar.id)
+    draw('FRAME', button('Share button', 36), bar.id)
+    draw('FRAME', button('Save button', 80), bar.id)
+    const found = check(RULE)
+    expect(found).toMatchObject([{ nodeId: bar.id, data: { gap: 4, minGap: 8 } }])
+    const fix = { kind: 'set', changes: { itemSpacing: 8 } } as const
+    expect(suggestedBy(found)).toEqual([{ nodeId: bar.id, fix }])
+  })
+
+  test('can touch, be tabs, or be as wide as a finger', () => {
+    const { draw, found } = openSheet()
+    const holding = (name: string, ...controls: ReturnType<typeof button>[]) => {
+      const holder = draw('FRAME', { name })
+      for (const control of controls) draw('FRAME', control, holder.id)
+      return holder.id
+    }
+    holding('Joined', button('Bold button', 0), button('Italic button', 32))
+    holding('Tabs', button('Day tab', 0), button('Week tab', 34))
+    holding('Wide', button('Cancel button', 0, 80), button('Save button', 84, 80))
+    holding('Icons', button('Heart', 0), button('Star', 36))
+    const close = holding('Pager', button('Back button', 0), button('Next button', 36))
+    expect(found(RULE)).toEqual([close])
+  })
+})
+
+test('an image says what it shows, or that it only decorates', () => {
+  const { graph, draw, found, now } = openSheet()
+  const picture = { ...paint(WHITE), type: 'IMAGE', imageHash: 'boat' } as const
+  const photo = draw('RECTANGLE', { fills: [picture] })
+  const hero = draw('FRAME', { fills: [picture] })
+  draw('TEXT', { text: 'Over a picture' }, hero.id)
+  const texture = draw('RECTANGLE', { fills: [picture] })
+  expect(found('image-description')).toEqual([photo.id, texture.id])
+  graph.updateNode(photo.id, imageDescriptionChange(now(photo), 'A boat at sea'))
+  graph.updateNode(texture.id, imageDescriptionChange(now(texture), ''))
+  expect(found('image-description')).toEqual([])
+})
+
+describe('the order layers are read in', () => {
+  const RULE = 'reading-order'
+  const text = (words: string, x: number, y: number) =>
+    ({ name: words, text: words, x, y, width: 100, height: 20 }) as const
+
+  test('is put right without moving anything over anything else', () => {
+    const { draw, check, apply, now } = openSheet()
+    const screen = draw('FRAME', { name: 'Screen' })
+    const place = (type: SceneNode['type'], fields: Partial<SceneNode>) =>
+      draw(type, fields, screen.id).id
+    const back = place('RECTANGLE', { name: 'Back', width: 400, height: 400 })
+    const footer = place('TEXT', { ...text('Footer', 0, 300), width: 400 })
+    const title = place('TEXT', text('Title', 0, 0))
+    const [right, left] = [
+      place('TEXT', text('Right', 200, 100)),
+      place('TEXT', text('Left', 0, 100))
+    ]
+    const [{ nodeId, data, fix }] = check(RULE)
+    expect({ nodeId, data }).toEqual({ nodeId: screen.id, data: { layer: 'Title' } })
+    const childIds = [back, title, left, right, footer]
+    if (!fix) throw new Error('No fix')
+    expect(apply([{ nodeId, fix }])).toBe(1)
+    expect(now(screen).childIds).toEqual(childIds)
+    expect(check(RULE)).toEqual([])
+    expect(apply([{ nodeId, fix }])).toBe(0)
+  })
+
+  test('goes down a column before the next, and says nothing of drawings', () => {
+    const { draw, found } = openSheet()
+    const columns = draw('FRAME', { name: 'Columns' })
+    for (const x of [0, 200])
+      for (const y of [0, 40]) draw('TEXT', text(`${x} ${y}`, x, y), columns.id)
+    const drawing = draw('FRAME', { name: 'Drawing' })
+    for (const y of [40, 0]) draw('RECTANGLE', { y, width: 20, height: 20 }, drawing.id)
+    expect(found(RULE)).toEqual([])
+  })
+
+  test('is from the right where the text is', () => {
+    const { draw, found } = openSheet()
+    const row = draw('FRAME', { name: 'Row', layoutDirection: 'RTL' })
+    draw('TEXT', text('First', 200, 0), row.id)
+    draw('TEXT', text('Second', 0, 0), row.id)
+    expect(found(RULE)).toEqual([])
   })
 })

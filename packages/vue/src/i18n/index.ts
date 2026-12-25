@@ -21,6 +21,7 @@ export {
   useFileMessages,
   useFindMessages,
   useFontMessages,
+  useLaunchMessages,
   useMediaMessages,
   useMenuMessages,
   useMotionMessages,

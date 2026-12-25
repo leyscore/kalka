@@ -2,14 +2,9 @@ import { keyBy } from 'es-toolkit/array'
 
 import type { Rule } from '#core/lint/types'
 
+import { imageDescribed, readingOrder, touchTargetSize, touchTargetSpacing } from './accessibility'
 import { buttonGlow, colorContrast, effectStyleRequired, noHardcodedColors } from './color'
-import {
-  consistentRadius,
-  consistentSpacing,
-  pixelPerfect,
-  preferAutoLayout,
-  touchTargetSize
-} from './layout'
+import { consistentRadius, consistentSpacing, pixelPerfect, preferAutoLayout } from './layout'
 import {
   brokenImage,
   noDeeplyNested,
@@ -39,6 +34,9 @@ export const allRules: Record<string, Rule> = keyBy(
     consistentFontSize,
     colorContrast,
     touchTargetSize,
+    touchTargetSpacing,
+    imageDescribed,
+    readingOrder,
     textStyleRequired,
     minTextSize,
     noHiddenLayers,

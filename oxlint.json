@@ -405,6 +405,7 @@
   "overrides": [
     {
       "files": [
+        "src/components/canvas/ColorVisionFilter.vue",
         "src/components/chat/AgentCreature.vue",
         "src/components/presence/AgentGhostFrames.vue",
         "src/components/prototype/action/EasingEditor.vue",

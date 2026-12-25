@@ -69,6 +69,18 @@ Each large frame is a page, at an address made of its name: `Pricing` is `/prici
 
 A folder that already has files is left alone unless you pass `--overwrite`, which replaces the files of the export and keeps the others. In the app, pick Astro in the Export section: the frames selected, or those of the page, come as one zip.
 
+### Titles, descriptions and pictures {#launch-details}
+
+What people read of a site before they open it is kept in the document, and all four kinds of site have it in their code. Write it in the app, in **File › Prepare for launch**, or with the `set_launch_details` tool:
+
+- Each page has its title and its description. Without a title, it takes the name of the frame and that of the site.
+- A page with a title or a description of its own has a picture for shared links, `share/share-<page>.png`, of 1200 × 630 px: the layer you picked, or the top of the page.
+- The icon of the site is drawn in `favicon.png` and `apple-touch-icon.png`.
+- Images have the description given in the Design panel, and those that only decorate are hidden from screen readers.
+- Once the site has an address, an Astro or a React project also has the canonical address of each page, `sitemap.xml` and `robots.txt`. Shopify and WordPress write their own.
+
+`kalka tool call get_launch_details site.kalka` tells what is still missing.
+
 ## React {#react-export}
 
 `-f react` writes the same site as a [React](https://react.dev) project on [TanStack Start](https://tanstack.com/start), in TypeScript:

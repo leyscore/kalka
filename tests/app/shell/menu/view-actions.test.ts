@@ -76,3 +76,15 @@ describe("Figma's View › Pixel preview", () => {
     expect(store.state.pixelPreview).toBeNull()
   })
 })
+
+describe('View › Color blindness', () => {
+  test('shows one way of seeing colors at a time, until it is turned off', () => {
+    const store = viewStore()
+    const actions = createViewMenuActions(store)
+    actions['view-color-vision-protanopia']?.()
+    actions['view-color-vision-tritanopia']?.()
+    expect(store.state.colorVision).toBe('tritanopia')
+    actions['view-color-vision-off']?.()
+    expect(store.state.colorVision).toBeNull()
+  })
+})

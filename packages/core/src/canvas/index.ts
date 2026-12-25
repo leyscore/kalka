@@ -1,6 +1,7 @@
 export * from './issues/types'
 export { SkiaRenderer } from './renderer'
 export type {
+  ColorVision,
   OutlineMode,
   OverlayLayerId,
   PixelPreview,

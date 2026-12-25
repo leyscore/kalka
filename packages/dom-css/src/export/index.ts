@@ -12,7 +12,15 @@ export type { HairlineScale } from './hairlines'
 export { canTakeHTMLTag, defaultTagForNode, imageSourceURL, tagForNode } from './tags'
 export { exportHTMLBundle } from './bundle'
 export { drawnPages } from './page/standalone'
-export { siteProject, type SitePageSource, type SiteProject, type SiteSource } from './project'
+export {
+  siteProject,
+  readPageAbout,
+  type PageAbout,
+  type SiteAbout,
+  type SitePageSource,
+  type SiteProject,
+  type SiteSource
+} from './project'
 export { astroProject } from './project/astro'
 export { reactProject } from './project/react'
 export { shopifyTheme } from './project/shopify'
