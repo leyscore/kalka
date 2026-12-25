@@ -47,7 +47,7 @@ It needs nothing more. Run `gemini` once to sign in.
 Pi does not speak ACP, so Kalka reaches it through its Harness companion, which runs on Node.js 22.15 or later, or on Bun. One click in guided setup installs it. By hand, install the version that your app has:
 
 ```sh
-npm install -g @kalka/harness
+npm install -g @kalka-design/harness
 ```
 
 There is no key to give: Kalka works with the providers you are signed in to in Pi, and with Pi's default model. In `pi`, `/login` signs you in and `/model` sets that default. For a different model in Kalka only, write `provider/model` in the settings of the Pi model. You may also save an [AI Gateway](https://vercel.com/ai-gateway) key; Pi then goes through the gateway and leaves your sign-ins aside.
@@ -58,5 +58,5 @@ Of Pi's files, Kalka opens only `settings.json`, to learn the default model. It 
 
 - **Shown as not found after installing.** Apps started from the Dock or a launcher do not inherit your terminal's `PATH`. On macOS and Linux Kalka reads it once from your login shell (`zsh`, `bash` and other POSIX shells or `fish`, as an interactive login shell, for at most five seconds) and also looks in common global folders for npm, Bun, Volta, mise, and Homebrew. If your package manager installs elsewhere, add that folder to your login shell's `PATH` and restart Kalka; a profile that waits for input or takes longer than that is skipped.
 - **Shown as update needed.** Something on the computer, the MCP server or Pi's companion, is not of the app's version. Press the update button, or run the command shown beside it, then **Check again**.
-- **The agent starts but cannot edit the canvas.** The MCP server is missing or not running. Install the matching `kalka-mcp` version and restart Kalka.
+- **The agent starts but cannot edit the canvas.** The MCP server is missing or not running. Install the matching `@kalka-design/mcp` version and restart Kalka.
 - **The agent asks you to sign in.** Do it in the agent's own program, as above, then send the message again.

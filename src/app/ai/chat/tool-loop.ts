@@ -11,6 +11,7 @@ import {
   type ToolExecutionOptions,
   type UIMessage
 } from 'ai'
+import { toMerged } from 'es-toolkit'
 
 import type { AIProviderID } from '@kalka/core/constants'
 import { ALL_TOOLS, toolChangesDocument } from '@kalka/core/tools'
@@ -29,6 +30,7 @@ import { EXTERNAL_MCP_TOOL_PREFIX, externalMCPTools } from '@/app/integrations/m
 import type { AgentAccess, WebAccess } from '@/app/settings/preferences/choices'
 import { countUsage } from '@/app/usage'
 
+import { cachesOnRequest, cachingCallSettings } from './caching'
 import { resumableTransport } from './history/continuation'
 import { resolveLanguageModelID } from './model'
 import { agentAccess, maxAgentSteps, webAccess } from './preferences'
@@ -84,22 +86,6 @@ interface Reply {
   recording?: RunRecording
   /** Hears of each step's tokens, so the chat can count them as they grow. */
   addTokens?: (tokens: number) => void
-}
-
-const CACHE_OPTIONS = { anthropic: { cacheControl: { type: 'ephemeral' } } } as const
-
-/** Whether a request asks for its start to be cached, which only Anthropic's models need asking. */
-function cachesOnRequest(providerID: AIProviderID, modelID: string): boolean {
-  switch (providerID) {
-    case 'anthropic':
-    case 'anthropic-compatible':
-      return true
-    case 'openrouter':
-    case 'kalka':
-      return modelID.startsWith('anthropic/')
-    default:
-      return false
-  }
 }
 
 /** Whether a tool is offered to an agent restricted to `toolset`. */
@@ -179,6 +165,11 @@ export function createToolLoopTransport({
 }: ToolLoopTransportOptions): ChatTransport<UIMessage> {
   const { providerID, effectiveModelID, maxOutputTokens, thinkingLevel } = direct
   const cache = cachesOnRequest(providerID, effectiveModelID)
+  const caching = cachingCallSettings(
+    providerID,
+    effectiveModelID,
+    diagnosticContext.sessionId ?? crypto.randomUUID()
+  )
   // The reply in progress; a transport sends one message at a time.
   let reply: Reply = { run: currentRun(store, lane) }
 
@@ -199,11 +190,7 @@ export function createToolLoopTransport({
 
   function requestSettings() {
     const { reasoning, providerOptions } = reasoningCallSettings(providerID, thinkingLevel())
-    return {
-      reasoning,
-      providerOptions:
-        cache || providerOptions ? { ...(cache && CACHE_OPTIONS), ...providerOptions } : undefined
-    }
+    return { reasoning, providerOptions: toMerged(caching ?? {}, providerOptions ?? {}) }
   }
 
   /** Whose use each count is. */
