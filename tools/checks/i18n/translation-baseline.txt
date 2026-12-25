@@ -43,6 +43,7 @@ de:diagnostics.usageTokens
 de:dictation.engine
 de:dictation.modelHint
 de:find.kindText
+de:launch.siteName
 de:menu.aboutVersion
 de:menu.text
 de:menu.textLinkHeading
@@ -317,6 +318,9 @@ fr:find.kindInstance
 fr:find.kindSection
 fr:fonts.documentSource
 fr:fonts.variable
+fr:launch.pageDescription
+fr:launch.pages
+fr:launch.site
 fr:menu.aboutVersion
 fr:menu.documentation
 fr:menu.variables

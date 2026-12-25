@@ -78,6 +78,7 @@ export interface SitePages {
   /** The screens and the overlays that the pages are of, and all that is drawn of them. */
   layers: string[]
   drawn: DesignDocument
+  screens: SiteScreen[]
 }
 
 /** Each screen of a document as a page whose links, controls and overlays work. */
@@ -119,5 +120,12 @@ export async function sitePages(
   })
   // The text of a page kept as its code needs its fonts too.
   const written = design.children.filter((_, at) => codes[at] !== undefined)
-  return { pages, script, links, layers, drawn: { ...design, children: [...roots, ...written] } }
+  return {
+    pages,
+    script,
+    links,
+    layers,
+    screens,
+    drawn: { ...design, children: [...roots, ...written] }
+  }
 }

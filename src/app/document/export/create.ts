@@ -20,7 +20,7 @@ import { IS_TAURI } from '@/constants'
 
 import { safeFileName, zipFiles, type ExportedFile } from './bundle'
 import { deliverFile, type FileToSave } from './deliver'
-import { domPrintPDF, domRasterize } from './dom-raster'
+import { BROWSER_DRAWING, domRasterize } from './dom-raster'
 
 type ExportTarget = ExportRequest['target']
 
@@ -41,21 +41,9 @@ export interface ExportTargetRequest {
 }
 
 /** Formats written as text, which never draw with Skia. */
-const TEXT_FORMATS = new Set([
-  'svg',
-  'html',
-  'jsx',
-  'tailwind-jsx',
-  'kalka',
-  'pen',
-  'astro',
-  'react',
-  'shopify',
-  'wordpress'
-])
+const TEXT_FORMATS = new Set(['svg', 'html', 'jsx', 'tailwind-jsx', 'kalka', 'pen'])
 /** Formats the desktop app draws and prints from an offscreen window rather than with Skia. */
 const DESKTOP_DRAWN_FORMATS = new Set(['png', 'jpg', 'pdf'])
-const BROWSER_DRAWING = { rasterize: domRasterize, printPDF: domPrintPDF }
 const ZIP = { label: 'ZIP', extension: 'zip', mime: 'application/zip' }
 const PDF = { label: 'PDF', extension: 'pdf', mime: 'application/pdf' }
 

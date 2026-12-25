@@ -1,0 +1,42 @@
+import { params } from '@nanostores/i18n'
+
+/** Preparing a site for launch: what search results, shared links and browser tabs show of it. */
+export const launch = {
+  title: 'Prepare for launch',
+  description: 'What people see of your site before they open it.',
+  site: 'Site',
+  pages: 'Pages',
+  noPages: 'Draw a screen first. Each screen becomes a page of the site.',
+  siteName: 'Name',
+  address: 'Address',
+  addressInvalid: 'Write the address of a site, such as example.com.',
+  language: 'Language',
+  languageUnset: 'Not set',
+  icon: 'Tab icon',
+  shareImage: 'Image of shared links',
+  choose: 'Choose on the canvas',
+  remove: 'Remove',
+  pageTitle: 'Title',
+  pageDescription: 'Description',
+  onGoogle: 'On Google',
+  inSharedLink: 'In a shared link',
+  inTab: 'In the browser tab',
+  titleRepeated: 'Another page has the same title.',
+  titleLong: params('Google cuts titles after about {count} letters.'),
+  descriptionMissing: 'Say in a sentence or two what people find here.',
+  descriptionLong: params('Google cuts descriptions after about {count} letters.'),
+  toComplete: 'To complete',
+  askAgent: 'Let the agent fill the gaps',
+  askAgentRequest:
+    'Prepare this site for launch: write the missing titles and descriptions of its pages, and describe its images.',
+  checkDesign: 'Check the design',
+  exportAs: 'Export as',
+  exportSite: 'Export the site',
+  pickIcon: 'Select the layer to use as the tab icon',
+  pickShareImage: params('Select the layer to show with links to {page}'),
+  useLayer: 'Use this layer',
+  imageDescription: 'Image description',
+  imageDescriptionPlaceholder: 'What does it show?',
+  imageDecorative: 'Only decorates the page',
+  allColors: 'Show all colors'
+}

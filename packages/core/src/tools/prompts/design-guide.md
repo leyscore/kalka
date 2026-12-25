@@ -131,6 +131,9 @@ Set the system up before any screen, so every screen is made of it.
   there, link them all in one link_screens call: `links: [{ from, to, label }]`, with the frames'
   ids and what leads there in a few words. When link_screens is not in your list, call it with
   run_tool. The arrows stay on the canvas and are never exported.
+- **A site about to go online:** get_launch_details, by run_tool, tells what Google and shared
+  links will show of each page and which images have no description. Fill every gap in one
+  set_launch_details call, in the language of the site.
 - The frame is a vertical flex column with no gap; each section spans the full width and holds a
   `.container` that centres the content at its max width (1200 to 1280 px) with side padding.
 
@@ -186,6 +189,7 @@ a portfolio, a dish or the menu for a restaurant), and is it on the first screen
 - text contrast is enough and the accent is used sparingly
 - edges align on the container and the grid
 - content is real and nothing is left from a placeholder
+- every image that says something has its `alt`, and one that only decorates has an empty one
 - no sign from the anti-slop catalogue is left that the direction did not choose
 
 The `lint` tool flags tracked all-caps eyebrows, display

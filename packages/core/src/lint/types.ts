@@ -54,6 +54,12 @@ export interface SetFix {
   changes: Readonly<Partial<Record<LintFixProperty, number>>>
 }
 
+/** Puts what a layer holds in another order, which is also the order they are drawn in. */
+export interface ReorderFix {
+  kind: 'reorder'
+  childIds: readonly string[]
+}
+
 /**
  * A change to the reported layer that resolves a finding, as data any interface can preview,
  * apply or serialize. `convert-to-frame` turns a group into a frame in place, and `delete`
@@ -63,6 +69,7 @@ export type LintFix =
   | BindVariableFix
   | UseComponentFix
   | SetFix
+  | ReorderFix
   | { kind: 'convert-to-frame' }
   | { kind: 'delete' }
 

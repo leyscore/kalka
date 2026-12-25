@@ -25,6 +25,8 @@ export interface ThumbnailSubject extends PageRef {
 export interface LayerImage extends Partial<ImageEncoding> {
   format: ExportFormat
   scale: number
+  /** Draws only this many pixels from the top of what is taller. */
+  tallest?: number
 }
 
 /** What a thumbnail shows of the page, and its size in pixels. */
@@ -54,7 +56,7 @@ export function drawnArea(graph: SceneGraph, nodeIds: string[]) {
 export function renderNodesToImage(
   renderer: SkiaRenderer,
   { graph, pageId, nodeIds }: LayersOfPage,
-  { scale, format, quality = format === 'PNG' ? 100 : 90, trimTransparent }: LayerImage
+  { scale, format, quality = format === 'PNG' ? 100 : 90, trimTransparent, tallest }: LayerImage
 ): Uint8Array | null {
   if (nodeIds.some((id) => findPageId(graph, id) !== pageId)) {
     throw new Error('Raster export selection must stay on a single page')
@@ -62,7 +64,7 @@ export function renderNodesToImage(
   const area = drawnArea(graph, nodeIds)
   if (!area) return null
   const width = Math.ceil(area.width * scale)
-  const height = Math.ceil(area.height * scale)
+  const height = Math.min(Math.ceil(area.height * scale), tallest ?? Infinity)
   if (width <= 0 || height <= 0) return null
 
   // As in Figma, the layers are drawn alone: a blend mode or background blur among them works

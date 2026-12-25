@@ -4,7 +4,11 @@ import { captureDocumentChange, pushDocumentChange } from '#core/editor/history/
 import type { createNodeActions } from '#core/editor/nodes'
 import type { createStructureActions } from '#core/editor/structure'
 import type { EditorContext } from '#core/editor/types'
-import { applyLintFixes as applyFixes, type LintFixRequest } from '#core/lint/fixes'
+import {
+  applyLintFixes as applyFixes,
+  reorderChildren,
+  type LintFixRequest
+} from '#core/lint/fixes'
 
 /** The editor's commands that fixes are made of. */
 type FixCommands = Pick<
@@ -28,13 +32,22 @@ export function createLintFixBridge(ctx: EditorContext, commands: FixCommands) {
     return true
   }
 
+  /** Puts what a layer holds in another order, as a step of the fix. */
+  function reorder(layerId: string, childIds: readonly string[]): void {
+    const selection = new Set(ctx.state.selectedIds)
+    const finish = captureDocumentChange(ctx.graph, ctx.state.currentPageId)
+    reorderChildren(ctx.graph, layerId, childIds)
+    pushDocumentChange(ctx, 'Reading order', finish(), selection, selection)
+  }
+
   const { updateNodeWithUndo, bindVariable, convertLayerType, deleteNodes } = commands
   const fixer: Omit<Parameters<typeof applyFixes>[0], 'graph'> = {
     bindVariable,
     deleteNodes,
     updateNode: (id, changes) => updateNodeWithUndo(id, changes, 'Fix design issue'),
     convertToFrame: (id) => convertLayerType(id, 'FRAME'),
-    replaceWithInstance: useComponent
+    replaceWithInstance: useComponent,
+    reorder
   }
 
   return {

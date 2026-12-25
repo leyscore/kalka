@@ -79,3 +79,6 @@ export const domRasterize: NodeRasterizer = async (request) => {
  */
 export const domPrintPDF: NodePrinter = (request) =>
   drawInDesktop('render_html_pdf', { graph: request.graph, nodeIds: request.nodeIds })
+
+/** What an export draws with when the browser can do it by itself. */
+export const BROWSER_DRAWING = { rasterize: domRasterize, printPDF: domPrintPDF }

@@ -207,7 +207,9 @@ ja:credentials.getAPIKey
 ja:credentials.rememberDevice
 ja:designCheck.ruleColorContrastHelp
 ja:designCheck.ruleMinTextSizeHelp
+ja:designCheck.ruleReadingOrderHelp
 ja:designCheck.ruleTouchTargetSizeHelp
+ja:designCheck.ruleTouchTargetSpacingHelp
 ja:diagnostics.acpFailed
 ja:diagnostics.chatCompleted
 ja:diagnostics.chatFailed
@@ -239,6 +241,10 @@ ja:fonts.dropFonts
 ja:fonts.filesRejected
 ja:fonts.searchCataloguePlaceholder
 ja:fonts.unsupportedFormat
+ja:launch.addressInvalid
+ja:launch.descriptionLong
+ja:launch.onGoogle
+ja:launch.titleLong
 ja:media.chatGPTNeedsCodex
 ja:media.chatGPTNeedsCodexHint
 ja:media.chatGPTPrice
@@ -618,7 +624,9 @@ zh-cn:credentials.getAPIKey
 zh-cn:credentials.rememberDevice
 zh-cn:designCheck.ruleColorContrastHelp
 zh-cn:designCheck.ruleMinTextSizeHelp
+zh-cn:designCheck.ruleReadingOrderHelp
 zh-cn:designCheck.ruleTouchTargetSizeHelp
+zh-cn:designCheck.ruleTouchTargetSpacingHelp
 zh-cn:diagnostics.acpFailed
 zh-cn:diagnostics.chatCompleted
 zh-cn:diagnostics.chatFailed
@@ -650,6 +658,10 @@ zh-cn:fonts.dropFonts
 zh-cn:fonts.filesRejected
 zh-cn:fonts.searchCataloguePlaceholder
 zh-cn:fonts.unsupportedFormat
+zh-cn:launch.addressInvalid
+zh-cn:launch.descriptionLong
+zh-cn:launch.onGoogle
+zh-cn:launch.titleLong
 zh-cn:media.chatGPTNeedsCodex
 zh-cn:media.chatGPTNeedsCodexHint
 zh-cn:media.chatGPTPrice

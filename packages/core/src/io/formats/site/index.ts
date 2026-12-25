@@ -12,10 +12,20 @@ import {
 import { normalizeLabel, type SceneGraph } from '@kalka/scene-graph'
 
 import { layerFonts } from '#core/io/formats/html'
-import type { ExportAsset, ExportTarget } from '#core/io/types'
+import type { ExportAsset, ExportTarget, IOContext } from '#core/io/types'
 
+import { introduction } from './about'
 import { sitePages } from './pages'
 import type { SiteAddresses } from './screens'
+
+export { iconPicture, SHARE_SIZE, sharePicture } from './pictures'
+export {
+  launchReadiness,
+  SHOWN_LETTERS,
+  type LaunchGap,
+  type LaunchPage,
+  type LaunchReadiness
+} from './readiness'
 
 /** The frameworks that a document can be exported to as a project. */
 export const SITE_FRAMEWORKS = ['astro', 'react', 'shopify', 'wordpress'] as const
@@ -25,6 +35,8 @@ interface SiteWriter {
   write: (site: SiteProject) => ExportAsset[]
   /** Where it has the pages, when it is not at their names. */
   addresses?: SiteAddresses
+  /** Whether it is installed in a platform that says by itself where the site is. */
+  isHosted?: boolean
 }
 
 const WRITERS: Record<SiteFramework, SiteWriter> = {
@@ -33,9 +45,10 @@ const WRITERS: Record<SiteFramework, SiteWriter> = {
   // Templates are named in plain letters, and a store has all of its pages in one place.
   shopify: {
     write: shopifyTheme,
+    isHosted: true,
     addresses: { isLatin: true, route: (slug) => `/pages/${slug}` }
   },
-  wordpress: { write: wordpressTheme }
+  wordpress: { write: wordpressTheme, isHosted: true }
 }
 
 /** Whether an archive holds the project in a folder of its name, as WordPress installs a theme. */
@@ -50,18 +63,28 @@ export interface SiteExportOptions {
   name?: string
   /** Whether the project has the font files of its text, as it does unless this is false. */
   fonts?: boolean
+  /** What draws the pictures of the site's links and its icon; CanvasKit alone unless set. */
+  context?: IOContext
 }
 
 /** The screens of a document as a site, for a framework to write. */
 async function readSite(
   graph: SceneGraph,
   target: ExportTarget,
-  { name = '', fonts = true }: SiteExportOptions,
-  addresses?: SiteAddresses
+  { name = '', fonts = true, context = {} }: SiteExportOptions,
+  writer: SiteWriter
 ): Promise<SiteProject> {
-  const { drawn, layers, ...site } = await sitePages(graph, target, addresses)
+  const { drawn, layers, screens, pages, ...site } = await sitePages(
+    graph,
+    target,
+    writer.addresses
+  )
+  const about = await introduction(graph, screens, writer, context)
   return siteProject({
     ...site,
+    pages: pages.map((page, at) => ({ ...page, about: about.pages[at] })),
+    about: about.site,
+    files: about.files,
     name: packageName(name),
     graph,
     fonts: fonts ? await layerFonts(graph, layers, drawn, 'fonts') : []
@@ -75,8 +98,8 @@ export async function exportSite(
   framework: SiteFramework,
   options: SiteExportOptions = {}
 ): Promise<ExportAsset[]> {
-  const { write, addresses } = WRITERS[framework]
-  return write(await readSite(graph, target, options, addresses))
+  const writer = WRITERS[framework]
+  return writer.write(await readSite(graph, target, options, writer))
 }
 
 /** A fixed date for every entry, so that the same site gives the same bytes. */
