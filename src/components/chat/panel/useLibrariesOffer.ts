@@ -7,20 +7,21 @@ import {
 import { aiHidden } from '@/app/settings/preferences/store'
 
 /**
- * The offer to connect a design-reference library. It comes with the first run and stays until
- * closed, so it never covers an idle chat and never goes while being read.
+ * The offer to connect a design-reference library, one line above the field. It comes with the
+ * first run and stays until a library is connected or the line is closed, which is for good.
  */
 export function useLibrariesOffer(isWorking: () => boolean) {
-  const { connect, connected, libraries } = useReferenceLibraries()
+  const { connected } = useReferenceLibraries()
   const offered = shallowRef(false)
   watch(isWorking, (working) => {
     offered.value ||= working && !connected.value && !referenceLibrariesDismissed.value
   })
 
   return {
-    libraries,
-    connect,
-    open: computed(() => offered.value && !referenceLibrariesDismissed.value && !aiHidden.value),
+    open: computed(
+      () =>
+        offered.value && !connected.value && !referenceLibrariesDismissed.value && !aiHidden.value
+    ),
     dismiss() {
       referenceLibrariesDismissed.value = true
     }

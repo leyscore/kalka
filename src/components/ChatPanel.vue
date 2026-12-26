@@ -31,12 +31,12 @@ import AgentQuestions from '@/components/chat/AgentQuestions.vue'
 import AgentTabs from '@/components/chat/AgentTabs.vue'
 import ChatIdeas from '@/components/chat/ChatIdeas.vue'
 import ChatInput from '@/components/chat/ChatInput.vue'
+import ChatLibrariesOffer from '@/components/chat/ChatLibrariesOffer.vue'
 import ChatReconnectNotice from '@/components/chat/ChatReconnectNotice.vue'
 import ChatRunLocation from '@/components/chat/ChatRunLocation.vue'
 import ChatRunProgress from '@/components/chat/ChatRunProgress.vue'
 import ChatTranscript from '@/components/chat/ChatTranscript.vue'
 import ConnectAgent from '@/components/chat/connect/ConnectAgent.vue'
-import ReferenceLibraries from '@/components/chat/connect/ReferenceLibraries.vue'
 import ChatHeader from '@/components/chat/header/ChatHeader.vue'
 import ConversationList from '@/components/chat/header/ConversationList.vue'
 import { releaseImages } from '@/components/chat/input/useImageDrafts'
@@ -304,6 +304,11 @@ useRunTimeLimit(() => {
           @float="toggleFloating"
         />
         <PermissionCard />
+        <ChatLibrariesOffer
+          v-if="canWrite && libraries.open.value"
+          @choose="openSettings('mcp')"
+          @dismiss="libraries.dismiss"
+        />
         <ChatInput
           v-if="canWrite"
           ref="composer"
@@ -317,17 +322,5 @@ useRunTimeLimit(() => {
         />
       </template>
     </div>
-
-    <!-- Floats over the window's corner, so it never pushes the chat. -->
-    <Teleport to="body">
-      <ReferenceLibraries
-        v-if="banner && libraries.open.value"
-        :agent="banner.name"
-        :color="banner.color"
-        :libraries="libraries.libraries.value"
-        @connect="libraries.connect"
-        @dismiss="libraries.dismiss"
-      />
-    </Teleport>
   </div>
 </template>

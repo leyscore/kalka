@@ -15,6 +15,7 @@
 ### Changed
 
 - The pages your browser shows as you sign in to OpenRouter, to a Kalka server or to an MCP server have the look of Kalka, by day and by night, and speak your language. When a sign-in is cancelled, they say so. On a self-hosted server, a single sign-on that cannot finish says why, and how to start again.
+- The offer to connect a design-reference library no longer opens a window over the design when the agent starts working. It is one line above the chat's field, gone for good once closed, and the choice stays in Settings.
 - The canvas is smoother on very large pages: scrolling, zooming, moving everything at once, and dragging or resizing a frame among thousands. Dropping thousands of frames holds the app up for less time.
 - The desktop app runs on Electron 45, with Chromium 156.
 

@@ -70,17 +70,10 @@ export const ai = {
   agentGroupKalka: 'Kalka agent',
   agentGroupConnected: 'Connected agents',
   librariesLabel: 'Connect a reference library',
-  librariesTitle: 'Give your agent real references',
-  librariesText: params(
-    'Connect a design library and {agent} looks there first, then shows you what it found.'
-  ),
   libraryInspo: 'Websites to draw inspiration from',
   libraryMobbin: 'Screens from shipped apps and sites',
   libraryRefero: 'Web and product design references',
   libraryConnect: 'Connect',
-  libraryConnected: 'Connected',
-  librariesFooter: params('Works without any. {agent} then searches the open web.'),
-  librariesDismiss: 'Not now',
   librariesReminder: 'Your agent can look at real screens before it draws.',
   librariesChoose: 'Choose',
   closeAgent: params('Close {name}'),

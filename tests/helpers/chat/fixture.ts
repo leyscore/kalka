@@ -24,7 +24,7 @@ interface ChatFixtures {
 export const test = base.extend<ChatFixtures>({
   async chat({ page }, use) {
     await Promise.all([routeModelCatalog(page), routeVisionModel(page)])
-    // Otherwise the offer of reference libraries opens over the canvas these specs work on.
+    // Otherwise the offer of reference libraries joins the chat these specs look at.
     await page.addInitScript(() => {
       // Artboards are sandboxed frames, which have no storage.
       if (window.top !== window) return
