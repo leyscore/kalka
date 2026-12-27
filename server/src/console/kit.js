@@ -144,13 +144,32 @@
 
   /** The theme as the app offers it: day, night, or whatever the device says. */
   function themePicker() {
-    const picker = el('div', { class: 'seg', role: 'radiogroup', 'aria-label': t('Theme') }, [['light', t('Light')], ['dark', t('Dark')], ['system', t('Like the device')]].map(([id, label]) =>
+    const half = (kind) => el('i', { class: kind }, el('b'), el('b'))
+    const windows = { light: () => half(''), dark: () => half('night'), system: () => [half('first'), half('night second')] }
+    const picker = el('div', { class: 'themes', role: 'radiogroup', 'aria-label': t('Theme') }, [['light', t('Light')], ['dark', t('Dark')], ['system', t('Like the device')]].map(([id, label]) =>
       el('button', { type: 'button', role: 'radio', 'aria-checked': String(themeChoice() === id), onclick: (event) => {
         setTheme(id)
         for (const button of picker.children) button.setAttribute('aria-checked', String(button === event.currentTarget))
-      } }, label)))
+      } }, el('span', { class: 'frame', 'aria-hidden': 'true' }, el('span', { class: 'window' }, windows[id]())), el('span', {}, label))))
     return picker
   }
+
+  // ---------- The ground of what is chosen glides from the one before ----------
+
+  /** Moves the ground of `node`, its ::before, from where another one's was. */
+  function glide(from, node) {
+    const to = node.getBoundingClientRect()
+    if (!from || !from.width || !to.width || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    node.animate([{ translate: (from.left - to.left) + 'px ' + (from.top - to.top) + 'px', width: from.width + 'px' }, { translate: '0 0', width: to.width + 'px' }],
+      { duration: 220, easing: 'cubic-bezier(0.33, 1, 0.68, 1)', pseudoElement: '::before' })
+  }
+  document.addEventListener('click', (event) => {
+    const chosen = event.target instanceof Element && event.target.closest('.seg [role=radio]')
+    const before = chosen && chosen.parentElement.querySelector('[aria-checked=true]')
+    if (!before || before === chosen) return
+    const from = before.getBoundingClientRect()
+    setTimeout(() => { if (chosen.isConnected && chosen.getAttribute('aria-checked') === 'true') glide(from, chosen) })
+  }, true)
 
   // The focus ring shows for people who move with the keyboard, not after a click in a field.
   document.addEventListener('keydown', (event) => { if (event.key === 'Tab' || event.key.startsWith('Arrow')) document.documentElement.dataset.keyboard = '' }, true)
@@ -193,9 +212,9 @@
 
   function tip(text, label) { return el('button', { type: 'button', class: 'tip', 'aria-label': label || t('What this means'), 'data-tip': text }, icon('information-circle', 14)) }
 
-  function stat({ label, value, sub, tip: help, size }) {
+  function stat({ label, value, sub, tip: help, size, icon: about }) {
     return el('div', { class: 'glass stat' },
-      el('div', { class: 'top' }, el('span', { class: 'label' }, label), help ? tip(help, t('About {0}', label.toLowerCase())) : null),
+      el('div', { class: 'top' }, about ? icon(about, 16) : null, el('span', { class: 'label' }, label), help ? tip(help, t('About {0}', label.toLowerCase())) : null),
       px(value, size || 60),
       sub ? el('span', { class: 'sub' }, sub) : null)
   }
@@ -255,9 +274,11 @@
     }
     return path
   }
+  /** The color of a person's creature, and of their cursor. */
+  function creatureColor(seed) { return CREATURE_COLORS[hash(String(seed || '?')) % CREATURE_COLORS.length] }
   function portrait(seed, size, label) {
     const name = String(seed || '?')
-    const color = CREATURE_COLORS[hash(name) % CREATURE_COLORS.length]
+    const color = creatureColor(name)
     return el('span', { class: 'portrait', role: 'img', 'aria-label': label || t('Portrait'), style: { width: size + 'px', height: size + 'px' } },
       el('svg', { viewBox: '0 0 10 10', 'shape-rendering': 'crispEdges', 'aria-hidden': 'true' },
         el('rect', { width: 10, height: 10, fill: color, 'fill-opacity': 0.16 }), el('path', { d: creature(name), fill: color })))
@@ -268,28 +289,76 @@
   /** How something stands, as a dot and a word: `kind` is ok, warn, bad or nothing. */
   function state(text, kind, title) { return el('span', { class: 'state' + (kind ? ' ' + kind : ''), title }, text) }
 
-  /** One line of a settings card: what it is, a line under it, and its control at the right. */
-  function settingsRow(name, value, note) {
-    return el('div', { class: 'settings-row' }, el('div', { class: 'name' }, name, note ? el('small', {}, note) : null), el('div', { class: 'value' }, value))
+  /** What a row or a tile is about, drawn in a small tile of its own as in the app: an icon by its name, or a face. */
+  function sign(what, kind) { return el('span', { class: 'sign' + (kind ? ' ' + kind : ''), 'aria-hidden': 'true' }, typeof what === 'string' ? icon(what, 18) : what) }
+
+  /** One line of a part: what it is about, what it sets, a line under it, and what sets it at the right. */
+  function settingsRow(name, value, note, about) {
+    return el('div', { class: 'settings-row' }, about ? about.nodeType ? about : sign(about) : null, el('div', { class: 'name' }, name, note ? el('small', {}, note) : null), el('div', { class: 'value' }, value))
   }
 
-  /** A titled group of settings: the title and a few words at the left, the card of rows at the right. */
+  /** A part of a page: its title, a few words about it, then its rows. `status` stands at the end of the title. */
   function settingsSection({ title, about, status, rows, after, id }) {
     return el('section', { class: 'sec', id },
       el('div', { class: 'about' }, el('h2', {}, title), about ? el('p', {}, about) : null, status || null),
       el('div', { class: 'body' }, el('div', { class: 'rows' }, rows), after || null))
   }
 
+  /** A row with a number at its right and, under it when there is a limit, how much of it is used. */
+  function usageRow(name, note, value, used, limit, warnAt, about) {
+    return el('div', { class: 'settings-row' }, about ? about.nodeType ? about : sign(about) : null, el('div', { class: 'name' }, name, note ? el('small', {}, note) : null), el('div', { class: 'value usage' }, el('span', {}, value), limit ? meter(used, limit, warnAt || 0.9) : null))
+  }
+
+  /** Things of the same kind side by side: each is { icon, name, about, href, off, end }. */
+  function tiles(items) {
+    return el('div', { class: 'tiles' }, items.map((item) => el(item.href ? 'a' : 'div', { class: 'tile' + (item.off ? ' off' : ''), href: item.href || null },
+      sign(item.icon), el('span', { class: 'grow' }, el('b', {}, item.name), el('small', {}, item.about)), item.end || null)))
+  }
+
+  /** How the subject of a page stands, before its settings: `kind` is ok, warn, bad or nothing. */
+  function standing({ icon: about, title, text, kind, action }) {
+    return el('section', { class: 'standing' }, sign(about, kind), el('div', { class: 'grow' }, el('h2', {}, title), text ? el('p', {}, text) : null), action || null)
+  }
+
+  /** The plan on a piece of sky: whose it is, its name, a sentence about it, and what can be done. */
+  function planSky(label, name, about, action) {
+    return el('section', { class: 'plan-sky' }, sky(), el('div', {}, el('span', {}, label), el('h2', { class: 'px' }, name), el('p', {}, about)), action || null)
+  }
+
+  /** A file as the folder it is in the app: its sheet, and the front with its name. `open` is what the folder does, `more` the button of its menu. */
+  function folder({ id, name, about, open, more, menu: openMenu }) {
+    return el('article', { class: 'folder', style: { '--c': colorOf(id) }, oncontextmenu: (event) => { event.preventDefault(); openMenu() } },
+      el(open.href ? 'a' : 'button', { type: open.href ? null : 'button', class: 'open', ...open },
+        el('svg', { class: 'tab', viewBox: '0 0 104 15', 'aria-hidden': 'true' }, el('path', { d: 'M0 15V10C0 4.5 4.5 0 10 0H76C82 0 84.5 2.5 88 7C91.5 11.5 95 14 104 14V15Z' })),
+        el('span', { class: 'spare' }), el('span', { class: 'sheet', 'aria-hidden': 'true' }, [...name.trim()][0]?.toUpperCase() || 'K'), el('span', { class: 'front' })),
+      el('div', { class: 'words' }, el('span', { class: 'name', title: name }, name), about), more)
+  }
+
+  /** Who you are, and what teammates see: the name is kept with Enter or by going elsewhere, as in the app. */
+  function meCard({ name, label, about, seen, portraitLabel, save }) {
+    const input = el('input', { class: 'field', value: name, 'aria-label': label, autocomplete: 'name' })
+    input.addEventListener('keydown', (event) => { if (event.key === 'Enter') input.blur() })
+    input.addEventListener('change', () => save(input.value))
+    return el('section', { class: 'me-card' },
+      el('div', { class: 'me' }, portrait(name, 64, portraitLabel), el('div', { class: 'grow' }, el('label', { class: 'stack' }, label, input), el('p', {}, about))),
+      el('div', { class: 'seen', 'aria-hidden': 'true' }, el('span', {}, seen),
+        el('div', { class: 'cursor', style: { '--c': creatureColor(name) } }, el('svg', { viewBox: '0 0 18 18' }, el('path', { d: 'M1 1L17 8L10.4 10L7.4 16.4Z' })), el('b', {}, portrait(name, 16, ''), name))))
+  }
+
   // ---------- Feedback ----------
 
-  function toast(message) {
+  /** Says something for a moment: done with a check, or what went wrong with `tone` 'wrong'. */
+  function toast(message, tone) {
     document.querySelectorAll('.toast').forEach((node) => node.remove())
-    const node = el('div', { class: 'toast', role: 'status' }, message)
+    const wrong = tone === 'wrong'
+    const node = el('div', { class: 'toast' + (wrong ? ' wrong' : ''), role: wrong ? 'alert' : 'status' },
+      el('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, el('circle', { cx: 12, cy: 12, r: 12 }), el('path', { d: wrong ? 'M12 6.6v6.4M12 16.9v.1' : 'M7.4 12.4l3.2 3.2l6-6.6', pathLength: 1 })),
+      el('span', {}, message))
     document.body.append(node)
-    setTimeout(() => node.remove(), 3200)
+    setTimeout(() => { node.classList.add('leaves'); setTimeout(() => node.remove(), 160) }, wrong ? 5000 : 3000)
   }
   async function copy(text, label) {
-    try { await navigator.clipboard.writeText(text); toast(label || t('Copied')) } catch { toast(t('Copy failed: select the text instead')) }
+    try { await navigator.clipboard.writeText(text); toast(label || t('Copied')) } catch { toast(t('Copy failed: select the text instead'), 'wrong') }
   }
 
   // ---------- Popovers: menus and the dropdown ----------
@@ -361,7 +430,7 @@
           if (o.value === current) return
           const previous = current
           current = o.value; paint()
-          try { await onChange(o.value) } catch (error) { current = previous; paint(); toast(error.message) }
+          try { await onChange(o.value) } catch (error) { current = previous; paint(); toast(error.message, 'wrong') }
         }
       },
       o.color ? el('span', { class: 'swatch', style: { '--c': o.color } }) : null,
@@ -450,6 +519,7 @@
         foot ? el('p', { class: 'foot' }, foot) : null)))
   }
 
+  let shown = null
   /**
    * The signed-in frame: the sidebar, then the page on its sheet, under its title and a line about it
    * (`eyebrow`). When the sidebar starts with a `.brand`, phones and tablets show only that brand and a menu button, which opens the rest over the page.
@@ -468,12 +538,24 @@
       aside.append(el('div', { class: 'k-bar' }, parts[0], fold, burger),
         el('div', { class: 'k-drawer', id: 'k-drawer', onclick: (event) => { if (event.target.closest('a')) sideMenu(false) } }, parts.slice(1)))
     } else aside.append(...parts, fold)
+    // A page that is new comes in; the same one drawn again, after a change in it, does not move.
+    const before = root.querySelector('.nav [aria-current=page]')
+    const from = before && before.getBoundingClientRect()
+    const fresh = shown !== title
+    shown = title
     app.append(aside,
-      el('main', { class: 'k-main' },
+      el('main', { class: 'k-main' + (fresh ? ' enter' : ''), tabindex: -1 },
         el('header', { class: 'k-head' }, el('div', {}, eyebrow ? el('div', { class: 'eyebrow' }, eyebrow) : null, el('h1', {}, title)), actions ? el('div', { class: 'actions' }, actions) : null),
         body))
+    const kept = fresh ? 0 : root.querySelector('.k-main')?.scrollTop || 0
     root.replaceChildren(app)
-    window.scrollTo(0, 0)
+    if (fresh) window.scrollTo(0, 0)
+    const main = app.lastElementChild
+    main.scrollTop = kept
+    // The page scrolls, not the window: the keys that scroll must reach it.
+    main.focus({ preventScroll: true })
+    const now = app.querySelector('.nav [aria-current=page]')
+    if (now && fresh) glide(from, now)
   }
 
   const SIDE_COLLAPSED_KEY = 'kalka:console-sidebar-collapsed'
@@ -506,7 +588,7 @@
   function nav(items, active) {
     return el('nav', { class: 'nav', 'aria-label': t('Sections') }, items.map((item) => item.group
       ? el('span', { class: 'group' }, item.group)
-      : el('a', { href: item.href, title: item.label, 'aria-current': item.id === active ? 'page' : null }, icon(item.icon, 17), el('span', { class: 'label-text' }, item.label), item.count != null ? el('span', { class: 'count' }, String(item.count)) : null)))
+      : el('a', { href: item.href, title: item.label, 'aria-current': item.id === active ? 'page' : null }, icon(item.icon, 16), el('span', { class: 'label-text' }, item.label), item.count != null ? el('span', { class: 'count' }, String(item.count)) : null)))
   }
 
   /** Passwordless sign-in: the email, then the six digits sent to it. */
@@ -529,7 +611,7 @@
       input.addEventListener('input', () => { input.value = input.value.replace(/\D/g, '').slice(0, 6); if (input.value.length === 6) node.requestSubmit() })
       screen(t('Check your email'), t('We sent a six-digit code to {0}. It works for 10 minutes.', email), [node,
         el('div', { class: 'links' },
-          el('a', { href: '#', onclick: async (event) => { event.preventDefault(); try { await api('POST', '/api/cloud/auth/code', { email }); toast(t('New code sent')) } catch (e) { toast(e.message) } } }, t('Send a new code')),
+          el('a', { href: '#', onclick: async (event) => { event.preventDefault(); try { await api('POST', '/api/cloud/auth/code', { email }); toast(t('New code sent')) } catch (e) { toast(e.message, 'wrong') } } }, t('Send a new code')),
           el('a', { href: '#', onclick: (event) => { event.preventDefault(); stepEmail() } }, t('Use another email')))], foot)
       input.focus()
     }
@@ -555,7 +637,7 @@
 
   window.K = {
     root, t, plural, number, language, languagePicker, locale, el, icon, mark, sky, themeToggle, toggleTheme, setTheme, themePicker, isDark, when, money, compact, bytes, colorOf, hash,
-    px, tip, stat, bars, meter, waffle, seats, portrait, state, settingsRow, settingsSection, toast, copy, menu, closePop, dropdown, dialog, closeDialog,
+    px, tip, stat, bars, meter, waffle, seats, creatureColor, portrait, state, settingsRow, settingsSection, usageRow, planSky, standing, sign, tiles, folder, meCard, toast, copy, menu, closePop, dropdown, dialog, closeDialog,
     confirmDialog, form, screen, shell, nav, codeSignIn, client, stored, store
   }
 })()

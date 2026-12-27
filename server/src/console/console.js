@@ -190,11 +190,11 @@
         el('span', { class: 'name' }, el('b', {}, server.name), el('span', {}, 'Your server, ' + server.version))),
       nav(items, active),
       el('div', { class: 'side-gap' }),
-      el('div', { class: 'side-card' }, el('b', {}, 'Connect Kalka'), el('p', {}, 'Paste the server’s address in the app to open its files.'),
-        el('button', { type: 'button', class: 'btn', onclick: () => copy(location.origin, 'Address copied: paste it in Kalka, Settings, Server') }, icon('copy-01', 15), 'Copy the address')),
-      el('nav', { class: 'nav side-links', 'aria-label': 'Help' }, el('a', { href: DOCS_URL, target: '_blank', rel: 'noopener', title: 'Documentation' }, icon('book-open-02', 17), el('span', { class: 'label-text' }, 'Documentation'))),
+      el('nav', { class: 'nav side-links', 'aria-label': 'Help' },
+        el('a', { href: '#', title: 'Copy the address', onclick: (event) => { event.preventDefault(); copy(location.origin, 'Address copied: paste it in Kalka, Settings, Server') } }, icon('copy-01', 16), el('span', { class: 'label-text' }, 'Copy the address')),
+        el('a', { href: DOCS_URL, target: '_blank', rel: 'noopener', title: 'Documentation' }, icon('book-open-02', 16), el('span', { class: 'label-text' }, 'Documentation'))),
       el('a', { class: 'side-foot', href: '#/account', title: 'Account and appearance', 'aria-current': active === 'account' ? 'page' : null }, portrait(me.name, 30, 'Your portrait'),
-        el('span', { class: 'who' }, el('span', {}, me.name), el('span', {}, 'Account and appearance')))
+        el('span', { class: 'who' }, el('span', {}, me.name), el('span', {}, 'Your account')), icon('arrow-right-01', 14))
     ]
     document.title = title + ', ' + server.name
     shell({ side, eyebrow: about, title, actions, body })
@@ -250,22 +250,23 @@
     save(zip(entries), 'kalka-export-' + new Date().toISOString().slice(0, 10) + '.zip')
   }
 
-  /** A file: its tile opens it in Kalka where the server names a web editor, and the button holds everything else. */
+  /** A file: its folder opens it in Kalka where the server names a web editor, and the button holds everything else. */
   function fileCard(doc) {
-    const tile = [el('span', { class: 'initial', 'aria-hidden': 'true' }, [...doc.name.trim()][0]?.toUpperCase() || 'K'), doc.live ? el('span', { class: 'now' }, doc.live + ' now') : null]
-    const more = el('button', { type: 'button', class: 'icon-btn', 'aria-label': 'More for ' + doc.name, 'aria-haspopup': 'menu', onclick: () => fileMenu(more, doc) }, icon('more-horizontal', 17))
-    const look = { '--c': colorOf(doc.id), '--x': 20 + K.hash(doc.id) % 65 + '%' }
-    const tags = [
-      doc.branchOf ? el('span', { class: 'pill blue', title: 'Kalka merges it back into the file it comes from.' }, 'Branch') : null,
-      doc.linkRole === 'view' ? el('span', { class: 'pill', title: 'Members open it read-only, except whoever made it and administrators.' }, 'View only') : null,
-      doc.pending ? el('span', { class: 'pill warn', title: 'A version uploaded by ' + doc.pending.by + ' ' + ago(doc.pending.at) + ' waits for Kalka to apply it.' }, 'New version') : null
-    ].filter(Boolean)
-    return el('article', { class: 'file' },
-      server.editor
-        ? el('a', { class: 'thumb', style: look, href: fileLink(doc), target: '_blank', rel: 'noopener', 'aria-label': 'Open ' + doc.name + ' in Kalka' }, tile)
-        : el('button', { type: 'button', class: 'thumb', style: look, 'aria-label': doc.name, 'aria-haspopup': 'menu', onclick: () => fileMenu(more, doc) }, tile),
-      el('div', { class: 'meta' }, el('span', { class: 'grow' }, el('span', { title: doc.name }, doc.name), el('span', {}, 'Edited ' + ago(doc.updatedAt))), more),
-      tags.length ? el('div', { class: 'tags' }, tags) : null)
+    const openMenu = () => fileMenu(more, doc)
+    const more = el('button', { type: 'button', class: 'icon-btn', 'aria-label': 'More for ' + doc.name, 'aria-haspopup': 'menu', onclick: openMenu }, icon('more-horizontal', 17))
+    return K.folder({ id: doc.id, name: doc.name, about: fileNews(doc), more, menu: openMenu, open: server.editor
+      ? { href: fileLink(doc), target: '_blank', rel: 'noopener', 'aria-label': 'Open ' + doc.name + ' in Kalka' }
+      : { 'aria-label': doc.name, 'aria-haspopup': 'menu', onclick: openMenu } })
+  }
+
+  /** The line under a file's name: who is on it, a version to apply, or when it changed; and what is special about it. */
+  function fileNews(doc) {
+    const special = [doc.branchOf ? 'Branch' : null, doc.linkRole === 'view' ? 'View only' : null].filter(Boolean).join(', ')
+    const why = [doc.branchOf ? 'Kalka merges it back into the file it comes from.' : null, doc.linkRole === 'view' ? 'Members open it read-only, except whoever made it and administrators.' : null].filter(Boolean).join(' ') || null
+    const say = (text) => special ? special + ', ' + text[0].toLowerCase() + text.slice(1) : text
+    if (doc.live) return state(say(doc.live + ' now'), 'ok', why)
+    if (doc.pending) return state(say('New version'), 'warn', 'A version uploaded by ' + doc.pending.by + ' ' + ago(doc.pending.at) + ' waits for Kalka to apply it.')
+    return el('span', { class: 'sub', title: why }, special ? special + ', ' + ago(doc.updatedAt) : 'Edited ' + ago(doc.updatedAt))
   }
 
   /** The file's address in the web editor the server names, which asks to sign in here if needed. */
@@ -289,7 +290,7 @@
       const next = doc.linkRole === 'view' ? 'edit' : 'view'
       items.push(el('button', { type: 'button', role: 'menuitem', 'data-link-role': doc.linkRole, onclick: async () => {
         closePop()
-        try { await api('PATCH', '/api/documents/' + doc.id, { linkRole: next }); toast(next === 'view' ? 'Members now open it read-only' : 'Members can edit it again'); route() } catch (e) { toast(e.message) }
+        try { await api('PATCH', '/api/documents/' + doc.id, { linkRole: next }); toast(next === 'view' ? 'Members now open it read-only' : 'Members can edit it again'); route() } catch (e) { toast(e.message, 'wrong') }
       } }, icon(next === 'view' ? 'view' : 'edit-02'), next === 'view' ? 'Share to view only' : 'Share to edit'))
     } else {
       items.push(el('div', { class: 'head', 'data-link-role': doc.linkRole }, el('span', {}, sharing)))
@@ -301,7 +302,7 @@
         el('button', { type: 'button', role: 'menuitem', class: 'danger', onclick: async () => {
           closePop()
           if (!(await confirmDialog('Move ' + doc.name + ' to the trash?', 'Everyone loses it, in the app too. It can be restored from the trash in Kalka for 30 days.', 'Move to trash', true))) return
-          try { await api('DELETE', '/api/documents/' + doc.id); toast('Moved to the trash'); route() } catch (e) { toast(e.message) }
+          try { await api('DELETE', '/api/documents/' + doc.id); toast('Moved to the trash'); route() } catch (e) { toast(e.message, 'wrong') }
         } }, icon('delete-02'), 'Delete'))
     }
     menu(anchor, items)
@@ -310,7 +311,7 @@
   /** The file's link to a GitHub folder: link it, pull or push now, or unlink it. */
   async function gitDialog(doc) {
     let status
-    try { status = await api('GET', '/api/documents/' + doc.id + '/git') } catch (e) { toast(e.message); return }
+    try { status = await api('GET', '/api/documents/' + doc.id + '/git') } catch (e) { toast(e.message, 'wrong'); return }
     const owner = isAdmin() || (me && doc.createdBy === me.id)
     const error = el('p', { class: 'error', role: 'alert' })
     const cancel = el('button', { type: 'button', class: 'btn ghost', onclick: closeDialog }, 'Close')
@@ -345,7 +346,7 @@
     const where = link.repo + (link.path ? '/' + link.path : '') + ' on ' + link.branch
     const synced = link.error
       ? state(link.error, 'warn')
-      : el('span', { style: { color: 'var(--sub)' } }, link.syncedAt ? 'In sync with ' + (link.commit || '').slice(0, 7) + ', ' + ago(link.syncedAt) + '.' : 'Not synced yet.')
+      : el('span', { class: 'sub' }, link.syncedAt ? 'In sync with ' + (link.commit || '').slice(0, 7) + ', ' + ago(link.syncedAt) + '.' : 'Not synced yet.')
     const sync = (kind, label) => {
       const button = el('button', { type: 'button', class: 'btn soft' }, label)
       button.onclick = run(button, async () => {
@@ -443,28 +444,28 @@
     counts.files = docs.length
     if (active) counts.people = active.length
     const cards = [
-      stat({ label: 'Files', value: docs.length, sub: docs.filter((doc) => doc.updatedAt >= week).length + ' changed this week' }),
-      stat({ label: 'Open now', value: open, sub: open ? 'Kalka windows on these files' : 'nobody is editing', tip: 'Kalka windows connected to this server right now, agents included.' })
+      stat({ icon: 'folder-01', label: 'Files', value: docs.length, sub: docs.filter((doc) => doc.updatedAt >= week).length + ' changed this week' }),
+      stat({ icon: 'view', label: 'Open now', value: open, sub: open ? 'Kalka windows on these files' : 'nobody is editing', tip: 'Kalka windows connected to this server right now, agents included.' })
     ]
-    if (active) cards.push(stat({ label: 'People', value: active.length, sub: active.filter((user) => user.role !== 'viewer').length + ' can edit' }))
+    if (active) cards.push(stat({ icon: 'user-group', label: 'People', value: active.length, sub: active.filter((user) => user.role !== 'viewer').length + ' can edit' }))
     if (plan) {
-      cards.push(stat({ label: 'Seats', value: license.usedSeats + ' of ' + license.seats, sub: plan + ' license', tip: SEATS_HELP }))
+      cards.push(stat({ icon: 'credit-card', label: 'Seats', value: license.usedSeats + ' of ' + license.seats, sub: plan + ' license', tip: SEATS_HELP }))
     }
     const manage = (href, label) => isAdmin() ? el('a', { class: 'btn soft', href }, label) : null
     const methods = [server.auth.password ? 'password' : null, server.auth.sso ? server.auth.sso.label : null].filter(Boolean).join(' and ')
     const rows = [
-      settingsRow('Address', el('button', { type: 'button', class: 'btn soft', onclick: () => copy(location.origin, 'Address copied') }, icon('copy-01', 15), 'Copy'), location.host),
-      settingsRow('License', manage('#/server/license', plan ? 'See' : 'Add a key'), plan ? plan + (license.customer ? ' for ' + license.customer : '') + (license.expiresAt ? ', until ' + longDay(license.expiresAt) + ' (' + plural(daysLeft(license.expiresAt), 'day') + ' left)' : '') : 'Free and open source, no license needed'),
-      settingsRow('Sign-in', methods ? state('On', 'ok') : state('None', 'warn'), methods ? 'With ' + methods : 'No way to sign in is set up'),
-      settingsRow('Email', server.email ? state('Ready', 'ok') : manage('#/server/email', 'Set up'), server.email ? 'Invitations and reminders go out from your mail server' : 'Not set up: invitations are links you send yourself')
+      settingsRow('Address', el('button', { type: 'button', class: 'btn soft', onclick: () => copy(location.origin, 'Address copied') }, icon('copy-01', 15), 'Copy'), location.host, 'link-01'),
+      settingsRow('License', manage('#/server/license', plan ? 'See' : 'Add a key'), plan ? plan + (license.customer ? ' for ' + license.customer : '') + (license.expiresAt ? ', until ' + longDay(license.expiresAt) + ' (' + plural(daysLeft(license.expiresAt), 'day') + ' left)' : '') : 'Free and open source, no license needed', 'credit-card'),
+      settingsRow('Sign-in', methods ? state('On', 'ok') : state('None', 'warn'), methods ? 'With ' + methods : 'No way to sign in is set up', 'login-01'),
+      settingsRow('Email', server.email ? state('Ready', 'ok') : manage('#/server/email', 'Set up'), server.email ? 'Invitations and reminders go out from your mail server' : 'Not set up: invitations are links you send yourself', 'mail-01')
     ]
     if (backups) {
       const last = backups.runs.find((run) => run.status !== 'running')
       rows.push(settingsRow('Backup', !backups.configured ? manage('#/server/backups', 'Set up') : !last ? state('Waiting') : last.status === 'done' ? state('Done', 'ok') : state('Failed', 'bad'),
-        !backups.configured ? 'Not set up yet' : last ? longDate(last.startedAt) + ', ' + plural(last.documents, 'file') : 'The first one runs within the hour'))
+        !backups.configured ? 'Not set up yet' : last ? longDate(last.startedAt) + ', ' + plural(last.documents, 'file') : 'The first one runs within the hour', 'database-01'))
     }
     frame('home', new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }), greeting() + ', ' + me.name.split(/\s+/)[0], [
-      isAdmin() ? el('button', { type: 'button', class: 'btn soft', onclick: async () => { try { openInvite(await api('GET', '/api/settings')) } catch (e) { toast(e.message) } } }, icon('user-add-01'), 'Invite') : null,
+      isAdmin() ? el('button', { type: 'button', class: 'btn soft', onclick: async () => { try { openInvite(await api('GET', '/api/settings')) } catch (e) { toast(e.message, 'wrong') } } }, icon('user-add-01'), 'Invite') : null,
       el('button', { type: 'button', class: 'btn', onclick: openConnect }, icon('plug-01'), 'Open in Kalka')
     ], [
       el('section', { class: 'stats' }, cards),
@@ -478,7 +479,7 @@
   // ---------- People ----------
 
   function roleBadge(role) {
-    return el('span', { class: 'quiet', style: { paddingLeft: '13px' } }, ROLES[role].label)
+    return el('span', { class: 'quiet role-own' }, ROLES[role].label)
   }
 
   function linkDialog(title, lead, url, done) {
@@ -494,17 +495,17 @@
       try {
         const reset = await api('POST', '/api/users/' + user.id + '/reset')
         linkDialog('Password reset link', reset.emailed ? 'Sent to ' + user.email + '. You can also send it yourself; it works once, for an hour.' : 'Send this link to ' + user.name + '. It works once, for an hour.', reset.url)
-      } catch (e) { toast(e.message) }
+      } catch (e) { toast(e.message, 'wrong') }
     } }, icon('key-01'), 'Reset password'))
     items.push(el('button', { type: 'button', role: 'menuitem', onclick: async () => {
       closePop()
-      try { await api('PATCH', '/api/users/' + user.id, { disabled: !user.disabled }); toast(user.disabled ? user.name + ' can sign in again' : user.name + ' is disabled'); route() } catch (e) { toast(e.message) }
+      try { await api('PATCH', '/api/users/' + user.id, { disabled: !user.disabled }); toast(user.disabled ? user.name + ' can sign in again' : user.name + ' is disabled'); route() } catch (e) { toast(e.message, 'wrong') }
     } }, icon(user.disabled ? 'checkmark-circle-02' : 'cancel-circle'), user.disabled ? 'Enable' : 'Disable'),
     el('hr'),
     el('button', { type: 'button', role: 'menuitem', class: 'danger', onclick: async () => {
       closePop()
       if (!(await confirmDialog('Delete ' + user.name + '’s account?', 'Their files stay. This cannot be undone.', 'Delete account', true))) return
-      try { await api('DELETE', '/api/users/' + user.id); toast('Account deleted'); route() } catch (e) { toast(e.message) }
+      try { await api('DELETE', '/api/users/' + user.id); toast('Account deleted'); route() } catch (e) { toast(e.message, 'wrong') }
     } }, icon('delete-02'), 'Delete account'))
     menu(anchor, items)
   }
@@ -525,7 +526,7 @@
           toast(user.name + ' is now ' + ROLES[role].label.toLowerCase())
         } })),
         el('td', { class: 'quiet wide-only' }, user.source === 'sso' ? ssoLabel : 'Password',
-          user.provisioned ? [' ', el('span', { class: 'pill', title: 'Managed by your identity provider through SCIM' }, 'Directory')] : null),
+          user.provisioned ? [' ', el('span', { title: 'Managed by your identity provider through SCIM' }, '(directory)')] : null),
         el('td', { class: 'quiet wide-only' }, user.disabled ? state('Disabled', 'warn') : when(user.lastSeenAt)),
         el('td', { class: 'end' }, self ? null : el('button', { type: 'button', class: 'icon-btn', style: { marginLeft: 'auto' }, 'aria-label': 'More for ' + user.name, 'aria-haspopup': 'menu', onclick: (event) => userMenu(event.currentTarget, user, ssoLabel) }, icon('more-horizontal', 17))))
     })
@@ -533,7 +534,7 @@
       el('span', { class: 'lead' }, icon(invite.email ? 'mail-send-01' : 'link-01', 18)),
       el('span', { class: 'grow' }, el('span', {}, invite.email || 'Invitation link'), el('span', {}, 'Invited as ' + ROLES[invite.role].label.toLowerCase() + ', works until ' + when(invite.expiresAt))),
       el('button', { type: 'button', class: 'btn danger', onclick: async () => {
-        try { await api('DELETE', '/api/invites/' + invite.id); toast('Invitation revoked'); route() } catch (e) { toast(e.message) }
+        try { await api('DELETE', '/api/invites/' + invite.id); toast('Invitation revoked'); route() } catch (e) { toast(e.message, 'wrong') }
       } }, 'Revoke')))
     const summary = [
       editors + ' can edit',
@@ -545,7 +546,7 @@
       el('div', { class: 'table-wrap' }, el('table', { class: 'table stackable' },
         el('thead', {}, el('tr', {}, ['Name', 'Role', 'Signs in with', 'Last seen'].map((label) => el('th', { scope: 'col' }, label)), el('th', { scope: 'col', class: 'end' }, 'Actions'))),
         el('tbody', {}, rows))),
-      invites.length ? [el('h2', { class: 'block-title' }, 'Waiting'), el('div', { class: 'glass list' }, inviteRows)] : null,
+      invites.length ? [el('h2', { class: 'block-title' }, 'Waiting'), el('div', { class: 'rows' }, inviteRows)] : null,
       el('p', { class: 'hint' }, 'Viewers follow the work live and are always free.' + (invites.length ? ' An invitation works once, for 7 days.' : ''))
     ])
   }
@@ -626,27 +627,27 @@
       placeholder: o.secret ? (settings.secretsSet.includes(key) ? (locked ? 'Set' : 'Saved: type to replace') : '') : o.placeholder || '',
       oninput: (event) => { draft[key] = event.target.value }
     })
-    return settingsRow(label, [input, locked ? lockedMark() : null], o.note)
+    return settingsRow(label, [input, locked ? lockedMark() : null], o.note, o.icon)
   }
 
-  function switchRow(settings, draft, key, label, on, note) {
+  function switchRow(settings, draft, key, label, on, note, about) {
     const locked = settings.locked.includes(key)
     const button = el('button', { type: 'button', role: 'switch', class: 'switch', 'aria-checked': String(on), 'aria-label': label, disabled: locked, onclick: () => {
       const next = button.getAttribute('aria-checked') !== 'true'
       button.setAttribute('aria-checked', String(next))
       draft[key] = next ? 'true' : 'false'
     } })
-    return settingsRow(label, [button, locked ? lockedMark() : null], note)
+    return settingsRow(label, [button, locked ? lockedMark() : null], note, about)
   }
 
-  function dropdownRow(settings, draft, key, label, value, options, note, onChange) {
+  function dropdownRow(settings, draft, key, label, value, options, note, onChange, about) {
     const locked = settings.locked.includes(key)
     return settingsRow(label, [dropdown({ value, label, options, disabled: locked, onChange: (next) => { draft[key] = next; if (onChange) onChange(next) } }),
-      locked ? lockedMark() : null], note)
+      locked ? lockedMark() : null], note, about)
   }
 
-  function copyRow(label, text, note) {
-    return settingsRow(label, [el('code', {}, text), el('button', { type: 'button', class: 'btn soft', onclick: () => copy(text, label + ' copied') }, icon('copy-01', 15), 'Copy')], note)
+  function copyRow(label, text, note, about = 'link-01') {
+    return settingsRow(label, [el('code', {}, text), el('button', { type: 'button', class: 'btn soft', onclick: () => copy(text, label + ' copied') }, icon('copy-01', 15), 'Copy')], note, about)
   }
 
   async function viewGeneral() {
@@ -658,24 +659,24 @@
     const label = settings.values.KALKA_OIDC_LABEL || 'your identity provider'
     frame('general', 'The name, the address and the versions', 'General', save.button, [save.error,
       settingsSection({ title: 'Identity', about: 'What your team sees in Kalka.', rows: [
-        textRow(settings, draft, 'KALKA_SERVER_NAME', 'Name', { placeholder: 'Acme Design' }),
+        textRow(settings, draft, 'KALKA_SERVER_NAME', 'Name', { icon: 'edit-02', placeholder: 'Acme Design' }),
         copyRow('Address', settings.publicUrl, 'In Kalka: Settings, then Server.'),
-        textRow(settings, draft, 'KALKA_APP_ORIGINS', 'App origins', { placeholder: 'https://kalka.example.com', note: 'Other web addresses a sign-in may return to, separated by commas. The desktop app is always allowed.' })
+        textRow(settings, draft, 'KALKA_APP_ORIGINS', 'App origins', { icon: 'cloud', placeholder: 'https://kalka.example.com', note: 'Other web addresses a sign-in may return to, separated by commas. The desktop app is always allowed.' })
       ] }),
       settingsSection({ title: 'Versions', about: 'One for every half hour of editing.', rows: [
         dropdownRow(settings, draft, 'KALKA_VERSION_RETENTION_DAYS', 'Keep them for', kept, [
           { value: '', label: 'Always' }, { value: '30', label: '30 days' }, { value: '90', label: '90 days' }, { value: '365', label: '1 year' }
         ].concat(['', '30', '90', '365'].includes(kept) ? [] : [{ value: kept, label: plural(Number(kept), 'day') }]),
-        'Named versions stay until their file is deleted.')
+        'Named versions stay until their file is deleted.', null, 'clock-01')
       ] }),
       settingsSection({ title: 'Signing in', rows: [
-        switchRow(settings, draft, 'KALKA_LOCAL_LOGIN', 'Passwords', passwords, settings.ssoReady ? 'Turn off once everyone uses single sign-on. Administrators keep theirs as a way back in.' : 'People sign in with an email and a password.'),
+        switchRow(settings, draft, 'KALKA_LOCAL_LOGIN', 'Passwords', passwords, settings.ssoReady ? 'Turn off once everyone uses single sign-on. Administrators keep theirs as a way back in.' : 'People sign in with an email and a password.', 'key-01'),
         settingsRow('Single sign-on', [settings.ssoReady ? state('Connected', 'ok') : null, el('a', { class: 'btn soft', href: '#/server/sso' }, 'Settings')],
-          settings.ssoReady ? 'With ' + label + (settings.lastSsoSignIn ? ', last sign-in ' + ago(settings.lastSsoSignIn) : '') : 'Not set up')
+          settings.ssoReady ? 'With ' + label + (settings.lastSsoSignIn ? ', last sign-in ' + ago(settings.lastSsoSignIn) : '') : 'Not set up', 'lock-key')
       ] }),
       settingsSection({ title: 'This server', rows: [
-        settingsRow('Version', el('span', { style: { color: 'var(--sub)' } }, server.version), 'Protocol ' + server.protocol),
-        settingsRow('Export every file', el('button', { type: 'button', class: 'btn soft', onclick: async () => { try { await exportAll(await api('GET', '/api/documents')) } catch (e) { toast(e.message) } } }, icon('download-01'), 'Export'), 'One archive with the .kalka files the server keeps.')
+        settingsRow('Version', el('span', { class: 'sub' }, server.version), 'Protocol ' + server.protocol, 'server-stack-01'),
+        settingsRow('Export every file', el('button', { type: 'button', class: 'btn soft', onclick: async () => { try { await exportAll(await api('GET', '/api/documents')) } catch (e) { toast(e.message, 'wrong') } } }, icon('download-01'), 'Export'), 'One archive with the .kalka files the server keeps.', 'download-01')
       ] })
     ])
   }
@@ -684,7 +685,7 @@
     const settings = await api('GET', '/api/settings')
     const about = 'One button, and your team comes in with the account it already has'
     if (!settings.enterprise) {
-      return frame('sso', about, 'Single sign-on', null, el('section', { class: 'empty' }, el('h2', {}, 'It comes with a license key'),
+      return frame('sso', about, 'Single sign-on', null, el('section', { class: 'empty gate' }, K.sign('lock-key'), el('h2', {}, 'It comes with a license key'),
         el('p', {}, 'Single sign-on comes with a Kalka license key, free for up to 5 people. Add the key as the build variable KALKA_LICENSE_KEY, then redeploy the server: the build adds single sign-on.'),
         el('div', { class: 'buttons' },
           el('a', { class: 'btn', href: PLANS_URL, target: '_blank', rel: 'noopener' }, icon('key-01'), 'Get a key'),
@@ -694,20 +695,18 @@
     const save = saver(draft)
     const v = settings.values
     const licenseProblem = settings.license && !settings.license.valid ? settings.license.problem : null
-    const status = settings.ssoReady ? state('Connected', 'ok') : licenseProblem ? state('License problem', 'warn') : state('Not set up')
     const statusText = settings.ssoReady
       ? 'With ' + (v.KALKA_OIDC_LABEL || 'your identity provider') + (settings.lastSsoSignIn ? ', last sign-in ' + ago(settings.lastSsoSignIn) : ', nobody signed in yet') + '.'
       : licenseProblem || 'Any OpenID Connect provider, such as Authentik, Keycloak, Okta or Google Workspace.'
-    frame('sso', about, 'Single sign-on', [
-      settings.ssoReady ? el('button', { type: 'button', class: 'btn soft', title: 'Opens a new tab and signs in there.', onclick: async () => { const tab = window.open('', '_blank'); if (tab) tab.location.href = await ssoStartUrl() } }, icon('login-01'), 'Test sign-in') : null,
-      save.button
-    ], [save.error,
-      settingsSection({ title: 'Provider', about: statusText, status, rows: [
+    const test = settings.ssoReady ? el('button', { type: 'button', class: 'btn soft', title: 'Opens a new tab and signs in there.', onclick: async () => { const tab = window.open('', '_blank'); if (tab) tab.location.href = await ssoStartUrl() } }, icon('login-01'), 'Test sign-in') : null
+    frame('sso', about, 'Single sign-on', save.button, [save.error,
+      K.standing({ icon: 'lock-key', kind: settings.ssoReady ? 'ok' : licenseProblem ? 'warn' : null, title: settings.ssoReady ? 'Connected' : licenseProblem ? 'License problem' : 'Not set up', text: statusText, action: test }),
+      settingsSection({ title: 'Provider', about: 'What your provider gives when you add Kalka to it.', rows: [
         textRow(settings, draft, 'KALKA_OIDC_LABEL', 'Button label', { placeholder: 'Authentik', note: 'Continue with…' }),
         textRow(settings, draft, 'KALKA_OIDC_ISSUER', 'Issuer URL', { placeholder: 'https://auth.example.com/application/o/kalka/' }),
         textRow(settings, draft, 'KALKA_OIDC_CLIENT_ID', 'Client ID'),
         textRow(settings, draft, 'KALKA_OIDC_CLIENT_SECRET', 'Client secret', { secret: true }),
-        copyRow('Redirect URI', settings.redirectUri, 'Register it with your provider.'),
+        copyRow('Redirect URI', settings.redirectUri, 'Register it with your provider.', null),
         textRow(settings, draft, 'KALKA_OIDC_SCOPES', 'Scopes', { placeholder: 'openid email profile' })
       ] }),
       settingsSection({ title: 'Who comes in', about: 'Group names, separated by commas. Checked at every sign-in.', rows: [
@@ -731,13 +730,14 @@
     const port = v.KALKA_SMTP_PORT || '587'
     const secure = v.KALKA_SMTP_SECURE || (port === '465' ? 'tls' : 'starttls')
     const portInput = textRow(settings, draft, 'KALKA_SMTP_PORT', 'Port', { placeholder: '587' })
-    const result = el('small', { role: 'status' }, settings.emailReady ? 'Goes to ' + me.email + '.' : 'Save a mail server first.')
-    const test = el('button', { type: 'button', class: 'btn soft', disabled: !settings.emailReady, onclick: async () => {
+    const result = el('small', { role: 'status' }, 'A test goes to ' + me.email + '.')
+    const test = el('button', { type: 'button', class: 'btn soft', onclick: async () => {
       test.disabled = true
       try { const sent = await api('POST', '/api/settings/email/test'); result.style.color = 'var(--ok)'; result.textContent = 'Delivered to ' + sent.to + '.' } catch (e) { result.style.color = 'var(--danger)'; result.textContent = e.message } finally { test.disabled = false }
     } }, icon('mail-send-01'), 'Send a test')
     frame('email', 'Invitations, forgotten passwords and seat warnings go out through your mail server', 'Email', save.button, [save.error,
-      settingsSection({ title: 'Mail server', about: 'Without one, you copy the links and send them yourself.', status: settings.emailReady ? state('Ready', 'ok') : state('Not set up'), rows: [
+      K.standing({ icon: 'mail-01', kind: settings.emailReady ? 'ok' : null, title: settings.emailReady ? 'Ready' : 'Not set up', text: settings.emailReady ? result : 'Without a mail server, you copy the links and send them yourself.', action: settings.emailReady ? test : null }),
+      settingsSection({ title: 'Mail server', rows: [
         textRow(settings, draft, 'KALKA_SMTP_HOST', 'Host', { placeholder: 'smtp.example.com' }),
         dropdownRow(settings, draft, 'KALKA_SMTP_SECURE', 'Security', secure,
           [{ value: 'starttls', label: 'STARTTLS', desc: 'Usually port 587' }, { value: 'tls', label: 'TLS', desc: 'Usually port 465' }, { value: 'none', label: 'None', desc: 'Only for a relay on the same network' }], null,
@@ -751,8 +751,7 @@
         textRow(settings, draft, 'KALKA_SMTP_USER', 'Username'),
         textRow(settings, draft, 'KALKA_SMTP_PASSWORD', 'Password', { secret: true }),
         textRow(settings, draft, 'KALKA_SMTP_FROM', 'Sender', { placeholder: 'Acme Design <kalka@example.com>' })
-      ] }),
-      settingsSection({ title: 'Try it', rows: el('div', { class: 'settings-row' }, el('div', { class: 'name' }, 'Test email', result), el('div', { class: 'value' }, test)) })
+      ] })
     ])
   }
 
@@ -762,12 +761,14 @@
     const save = saver(draft)
     const ready = settings.secretsSet.includes('KALKA_GITHUB_TOKEN')
     frame('github', 'Keep a file as a folder of a repository, both ways', 'GitHub', save.button, [save.error,
-      settingsSection({ title: 'Access', about: 'Each linked file is committed after Kalka saves it, and takes back what people push. Link one from its menu, in Files.', status: ready ? state('Ready', 'ok') : state('Not set up'), rows: [
+      K.standing({ icon: 'github', kind: ready ? 'ok' : null, title: ready ? 'Ready' : 'Not set up', text: 'Each linked file is committed after Kalka saves it, and takes back what people push. Link one from its menu, in Files.',
+        action: ready ? el('a', { class: 'btn soft', href: '#/files' }, 'Files') : null }),
+      settingsSection({ title: 'Access', rows: [
         textRow(settings, draft, 'KALKA_GITHUB_TOKEN', 'Token', { secret: true, note: 'Fine-grained, with Contents read and write on the repositories that files will be linked to.' }),
         textRow(settings, draft, 'KALKA_GITHUB_API', 'API address', { placeholder: 'https://api.github.com', note: 'Only for GitHub Enterprise Server: https://github.example.com/api/v3' })
       ] }),
       settingsSection({ title: 'Webhook', about: 'Optional. Without it, people pull GitHub’s changes from the file’s menu.', rows: [
-        copyRow('Webhook URL', settings.publicUrl + '/api/git/webhook', 'In the repository’s settings: same secret, content type application/json, push events.'),
+        copyRow('Webhook URL', settings.publicUrl + '/api/git/webhook', 'In the repository’s settings: same secret, content type application/json, push events.', null),
         textRow(settings, draft, 'KALKA_GITHUB_WEBHOOK_SECRET', 'Webhook secret', { secret: true })
       ] })
     ])
@@ -779,29 +780,24 @@
     const save = saver(draft)
     const license = settings.license
     const plan = planName(license)
-    const opens = (name, on, note, href) => settingsRow(name, on ? [state('On', 'ok'), el('a', { class: 'btn soft', href }, 'Open')] : state('Not included'), note)
+    const opens = (about, name, on, note, href) => ({ icon: about, name, about: note, href: on ? href : null, off: !on, end: state(on ? 'On' : 'Not included', on ? 'ok' : null) })
     const until = license && license.expiresAt ? ', until ' + longDay(license.expiresAt) + ' (' + plural(daysLeft(license.expiresAt), 'day') + ' left)' : ''
     const keySet = settings.secretsSet.includes('KALKA_LICENSE_KEY')
     frame('license', 'Checked on this server, which never calls Kalka', 'License', save.button, [save.error,
-      el('section', { class: 'sky-card' },
-        el('div', {}, el('div', { class: 'label' }, plan && license.customer ? 'License of ' + license.customer : 'This server’s plan'),
-          el('div', { class: 'word' }, plan || 'Free'),
-          el('p', {}, plan ? (license.customer ? plural(license.seats, 'editor') : 'Single sign-on for up to ' + license.seats + ' people') + until + '.' : 'Files, people and live editing need no license.')),
+      K.planSky(plan && license.customer ? 'License of ' + license.customer : 'This server’s plan', plan || 'Free',
+        plan ? (license.customer ? plural(license.seats, 'editor') : 'Single sign-on for up to ' + license.seats + ' people') + until : 'Files, people and live editing need no license.',
         el('a', { class: 'btn', href: PLANS_URL, target: '_blank', rel: 'noopener' }, plan ? 'See plans' : 'Get a free key')),
-      plan ? settingsSection({ title: 'Seats', rows: el('div', { style: { display: 'flex', flexDirection: 'column', gap: '9px', padding: '14px 16px' } },
-        el('div', { style: { display: 'flex', justifyContent: 'space-between' } }, el('span', { style: { fontWeight: '500' } }, 'Seats taken'), el('span', {}, license.usedSeats + ' of ' + license.seats)),
-        meter(license.usedSeats, license.seats, 0.8),
-        el('span', { style: { color: 'var(--sub)', fontSize: '13px' } }, SEATS_HELP),
-        license.problem ? state(license.problem, 'warn') : null) }) : null,
+      plan ? settingsSection({ title: 'Seats', about: SEATS_HELP, status: license.problem ? state(license.problem, 'warn') : null,
+        rows: el('div', { class: 'taken' }, el('b', {}, license.usedSeats + ' of ' + license.seats), K.seats(license.usedSeats, license.seats)) }) : null,
+      settingsSection({ title: 'What it opens', about: 'Business: $8 per editor per month, billed yearly, with email support. Viewers are always free.', rows: K.tiles([
+        opens('lock-key', 'Single sign-on', settings.enterprise && Boolean(plan), plan === 'Business' ? 'For everyone, without a limit of people.' : 'Free for up to 5 people with a Community key.', '#/server/sso'),
+        opens('task-01', 'Audit log', hasFeature('audit'), 'Who did what, and when.', '#/server/audit'),
+        opens('database-01', 'Backups', hasFeature('backups'), 'A copy of everything, every day, in your own storage.', '#/server/backups'),
+        opens('user-group', 'Directory (SCIM)', hasFeature('scim'), 'Accounts that follow your identity provider.', '#/server/scim')
+      ]) }),
       settingsSection({ title: 'Key', about: 'Sent by email when you get a license.', rows: [
-        keySet ? settingsRow('Current key', license && license.valid ? state('Valid', 'ok') : state('Problem', 'bad'), license && license.problem ? license.problem : null) : null,
-        textRow(settings, draft, 'KALKA_LICENSE_KEY', keySet ? 'Replace it' : 'Your key', { secret: true, note: settings.enterprise ? 'Paste the new key, then save.' : 'Single sign-on is added when the server is built with a key. On Cloudflare, add it as the build variable KALKA_LICENSE_KEY and redeploy.' })
-      ] }),
-      settingsSection({ title: 'What it opens', about: 'Business: $8 per editor per month, billed yearly, with email support. Viewers are always free.', rows: [
-        opens('Single sign-on', settings.enterprise && Boolean(plan), plan === 'Business' ? 'For everyone, without a limit of people.' : 'Free for up to 5 people with a Community key.', '#/server/sso'),
-        opens('Audit log', hasFeature('audit'), 'Who did what, and when.', '#/server/audit'),
-        opens('Backups', hasFeature('backups'), 'A copy of everything, every day, in your own storage.', '#/server/backups'),
-        opens('Directory (SCIM)', hasFeature('scim'), 'Accounts that follow your identity provider.', '#/server/scim')
+        keySet ? settingsRow('Current key', license && license.valid ? state('Valid', 'ok') : state('Problem', 'bad'), license && license.problem ? license.problem : null, 'key-01') : null,
+        textRow(settings, draft, 'KALKA_LICENSE_KEY', keySet ? 'Replace it' : 'Your key', { icon: keySet ? 'refresh' : 'key-01', secret: true, note: settings.enterprise ? 'Paste the new key, then save.' : 'Single sign-on is added when the server is built with a key. On Cloudflare, add it as the build variable KALKA_LICENSE_KEY and redeploy.' })
       ] })
     ])
   }
@@ -810,7 +806,7 @@
 
   /** What a page shows when the license does not include its Business feature. */
   function businessGate(title, text) {
-    return el('section', { class: 'empty' }, el('span', { class: 'pill blue' }, 'Business'), el('h2', {}, title), el('p', {}, text),
+    return el('section', { class: 'empty gate' }, K.sign('lock-key'), el('h2', {}, title), el('p', {}, text),
       el('div', { class: 'buttons' },
         el('a', { class: 'btn', href: PLANS_URL, target: '_blank', rel: 'noopener' }, 'See plans'),
         el('a', { class: 'btn soft', href: '#/server/license' }, 'Enter a license key')))
@@ -908,7 +904,7 @@
 
   async function exportAudit() {
     const response = await fetch('/api/ee/audit/export?' + auditQuery(), { headers: { Authorization: 'Bearer ' + token() } })
-    if (!response.ok) { toast((await response.json().catch(() => ({}))).error || 'The export failed.'); return }
+    if (!response.ok) { toast((await response.json().catch(() => ({}))).error || 'The export failed.', 'wrong'); return }
     save(await response.blob(), 'kalka-audit-' + new Date().toISOString().slice(0, 10) + '.csv')
   }
 
@@ -925,10 +921,10 @@
       list.append(...events.map(auditRow))
       more.replaceChildren(next ? el('div', { style: { marginTop: '14px' } }, el('button', { type: 'button', class: 'btn soft', onclick: async (event) => {
         event.currentTarget.disabled = true
-        try { const page = await api('GET', '/api/ee/audit?' + auditQuery({ limit: 50, before: next })); next = page.next; append(page.events) } catch (e) { toast(e.message) }
+        try { const page = await api('GET', '/api/ee/audit?' + auditQuery({ limit: 50, before: next })); next = page.next; append(page.events) } catch (e) { toast(e.message, 'wrong') }
       } }, 'Show older events')) : '')
     }
-    if (!first.events.length) list.append(el('div', { class: 'row' }, el('span', { style: { color: 'var(--sub)' } }, 'No event matches.')))
+    if (!first.events.length) list.append(el('div', { class: 'row' }, el('span', { class: 'sub' }, 'No event matches.')))
     append(first.events)
     const reload = () => route()
     const search = el('input', { 'aria-label': 'Search the audit log', placeholder: 'Person, file, address', value: auditFilter.q, onkeydown: (event) => { if (event.key === 'Enter') { auditFilter.q = event.target.value; reload() } } })
@@ -940,16 +936,16 @@
     const filters = el('div', { class: 'toolbar' },
       dropdown({ value: auditFilter.action, label: 'Kind of event', options: AUDIT_CATEGORIES, onChange: (value) => { auditFilter.action = value; reload() } }),
       el('label', { class: 'search' }, icon('search-01', 15), search),
-      date('from', 'From'), el('span', { style: { color: 'var(--sub)' } }, 'to'), date('to', 'To'),
+      date('from', 'From'), el('span', { class: 'sub' }, 'to'), date('to', 'To'),
       auditFilter.action || auditFilter.q || auditFilter.from || auditFilter.to ? el('button', { type: 'button', class: 'btn ghost', onclick: () => { Object.assign(auditFilter, { action: '', q: '', from: '', to: '' }); reload() } }, 'Clear') : null)
     frame('audit', 'Who did what, and when', 'Audit log', el('button', { type: 'button', class: 'btn soft', onclick: exportAudit }, icon('download-01'), 'Export CSV'), [
       filters, list, more,
-      el('div', { style: { height: '30px' } }),
+      el('div', { class: 'part-gap' }),
       settingsSection({ title: 'Keep', about: 'The export holds the newest 10,000 events that match the filters.', rows:
         settingsRow('Keep events for', [dropdown({ value: retention, label: 'Keep events for', options: retentionOptions, disabled: locked, onChange: async (value) => {
           await api('PUT', '/api/settings', { values: { KALKA_AUDIT_RETENTION_DAYS: value } })
           toast('Events are kept for ' + retentionOptions.find((o) => o.value === value).label)
-        } }), locked ? lockedMark() : null], 'Older events are deleted.') })
+        } }), locked ? lockedMark() : null], 'Older events are deleted.', 'clock-01') })
     ])
   }
 
@@ -972,27 +968,21 @@
 
   function viewAccount() {
     const local = me.source === 'local'
-    const name = el('input', { class: 'field', value: me.name, 'aria-label': 'Name', autocomplete: 'name' })
-    const saveName = el('button', { type: 'button', class: 'btn soft', onclick: async () => {
-      saveName.disabled = true
-      try { me = await api('PATCH', '/api/me', { name: name.value }); toast('Saved'); route() } catch (e) { toast(e.message); saveName.disabled = false }
-    } }, 'Save')
-    name.addEventListener('keydown', (event) => { if (event.key === 'Enter') saveName.click() })
     const folder = location.origin + '/dav/'
     frame('account', 'On ' + server.name, 'Your account', null, [
-      settingsSection({ title: 'Profile', about: 'Shown beside your cursor.', rows: [
-        el('div', { class: 'settings-row' }, portrait(me.name, 40, 'Your portrait'), el('div', { class: 'name' }, 'Portrait', el('small', {}, 'Drawn from your name.'))),
-        settingsRow('Name', [name, saveName]),
-        settingsRow('Email', state('Signs in with ' + (local ? 'a password' : 'single sign-on'), 'ok'), me.email),
-        settingsRow('Role', el('span', { style: { color: 'var(--sub)' } }, ROLES[me.role].label), ROLES[me.role].desc)
+      K.meCard({ name: me.name, label: 'Your name', about: 'Shown beside your cursor. Your portrait is drawn from it.', seen: 'How teammates see you', portraitLabel: 'Your portrait',
+        save: async (name) => { try { me = await api('PATCH', '/api/me', { name }); toast('Saved'); route() } catch (e) { toast(e.message, 'wrong') } } }),
+      settingsSection({ title: 'On this server', rows: [
+        settingsRow('Email', state('Signs in with ' + (local ? 'a password' : 'single sign-on'), 'ok'), me.email, 'mail-01'),
+        settingsRow('Role', el('span', { class: 'sub' }, ROLES[me.role].label), ROLES[me.role].desc, 'user')
       ] }),
-      settingsSection({ title: 'Appearance', about: 'On this browser.', rows: settingsRow('Theme', K.themePicker()) }),
-      local ? settingsSection({ title: 'Password', rows: settingsRow('Password', el('button', { type: 'button', class: 'btn soft', onclick: passwordDialog }, icon('key-01'), 'Change it'), 'Changing it signs out your other devices.') }) : null,
+      settingsSection({ title: 'Theme', about: 'On this browser.', rows: el('div', { class: 'theme-row' }, K.themePicker()) }),
+      local ? settingsSection({ title: 'Password', rows: settingsRow('Password', el('button', { type: 'button', class: 'btn soft', onclick: passwordDialog }, icon('key-01'), 'Change it'), 'Changing it signs out your other devices.', 'key-01') }) : null,
       settingsSection({ title: 'Files folder', about: 'Mount the server’s files as a folder of .kalka files in Finder, Windows, Nextcloud or rclone (WebDAV).', rows: [
         copyRow('Folder address', folder, canEdit() ? 'Files you save there reach Kalka as a version to apply.' : 'As a viewer, the folder is read-only.'),
         appPasswords()
       ] }),
-      settingsSection({ title: 'Leave', rows: settingsRow('Sign out', el('button', { type: 'button', class: 'btn soft', onclick: signOut }, icon('logout-01'), 'Sign out'), 'On this browser.') })
+      settingsSection({ title: 'Leave', rows: settingsRow('Sign out', el('button', { type: 'button', class: 'btn soft', onclick: signOut }, icon('logout-01'), 'Sign out'), 'On this browser.', 'logout-01') })
     ])
   }
 
@@ -1020,8 +1010,8 @@
       try {
         const items = await api('GET', '/api/me/app-passwords')
         list.replaceChildren(...items.map((item) => settingsRow(item.name, el('button', { type: 'button', class: 'btn danger', onclick: async () => {
-          try { await api('DELETE', '/api/me/app-passwords/' + item.id); toast('App password revoked'); load() } catch (e) { toast(e.message) }
-        } }, 'Revoke'), item.lastUsedAt ? 'Used ' + ago(item.lastUsedAt) : 'Never used')))
+          try { await api('DELETE', '/api/me/app-passwords/' + item.id); toast('App password revoked'); load() } catch (e) { toast(e.message, 'wrong') }
+        } }, 'Revoke'), item.lastUsedAt ? 'Used ' + ago(item.lastUsedAt) : 'Never used', 'key-01')))
       } catch (e) { note.textContent = e.message }
     }
     const create = el('button', { type: 'button', class: 'btn soft', onclick: async () => {
@@ -1036,7 +1026,7 @@
     } }, 'Create')
     name.addEventListener('keydown', (event) => { if (event.key === 'Enter') create.click() })
     load()
-    return el('div', {}, settingsRow('App passwords', [name, create], 'One for each app that opens the folder.'), note, list)
+    return el('div', {}, settingsRow('App passwords', [name, create], 'One for each app that opens the folder.', 'lock-key'), note, list)
   }
 
   // ---------- Backups ----------
@@ -1050,23 +1040,23 @@
     const sub = run.status === 'running'
       ? (run.phase === 'documents' ? run.remaining + ' files to copy' : 'Copying ' + (run.phase === 'directory' ? 'accounts and settings' : run.phase === 'manifest' ? 'the list of files' : 'done, deleting old backups'))
       : run.status === 'failed' ? run.error || 'Failed' : (run.trigger === 'manual' ? 'Started by ' + (run.startedBy || 'an administrator') : 'Daily backup') + (run.finishedAt ? ', took ' + Math.max(1, Math.round((run.finishedAt - run.startedAt) / 1000)) + ' s' : '')
-    return el('div', { class: 'row click', role: 'button', tabindex: '0', onclick: () => openRun(run.id), onkeydown: (event) => { if (event.key === 'Enter') openRun(run.id) } },
-      el('span', { class: 'lead' }, icon('database-01', 17)),
+    return el('div', { class: 'row run click', role: 'button', tabindex: '0', onclick: () => openRun(run.id), onkeydown: (event) => { if (event.key === 'Enter') openRun(run.id) } },
+      el('span', { class: 'lead' + (kind === 'bad' ? ' bad' : '') }, icon('database-01', 17)),
       el('span', { class: 'grow' }, el('span', {}, longDate(run.startedAt)), el('span', {}, sub)),
-      el('span', { class: 'cell', style: { width: '80px' } }, plural(run.documents, 'file')),
-      el('span', { class: 'cell', style: { width: '80px' } }, K.bytes(run.bytes)),
+      el('span', { class: 'cell num' }, plural(run.documents, 'file')),
+      el('span', { class: 'cell num' }, K.bytes(run.bytes)),
       state(label, kind))
   }
 
   async function openRun(id) {
     let run
-    try { run = await api('GET', '/api/ee/backups/' + id) } catch (e) { toast(e.message); return }
+    try { run = await api('GET', '/api/ee/backups/' + id) } catch (e) { toast(e.message, 'wrong'); return }
     const restore = async (item, into) => {
       if (into === 'original' && !(await confirmDialog('Restore ' + item.name + '?', 'The file gets this backup’s version as a new version to apply: Kalka offers it to the next person who opens the file. Nothing is lost.', 'Restore', false))) return
       try {
         const doc = await api('POST', '/api/ee/backups/' + id + '/restore', { documentId: item.documentId, into })
         closeDialog(); toast(into === 'copy' ? 'Restored as ' + doc.name : 'Restored into ' + doc.name)
-      } catch (e) { toast(e.message) }
+      } catch (e) { toast(e.message, 'wrong') }
     }
     const rows = run.items.length ? run.items.map((item) => el('div', { class: 'row', style: { padding: '9px 0' } },
       el('span', { class: 'grow' }, el('span', {}, item.name), el('span', {}, K.bytes(item.size))),
@@ -1089,7 +1079,7 @@
     const draft = {}
     const save = saver(draft)
     const running = backups.runs.find((run) => run.status === 'running')
-    const checkResult = el('small', { role: 'status' }, backups.configured ? 'Writes, reads and deletes a small file.' : 'Save the storage first.')
+    const checkResult = el('small', { role: 'status' }, backups.configured ? '' : 'Any S3-compatible storage works. The first backup runs within the hour.')
     const check = el('button', { type: 'button', class: 'btn soft', disabled: !backups.configured, onclick: async () => {
       check.disabled = true
       try { await api('POST', '/api/ee/backups/check'); checkResult.style.color = 'var(--ok)'; checkResult.textContent = 'The storage works.' } catch (e) { checkResult.style.color = 'var(--danger)'; checkResult.textContent = e.message } finally { check.disabled = false }
@@ -1097,30 +1087,31 @@
     const keep = String(backups.retentionDays)
     const keepOptions = ['7', '14', '30', '90', '180', '365'].concat(['7', '14', '30', '90', '180', '365'].includes(keep) ? [] : [keep]).map((days) => ({ value: days, label: plural(Number(days), 'day') }))
     const hours = Array.from({ length: 24 }, (_, hour) => ({ value: String(hour), label: hourLabel(hour) }))
-    const storageSection = settingsSection({ title: 'Storage', about: 'Any S3-compatible storage: Cloudflare R2, Backblaze B2, MinIO or Amazon S3. Give the keys write, read, list and delete rights on the bucket only.', status: backups.configured ? state('Ready', 'ok') : state('Not set up'), rows: [
+    const storageSection = settingsSection({ title: 'Storage', about: 'Any S3-compatible storage: Cloudflare R2, Backblaze B2, MinIO or Amazon S3. Give the keys write, read, list and delete rights on the bucket only.', rows: [
       textRow(settings, draft, 'KALKA_BACKUP_ENDPOINT', 'Endpoint', { placeholder: 'https://<account>.r2.cloudflarestorage.com', note: 'Amazon S3: https://s3.<region>.amazonaws.com. Backblaze B2: https://s3.<region>.backblazeb2.com.' }),
       textRow(settings, draft, 'KALKA_BACKUP_BUCKET', 'Bucket', { placeholder: 'kalka-backups' }),
       textRow(settings, draft, 'KALKA_BACKUP_REGION', 'Region', { placeholder: backups.storage ? backups.storage.region : 'From the endpoint', note: 'Leave empty to read it from the endpoint (auto on R2).' }),
       textRow(settings, draft, 'KALKA_BACKUP_ACCESS_KEY_ID', 'Access key ID'),
       textRow(settings, draft, 'KALKA_BACKUP_SECRET_ACCESS_KEY', 'Secret access key', { secret: true }),
-      textRow(settings, draft, 'KALKA_BACKUP_PREFIX', 'Folder', { placeholder: 'kalka-backups', note: 'Backups go under this folder of the bucket, one folder per backup.' }),
-      el('div', { class: 'settings-row' }, el('div', { class: 'name' }, 'Check', checkResult), el('div', { class: 'value' }, check))
+      textRow(settings, draft, 'KALKA_BACKUP_PREFIX', 'Folder', { placeholder: 'kalka-backups', note: 'Backups go under this folder of the bucket, one folder per backup.' })
     ] })
     const planSection = settingsSection({ title: 'When', about: 'It starts within the hour after this time.', rows: [
-      dropdownRow(settings, draft, 'KALKA_BACKUP_HOUR', 'Every day at', String(backups.hour), hours, backups.nextAt ? 'Next one on ' + new Date(backups.nextAt).toLocaleDateString('en-US', { weekday: 'long' }) + '.' : 'Set up the storage first.'),
-      dropdownRow(settings, draft, 'KALKA_BACKUP_RETENTION_DAYS', 'Keep for', keep, keepOptions, 'Older backups are deleted from the bucket.')
+      dropdownRow(settings, draft, 'KALKA_BACKUP_HOUR', 'Every day at', String(backups.hour), hours, backups.nextAt ? 'Next one on ' + new Date(backups.nextAt).toLocaleDateString('en-US', { weekday: 'long' }) + '.' : 'Set up the storage first.', null, 'clock-01'),
+      dropdownRow(settings, draft, 'KALKA_BACKUP_RETENTION_DAYS', 'Keep for', keep, keepOptions, 'Older backups are deleted from the bucket.', null, 'delete-02')
     ] })
     const runNow = el('button', { type: 'button', class: 'btn soft', disabled: !backups.configured || Boolean(running), onclick: async () => {
       runNow.disabled = true
-      try { await api('POST', '/api/ee/backups/run'); toast('Backup started'); route() } catch (e) { toast(e.message); runNow.disabled = false }
+      try { await api('POST', '/api/ee/backups/run'); toast('Backup started'); route() } catch (e) { toast(e.message, 'wrong'); runNow.disabled = false }
     } }, icon('database-01'), running ? 'Backing up…' : 'Back up now')
     const last = backups.runs.find((run) => run.status === 'done')
-    const summary = last ? 'Last one ' + ago(last.finishedAt) + ', ' + plural(last.documents, 'file') + ', ' + K.bytes(last.bytes) : 'One copy a day, in your own storage'
-    frame('backups', summary, 'Backups', [runNow, save.button], [save.error,
+    const summary = last ? 'Last one ' + ago(last.finishedAt) + ', ' + plural(last.documents, 'file') + ', ' + K.bytes(last.bytes) : ''
+    const failed = backups.runs[0] && backups.runs[0].status === 'failed'
+    frame('backups', 'One copy a day, in your own storage', 'Backups', [runNow, save.button], [save.error,
+      K.standing({ icon: 'database-01', kind: failed ? 'bad' : last ? 'ok' : null, title: !backups.configured ? 'Not set up' : failed ? 'The last backup failed' : last ? 'Your files are backed up' : 'Waiting for the first backup',
+        text: [last ? summary + '. ' : null, checkResult], action: backups.configured ? check : null }),
       backups.runs.length
-        ? [el('div', { class: 'glass list' }, backups.runs.map(runRow)), el('p', { class: 'hint' }, 'Open a backup to restore a file from it.')]
-        : el('section', { class: 'empty' }, el('p', {}, backups.configured ? 'No backup yet. The first one runs within the hour, or now with Back up now.' : 'Set up the storage below, and the first backup runs within the hour.')),
-      el('div', { style: { height: '30px' } }),
+        ? settingsSection({ title: 'Copies', about: 'Open one to restore a file from it.', rows: backups.runs.map(runRow) })
+        : el('section', { class: 'empty part-gap' }, el('p', {}, backups.configured ? 'No backup yet. The first one runs within the hour, or now with Back up now.' : 'Set up the storage below, and the first backup runs within the hour.')),
       planSection, storageSection
     ])
     if (running) backupTimer = setTimeout(() => { if (location.hash === '#/server/backups') route() }, 3000)
@@ -1142,24 +1133,25 @@
     const scim = await api('GET', '/api/ee/scim')
     const makeToken = async () => {
       if (scim.token && !(await confirmDialog('Make a new token?', 'The current token stops working at once: update it in your identity provider.', 'Make a new token', true))) return
-      try { tokenDialog((await api('POST', '/api/ee/scim/token')).token) } catch (e) { toast(e.message) }
+      try { tokenDialog((await api('POST', '/api/ee/scim/token')).token) } catch (e) { toast(e.message, 'wrong') }
     }
     const revoke = async () => {
       if (!(await confirmDialog('Revoke the token?', 'Your identity provider can no longer create or change accounts until you make a new token.', 'Revoke', true))) return
-      try { await api('DELETE', '/api/ee/scim/token'); toast('Token revoked'); route() } catch (e) { toast(e.message) }
+      try { await api('DELETE', '/api/ee/scim/token'); toast('Token revoked'); route() } catch (e) { toast(e.message, 'wrong') }
     }
     const tokenRow = scim.token
       ? settingsRow('Token', [el('button', { type: 'button', class: 'btn soft', onclick: makeToken }, icon('refresh'), 'New token'), el('button', { type: 'button', class: 'btn danger', onclick: revoke }, 'Revoke')],
-        'Made ' + ago(scim.token.createdAt) + (scim.token.lastUsedAt ? ', last used ' + ago(scim.token.lastUsedAt) : ', never used yet'))
-      : settingsRow('Token', el('button', { type: 'button', class: 'btn', onclick: makeToken }, icon('key-01'), 'Make a token'), 'No token yet.')
+        'Made ' + ago(scim.token.createdAt) + (scim.token.lastUsedAt ? ', last used ' + ago(scim.token.lastUsedAt) : ', never used yet'), 'key-01')
+      : settingsRow('Token', el('button', { type: 'button', class: 'btn', onclick: makeToken }, icon('key-01'), 'Make a token'), 'No token yet.', 'key-01')
     const roleName = (role) => role ? ROLES[role].label : 'cannot sign in'
     const groupRows = scim.groups.length
       ? scim.groups.map((group) => settingsRow(group.displayName, el('span', { style: { color: 'var(--sub)' }, title: group.role ? null : 'Add the group’s name to Administrators, Editors or Viewers under Single sign-on.' }, group.role ? ROLES[group.role].label : 'No role of its own'),
-        plural(group.members, 'member') + (group.externalId ? ', ID ' + group.externalId : '')))
-      : settingsRow('No group yet', null, 'In your identity provider, push the groups that should give roles.')
-    frame('scim', scim.provisionedUsers ? plural(scim.provisionedUsers, 'account') + ' managed by your identity provider, ' + plural(scim.groups.length, 'group') : 'Accounts that follow your identity provider', 'Directory', null, [
+        plural(group.members, 'member') + (group.externalId ? ', ID ' + group.externalId : ''), 'user-group'))
+      : settingsRow('No group yet', null, 'In your identity provider, push the groups that should give roles.', 'user-group')
+    frame('scim', 'Accounts that follow your identity provider', 'Directory', null, [
+      K.standing({ icon: 'user-group', kind: scim.token ? 'ok' : null, title: scim.token ? 'Your directory can connect' : 'Not set up', text: scim.provisionedUsers ? plural(scim.provisionedUsers, 'account') + ' managed by your identity provider, ' + plural(scim.groups.length, 'group') + '.' : 'Make a token below, then give it to your identity provider.' }),
       settingsSection({ title: 'Connection', about: 'Add a SCIM 2.0 app with this address and token. Okta: Provisioning, To App. Microsoft Entra ID: Enterprise application, Provisioning, Automatic. Authentik: a SCIM provider.',
-        status: scim.token ? state('Token set', 'ok') : state('No token'), rows: [copyRow('Base URL', scim.baseUrl, 'SCIM 2.0, with Users and Groups.'), tokenRow] }),
+        rows: [copyRow('Base URL', scim.baseUrl, 'SCIM 2.0, with Users and Groups.'), tokenRow] }),
       settingsSection({ title: 'Groups', about: ['A group gives a role when its name (or its ID, for Entra) is listed under ', el('a', { class: 'link', href: '#/server/sso' }, 'Single sign-on'), '. Everyone else: ' + roleName(scim.defaultRole) + '.'], rows: groupRows })
     ])
   }
@@ -1202,10 +1194,10 @@
         history.replaceState(null, '', '/' + location.hash)
         // Only a sign-in this browser started: a code from a link someone sent would sign in as them.
         const verifier = takeSsoVerifier(params.get('sso'))
-        if (!verifier) toast('This sign-in was not started here. Sign in again.')
-        else try { const result = await api('POST', '/api/auth/exchange', { code: params.get('code'), verifier }); setToken(result.token); me = result.user } catch (e) { toast(e.message) }
+        if (!verifier) toast('This sign-in was not started here. Sign in again.', 'wrong')
+        else try { const result = await api('POST', '/api/auth/exchange', { code: params.get('code'), verifier }); setToken(result.token); me = result.user } catch (e) { toast(e.message, 'wrong') }
       }
-      if (params.get('error')) { history.replaceState(null, '', '/' + location.hash); toast(params.get('error')) }
+      if (params.get('error')) { history.replaceState(null, '', '/' + location.hash); toast(params.get('error'), 'wrong') }
       const hash = location.hash
       if (server.setupRequired) return viewSetup()
       if (hash.startsWith('#invite=')) return viewInvite(hash.slice(8))
