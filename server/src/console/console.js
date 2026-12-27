@@ -627,7 +627,7 @@
       placeholder: o.secret ? (settings.secretsSet.includes(key) ? (locked ? 'Set' : 'Saved: type to replace') : '') : o.placeholder || '',
       oninput: (event) => { draft[key] = event.target.value }
     })
-    return settingsRow(label, [input, locked ? lockedMark() : null], o.note)
+    return settingsRow(label, [input, locked ? lockedMark() : null], o.note, o.icon)
   }
 
   function switchRow(settings, draft, key, label, on, note) {
@@ -780,24 +780,24 @@
     const save = saver(draft)
     const license = settings.license
     const plan = planName(license)
-    const opens = (name, on, note, href) => settingsRow(name, on ? [state('On', 'ok'), el('a', { class: 'btn soft', href }, 'Open')] : state('Not included'), note)
+    const opens = (about, name, on, note, href) => ({ icon: about, name, about: note, href: on ? href : null, off: !on, end: state(on ? 'On' : 'Not included', on ? 'ok' : null) })
     const until = license && license.expiresAt ? ', until ' + longDay(license.expiresAt) + ' (' + plural(daysLeft(license.expiresAt), 'day') + ' left)' : ''
     const keySet = settings.secretsSet.includes('KALKA_LICENSE_KEY')
     frame('license', 'Checked on this server, which never calls Kalka', 'License', save.button, [save.error,
-      K.planNow(plan || 'Free',
-        plan ? (license.customer ? 'For ' + license.customer + ', ' + plural(license.seats, 'editor') : 'Single sign-on for up to ' + license.seats + ' people') + until + '.' : 'Files, people and live editing need no license.',
-        el('a', { class: 'btn soft', href: PLANS_URL, target: '_blank', rel: 'noopener' }, plan ? 'See plans' : 'Get a free key')),
-      plan ? settingsSection({ title: 'Seats', status: license.problem ? state(license.problem, 'warn') : null,
-        rows: K.usageRow('Seats taken', SEATS_HELP, license.usedSeats + ' of ' + license.seats, license.usedSeats, license.seats, 0.8) }) : null,
+      K.planSky(plan && license.customer ? 'License of ' + license.customer : 'This server’s plan', plan || 'Free',
+        plan ? (license.customer ? plural(license.seats, 'editor') : 'Single sign-on for up to ' + license.seats + ' people') + until : 'Files, people and live editing need no license.',
+        el('a', { class: 'btn', href: PLANS_URL, target: '_blank', rel: 'noopener' }, plan ? 'See plans' : 'Get a free key')),
+      plan ? settingsSection({ title: 'Seats', about: SEATS_HELP, status: license.problem ? state(license.problem, 'warn') : null,
+        rows: el('div', { class: 'taken' }, el('b', {}, license.usedSeats + ' of ' + license.seats), K.seats(license.usedSeats, license.seats)) }) : null,
+      settingsSection({ title: 'What it opens', about: 'Business: $8 per editor per month, billed yearly, with email support. Viewers are always free.', rows: K.tiles([
+        opens('lock-key', 'Single sign-on', settings.enterprise && Boolean(plan), plan === 'Business' ? 'For everyone, without a limit of people.' : 'Free for up to 5 people with a Community key.', '#/server/sso'),
+        opens('task-01', 'Audit log', hasFeature('audit'), 'Who did what, and when.', '#/server/audit'),
+        opens('database-01', 'Backups', hasFeature('backups'), 'A copy of everything, every day, in your own storage.', '#/server/backups'),
+        opens('user-group', 'Directory (SCIM)', hasFeature('scim'), 'Accounts that follow your identity provider.', '#/server/scim')
+      ]) }),
       settingsSection({ title: 'Key', about: 'Sent by email when you get a license.', rows: [
-        keySet ? settingsRow('Current key', license && license.valid ? state('Valid', 'ok') : state('Problem', 'bad'), license && license.problem ? license.problem : null) : null,
-        textRow(settings, draft, 'KALKA_LICENSE_KEY', keySet ? 'Replace it' : 'Your key', { secret: true, note: settings.enterprise ? 'Paste the new key, then save.' : 'Single sign-on is added when the server is built with a key. On Cloudflare, add it as the build variable KALKA_LICENSE_KEY and redeploy.' })
-      ] }),
-      settingsSection({ title: 'What it opens', about: 'Business: $8 per editor per month, billed yearly, with email support. Viewers are always free.', rows: [
-        opens('Single sign-on', settings.enterprise && Boolean(plan), plan === 'Business' ? 'For everyone, without a limit of people.' : 'Free for up to 5 people with a Community key.', '#/server/sso'),
-        opens('Audit log', hasFeature('audit'), 'Who did what, and when.', '#/server/audit'),
-        opens('Backups', hasFeature('backups'), 'A copy of everything, every day, in your own storage.', '#/server/backups'),
-        opens('Directory (SCIM)', hasFeature('scim'), 'Accounts that follow your identity provider.', '#/server/scim')
+        keySet ? settingsRow('Current key', license && license.valid ? state('Valid', 'ok') : state('Problem', 'bad'), license && license.problem ? license.problem : null, 'key-01') : null,
+        textRow(settings, draft, 'KALKA_LICENSE_KEY', keySet ? 'Replace it' : 'Your key', { icon: keySet ? 'refresh' : 'key-01', secret: true, note: settings.enterprise ? 'Paste the new key, then save.' : 'Single sign-on is added when the server is built with a key. On Cloudflare, add it as the build variable KALKA_LICENSE_KEY and redeploy.' })
       ] })
     ])
   }

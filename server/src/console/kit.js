@@ -212,9 +212,9 @@
 
   function tip(text, label) { return el('button', { type: 'button', class: 'tip', 'aria-label': label || t('What this means'), 'data-tip': text }, icon('information-circle', 14)) }
 
-  function stat({ label, value, sub, tip: help, size }) {
+  function stat({ label, value, sub, tip: help, size, icon: about }) {
     return el('div', { class: 'glass stat' },
-      el('div', { class: 'top' }, el('span', { class: 'label' }, label), help ? tip(help, t('About {0}', label.toLowerCase())) : null),
+      el('div', { class: 'top' }, about ? icon(about, 16) : null, el('span', { class: 'label' }, label), help ? tip(help, t('About {0}', label.toLowerCase())) : null),
       px(value, size || 60),
       sub ? el('span', { class: 'sub' }, sub) : null)
   }
@@ -289,9 +289,12 @@
   /** How something stands, as a dot and a word: `kind` is ok, warn, bad or nothing. */
   function state(text, kind, title) { return el('span', { class: 'state' + (kind ? ' ' + kind : ''), title }, text) }
 
-  /** One line of a part: what it sets, a line under it, and what sets it at the right. */
-  function settingsRow(name, value, note) {
-    return el('div', { class: 'settings-row' }, el('div', { class: 'name' }, name, note ? el('small', {}, note) : null), el('div', { class: 'value' }, value))
+  /** What a row or a tile is about, drawn in a small tile of its own as in the app: an icon by its name, or a face. */
+  function sign(what, kind) { return el('span', { class: 'sign' + (kind ? ' ' + kind : ''), 'aria-hidden': 'true' }, typeof what === 'string' ? icon(what, 18) : what) }
+
+  /** One line of a part: what it is about, what it sets, a line under it, and what sets it at the right. */
+  function settingsRow(name, value, note, about) {
+    return el('div', { class: 'settings-row' }, about ? sign(about) : null, el('div', { class: 'name' }, name, note ? el('small', {}, note) : null), el('div', { class: 'value' }, value))
   }
 
   /** A part of a page: its title, a few words about it, then its rows. `status` stands at the end of the title. */
@@ -304,6 +307,17 @@
   /** A row with a number at its right and, under it when there is a limit, how much of it is used. */
   function usageRow(name, note, value, used, limit, warnAt) {
     return el('div', { class: 'settings-row' }, el('div', { class: 'name' }, name, note ? el('small', {}, note) : null), el('div', { class: 'value usage' }, el('span', {}, value), limit ? meter(used, limit, warnAt || 0.9) : null))
+  }
+
+  /** Things of the same kind side by side: each is { icon, name, about, href, off, end }. */
+  function tiles(items) {
+    return el('div', { class: 'tiles' }, items.map((item) => el(item.href ? 'a' : 'div', { class: 'tile' + (item.off ? ' off' : ''), href: item.href || null },
+      sign(item.icon), el('span', { class: 'grow' }, el('b', {}, item.name), el('small', {}, item.about)), item.end || null)))
+  }
+
+  /** The plan on a piece of sky: whose it is, its name, a sentence about it, and what can be done. */
+  function planSky(label, name, about, action) {
+    return el('section', { class: 'plan-sky' }, sky(), el('div', {}, el('span', {}, label), el('h2', { class: 'px' }, name), el('p', {}, about)), action || null)
   }
 
   /** The plan in large, a sentence about it, and what can be done at the right. */
@@ -623,7 +637,7 @@
 
   window.K = {
     root, t, plural, number, language, languagePicker, locale, el, icon, mark, sky, themeToggle, toggleTheme, setTheme, themePicker, isDark, when, money, compact, bytes, colorOf, hash,
-    px, tip, stat, bars, meter, waffle, seats, creatureColor, portrait, state, settingsRow, settingsSection, usageRow, planNow, folder, meCard, toast, copy, menu, closePop, dropdown, dialog, closeDialog,
+    px, tip, stat, bars, meter, waffle, seats, creatureColor, portrait, state, settingsRow, settingsSection, usageRow, planNow, planSky, sign, tiles, folder, meCard, toast, copy, menu, closePop, dropdown, dialog, closeDialog,
     confirmDialog, form, screen, shell, nav, codeSignIn, client, stored, store
   }
 })()
