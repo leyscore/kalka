@@ -155,7 +155,20 @@ a.side-foot[aria-current='page'] { background: var(--sel); }
 .sign { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 9px; background: var(--ctl); color: var(--text); overflow: hidden; }
 .sign.warn { background: color-mix(in srgb, var(--warn) 15%, transparent); color: var(--warn); }
 .sign.ok { background: color-mix(in srgb, var(--good) 15%, transparent); color: var(--ok); }
+.sign.bad { background: color-mix(in srgb, var(--danger) 13%, transparent); color: var(--danger); }
 .settings-row > .sign { margin-right: -12px; }
+.row > .sign { margin-right: -4px; }
+.standing { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-bottom: 36px; padding: 18px; border-radius: 14px; background: var(--ctl); }
+.standing > .sign { width: 48px; height: 48px; border-radius: 12px; }
+.standing > .sign:not(.ok, .warn, .bad) { background: var(--tile-sign); box-shadow: 0 0 0 1px var(--line); }
+.standing > .sign svg { width: 24px; height: 24px; }
+.standing > .grow { flex: 1 1 220px; min-width: 0; }
+.standing h2 { margin: 0; font: 600 20px/1.3 var(--display); letter-spacing: -0.02em; }
+.standing p { margin: 2px 0 0; color: var(--sub); font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
+.standing small { font-size: inherit; }
+.standing .btn { background: var(--tile-sign); box-shadow: 0 0 0 1px var(--line); }
+.standing .btn:hover { background: var(--ctl-hover); }
+.gate > .sign { margin-bottom: 14px; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); grid-auto-rows: 1fr; gap: 10px; margin-inline: 8px; }
 .tile { display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 12px 14px 12px 12px; border-radius: 12px; background: var(--ctl); color: var(--text); text-decoration: none; transition: background 0.12s; }
 a.tile:hover { background: var(--ctl-hover); }
@@ -314,8 +327,8 @@ label.stack > span:last-child:not(.field-wrap) { font-weight: 400; color: var(--
 .toolbar > .push { margin-left: auto; }
 .toolbar .field { width: 148px; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 9px 8px; }
-.row > .lead { flex: none; display: grid; place-items: center; width: 20px; color: var(--sub); }
-.row > .lead.bad { color: var(--danger); }
+.row > .lead { flex: none; display: grid; place-items: center; width: 36px; height: 36px; margin-right: -4px; border-radius: 9px; background: var(--ctl); color: var(--text); }
+.row > .lead.bad { background: color-mix(in srgb, var(--danger) 13%, transparent); color: var(--danger); }
 .row .grow { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; }
 .row .grow > span:first-child { font-weight: 500; overflow-wrap: anywhere; }
 .row .grow > span + span { color: var(--sub); font-size: 13px; overflow-wrap: anywhere; }
@@ -427,10 +440,10 @@ label.stack > span:last-child:not(.field-wrap) { font-weight: 400; color: var(--
 .folder .open::before { content: ''; position: absolute; inset: 14px 0 0; border-radius: 0 12px 12px 12px; background: var(--back); }
 .folder .tab { position: absolute; left: 0; top: 0; width: 104px; height: 15px; fill: var(--back); }
 .folder .spare { position: absolute; left: 16px; right: 16px; top: 24px; height: 50%; border-radius: 2px; background: #efefed; rotate: -1.5deg; transition: rotate 0.3s var(--ease), translate 0.3s var(--ease); }
-.folder .sheet { position: absolute; left: 12px; right: 12px; top: 28px; bottom: 12px; padding: 12px 16px; border-radius: 6px; background: #ffffff; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.18); color: oklch(from var(--c) 0.55 min(c, 0.13) h); font: 600 34px/1.1 var(--display); letter-spacing: -0.03em; text-align: left; transition: translate 0.3s var(--ease); }
+.folder .sheet { position: absolute; left: 12px; right: 12px; top: 28px; bottom: 12px; padding: 12px 16px; border-radius: 6px; background: oklch(from var(--c) 0.965 min(c, 0.032) h); box-shadow: 0 1px 6px rgba(0, 0, 0, 0.18); color: oklch(from var(--c) 0.55 min(c, 0.13) h); font: 600 34px/1.1 var(--display); letter-spacing: -0.03em; text-align: left; transition: translate 0.3s var(--ease); }
 .folder .front { position: absolute; left: 0; right: 0; bottom: 0; height: 62px; border-radius: 12px; background: var(--front); box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.12), inset 0 1px rgba(255, 255, 255, 0.55); transform-origin: bottom; transition: transform 0.3s var(--ease); }
 :root[data-theme='dark'] .folder .front { box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.2), inset 0 1px rgba(255, 255, 255, 0.12); }
-:root[data-theme='dark'] .folder .sheet { background: #d9d9da; }
+:root[data-theme='dark'] .folder .sheet { background: oklch(from var(--c) 0.87 min(c, 0.035) h); }
 :root[data-theme='dark'] .folder .spare { background: #c2c2c4; }
 .folder:hover .front, .folder:focus-within .front { transform: rotateX(-22deg); }
 .folder:hover .sheet, .folder:focus-within .sheet { translate: 0 -8px; }
@@ -462,9 +475,6 @@ label.stack > span:last-child:not(.field-wrap) { font-weight: 400; color: var(--
 .plan-sky p { margin: 12px 0 0; color: #eaf0ff; }
 .plan-sky .btn { background: #ffffff; color: #1b1b1d; }
 .plan-sky .btn:hover { background: #eaf0ff; }
-.plan-now { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: 36px; }
-.plan-now h2 { margin: 0; font-size: 44px; line-height: 1.1; letter-spacing: -0.035em; }
-.plan-now p { margin: 6px 0 0; color: var(--sub); }
 
 /* ---------- Your account: who you are, and what the others see ---------- */
 .me-card { display: flex; margin-bottom: 36px; border-radius: 12px; background: var(--ctl); overflow: hidden; }
@@ -544,9 +554,9 @@ label.stack > span:last-child:not(.field-wrap) { font-weight: 400; color: var(--
   .stat { flex: 1 1 calc(50% - 12px); }
   .row:has(> .cell:last-child) > .grow { flex-basis: 120px; }
   .row.run { gap: 4px 12px; }
-  .row.run > .grow { flex-basis: calc(100% - 32px); }
+  .row.run > .grow { flex-basis: calc(100% - 60px); }
   .row.run > .num { width: auto; }
-  .row.run > .num:nth-child(3) { margin-left: 32px; }
+  .row.run > .num:nth-child(3) { margin-left: 44px; }
   .field, .search input { font-size: 16px; }
   .btn, .dd-btn { min-height: 40px; }
   .icon-btn { width: 40px; height: 40px; }

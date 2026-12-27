@@ -294,7 +294,7 @@
 
   /** One line of a part: what it is about, what it sets, a line under it, and what sets it at the right. */
   function settingsRow(name, value, note, about) {
-    return el('div', { class: 'settings-row' }, about ? sign(about) : null, el('div', { class: 'name' }, name, note ? el('small', {}, note) : null), el('div', { class: 'value' }, value))
+    return el('div', { class: 'settings-row' }, about ? about.nodeType ? about : sign(about) : null, el('div', { class: 'name' }, name, note ? el('small', {}, note) : null), el('div', { class: 'value' }, value))
   }
 
   /** A part of a page: its title, a few words about it, then its rows. `status` stands at the end of the title. */
@@ -305,8 +305,8 @@
   }
 
   /** A row with a number at its right and, under it when there is a limit, how much of it is used. */
-  function usageRow(name, note, value, used, limit, warnAt) {
-    return el('div', { class: 'settings-row' }, el('div', { class: 'name' }, name, note ? el('small', {}, note) : null), el('div', { class: 'value usage' }, el('span', {}, value), limit ? meter(used, limit, warnAt || 0.9) : null))
+  function usageRow(name, note, value, used, limit, warnAt, about) {
+    return el('div', { class: 'settings-row' }, about ? about.nodeType ? about : sign(about) : null, el('div', { class: 'name' }, name, note ? el('small', {}, note) : null), el('div', { class: 'value usage' }, el('span', {}, value), limit ? meter(used, limit, warnAt || 0.9) : null))
   }
 
   /** Things of the same kind side by side: each is { icon, name, about, href, off, end }. */
@@ -315,14 +315,14 @@
       sign(item.icon), el('span', { class: 'grow' }, el('b', {}, item.name), el('small', {}, item.about)), item.end || null)))
   }
 
+  /** How the subject of a page stands, before its settings: `kind` is ok, warn, bad or nothing. */
+  function standing({ icon: about, title, text, kind, action }) {
+    return el('section', { class: 'standing' }, sign(about, kind), el('div', { class: 'grow' }, el('h2', {}, title), text ? el('p', {}, text) : null), action || null)
+  }
+
   /** The plan on a piece of sky: whose it is, its name, a sentence about it, and what can be done. */
   function planSky(label, name, about, action) {
     return el('section', { class: 'plan-sky' }, sky(), el('div', {}, el('span', {}, label), el('h2', { class: 'px' }, name), el('p', {}, about)), action || null)
-  }
-
-  /** The plan in large, a sentence about it, and what can be done at the right. */
-  function planNow(name, about, action) {
-    return el('section', { class: 'plan-now' }, el('div', {}, el('h2', { class: 'px' }, name), el('p', {}, about)), action || null)
   }
 
   /** A file as the folder it is in the app: its sheet, and the front with its name. `open` is what the folder does, `more` the button of its menu. */
@@ -637,7 +637,7 @@
 
   window.K = {
     root, t, plural, number, language, languagePicker, locale, el, icon, mark, sky, themeToggle, toggleTheme, setTheme, themePicker, isDark, when, money, compact, bytes, colorOf, hash,
-    px, tip, stat, bars, meter, waffle, seats, creatureColor, portrait, state, settingsRow, settingsSection, usageRow, planNow, planSky, sign, tiles, folder, meCard, toast, copy, menu, closePop, dropdown, dialog, closeDialog,
+    px, tip, stat, bars, meter, waffle, seats, creatureColor, portrait, state, settingsRow, settingsSection, usageRow, planSky, standing, sign, tiles, folder, meCard, toast, copy, menu, closePop, dropdown, dialog, closeDialog,
     confirmDialog, form, screen, shell, nav, codeSignIn, client, stored, store
   }
 })()
