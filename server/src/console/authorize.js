@@ -44,10 +44,10 @@
     history.replaceState(null, '', url.toString())
     let saved = null
     try { saved = JSON.parse(sessionStorage.getItem(SSO_KEY + flow) ?? 'null'); sessionStorage.removeItem(SSO_KEY + flow) } catch { /* no storage */ }
-    if (error) { K.toast(error); return }
+    if (error) { K.toast(error, 'wrong'); return }
     // Only a sign-in this tab started: a code from a link someone sent would sign in as them.
-    if (!code || !saved || Date.now() - saved.at > 15 * 60 * 1000) { K.toast('This sign-in was not started here. Sign in again.'); return }
-    try { setToken((await api('POST', '/api/auth/exchange', { code, verifier: saved.verifier })).token) } catch (e) { K.toast(e.message) }
+    if (!code || !saved || Date.now() - saved.at > 15 * 60 * 1000) { K.toast('This sign-in was not started here. Sign in again.', 'wrong'); return }
+    try { setToken((await api('POST', '/api/auth/exchange', { code, verifier: saved.verifier })).token) } catch (e) { K.toast(e.message, 'wrong') }
   }
 
   function invalid(message) {
@@ -63,13 +63,13 @@
   function signIn() {
     const card = []
     if (server.auth.sso) {
-      card.push(el('button', { type: 'button', class: 'btn soft', style: { height: '42px' }, onclick: () => startSso().catch((e) => K.toast(e.message)) },
+      card.push(el('button', { type: 'button', class: 'btn soft', onclick: () => startSso().catch((e) => K.toast(e.message, 'wrong')) },
         icon('login-01'), 'Continue with ' + server.auth.sso.label))
     }
     if (server.auth.password) {
       if (card.length) card.push(el('div', { class: 'or' }, 'or with your email'))
       card.push(form([{ name: 'email', label: 'Email', type: 'email', autocomplete: 'username', placeholder: 'you@company.com' }, { name: 'password', label: 'Password', type: 'password', autocomplete: 'current-password' }],
-        el('button', { type: 'submit', class: 'btn', style: { height: '42px' } }, 'Sign in'),
+        el('button', { type: 'submit', class: 'btn' }, 'Sign in'),
         async (values) => { const result = await api('POST', '/api/auth/login', values); setToken(result.token); consent(result.user) }))
     }
     if (!card.length) card.push(el('p', { style: { margin: 0, color: 'var(--sub)' } }, 'No way to sign in is set up yet. Ask the person who runs this server.'))
@@ -83,16 +83,16 @@
   }
 
   function consent(user) {
-    const allow = el('button', { type: 'button', class: 'btn', style: { height: '42px' }, onclick: async () => {
+    const allow = el('button', { type: 'button', class: 'btn', onclick: async () => {
       allow.disabled = true
       try {
         const { redirect } = await api('POST', '/api/agents/authorize', {
           clientId: request.clientId, redirectUri: request.redirectUri, codeChallenge: request.codeChallenge, state: request.state, resource: request.resource
         })
         location.href = redirect
-      } catch (e) { allow.disabled = false; K.toast(e.message) }
+      } catch (e) { allow.disabled = false; K.toast(e.message, 'wrong') }
     } }, 'Allow')
-    const deny = el('button', { type: 'button', class: 'btn ghost', style: { height: '42px' }, onclick: () => back({ error: 'access_denied', state: request.state }) }, 'Deny')
+    const deny = el('button', { type: 'button', class: 'btn ghost', onclick: () => back({ error: 'access_denied', state: request.state }) }, 'Deny')
     const points = [
       ['edit-02', 'Read and change the documents open in Kalka, as you can'],
       ['plug-01', 'Works only while Kalka runs on your computer with Remote agents turned on'],

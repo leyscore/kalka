@@ -301,6 +301,36 @@
       el('div', { class: 'body' }, el('div', { class: 'rows' }, rows), after || null))
   }
 
+  /** A row with a number at its right and, under it when there is a limit, how much of it is used. */
+  function usageRow(name, note, value, used, limit, warnAt) {
+    return el('div', { class: 'settings-row' }, el('div', { class: 'name' }, name, note ? el('small', {}, note) : null), el('div', { class: 'value usage' }, el('span', {}, value), limit ? meter(used, limit, warnAt || 0.9) : null))
+  }
+
+  /** The plan in large, a sentence about it, and what can be done at the right. */
+  function planNow(name, about, action) {
+    return el('section', { class: 'plan-now' }, el('div', {}, el('h2', { class: 'px' }, name), el('p', {}, about)), action || null)
+  }
+
+  /** A file as the folder it is in the app: its sheet, and the front with its name. `open` is what the folder does, `more` the button of its menu. */
+  function folder({ id, name, about, open, more, menu: openMenu }) {
+    return el('article', { class: 'folder', style: { '--c': colorOf(id) }, oncontextmenu: (event) => { event.preventDefault(); openMenu() } },
+      el(open.href ? 'a' : 'button', { type: open.href ? null : 'button', class: 'open', ...open },
+        el('svg', { class: 'tab', viewBox: '0 0 104 15', 'aria-hidden': 'true' }, el('path', { d: 'M0 15V10C0 4.5 4.5 0 10 0H76C82 0 84.5 2.5 88 7C91.5 11.5 95 14 104 14V15Z' })),
+        el('span', { class: 'spare' }), el('span', { class: 'sheet', 'aria-hidden': 'true' }, [...name.trim()][0]?.toUpperCase() || 'K'), el('span', { class: 'front' })),
+      el('div', { class: 'words' }, el('span', { class: 'name', title: name }, name), about), more)
+  }
+
+  /** Who you are, and what teammates see: the name is kept with Enter or by going elsewhere, as in the app. */
+  function meCard({ name, label, about, seen, portraitLabel, save }) {
+    const input = el('input', { class: 'field', value: name, 'aria-label': label, autocomplete: 'name' })
+    input.addEventListener('keydown', (event) => { if (event.key === 'Enter') input.blur() })
+    input.addEventListener('change', () => save(input.value))
+    return el('section', { class: 'me-card' },
+      el('div', { class: 'me' }, portrait(name, 64, portraitLabel), el('div', { class: 'grow' }, el('label', { class: 'stack' }, label, input), el('p', {}, about))),
+      el('div', { class: 'seen', 'aria-hidden': 'true' }, el('span', {}, seen),
+        el('div', { class: 'cursor', style: { '--c': creatureColor(name) } }, el('svg', { viewBox: '0 0 18 18' }, el('path', { d: 'M1 1L17 8L10.4 10L7.4 16.4Z' })), el('b', {}, portrait(name, 16, ''), name))))
+  }
+
   // ---------- Feedback ----------
 
   /** Says something for a moment: done with a check, or what went wrong with `tone` 'wrong'. */
@@ -593,7 +623,7 @@
 
   window.K = {
     root, t, plural, number, language, languagePicker, locale, el, icon, mark, sky, themeToggle, toggleTheme, setTheme, themePicker, isDark, when, money, compact, bytes, colorOf, hash,
-    px, tip, stat, bars, meter, waffle, seats, creatureColor, portrait, state, settingsRow, settingsSection, toast, copy, menu, closePop, dropdown, dialog, closeDialog,
+    px, tip, stat, bars, meter, waffle, seats, creatureColor, portrait, state, settingsRow, settingsSection, usageRow, planNow, folder, meCard, toast, copy, menu, closePop, dropdown, dialog, closeDialog,
     confirmDialog, form, screen, shell, nav, codeSignIn, client, stored, store
   }
 })()
