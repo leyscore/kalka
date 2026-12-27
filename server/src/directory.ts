@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers'
+import * as v from 'valibot'
 
 import enterprise from './ee/module'
 import type { EnterpriseHost } from './ee/types'
@@ -8,7 +9,7 @@ import { withStoredSettings, type DocumentInfo, type Env, type LinkRole, type Ro
 import { CLIENT_LINK_SCHEMA } from './client-link'
 import { GIT_LINK_SCHEMA, gitAccess, toGitLink, type GitAccess, type GitLink, type GitLinkRow } from './git'
 import { roomName } from './names'
-import type { RelayAgent } from './agents/relay'
+import type { RelayAgent, RelayDevice } from './agents/relay'
 import {
   addNotifications,
   listNotifications,
@@ -50,6 +51,12 @@ export const TRASH_DAYS = 30
 const SESSION_MS = 30 * DAY
 const INVITE_MS = 7 * DAY
 const TICKET_MS = 60 * 1000
+/** Whose app a relay ticket lets in, and on which computer when the app says. */
+const RelayTicket = v.pipe(
+  v.string(),
+  v.parseJson(),
+  v.object({ userId: v.string(), device: v.nullable(v.object({ id: v.string(), name: v.string(), platform: v.string() })) })
+)
 const LOGIN_CODE_MS = 2 * 60 * 1000
 const AGENT_CODE_MS = 5 * 60 * 1000
 const RESET_MS = 60 * 60 * 1000
@@ -978,14 +985,14 @@ export class Directory extends DurableObject<Env> {
   }
 
   /** A one-minute, one-use pass for the app's relay socket, so session tokens stay out of URLs. */
-  async createRelayTicket(userId: string): Promise<string> {
-    return this.putSecret('relay', userId, TICKET_MS)
+  async createRelayTicket(userId: string, device: RelayDevice | null = null): Promise<string> {
+    return this.putSecret('relay', JSON.stringify({ userId, device }), TICKET_MS)
   }
 
-  async consumeRelayTicket(ticket: string): Promise<User | null> {
-    const userId = await this.takeSecret('relay', ticket)
-    const row = userId ? this.userById(userId) : undefined
-    return row && !row.disabled ? toUser(row) : null
+  async consumeRelayTicket(ticket: string): Promise<{ user: User; device: RelayDevice | null } | null> {
+    const kept = v.safeParse(RelayTicket, await this.takeSecret('relay', ticket))
+    const row = kept.success ? this.userById(kept.output.userId) : undefined
+    return kept.success && row && !row.disabled ? { user: toUser(row), device: kept.output.device } : null
   }
 
   // ---------- App passwords (WebDAV and other clients that only know Basic auth) ----------
