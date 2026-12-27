@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- The server can carry a phone's requests to a member's Kalka, through the relay remote agents use, and keeps several computers of one member connected at once. The app decides which phones it answers.
+
 ### Changed
 
 - The server's consoles look like the app: one sheet on a grey ground, a sign beside each setting, filled tiles for figures and for what is set up, folders in their own colors, themes shown as small windows, and messages in a pill at the top.

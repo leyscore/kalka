@@ -6,7 +6,8 @@ import { clientIp, CORS_HEADERS, directoryOf, HttpError, json, publicUrl, relayO
 import { agentLimits, setting } from '../env'
 import { authorizePage } from './page'
 import { offlineAnswer } from './offline'
-import type { RelayRequest } from './relay'
+import { phoneRequest } from './phone'
+import { DEVICE_HEADER, DeviceShape, type RelayRequest } from './relay'
 import { RATE_LIMIT_MESSAGE, toolCallCount, weeklyLimitMessage } from './usage'
 
 /**
@@ -36,6 +37,11 @@ const Approval = v.object({
   state: v.optional(v.pipe(v.string(), v.maxLength(2000))),
   resource: v.optional(v.pipe(v.string(), v.maxLength(2000)))
 })
+/** Apps from before devices had names send no body, or an empty object. */
+const TicketRequest = v.fallback(
+  v.pipe(v.string(), v.parseJson(), v.object({ device: v.fallback(v.nullable(DeviceShape), null) })),
+  { device: null }
+)
 const CodeValue = v.object({
   userId: v.string(),
   clientId: v.string(),
@@ -267,7 +273,9 @@ export async function agentRoute(env: Env, request: Request, path: string): Prom
     path.startsWith('/agents/') ||
     path.startsWith('/api/agents/') ||
     path === '/api/me/agents' ||
-    path.startsWith('/api/me/agents/')
+    path.startsWith('/api/me/agents/') ||
+    path === '/api/me/devices' ||
+    path.startsWith('/api/me/devices/')
   if (!isAgentPath) return null
   if (!remoteAgentsEnabled(env)) {
     return path.startsWith('/api/') ? json({ error: 'Remote agents are turned off on this server.' }, 404) : new Response('Not found', { status: 404 })
@@ -367,12 +375,28 @@ export async function agentRoute(env: Env, request: Request, path: string): Prom
   // The app's side: a one-use ticket, then the WebSocket the relay keeps.
   if (path === '/api/agents/relay-ticket' && method === 'POST') {
     const user = await sessionUser(env, request)
-    return json({ ticket: await directory.createRelayTicket(user.id) })
+    const { device } = v.parse(TicketRequest, await request.text())
+    return json({ ticket: await directory.createRelayTicket(user.id, device) })
   }
   if (path === '/agents/relay' && method === 'GET') {
-    const user = await directory.consumeRelayTicket(new URL(request.url).searchParams.get('ticket') ?? '')
-    if (!user) return new Response('This ticket is invalid or has expired.', { status: 401 })
-    return relayOf(env, user.id).fetch(request)
+    const pass = await directory.consumeRelayTicket(new URL(request.url).searchParams.get('ticket') ?? '')
+    if (!pass) return new Response('This ticket is invalid or has expired.', { status: 401 })
+    const headers = new Headers(request.headers)
+    headers.delete(DEVICE_HEADER)
+    // Header values are Latin-1: a computer's name may be anything.
+    if (pass.device) headers.set(DEVICE_HEADER, encodeURIComponent(JSON.stringify(pass.device)))
+    return relayOf(env, pass.user.id).fetch(new Request(request, { headers }))
+  }
+
+  // The member's phone: the computers that are connected, and what it asks of one of them.
+  if (path === '/api/me/devices' && method === 'GET') {
+    const user = await sessionUser(env, request)
+    return json({ devices: await relayOf(env, user.id).devices() })
+  }
+  const remote = /^\/api\/me\/devices\/([A-Za-z0-9_-]{16,64})(\/remote\/v1\/.*)$/.exec(path)
+  if (remote?.[1] && remote[2]) {
+    const user = await sessionUser(env, request)
+    return phoneRequest(relayOf(env, user.id), request, user.id, remote[1], remote[2])
   }
 
   // Files a tool returned (screenshots, exports): their names are random, as on the computer.
