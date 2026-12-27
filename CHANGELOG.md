@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- The server's consoles look like the app: one sheet on a grey ground, settings as plain rows without cards or lines, themes shown as small windows, and messages in a pill at the top.
+
 ## 0.2.5 — 2026-12-22
 
 ### Fixed
