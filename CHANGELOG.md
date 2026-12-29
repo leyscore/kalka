@@ -33,7 +33,7 @@ Kalka Fresh, the export of Storybook stories, and the agent tools that carried t
 
 ### Licence
 
-- The app moves from MIT to the Mozilla Public License 2.0. Versions up to 0.3.2 stay under MIT, in the branch `electron`.
+- The app moves from MIT to the Mozilla Public License 2.0. Versions up to 0.3.2 stay under MIT, at the tag `v0.3.2`.
 
 ## 0.3.2 — 2026-12-25
 

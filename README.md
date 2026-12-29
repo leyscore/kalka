@@ -91,7 +91,7 @@ cargo run --release -p kalka-app --bin kalka
 | [`server/`](./server) | The self-hosted Kalka server | AGPL-3.0 |
 | [`plugins/`](./plugins), [`extension/`](./extension) | The Claude plugin and the browser extension | MIT |
 
-The app made with Electron, up to 0.3.2, stays under MIT in the branch [`electron`](https://github.com/leyscore/kalka/tree/electron), with the sources of the `@kalka-design` packages on npm.
+The app made with Electron, up to 0.3.2, stays under MIT at the tag [`v0.3.2`](https://github.com/leyscore/kalka/tree/v0.3.2), with the sources of the `@kalka-design` packages on npm.
 
 ## License
 
