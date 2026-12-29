@@ -1,11 +1,19 @@
+import { pixelGridVisible } from '@kalka/core/canvas'
 import type { Editor } from '@kalka/core/editor'
 import { drawnLayers } from '@kalka/scene-graph'
 import { getAxisAlignedWorldBounds } from '@kalka/scene-graph/coordinate'
 import type { Rect, Vector } from '@kalka/scene-graph/primitives'
 
-import { resolveObjectPixelSnap, worldDeltaToParentLocal } from '#vue/shared/input/snap'
+import {
+  resolveObjectPixelSnap,
+  worldDeltaToParentLocal,
+  type PixelGridAxes
+} from '#vue/shared/input/snap'
 import { surroundingsOf } from '#vue/shared/input/snap/surroundings'
 import type { DragMove } from '#vue/shared/input/types'
+
+/** How far from a whole pixel a place still counts as on the pixel grid. */
+const ON_GRID = 0.005
 
 /** The box around the layers of each drag at its press; their sizes stay while it goes on. */
 const pressedBoxes = new WeakMap<DragMove, { count: number; box: Rect | null }>()
@@ -30,16 +38,26 @@ function pressedBounds(drag: DragMove, editor: Editor): Rect | null {
   return { x: box.left, y: box.top, width: box.right - box.left, height: box.bottom - box.top }
 }
 
-/** The box on the canvas around the dragged layers, `delta` away from where they were pressed. */
-function movedBounds(drag: DragMove, delta: Vector, editor: Editor): Rect | null {
+/** The box on the canvas around the dragged layers, where they were pressed. */
+function pressedBox(drag: DragMove, editor: Editor): Rect | null {
   const count = drag.originals.size
   let pressed = pressedBoxes.get(drag)
   if (pressed?.count !== count) {
     pressed = { count, box: pressedBounds(drag, editor) }
     pressedBoxes.set(drag, pressed)
   }
-  const { box } = pressed
-  return box && { ...box, x: box.x + delta.x, y: box.y + delta.y }
+  return pressed.box
+}
+
+/**
+ * The axes on which a move lands on whole pixels: both, until the view is close enough to show the
+ * pixel grid. From there on, layers pressed off the grid can be moved by a fraction of a pixel.
+ */
+function gridAxes({ x, y }: Rect, { state }: Editor): PixelGridAxes {
+  const pixelRatio = typeof devicePixelRatio === 'undefined' ? 1 : devicePixelRatio
+  const fine = pixelGridVisible(state.zoom, pixelRatio)
+  const lands = (place: number) => !fine || Math.abs(place - Math.round(place)) <= ON_GRID
+  return { x: lands(x), y: lands(y) }
 }
 
 function dragParentId(drag: DragMove, editor: Editor): string {
@@ -59,16 +77,25 @@ export function applyMoveSnap(
 ): Vector {
   const parentId = dragParentId(drag, editor)
   const delta = worldDeltaToParentLocal(travelled, parentId, editor)
-  const bounds = disableSnapping ? null : movedBounds(drag, travelled, editor)
-  if (!bounds) {
+  const pressed = disableSnapping ? null : pressedBox(drag, editor)
+  if (!pressed) {
     editor.setSnapGuides([])
     return delta
   }
 
+  const bounds = { ...pressed, x: pressed.x + travelled.x, y: pressed.y + travelled.y }
   // An instance moved for a layer inside it is dragged without being selected.
   const moving = new Set([...editor.state.selectedIds, ...drag.originals.keys()])
   const { layers, lines } = surroundingsOf(drag, parentId, editor, moving)
-  const snap = resolveObjectPixelSnap(moving, bounds, layers, editor, lines)
+  const snap = resolveObjectPixelSnap(
+    moving,
+    bounds,
+    layers,
+    editor,
+    lines,
+    [],
+    gridAxes(pressed, editor)
+  )
   editor.setSnapGuides(snap.guides)
   const landing = worldDeltaToParentLocal(snap.correction, parentId, editor)
   return { x: delta.x + landing.x, y: delta.y + landing.y }

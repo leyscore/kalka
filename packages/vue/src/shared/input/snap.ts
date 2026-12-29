@@ -37,6 +37,11 @@ export function computePixelGridSnap({ x, y }: Rect): PixelSnapResult {
   return { delta: { x: Math.round(x) - x, y: Math.round(y) - y }, guides: [] }
 }
 
+/** The axes on which the pixel grid may pull what moves. */
+export type PixelGridAxes = Readonly<Record<SnapGuide['axis'], boolean>>
+
+const BOTH_AXES: PixelGridAxes = { x: true, y: true }
+
 /** Guides on the same line become one, long enough for all of them. */
 function mergeGuides(guides: readonly SnapGuide[]): SnapGuide[] {
   const lines = new Map<string, SnapGuide>()
@@ -54,7 +59,8 @@ function mergeGuides(guides: readonly SnapGuide[]): SnapGuide[] {
 
 /**
  * How far moving bounds go to land on what is near them. On each axis the first of these that is
- * close enough wins: a point of the edited path, a guide, another layer, the pixel grid.
+ * close enough wins: a point of the edited path, a guide, another layer, the pixel grid. The
+ * last one counts only on `gridAxes`.
  */
 export function resolveObjectPixelSnap(
   movingIds: ReadonlySet<string>,
@@ -62,7 +68,8 @@ export function resolveObjectPixelSnap(
   targets: readonly SnapTarget[],
   editor: Editor,
   explicitTargets: readonly ExplicitSnapTarget[] = [],
-  geometryTargets: readonly GeometrySnapTarget[] = []
+  geometryTargets: readonly GeometrySnapTarget[] = [],
+  gridAxes: PixelGridAxes = BOTH_AXES
 ): ObjectPixelSnapResult {
   const { objects, pixelGrid } = editor.state.snappingPreferences
   const threshold = snappingThreshold(editor)
@@ -74,7 +81,7 @@ export function resolveObjectPixelSnap(
       nearestLine(axis, bounds, explicitTargets, threshold)
     if (line) return line
     const layers = objects ? alignToTargets(axis, bounds, targets, movingIds, threshold) : null
-    return layers ?? { delta: pixels[axis], guides: [] }
+    return layers ?? { delta: gridAxes[axis] ? pixels[axis] : 0, guides: [] }
   }
 
   const x = snapAxis('x')
