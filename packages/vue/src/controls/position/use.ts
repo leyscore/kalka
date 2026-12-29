@@ -28,12 +28,10 @@ export function usePosition() {
   const ids = computed(() => nodes.value.map(({ id }) => id))
   const scrub = usePropScrub(editor)
 
+  /** The angle in whole degrees, and the place to a hundredth of a pixel. */
   function placement(layer: SceneNode, field: PlacementField): number {
-    return Math.round(
-      field === 'rotation'
-        ? panelRotation(layer, editor.graph)
-        : panelPosition(layer, editor.graph)[field]
-    )
+    if (field === 'rotation') return Math.round(panelRotation(layer, editor.graph))
+    return Math.round(panelPosition(layer, editor.graph)[field] * 100) / 100
   }
 
   /** The value every selected layer shows, or MIXED when they differ. */
