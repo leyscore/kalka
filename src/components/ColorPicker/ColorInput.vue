@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Color } from '@kalka/scene-graph/primitives'
-import { ColorInputRoot, inputValue, selectTarget } from '@kalka/vue'
+import { ColorInputRoot, selectTarget, takeTyped } from '@kalka/vue'
 import type { OkHCLControls } from '@kalka/vue'
 
 import { colorField } from '@/theme/color-picker'
@@ -32,10 +32,9 @@ const ui = colorField()
         v-if="editable"
         :value="hex"
         :class="ui.input()"
-        maxlength="6"
         data-test-id="color-hex-input"
         @focus="selectTarget"
-        @change="actions.updateFromHex(inputValue($event))"
+        @change="actions.updateFromHex(takeTyped($event, hex))"
       />
       <span v-else :class="ui.text()">{{ hex }}</span>
     </div>

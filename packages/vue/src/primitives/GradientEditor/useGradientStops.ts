@@ -6,7 +6,7 @@ import { colorToCSS } from '@kalka/scene-graph/color'
 import { DEFAULT_GRADIENT_TRANSFORM, type GradientFillType } from '@kalka/scene-graph/gradient'
 import type { Color } from '@kalka/scene-graph/primitives'
 
-import { useColorModel } from '#vue/controls/color-model/use'
+import { readTypedColor } from '#vue/controls/color-model/typed'
 import { optionsOf } from '#vue/shared/options'
 
 const SUBTYPES = optionsOf<GradientFillType>({
@@ -84,7 +84,6 @@ export function useGradientStops(
   }
 
   const updateActiveColor = (color: Color) => changeStop(activeIndex(), () => ({ color }))
-  const { updateHex } = useColorModel({ color: activeColor, onUpdate: updateActiveColor })
 
   return {
     activeStopIndex,
@@ -101,10 +100,12 @@ export function useGradientStops(
     removeStop,
     updateStopPosition: (index: number, percent: number) =>
       changeStop(index, () => ({ position: fraction(percent) })),
-    /** Selects the stop too: a hex value is read against the color being edited. */
-    updateStopColor(index: number, hex: string) {
+    /** Selects the stop, and gives it the color typed in its hex field if the text is a new one. */
+    updateStopColor(index: number, text: string) {
       selectStop(index)
-      updateHex(hex)
+      const current = stops.value.at(index)?.color
+      const color = current && readTypedColor(text, current)
+      if (color) changeStop(index, () => ({ color }))
     },
     updateStopOpacity: (index: number, percent: number) =>
       changeStop(index, ({ color }) => ({ color: { ...color, a: fraction(percent) } })),

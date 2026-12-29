@@ -153,8 +153,14 @@ test('a percentage is whole, and never outside the slider', () => {
   ])
 })
 
-test('a solid paint is as see-through as the color put on it', () => {
+test('a solid paint is as see-through as the new alpha put on it', () => {
   const fill = { type: 'SOLID', color: WHITE, opacity: 1, visible: false } as const
   expect(applySolidFillColor(fill, PLUM)).toEqual({ ...fill, color: PLUM, opacity: 0.35 })
   expect(applySolidStrokeColor(PLUM)).toEqual({ color: PLUM, opacity: 0.35 })
+})
+
+test('a solid paint keeps its own opacity when only its color changes', () => {
+  const faded = { type: 'SOLID', color: WHITE, opacity: 0.4, visible: true } as const
+  const red = { r: 1, g: 0, b: 0, a: 1 }
+  expect(applySolidFillColor(faded, red)).toEqual({ ...faded, color: red })
 })

@@ -2,12 +2,13 @@ import { isEqual } from 'es-toolkit/predicate'
 import type { Color as RekaColor } from 'reka-ui'
 import { computed, ref, toValue } from 'vue'
 
-import { colorToHexRaw, okhclToRGBA, parseColor, rgbaToOkHCL } from '@kalka/scene-graph/color'
+import { colorToHexRaw, okhclToRGBA, rgbaToOkHCL } from '@kalka/scene-graph/color'
 import type { OkHCLColor } from '@kalka/scene-graph/color'
 import type { Color } from '@kalka/scene-graph/primitives'
 
 import * as edit from '#vue/controls/color-model/model'
 import * as sliders from '#vue/controls/color-model/sliders'
+import { readTypedColor } from '#vue/controls/color-model/typed'
 import type {
   ColorFieldFormat,
   HSBChannel,
@@ -49,10 +50,9 @@ export function useColorModel(options: UseColorModelOptions) {
     options.onFormatChange?.(next)
   }
 
-  /** A hex value names no alpha, so the color keeps its own. */
+  /** Takes the color typed in a hex field. Text that is no color leaves the one there is. */
   function updateHex(text: string): Color {
-    const typed = parseColor(text.startsWith('#') ? text : `#${text}`)
-    return report({ ...typed, a: color.value.a })
+    return report(readTypedColor(text, color.value) ?? color.value)
   }
 
   function updateOkHCLChannel(channel: OkHCLChannel, value: number): OkHCLColor {

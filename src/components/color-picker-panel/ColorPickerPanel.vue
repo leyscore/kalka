@@ -4,7 +4,7 @@ import { computed } from 'vue'
 
 import { colorToCSS } from '@kalka/scene-graph/color'
 import type { Color } from '@kalka/scene-graph/primitives'
-import { inputNumberValue, useColorModel, useI18n } from '@kalka/vue'
+import { inputNumberValue, takeTyped, useColorModel, useI18n } from '@kalka/vue'
 import type { OkHCLControls } from '@kalka/vue'
 
 import { canPickScreenColor, pickScreenColor } from '@/app/editor/color/eyedropper'
@@ -63,14 +63,6 @@ const spaceHint = computed(() => {
   return format.value === 'hsb' ? panels.value.colorHintHsb : null
 })
 const alphaPercent = computed(() => Math.round(color.a * 100))
-
-/** What is no color leaves the field with the one it had. */
-function typeHex(event: Event) {
-  if (!(event.target instanceof HTMLInputElement)) return
-  const typed = event.target.value.trim().replace(/^#/, '')
-  if (/^(?:[\da-f]{3}|[\da-f]{6})$/i.test(typed)) model.updateHex(typed)
-  event.target.value = hex.value
-}
 
 /** Figma's eyedropper beside the format: browsers without the EyeDropper API leave it out. */
 const canPick = canPickScreenColor()
@@ -149,7 +141,7 @@ async function pickFromScreen() {
         spellcheck="false"
         :class="ui.hex()"
         :value="hex"
-        @change="typeHex"
+        @change="model.updateHex(takeTyped($event, hex))"
       />
       <div v-else-if="channels" :class="ui.channels()">
         <input

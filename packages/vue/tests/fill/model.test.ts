@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { ref } from 'vue'
+import { customRef, ref } from 'vue'
 
 import type { Fill } from '@kalka/scene-graph'
 import {
@@ -83,6 +83,26 @@ describe('a stop of a gradient', () => {
     const { stops, stop } = editing()
     stops.updateStopColor(1, '00ff00')
     expect(stop(1)?.color).toEqual({ r: 0, g: 1, b: 0, a: 0.5 })
+  })
+
+  test('is the one typed over, even while its owner still shows another as selected', () => {
+    const current = ref(toGlass())
+    const given: Fill[] = []
+    const selected = customRef<number>(() => ({ get: () => 0, set: () => undefined }))
+    const stops = useGradientStops(current, (changed) => given.push(changed), selected)
+    stops.updateStopColor(1, 'white')
+    expect(given).toHaveLength(1)
+    expect(given[0].gradientStops).toEqual([
+      { color: RED, position: 0 },
+      { color: { r: 1, g: 1, b: 1, a: 0.5 }, position: 1 }
+    ])
+  })
+
+  test.each(['nope', '', 'transparent', 'blue'])('stays as it was after %p', (typed) => {
+    const given: Fill[] = []
+    const stops = useGradientStops(ref(toGlass()), (changed) => given.push(changed))
+    stops.updateStopColor(1, typed)
+    expect(given).toEqual([])
   })
 
   test('stays on the gradient', () => {

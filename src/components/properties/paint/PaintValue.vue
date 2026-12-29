@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Color } from '@kalka/scene-graph/primitives'
-import { inputValue, selectTarget, useColorModel } from '@kalka/vue'
+import { selectTarget, takeTyped, useColorModel } from '@kalka/vue'
 
 import { BindingPill } from '@/components/ui/binding'
 
@@ -34,10 +34,9 @@ const { hex, updateHex } = useColorModel({
     v-else
     class="min-w-0 flex-1 border-none bg-transparent font-mono text-2xs text-surface outline-none"
     data-property="color-hex"
-    maxlength="6"
     :aria-label="label"
     :value="hex"
     @focus="selectTarget"
-    @change="updateHex(inputValue($event))"
+    @change="updateHex(takeTyped($event, hex))"
   />
 </template>

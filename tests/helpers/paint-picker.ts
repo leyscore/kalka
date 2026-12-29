@@ -104,6 +104,10 @@ export class PaintPicker {
 /** Draws a rectangle, selected, on a page of its own, with no picker left open over it. */
 export async function drawPainted(canvas: CanvasHelper, { stroke = false } = {}) {
   await canvas.pressKey('Escape')
+  // A field that a test typed in would take the keys that clear the canvas.
+  await canvas.page.evaluate(() => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+  })
   await canvas.clearCanvas()
   await canvas.drawRect(120, 120, 180, 120)
   if (!stroke) return
