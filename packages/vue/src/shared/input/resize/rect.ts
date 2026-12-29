@@ -1,4 +1,7 @@
-import type { Rect, Vector } from '@kalka/scene-graph/primitives'
+import type { SceneNode } from '@kalka/scene-graph'
+import { getNodeLocalMatrix } from '@kalka/scene-graph/coordinate'
+import Matrix from '@kalka/scene-graph/matrix'
+import type { Rect, Size, Vector } from '@kalka/scene-graph/primitives'
 
 import type { HandlePosition } from '#vue/shared/input/types'
 
@@ -75,4 +78,56 @@ export function calculateResizeRect(
   const [x, width] = settle([rect.x, rect.width])
   const [y, height] = settle([rect.y, rect.height])
   return { x, y, width, height }
+}
+
+/** A side at least a pixel long. One that was thinner, such as a line's, keeps what it had. */
+function atLeastAPixel(size: number, from: number): number {
+  return Math.abs(size) < 1 ? Math.min(1, from) : Math.abs(size)
+}
+
+/** The size of a box when every edge a handle moves takes the opposite one along. */
+function sizeAroundCenter(
+  handle: HandlePosition,
+  from: Rect,
+  dragged: Vector,
+  constrain: boolean
+): Size {
+  const edges = movedEdges(handle)
+  const [, width] = moveEdge([0, from.width], edges.x, dragged.x * 2)
+  const [, height] = moveEdge([0, from.height], edges.y, dragged.y * 2)
+  if (!constrain || from.width <= 0 || from.height <= 0) {
+    return { width: atLeastAPixel(width, from.width), height: atLeastAPixel(height, from.height) }
+  }
+  const scaled = constrainToAspectRatio(handle, from, { width, height }, dragged)
+  const size = { width: Math.abs(scaled.width), height: Math.abs(scaled.height) }
+  // The shorter side stops at a pixel, and the longer one with it, to keep the proportions.
+  const smallest = Math.min(1, 1 / Math.min(from.width, from.height))
+  return size.width < from.width * smallest
+    ? { width: from.width * smallest, height: from.height * smallest }
+    : size
+}
+
+/** How far the middle of a layer is from its `x` and `y`, in its parent's axes. */
+function middleOf(node: SceneNode, size: Size): Vector {
+  const middle = { x: size.width / 2, y: size.height / 2 }
+  // Only a line turns about its start; any other layer has its middle where its box has it.
+  if (node.type !== 'LINE' || !node.rotation) return middle
+  return Matrix.mapPoint(getNodeLocalMatrix({ ...node, ...size }, { x: 0, y: 0 }), middle)
+}
+
+/**
+ * The box of `node` once a handle was dragged with its center held in place. `from` is its box at
+ * the press, and `dragged` is along the layer's own axes, which may be turned.
+ */
+export function resizeAroundCenter(
+  node: SceneNode,
+  handle: HandlePosition,
+  from: Rect,
+  dragged: Vector,
+  constrain: boolean
+): Rect {
+  const size = sizeAroundCenter(handle, from, dragged, constrain)
+  const before = middleOf(node, { width: from.width, height: from.height })
+  const after = middleOf(node, size)
+  return { x: from.x + (before.x - after.x), y: from.y + (before.y - after.y), ...size }
 }

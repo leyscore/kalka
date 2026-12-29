@@ -14,8 +14,8 @@ import {
 } from '@kalka/scene-graph/resize'
 
 import { previewCellResize } from '#vue/shared/input/resize/cell'
-import { calculateResizeRect } from '#vue/shared/input/resize/rect'
-import { snapMovingEdges } from '#vue/shared/input/resize/snap'
+import { calculateResizeRect, resizeAroundCenter } from '#vue/shared/input/resize/rect'
+import { dragOwnEdges, snapMovingEdges } from '#vue/shared/input/resize/snap'
 import type { DragResize } from '#vue/shared/input/types'
 
 export { commitResizePreview } from '#vue/shared/input/resize/commit'
@@ -102,29 +102,37 @@ function placeDescendants(d: DragResize, rect: Rect, editor: Editor) {
   }
 }
 
-/** Shows the layer resized to a pointer position; nothing is recorded until the release. */
+/**
+ * Shows the layer resized to a pointer position; nothing is recorded until the release.
+ * `fromCenter` (Option) moves the opposite edges as far the other way, in the layer's own axes.
+ */
 export function applyResize(
   drag: DragResize,
   cx: number,
   cy: number,
   constrain: boolean,
   editor: Editor,
-  disableSnapping = false
+  disableSnapping = false,
+  fromCenter = false
 ) {
   // A drag kept in a Vue ref would put its proxies in the document, which cannot be copied.
   const d = toRaw(drag)
   const { nodeId, handle, start, before } = d
-  const dragged = calculateResizeRect(
-    handle,
-    before,
-    { x: cx - start.x, y: cy - start.y },
-    constrain
-  )
-  const rect = constrain
+  const moved = { x: cx - start.x, y: cy - start.y }
+  const dragged = calculateResizeRect(handle, before, moved, constrain)
+  const held = constrain
     ? dragged
     : snapMovingEdges(d, nodeId, handle, dragged, editor, disableSnapping)
 
-  if (previewCellResize(d, rect, editor)) return
+  // A cell of a table is placed by its row and column, so it has no center to hold.
+  if (previewCellResize(d, held, editor)) return
+  const node = fromCenter ? editor.graph.getNode(nodeId) : undefined
+  let rect = held
+  if (node) {
+    // As without Option, a box kept in proportion lands on nothing.
+    const pulled = dragOwnEdges(d, node, moved, editor, disableSnapping || constrain)
+    rect = resizeAroundCenter(node, handle, before, pulled, constrain)
+  }
   const changes = layerChanges(d, rect, editor)
   editor.graph.updateNodePreview(nodeId, changes)
   if (changes.fillGeometry || changes.strokeGeometry || changes.vectorNetwork)
