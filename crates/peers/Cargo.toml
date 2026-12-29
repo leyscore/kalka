@@ -1,0 +1,18 @@
+[package]
+name = "kalka-peers"
+description = "Computers that meet by a code and talk straight to each other, with no server that sees what they say"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+kalka-here.workspace = true
+aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
+kalka-net.workspace = true
+md-5 = "0.10"
+serde_json.workspace = true
+str0m = { version = "0.26", default-features = false, features = ["aws-lc-rs"] }
+
+[lints]
+workspace = true

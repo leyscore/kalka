@@ -1,0 +1,92 @@
+<!doctype html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not
+distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/. -->
+<!-- One clip, out of sight. The page asks the app what to do, one order after the other, and sends the
+pictures it is asked for, four bytes a pixel. -->
+<meta charset="utf-8" />
+<video id="clip" playsinline preload="auto"></video>
+<script>
+  const clip = document.getElementById("clip");
+  const canvas = document.createElement("canvas");
+  const pen = canvas.getContext("2d", { willReadFrequently: true });
+  const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+  const once = (name, ms) => Promise.race([new Promise((done) => clip.addEventListener(name, done, { once: true })), sleep(ms)]);
+  const tell = (what, body) => fetch(`/${what}`, { method: "POST", body: body ?? "" }).catch(() => {});
+
+  /** The picture on show, no side longer than `side`. */
+  async function send(ask, side) {
+    const { videoWidth: w, videoHeight: h } = clip;
+    if (!w || !h) return tell(`none?ask=${ask}`);
+    const k = Math.min(1, side / Math.max(w, h));
+    const [x, y] = [Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))];
+    if (canvas.width !== x || canvas.height !== y) [canvas.width, canvas.height] = [x, y];
+    pen.clearRect(0, 0, x, y);
+    pen.drawImage(clip, 0, 0, x, y);
+    await tell(`frame?ask=${ask}&at=${clip.currentTime}&w=${x}&h=${y}`, pen.getImageData(0, 0, x, y).data);
+  }
+
+  /** What plays now. Another order replaces it. */
+  let playing = null;
+  async function play(o) {
+    const me = (playing = o);
+    clip.muted = o.muted;
+    clip.volume = 1;
+    const end = () => (o.to > 0 ? Math.min(o.to, clip.duration) : clip.duration);
+    if (Math.abs(clip.currentTime - o.at) > 0.04) {
+      clip.currentTime = o.at;
+      await once("seeked", 3000);
+    }
+    // A system may keep a sound for a click: the pictures go on without it.
+    await clip.play().catch(() => ((clip.muted = true), clip.play().catch(() => {})));
+    let last = -1;
+    while (playing === me) {
+      const over = clip.ended || clip.currentTime >= end() - 0.02;
+      if (clip.currentTime !== last) {
+        last = clip.currentTime;
+        await send(o.ask, o.side);
+      } else await sleep(8);
+      if (!over || playing !== me) continue;
+      await tell(`end?ask=${o.ask}`);
+      if (!o.again) break;
+      clip.currentTime = o.from;
+      await once("seeked", 3000);
+      if (playing === me) await clip.play().catch(() => {});
+    }
+    if (playing === me) clip.pause();
+  }
+  async function look(o) {
+    playing = null;
+    clip.pause();
+    const at = Math.min(Math.max(o.at, 0), Math.max(clip.duration - 0.05, 0));
+    if (Math.abs(clip.currentTime - at) > 0.001) {
+      clip.currentTime = at;
+      await once("seeked", 5000);
+    }
+    await send(o.ask, o.side);
+  }
+
+  async function work() {
+    clip.src = "/clip";
+    const how = await Promise.race([once("loadeddata", 10000).then(() => "ready"), once("error", 10000).then(() => "bad")]);
+    if (how !== "ready" || !clip.videoWidth || clip.readyState < 2) return tell("bad");
+    // A clip recorded by a page may not say how long it is until its end was looked for.
+    if (!isFinite(clip.duration)) {
+      clip.currentTime = 1e7;
+      await once("seeked", 5000);
+      const long = isFinite(clip.duration) ? clip.duration : clip.currentTime;
+      clip.currentTime = 0;
+      await once("seeked", 5000);
+      if (!isFinite(clip.duration)) Object.defineProperty(clip, "duration", { value: long });
+    }
+    await tell(`ready?seconds=${clip.duration}&w=${clip.videoWidth}&h=${clip.videoHeight}`);
+    for (;;) {
+      const o = await fetch("/order").then((r) => r.json()).catch(() => null);
+      if (!o) await sleep(200);
+      else if (o.do === "look") await look(o);
+      else if (o.do === "play") play(o);
+      else if (o.do === "stop") (playing = null), clip.pause();
+      else if (o.do === "mute") clip.muted = o.muted;
+    }
+  }
+  work();
+</script>

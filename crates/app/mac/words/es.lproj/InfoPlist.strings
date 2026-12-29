@@ -1,0 +1,2 @@
+"NSMicrophoneUsageDescription" = "Kalka escribe lo que dices cuando dictas.";
+"NSSpeechRecognitionUsageDescription" = "El dictado del Mac escribe lo que le dices a Kalka.";

@@ -1,0 +1,50 @@
+[package]
+name = "kalka-engine"
+version = "0.1.0"
+edition = "2024"
+description = "HTML and CSS display engine in Rust, without a browser"
+license = "MIT"
+publish = false
+
+[lib]
+name = "kalka_engine"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+rav1d = { version = "1.1.0", default-features = false, features = ["bitdepth_8", "bitdepth_16"] }
+
+[dependencies]
+base64 = "0.23.1"
+encoding_rs = "0.8.44"
+harfrust = "0.16.2"
+hypher = "0.1.8"
+icu_locale_core = "2"
+icu_segmenter = "2.4.0"
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "ico"] }
+libm = "0.2.16"
+memmap2 = "0.9.12"
+read-fonts = "0.47.0"
+skrifa = "0.50.0"
+unicode-bidi = "0.3.18"
+unicode-normalization = "0.1.26"
+unicode-properties = "0.1.5"
+unicode-script = "0.5.9"
+wuff = "0.2.10"
+zune-core = "0.5"
+zune-jpeg = "0.5"
+
+[features]
+# Same default font names as on Linux, to compare the display tests between systems
+linux-fonts = []
+
+[profile.release]
+debug = 1
+panic = "unwind"
+codegen-units = 16
+
+# To iterate quickly: same code, fewer optimisations
+[profile.quick]
+inherits = "release"
+opt-level = 1
+incremental = true
+debug = 0
+codegen-units = 64

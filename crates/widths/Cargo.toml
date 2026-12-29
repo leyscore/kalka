@@ -1,0 +1,16 @@
+[package]
+name = "kalka-widths"
+description = "One screen drawn at several widths, whose layers follow each other"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+kalka-doc.workspace = true
+kalka-parts.workspace = true
+kalka-style.workspace = true
+serde_json.workspace = true

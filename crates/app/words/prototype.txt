@@ -1,0 +1,239 @@
+# The prototype: its panel, its arrows, its map, its preview. English | German | Spanish | French | Italian | Japanese | Polish | Russian | Chinese
+
+{0} clicks | {0} Klicks | {0} clics | {0} clics | {0} clic | {0} クリック | Kliknięcia: {0} | Кликов: {0} | {0} 次点击
+{0} links added. | {0} Verknüpfungen hinzugefügt. | {0} enlaces añadidos. | {0} liens ajoutés. | {0} collegamenti aggiunti. | {0} 件のリンクを追加しました。 | Dodane linki: {0}. | Добавлено ссылок: {0}. | 已添加 {0} 个链接。
+1 click | 1 Klick | 1 clic | 1 clic | 1 clic | 1 クリック | 1 kliknięcie | 1 клик | 1 次点击
+1 link added. | 1 Verknüpfung hinzugefügt. | 1 enlace añadido. | 1 lien ajouté. | 1 collegamento aggiunto. | 1 件のリンクを追加しました。 | Dodano 1 link. | Добавлена 1 ссылка. | 已添加 1 个链接。
+Add action | Aktion hinzufügen | Añadir acción | Ajouter une action | Aggiungi azione | アクションを追加 | Dodaj akcję | Добавить действие | 添加动作
+Add background behind overlay | Hintergrund hinter dem Overlay | Fondo detrás de la superposición | Ajouter un fond derrière la superposition | Sfondo dietro l’overlay | オーバーレイの背景を追加 | Dodaj tło za nakładką | Фон под наложением | 在叠层后添加背景
+Add else | Sonst hinzufügen | Añadir si no | Ajouter un sinon | Aggiungi altrimenti | 「それ以外」を追加 | Dodaj „w przeciwnym razie” | Добавить «иначе» | 添加“否则”
+Add else if | Sonst-wenn hinzufügen | Añadir si no, si | Ajouter un sinon si | Aggiungi altrimenti se | 「それ以外で」を追加 | Dodaj „w przeciwnym razie, jeśli” | Добавить «иначе если» | 添加否则如果
+Add interaction | Interaktion hinzufügen | Añadir interacción | Ajouter une interaction | Aggiungi interazione | インタラクションを追加 | Dodaj interakcję | Добавить взаимодействие | 添加交互
+Add starting point | Startpunkt hinzufügen | Añadir punto de inicio | Ajouter un point de départ | Aggiungi punto di partenza | 開始点を追加 | Dodaj punkt początkowy | Добавить начальную точку | 添加起点
+After delay | Nach Verzögerung | Tras un retardo | Après un délai | Dopo un ritardo | 一定時間後 | Po opóźnieniu | После задержки | 延迟后
+Animation | Animation | Animación | Animation | Animazione | アニメーション | Animacja | Анимация | 动画
+Appear | Erscheinen | Aparecer | Apparaître | Comparsa | 出現 | Pojawienie | Появление | 出现
+As designed | Wie gestaltet | Tal como se diseñó | Comme dessiné | Come progettato | デザインどおり | Jak w projekcie | Как в дизайне | 按设计
+At | Bei | En | À | A | 時点 | W chwili | В момент | 时间点
+Blur in | Scharf werden | Enfocar | Sortir du flou | Messa a fuoco | ぼかしから表示 | Z rozmycia | Из размытия | 模糊进入
+Both directions | Beide Richtungen | Ambas direcciones | Les deux sens | Entrambe le direzioni | 両方向 | Oba kierunki | В обе стороны | 双向
+Bottom center | Unten Mitte | Abajo al centro | En bas au centre | In basso al centro | 下中央 | Dół, środek | Снизу по центру | 底部居中
+Bottom left | Unten links | Abajo a la izquierda | En bas à gauche | In basso a sinistra | 左下 | Lewy dół | Снизу слева | 左下
+Bottom right | Unten rechts | Abajo a la derecha | En bas à droite | In basso a destra | 右下 | Prawy dół | Снизу справа | 右下
+Bounce | Federung | Rebote | Rebond | Rimbalzo | 弾み | Odbicie | Отскок | 弹跳
+Bouncy | Federnd | Con rebote | Rebondissant | Elastico | 弾む | Sprężyście | Упруго | 弹性
+Brighten | Aufhellen | Aclarar | Éclaircir | Schiarisci | 明るく | Rozjaśnij | Осветлить | 变亮
+Busy user | Aktiver Nutzer | Usuario activo | Utilisateur actif | Utente attivo | アクティブユーザー | Aktywny użytkownik | Активный пользователь | 活跃用户
+Buttons and links whose words name another screen lead there. Logos lead home. | Schaltflächen und Links, deren Text einen anderen Screen nennt, führen dorthin. Logos führen zur Startseite. | Los botones y enlaces cuyo texto nombra otra pantalla llevan a ella. Los logotipos llevan al inicio. | Les boutons et les liens dont le texte nomme un autre écran y mènent. Les logos mènent à l’accueil. | I pulsanti e i link il cui testo nomina un’altra schermata portano lì. I loghi portano alla home. | 別の画面の名前が書かれたボタンやリンクはその画面へ、ロゴはホームへつながります。 | Przyciski i linki, których tekst nazywa inny ekran, prowadzą do niego. Logo prowadzi na początek. | Кнопки и ссылки с названием другого экрана ведут на него. Логотипы ведут на главный. | 文字写有其他屏幕名称的按钮和链接会通往该屏幕，标志通往首页。
+Cascade | Kaskade | Cascada | Cascade | Cascata | カスケード | Kaskada | Каскад | 级联
+Change to | Ändern in | Cambiar a | Changer en | Cambia in | 切り替え | Zmień na | Изменить на | 更改为
+Close overlay | Overlay schließen | Cerrar superposición | Fermer la superposition | Chiudi overlay | オーバーレイを閉じる | Zamknij nakładkę | Закрыть наложение | 关闭叠层
+Close when clicking outside | Bei Klick außerhalb schließen | Cerrar al hacer clic fuera | Fermer en cliquant à côté | Chiudi con un clic all’esterno | 外側のクリックで閉じる | Zamknij po kliknięciu obok | Закрывать по клику снаружи | 点击外部时关闭
+Color around the prototype | Farbe um den Prototyp | Color alrededor del prototipo | Couleur autour du prototype | Colore attorno al prototipo | プロトタイプの周囲の色 | Kolor wokół prototypu | Цвет вокруг прототипа | 原型周围的颜色
+Condition, such as count >= 3 | Bedingung, etwa count >= 3 | Condición, como count >= 3 | Condition, comme count >= 3 | Condizione, come count >= 3 | 条件（例: count >= 3） | Warunek, np. count >= 3 | Условие, например count >= 3 | 条件，例如 count >= 3
+Conditional | Bedingung | Condicional | Condition | Condizione | 条件 | Warunek | Условие | 条件
+Custom bezier | Eigene Bézierkurve | Bézier personalizada | Bézier personnalisée | Bézier personalizzata | カスタムベジェ | Własny Bézier | Своя кривая Безье | 自定义贝塞尔
+Custom spring | Eigene Feder | Muelle personalizado | Ressort personnalisé | Molla personalizzata | カスタムスプリング | Własna sprężyna | Своя пружина | 自定义弹簧
+Damping | Dämpfung | Amortiguación | Amortissement | Smorzamento | 減衰 | Tłumienie | Затухание | 阻尼
+Delay | Verzögerung | Retardo | Délai | Ritardo | 遅延 | Opóźnienie | Задержка | 延迟
+Description | Beschreibung | Descripción | Description | Descrizione | 説明 | Opis | Описание | 说明
+Dissolve | Überblenden | Disolver | Fondu | Dissolvenza | ディゾルブ | Przenikanie | Растворение | 溶解
+Distance | Abstand | Distancia | Distance | Distanza | 距離 | Odległość | Расстояние | 距离
+Down | Nach unten | Abajo | Bas | Giù | 下 | W dół | Вниз | 向下
+Draw a frame first: the preview starts from one. | Zeichnen Sie zuerst einen Frame: Die Vorschau beginnt bei einem. | Dibuja primero un marco: la vista previa empieza en uno. | Dessine d’abord un cadre : l’aperçu part de l’un d’eux. | Disegna prima un frame: l’anteprima parte da lì. | 先にフレームを描いてください。プレビューはフレームから始まります。 | Najpierw narysuj ramkę: od niej zaczyna się podgląd. | Сначала нарисуйте фрейм: просмотр начинается с него. | 请先绘制一个画框：预览从画框开始。
+Duration | Dauer | Duración | Durée | Durata | 長さ | Czas trwania | Длительность | 时长
+Ease in | Ease in | Aceleración | Départ doux | Accelerazione | イーズイン | Łagodny start | Плавное начало | 缓入
+Ease in and out | Ease in-out | Aceleración y frenado | Départ et arrivée doux | Accelerazione e frenata | イーズインアウト | Łagodny start i koniec | Плавно с обеих сторон | 缓入缓出
+Ease in and out back | Ease in-out mit Rückschwung | Aceleración y frenado con retroceso | Départ et arrivée avec recul | Accelerazione e frenata con rinculo | バックイーズインアウト | Start i koniec z cofnięciem | С отскоком с обеих сторон | 回弹缓入缓出
+Ease in back | Ease in mit Rückschwung | Aceleración con retroceso | Départ avec recul | Accelerazione con rinculo | バックイーズイン | Start z cofnięciem | С отскоком в начале | 回弹缓入
+Ease out | Ease out | Frenado | Arrivée douce | Frenata | イーズアウト | Łagodny koniec | Плавный конец | 缓出
+Ease out back | Ease out mit Rückschwung | Frenado con retroceso | Arrivée avec dépassement | Frenata con rinculo | バックイーズアウト | Koniec z cofnięciem | С отскоком в конце | 回弹缓出
+Else | Sonst | Si no | Sinon | Altrimenti | それ以外 | W przeciwnym razie | Иначе | 否则
+Else if | Sonst wenn | Si no, si | Sinon si | Altrimenti se | それ以外で | W przeciwnym razie, jeśli | Иначе если | 否则如果
+Flow map | Ablaufkarte | Mapa de flujos | Carte des parcours | Mappa dei flussi | フローマップ | Mapa przepływów | Карта сценариев | 流程图
+Flow starting point | Startpunkt des Ablaufs | Punto de inicio del flujo | Point de départ du parcours | Punto di partenza del flusso | フローの開始点 | Początek przepływu | Начало сценария | 流程起点
+Flows | Abläufe | Flujos | Parcours | Flussi | フロー | Przepływy | Сценарии | 流程
+Device | Gerät | Dispositivo | Appareil | Dispositivo | デバイス | Urządzenie | Устройство | 设备
+Around it | Drumherum | Alrededor | Autour | Attorno | 周囲 | Wokół | Вокруг | 周围
+Slide | Gleiten | Deslizar | Glisser | Scivola | スライド | Wślizg | Скольжение | 滑动
+Gentle | Sanft | Suave | Doux | Delicato | おだやか | Delikatnie | Мягко | 柔和
+Grow | Wachsen | Crecer | Grandir | Ingrandisci | 拡大 | Powiększ | Увеличить | 放大
+Hover and press | Hover und Drücken | Al pasar y al pulsar | Survol et appui | Hover e pressione | ホバーとプレス | Najechanie i naciśnięcie | Наведение и нажатие | 悬停和按下
+If | Wenn | Si | Si | Se | もし | Jeśli | Если | 如果
+Infinite scroll | Endloses Laufband | Desplazamiento infinito | Défilement infini | Scorrimento infinito | 無限スクロール | Przewijanie bez końca | Бесконечная прокрутка | 无限滚动
+Instant | Sofort | Instantáneo | Instantané | Istantaneo | 即時 | Natychmiast | Мгновенно | 即时
+Interactions | Interaktionen | Interacciones | Interactions | Interazioni | インタラクション | Interakcje | Взаимодействия | 交互
+Jump backward | Zurückspringen | Saltar hacia atrás | Reculer | Salta indietro | 戻る方向へスキップ | Przeskocz do tyłu | Перемотать назад | 后退
+Jump forward | Vorspringen | Saltar hacia adelante | Avancer | Salta avanti | 先へスキップ | Przeskocz do przodu | Перемотать вперёд | 快进
+Jump to a time | Zu einer Zeit springen | Saltar a un momento | Aller à un moment | Vai a un momento | 時刻へ移動 | Przejdź do chwili | Перейти к моменту | 跳到某时刻
+Kept as it is in the file. | Bleibt, wie es in der Datei steht. | Se conserva tal como está en el archivo. | Gardé tel quel dans le fichier. | Resta com’è nel file. | ファイルのまま保たれます。 | Pozostaje takie jak w pliku. | Сохранено как в файле. | 按文件中的原样保留。
+Key/Gamepad | Taste/Gamepad | Tecla/mando | Touche/manette | Tasto/gamepad | キー/ゲームパッド | Klawisz/pad | Клавиша/геймпад | 按键/手柄
+Leave the preview | Vorschau verlassen | Salir de la vista previa | Quitter l’aperçu | Esci dall’anteprima | プレビューを終了 | Wyjdź z podglądu | Выйти из просмотра | 退出预览
+Lift | Anheben | Elevar | Soulever | Solleva | 浮き上がる | Unieś | Приподнять | 抬起
+Link screens | Screens verknüpfen | Enlazar pantallas | Relier les écrans | Collega schermate | 画面をリンク | Połącz ekrany | Связать экраны | 连接屏幕
+Loops forever. Repeat the content once inside the layer so the loop has no gap. | Läuft endlos. Wiederhole den Inhalt einmal in der Ebene, damit keine Lücke entsteht. | Se repite sin fin. Repite el contenido una vez dentro de la capa para que no haya huecos. | Tourne sans fin. Répète le contenu une fois dans le calque pour qu’il n’y ait pas de trou. | Si ripete all’infinito. Ripeti il contenuto una volta nel livello per evitare vuoti. | 無限にくり返します。すき間が出ないよう、レイヤー内で内容を一度くり返してください。 | Powtarza się bez końca. Powtórz zawartość raz wewnątrz warstwy, aby nie było przerwy. | Повторяется бесконечно. Повторите содержимое один раз внутри слоя, чтобы не было разрыва. | 无限循环。请在图层内将内容重复一次，以免出现空隙。
+Made with a newer version. Kept as it is in the file. | Mit einer neueren Version erstellt. Bleibt, wie es in der Datei steht. | Hecho con una versión más reciente. Se conserva tal como está en el archivo. | Fait avec une version plus récente. Gardé tel quel dans le fichier. | Fatto con una versione più recente. Resta com’è nel file. | 新しいバージョンで作成されました。ファイルのまま保たれます。 | Utworzone w nowszej wersji. Pozostaje takie jak w pliku. | Создано в более новой версии. Сохранено как в файле. | 由较新版本创建。按文件中的原样保留。
+Manual | Manuell | Manual | Manuel | Manuale | 手動 | Ręcznie | Вручную | 手动
+Mass | Masse | Masa | Masse | Massa | 質量 | Masa | Масса | 质量
+Mobile | Mobil | Móvil | Mobile | Mobile | モバイル | Telefon | Телефон | 手机
+Mouse down | Maustaste gedrückt | Al presionar el ratón | Souris enfoncée | Mouse premuto | マウスダウン | Wciśnięcie myszy | Кнопка мыши нажата | 鼠标按下
+Mouse enter | Maus kommt herein | Al entrar el ratón | Entrée de la souris | Ingresso del mouse | マウスが入る | Wejście myszy | Мышь вошла | 鼠标移入
+Mouse leave | Maus geht hinaus | Al salir el ratón | Sortie de la souris | Uscita del mouse | マウスが出る | Wyjście myszy | Мышь вышла | 鼠标移出
+Mouse up | Maustaste losgelassen | Al soltar el ratón | Souris relâchée | Mouse rilasciato | マウスアップ | Zwolnienie myszy | Кнопка мыши отпущена | 鼠标松开
+Move in | Hereinbewegen | Entrar encima | Entrer par-dessus | Entra sopra | ムーブイン | Wsuń na wierzch | Въезд поверх | 移入
+Move out | Hinausbewegen | Salir de encima | Sortir par-dessus | Esci da sopra | ムーブアウト | Wysuń z wierzchu | Выезд поверх | 移出
+Moves as the page scrolls, in the preview and on the exported page. | Bewegt sich beim Scrollen, in der Vorschau und auf der exportierten Seite. | Se mueve al desplazar la página, en la vista previa y en la página exportada. | Bouge quand la page défile, dans l’aperçu et sur la page exportée. | Si muove allo scorrere della pagina, nell’anteprima e nella pagina esportata. | プレビューと書き出したページで、スクロールに合わせて動きます。 | Porusza się przy przewijaniu strony, w podglądzie i na wyeksportowanej stronie. | Движется при прокрутке, в просмотре и на экспортированной странице. | 在预览和导出的页面中随滚动移动。
+Mute or unmute | Ton aus oder an | Silenciar o activar sonido | Couper ou remettre le son | Disattiva o attiva audio | ミュート切り替え | Wycisz lub włącz dźwięk | Выключить или включить звук | 切换静音
+Navigate to | Gehe zu | Ir a | Aller à | Vai a | 移動先 | Przejdź do | Перейти к | 前往
+New user | Neuer Nutzer | Usuario nuevo | Nouvel utilisateur | Nuovo utente | 新規ユーザー | Nowy użytkownik | Новый пользователь | 新用户
+No collection of variables has a dark mode. | Keine Variablensammlung hat einen Dunkelmodus. | Ninguna colección de variables tiene modo oscuro. | Aucune collection de variables n’a de mode sombre. | Nessuna raccolta di variabili ha una modalità scura. | ダークモードのある変数コレクションがありません。 | Żadna kolekcja zmiennych nie ma trybu ciemnego. | Ни в одной коллекции переменных нет тёмного режима. | 没有变量集合带有深色模式。
+No new link found. Name buttons after the screens they open. | Keine neue Verknüpfung gefunden. Benennen Sie Schaltflächen nach den Screens, die sie öffnen. | No se encontraron enlaces nuevos. Nombra los botones como las pantallas que abren. | Aucun nouveau lien trouvé. Donne aux boutons le nom des écrans qu’ils ouvrent. | Nessun nuovo collegamento trovato. Dai ai pulsanti il nome delle schermate che aprono. | 新しいリンクは見つかりませんでした。ボタンに開く画面の名前を付けてください。 | Nie znaleziono nowych linków. Nazwij przyciski tak jak ekrany, które otwierają. | Новых ссылок не найдено. Называйте кнопки по экранам, которые они открывают. | 未找到新链接。请用按钮打开的屏幕名称为按钮命名。
+No scrolling | Kein Scrollen | Sin desplazamiento | Pas de défilement | Nessuno scorrimento | スクロールなし | Bez przewijania | Без прокрутки | 不滚动
+No variable is called {0}. | Keine Variable heißt {0}. | Ninguna variable se llama {0}. | Aucune variable ne s’appelle {0}. | Nessuna variabile si chiama {0}. | {0} という変数はありません。 | Żadna zmienna nie nazywa się {0}. | Нет переменной с именем {0}. | 没有名为 {0} 的变量。
+Nothing | Nichts | Nada | Rien | Niente | なし | Nic | Ничего | 无
+Nothing leads here | Nichts führt hierher | Nada lleva aquí | Rien ne mène ici | Nulla porta qui | ここへのリンクはありません | Nic tu nie prowadzi | Сюда ничего не ведёт | 没有链接通往此处
+Nothing to choose here | Hier gibt es nichts zu wählen | No hay nada que elegir | Rien à choisir ici | Niente da scegliere qui | 選べるものがありません | Nie ma czego wybrać | Здесь нечего выбрать | 此处没有可选项
+On click | Bei Klick | Al hacer clic | Au clic | Al clic | クリック時 | Po kliknięciu | По клику | 点击时
+On drag | Beim Ziehen | Al arrastrar | En glissant | Al trascinamento | ドラッグ時 | Przy przeciąganiu | При перетаскивании | 拖动时
+On hover | Beim Hover | Al pasar | Au survol | Al passaggio | ホバー時 | Po najechaniu | При наведении | 悬停时
+On press | Beim Drücken | Al pulsar | À l’appui | Alla pressione | プレス時 | Po naciśnięciu | При нажатии | 按下时
+Open in new tab | In neuem Tab öffnen | Abrir en otra pestaña | Ouvrir dans un nouvel onglet | Apri in una nuova scheda | 新しいタブで開く | Otwórz w nowej karcie | Открыть в новой вкладке | 在新标签页中打开
+Open link | Link öffnen | Abrir enlace | Ouvrir un lien | Apri link | リンクを開く | Otwórz link | Открыть ссылку | 打开链接
+Open overlay | Overlay öffnen | Abrir superposición | Ouvrir une superposition | Apri overlay | オーバーレイを開く | Otwórz nakładkę | Открыть наложение | 打开叠层
+Parallax | Parallaxe | Paralaje | Parallaxe | Parallasse | パララックス | Paralaksa | Параллакс | 视差
+Play or pause | Abspielen oder Pause | Reproducir o pausar | Lire ou mettre en pause | Riproduci o pausa | 再生/一時停止 | Odtwórz lub wstrzymaj | Воспроизвести или пауза | 播放或暂停
+Preserve scroll position | Scrollposition behalten | Conservar el desplazamiento | Garder la position de défilement | Mantieni la posizione di scorrimento | スクロール位置を保持 | Zachowaj pozycję przewijania | Сохранять прокрутку | 保留滚动位置
+Press a key | Taste drücken | Pulsa una tecla | Appuie sur une touche | Premi un tasto | キーを押す | Naciśnij klawisz | Нажмите клавишу | 按下一个键
+Previewing | Vorschau | Vista previa | Aperçu | Anteprima | プレビュー中 | Podgląd | Просмотр | 预览中
+Prototype settings | Prototyp-Einstellungen | Ajustes del prototipo | Réglages du prototype | Impostazioni prototipo | プロトタイプ設定 | Ustawienia prototypu | Настройки прототипа | 原型设置
+Push | Schieben | Empujar | Pousser | Spingi | プッシュ | Wypchnij | Сдвиг | 推入
+Push in | Eindrücken | Hundir | Enfoncer | Premi | 押し込む | Wciśnij | Вдавить | 按入
+Quick | Schnell | Rápido | Rapide | Rapido | 速い | Szybko | Быстро | 快速
+Remove action | Aktion entfernen | Quitar acción | Retirer l’action | Rimuovi azione | アクションを削除 | Usuń akcję | Убрать действие | 移除动作
+Remove animation | Animation entfernen | Quitar animación | Retirer l’animation | Rimuovi animazione | アニメーションを削除 | Usuń animację | Убрать анимацию | 移除动画
+Remove branch | Zweig entfernen | Quitar rama | Retirer la branche | Rimuovi ramo | 分岐を削除 | Usuń gałąź | Убрать ветвь | 移除分支
+Remove interaction | Interaktion entfernen | Quitar interacción | Retirer l’interaction | Rimuovi interazione | インタラクションを削除 | Usuń interakcję | Убрать взаимодействие | 移除交互
+Remove starting point | Startpunkt entfernen | Quitar punto de inicio | Retirer le point de départ | Rimuovi punto di partenza | 開始点を削除 | Usuń punkt początkowy | Убрать начальную точку | 移除起点
+Reset | Zurücksetzen | Reiniciar | Recommencer | Ricomincia | 最初から | Od nowa | Сначала | 重新开始
+Scroll behavior | Scrollverhalten | Desplazamiento | Défilement | Scorrimento | スクロール動作 | Przewijanie | Прокрутка | 滚动行为
+Scroll to | Scrollen zu | Desplazarse a | Défiler jusqu’à | Scorri fino a | スクロール先 | Przewiń do | Прокрутить к | 滚动到
+Scroll with parent | Mit dem Elternelement scrollen | Desplazar con el contenedor | Défiler avec le parent | Scorri con il contenitore | 親と一緒にスクロール | Przewijaj z rodzicem | Прокручивать с родителем | 随父级滚动
+Select a frame and add a starting point to create a flow. | Wählen Sie einen Frame und fügen Sie einen Startpunkt hinzu, um einen Ablauf zu erstellen. | Selecciona un marco y añade un punto de inicio para crear un flujo. | Sélectionne un cadre et ajoute un point de départ pour créer un parcours. | Seleziona un frame e aggiungi un punto di partenza per creare un flusso. | フレームを選んで開始点を追加すると、フローができます。 | Wybierz ramkę i dodaj punkt początkowy, aby utworzyć przepływ. | Выберите фрейм и добавьте начальную точку, чтобы создать сценарий. | 选择一个画框并添加起点以创建流程。
+Set variable | Variable setzen | Definir variable | Définir une variable | Imposta variabile | 変数を設定 | Ustaw zmienną | Задать переменную | 设置变量
+Set variable mode | Variablenmodus setzen | Definir modo de variable | Définir le mode des variables | Imposta modalità variabile | 変数モードを設定 | Ustaw tryb zmiennych | Задать режим переменных | 设置变量模式
+Slide in | Hereingleiten | Deslizar hacia dentro | Glisser vers l’intérieur | Scivola dentro | スライドイン | Wślizg | Скольжение внутрь | 滑入
+Slide out | Hinausgleiten | Deslizar hacia fuera | Glisser vers l’extérieur | Scivola fuori | スライドアウト | Wyślizg | Скольжение наружу | 滑出
+Slow | Langsam | Lento | Lent | Lento | ゆっくり | Wolno | Медленно | 慢速
+Smart animate | Smart Animate | Animación inteligente | Animation intelligente | Animazione intelligente | スマートアニメート | Inteligentna animacja | Умная анимация | 智能动画
+Smart animate matching layers | Passende Ebenen smart animieren | Animar las capas que coinciden | Animer les calques communs | Anima i livelli corrispondenti | 一致するレイヤーをスマートアニメート | Animuj pasujące warstwy | Анимировать совпадающие слои | 智能动画匹配图层
+Smoothness | Weichheit | Suavidad | Souplesse | Morbidezza | なめらかさ | Płynność | Плавность | 平滑度
+Something is missing, or is not understood. | Etwas fehlt oder wird nicht verstanden. | Falta algo o no se entiende. | Il manque quelque chose, ou ce n’est pas compris. | Manca qualcosa o non si capisce. | 何かが足りないか、読み取れません。 | Czegoś brakuje albo jest niezrozumiałe. | Чего-то не хватает или непонятно. | 缺少内容或无法识别。
+Start | Start | Inicio | Départ | Inizio | 開始 | Start | Начало | 起点
+Sticky | Haftend | Adherente | Collant | Aderente | スティッキー | Przyklejone | Прилипает | 粘性
+Stiffness | Steifigkeit | Rigidez | Raideur | Rigidità | 剛性 | Sztywność | Жёсткость | 刚度
+Swap overlay | Overlay tauschen | Cambiar superposición | Remplacer la superposition | Sostituisci overlay | オーバーレイを入れ替え | Zamień nakładkę | Заменить наложение | 交换叠层
+The screens of this page, by how many clicks they are from the start. | Die Screens dieser Seite, danach wie viele Klicks sie vom Start entfernt sind. | Las pantallas de esta página, según a cuántos clics están del inicio. | Les écrans de cette page, selon le nombre de clics depuis le départ. | Le schermate di questa pagina, in base ai clic dall’inizio. | このページの画面を、開始点からのクリック数ごとに並べています。 | Ekrany tej strony według liczby kliknięć od początku. | Экраны этой страницы по числу кликов от начала. | 本页的屏幕，按距起点的点击次数排列。
+This layer | Diese Ebene | Esta capa | Ce calque | Questo livello | このレイヤー | Ta warstwa | Этот слой | 此图层
+This link does not lead to a page of the web. | Dieser Link führt nicht zu einer Webseite. | Este enlace no lleva a una página web. | Ce lien ne mène pas à une page du web. | Questo link non porta a una pagina web. | このリンクはウェブページにつながっていません。 | Ten link nie prowadzi do strony internetowej. | Эта ссылка не ведёт на веб-страницу. | 此链接并不通往网页。
+Top center | Oben Mitte | Arriba al centro | En haut au centre | In alto al centro | 上中央 | Góra, środek | Сверху по центру | 顶部居中
+Top left | Oben links | Arriba a la izquierda | En haut à gauche | In alto a sinistra | 左上 | Lewy górny róg | Сверху слева | 左上
+Top right | Oben rechts | Arriba a la derecha | En haut à droite | In alto a destra | 右上 | Prawy górny róg | Сверху справа | 右上
+Turn in | Eindrehen | Girar | Pivoter | Ruota | 回転 | Obrót | Поворот | 旋转
+Turn the device | Gerät drehen | Girar el dispositivo | Tourner l’appareil | Ruota il dispositivo | デバイスを回転 | Obróć urządzenie | Повернуть устройство | 旋转设备
+Unknown | Unbekannt | Desconocido | Inconnu | Sconosciuto | 不明 | Nieznane | Неизвестно | 未知
+Up | Nach oben | Arriba | Haut | Su | 上 | W górę | Вверх | 向上
+Value, such as count + 1 | Wert, etwa count + 1 | Valor, como count + 1 | Valeur, comme count + 1 | Valore, come count + 1 | 値（例: count + 1） | Wartość, np. count + 1 | Значение, например count + 1 | 值，例如 count + 1
+Video ends | Video endet | Al terminar el vídeo | Fin de la vidéo | Fine del video | 動画の終了 | Koniec wideo | Видео закончилось | 视频结束
+Video hits | Video erreicht | El vídeo llega a | La vidéo atteint | Il video raggiunge | 動画の到達 | Wideo osiąga | Видео дошло до | 视频播放到
+View as | Ansehen als | Ver como | Voir comme | Vedi come | 表示する立場 | Zobacz jako | Смотреть как | 查看身份
+While hovering | Während des Hovers | Mientras se pasa por encima | Pendant le survol | Durante il passaggio | ホバー中 | Podczas najechania | Пока наведено | 悬停期间
+While pressing | Während des Drückens | Mientras se pulsa | Pendant l’appui | Durante la pressione | プレス中 | Podczas naciskania | Пока нажато | 按住期间
+Add a key here | Schlüsselbild hier hinzufügen | Añadir una clave aquí | Ajouter une clé ici | Aggiungi qui una chiave | ここにキーを追加 | Dodaj tu klucz | Добавить ключ здесь | 在此处添加关键帧
+Animate on a timeline | Auf einer Zeitleiste animieren | Animar en una línea de tiempo | Animer sur une ligne de temps | Anima su una timeline | タイムラインで動かす | Animuj na osi czasu | Анимировать на шкале времени | 在时间轴上制作动画
+Back to the start | Zum Anfang | Volver al inicio | Revenir au début | Torna all’inizio | 先頭に戻る | Wróć na początek | В начало | 回到开头
+Close the timeline | Zeitleiste schließen | Cerrar la línea de tiempo | Fermer la ligne de temps | Chiudi la timeline | タイムラインを閉じる | Zamknij oś czasu | Закрыть шкалу времени | 关闭时间轴
+Even | Gleichmäßig | Constante | Régulier | Costante | 一定 | Równomiernie | Равномерно | 匀速
+Hold, then jump | Halten, dann springen | Esperar y saltar | Attendre, puis sauter | Resta, poi salta | 保ってから切り替え | Czekaj, potem skocz | Ждать, затем скачок | 保持后跳变
+Nothing moves yet: give a property a key. | Noch bewegt sich nichts: Geben Sie einer Eigenschaft ein Schlüsselbild. | Aún no se mueve nada: pon una clave en una propiedad. | Rien ne bouge encore : ajoute une clé à une propriété. | Non si muove ancora nulla: dai una chiave a una proprietà. | まだ何も動きません。プロパティにキーを追加してください。 | Nic się jeszcze nie rusza: dodaj klucz do właściwości. | Пока ничего не движется: добавь ключ свойству. | 还没有任何动画：为某个属性添加关键帧。
+Remove this key | Dieses Schlüsselbild entfernen | Quitar esta clave | Retirer cette clé | Rimuovi questa chiave | このキーを削除 | Usuń ten klucz | Удалить этот ключ | 移除此关键帧
+Select a frame, or a layer in one, to animate it. | Wählen Sie einen Frame oder eine Ebene darin aus, um ihn zu animieren. | Selecciona un marco, o una capa dentro de uno, para animarlo. | Sélectionne un cadre, ou un calque dedans, pour l’animer. | Seleziona un frame, o un livello al suo interno, per animarlo. | 動かすフレームまたはその中のレイヤーを選択してください。 | Zaznacz ramkę lub warstwę w niej, aby ją animować. | Выберите фрейм или слой в нём, чтобы анимировать. | 选择一个画框或其中的图层来制作动画。
+Select a layer of this frame to animate it. | Wählen Sie eine Ebene dieses Frames aus, um sie zu animieren. | Selecciona una capa de este marco para animarla. | Sélectionne un calque de ce cadre pour l’animer. | Seleziona un livello di questo frame per animarlo. | このフレームのレイヤーを選択して動かします。 | Zaznacz warstwę tej ramki, aby ją animować. | Выберите слой этого фрейма, чтобы анимировать его. | 选择此画框中的图层来制作动画。
+Slows down | Wird langsamer | Se frena | Ralentit | Rallenta | 減速 | Zwalnia | Замедляется | 减速
+Speeds up | Wird schneller | Se acelera | Accélère | Accelera | 加速 | Przyspiesza | Ускоряется | 加速
+{0}, key at {1} | {0}, Schlüsselbild bei {1} | {0}, clave en {1} | {0}, clé à {1} | {0}, chiave a {1} | {0}、{1} のキー | {0}, klucz w {1} | {0}, ключ на {1} | {0}，{1} 处的关键帧
+Blur | Unschärfe | Desenfoque | Flou | Sfocatura | ぼかし | Rozmycie | Размытие | 模糊
+Smooth | Sanft | Suave | Fluide | Fluido | なめらか | Płynnie | Плавно | 平滑
+Spring | Feder | Muelle | Ressort | Molla | スプリング | Sprężyna | Пружина | 弹簧
+Play again and again | In Schleife abspielen | Reproducir en bucle | Lire en boucle | Riproduci in ciclo | 繰り返し再生 | Odtwarzaj w pętli | Повторять по кругу | 循环播放
+Remove this property | Diese Eigenschaft entfernen | Quitar esta propiedad | Retirer cette propriété | Rimuovi questa proprietà | このプロパティを削除 | Usuń tę właściwość | Убрать это свойство | 移除此属性
+3D tilt | 3D-Neigung | Inclinación 3D | Inclinaison 3D | Inclinazione 3D | 3D の傾き | Pochylenie 3D | Наклон 3D | 3D 倾斜
+Drawn line | Gezeichnete Linie | Línea dibujada | Tracé dessiné | Linea disegnata | 線の描画 | Rysowana linia | Рисование линии | 线条绘制
+Bounces | Hüpft | Rebota | Rebondit | Rimbalza | 弾む | Odbija się | Отскоки | 弹跳
+In steps | In Stufen | Por pasos | Par paliers | A scatti | 段階的 | Skokowo | Ступенями | 分步
+By hand | Von Hand | A mano | À la main | A mano | 手描き | Ręcznie | Вручную | 手动
+On double click | Beim Doppelklick | Al hacer doble clic | Au double clic | Al doppio clic | ダブルクリック時 | Przy podwójnym kliknięciu | По двойному клику | 双击时
+On long press | Bei langem Drücken | Al mantener pulsado | À l’appui long | Alla pressione prolungata | 長押し時 | Przy długim naciśnięciu | При долгом нажатии | 长按时
+On swipe | Beim Wischen | Al deslizar | Au balayage | Allo scorrimento del dito | スワイプ時 | Przy przesunięciu palcem | При смахивании | 轻扫时
+Follows the mouse | Folgt der Maus | Sigue al ratón | Suit la souris | Segue il mouse | マウスに追従 | Podąża za myszą | Следует за мышью | 跟随鼠标
+Screen opens | Bildschirm öffnet sich | Se abre la pantalla | L’écran s’ouvre | Si apre la schermata | 画面が開いたとき | Ekran się otwiera | Экран открывается | 屏幕打开时
+Enters the view | Kommt in Sicht | Entra en la vista | Entre dans la vue | Entra nella vista | 表示範囲に入る | Pojawia się w widoku | Появляется на экране | 进入视图
+Leaves the view | Verlässt die Sicht | Sale de la vista | Sort de la vue | Esce dalla vista | 表示範囲から出る | Znika z widoku | Уходит с экрана | 离开视图
+While scrolling | Beim Scrollen | Al desplazarse | Au défilement | Durante lo scorrimento | スクロール中 | Podczas przewijania | При прокрутке | 滚动时
+Variable changes | Variable ändert sich | Cambia una variable | Une variable change | Cambia una variabile | 変数が変わったとき | Zmienia się zmienna | Переменная меняется | 变量变化时
+Change style | Stil ändern | Cambiar el estilo | Changer le style | Cambia stile | スタイルを変更 | Zmień styl | Изменить стиль | 更改样式
+Go with the mouse | Mit der Maus gehen | Ir con el ratón | Accompagner la souris | Accompagna il mouse | マウスと一緒に動く | Poruszaj się z myszą | Двигаться за мышью | 随鼠标移动
+Wait | Warten | Esperar | Attendre | Attendi | 待つ | Czekaj | Подождать | 等待
+Forward | Vorwärts | Hacia delante | À l’endroit | In avanti | 順方向 | Do przodu | Вперёд | 正向
+Backward | Rückwärts | Hacia atrás | À l’envers | All’indietro | 逆方向 | Do tyłu | Назад | 反向
+Back and forth | Hin und her | Ida y vuelta | Aller-retour | Avanti e indietro | 往復 | Tam i z powrotem | Туда и обратно | 往返
+Mouse and touch | Maus und Finger | Ratón y dedo | Souris et doigt | Mouse e dito | マウスとタッチ | Mysz i dotyk | Мышь и палец | 鼠标和触摸
+Logic | Logik | Lógica | Logique | Logica | ロジック | Logika | Логика | 逻辑
+Go to | Gehe zu | Ir a | Aller à | Vai a | 移動先 | Przejdź do | Перейти | 前往
+Hold | Halten | Mantener | Maintenir | Tieni premuto | 押す長さ | Przytrzymaj | Удерживать | 按住
+Undo it the next time | Beim nächsten Mal zurücknehmen | Deshacerlo la próxima vez | L’annuler la fois d’après | Annullalo la volta dopo | 次の回で元に戻す | Następnym razem cofnij | В следующий раз вернуть | 下一次还原
+Entrance | Eingang | Entrada | Entrée | Entrata | 登場 | Wejście | Появление | 进入
+Loop | Schleife | Bucle | Boucle | Ciclo | ループ | Pętla | Цикл | 循环
+Exit | Ausgang | Salida | Sortie | Uscita | 退場 | Wyjście | Уход | 退出
+Float | Schweben | Flotar | Flotter | Fluttua | 浮遊 | Unoszenie | Парение | 漂浮
+Pulse | Pulsieren | Latir | Pulser | Pulsa | 脈動 | Pulsowanie | Пульсация | 脉动
+Spin | Kreisen | Dar vueltas | Tourner | Gira | 回り続ける | Wirowanie | Вращение | 旋转不停
+Swing | Pendeln | Balancear | Balancer | Dondola | 揺れる | Kołysanie | Качание | 摆动
+Blink | Blinken | Parpadear | Clignoter | Lampeggia | 点滅 | Miganie | Мигание | 闪烁
+Shake | Rütteln | Sacudir | Secouer | Scuoti | 小刻みに震える | Drżenie | Тряска | 抖动
+Fade out | Ausblenden | Desvanecer | Disparaître | Dissolvenza in uscita | フェードアウト | Zanikanie | Исчезание | 淡出
+Shrink | Schrumpfen | Encoger | Rétrécir | Rimpicciolisci | 縮む | Kurczenie | Сжатие | 收缩
+Blur out | Unscharf werden | Desenfocar | Devenir flou | Sfuma | ぼかして消える | W rozmycie | В размытие | 模糊退出
+Turn out | Ausdrehen | Salir girando | Pivoter et sortir | Esci ruotando | 回って消える | Obrót na wyjście | Поворот с уходом | 旋转退出
+Stagger | Versatz | Escalonado | Décalage | Sfasamento | ずらし | Przesunięcie | Сдвиг | 错开
+Repeat | Wiederholen | Repetir | Répéter | Ripeti | くり返し | Powtarzaj | Повтор | 重复
+Once | Einmal | Una vez | Une fois | Una volta | 1回 | Raz | Один раз | 一次
+Again and again | Immer wieder | Una y otra vez | En boucle | A ripetizione | くり返し続ける | W kółko | Снова и снова | 不断重复
+Record a gesture: drag the layer | Eine Geste aufnehmen: Ebene ziehen | Grabar un gesto: arrastra la capa | Enregistrer un geste : fais glisser le calque | Registra un gesto: trascina il livello | 動きを記録：レイヤーをドラッグ | Nagraj gest: przeciągnij warstwę | Записать жест: перетащите слой | 录制手势：拖动图层
+Whole text | Ganzer Text | Todo el texto | Texte entier | Testo intero | テキスト全体 | Cały tekst | Весь текст | 整段文字
+Words | Wörter | Palabras | Mots | Parole | 単語 | Słowa | Слова | 单词
+Letters | Buchstaben | Letras | Lettres | Lettere | 文字 | Litery | Буквы | 字母
+Follow a path | Einem Pfad folgen | Seguir un trazado | Suivre un tracé | Segui un tracciato | パスに沿って動く | Podążaj za ścieżką | Двигаться по контуру | 沿路径移动
+This file is not a Lottie animation | Diese Datei ist keine Lottie-Animation | Este archivo no es una animación Lottie | Ce fichier n'est pas une animation Lottie | Questo file non è un'animazione Lottie | このファイルは Lottie アニメーションではありません | Ten plik nie jest animacją Lottie | Этот файл не является анимацией Lottie | 此文件不是 Lottie 动画
+This animation is too large | Diese Animation ist zu groß | Esta animación es demasiado grande | Cette animation est trop lourde | Questa animazione è troppo grande | このアニメーションは大きすぎます | Ta animacja jest zbyt duża | Эта анимация слишком большая | 此动画太大
+Change speed | Geschwindigkeit ändern | Cambiar la velocidad | Changer la vitesse | Cambia velocità | 速度を変更 | Zmień prędkość | Изменить скорость | 更改速度
+A copy of this scene | Eine Kopie dieser Szene | Una copia de esta escena | Une copie de cette scène | Una copia di questa scena | このシーンのコピー | Kopia tej sceny | Копия этой сцены | 此场景的副本
+Add a scene | Szene hinzufügen | Añadir una escena | Ajouter une scène | Aggiungi una scena | シーンを追加 | Dodaj scenę | Добавить сцену | 添加场景
+All the frames | Alle Frames | Todos los marcos | Tous les cadres | Tutti i frame | すべてのフレーム | Wszystkie ramki | Все фреймы | 所有画框
+Copy this scene | Diese Szene kopieren | Copiar esta escena | Copier cette scène | Copia questa scena | このシーンをコピー | Kopiuj tę scenę | Копировать эту сцену | 复制此场景
+Remove from the film | Aus dem Film entfernen | Quitar de la película | Retirer du film | Togli dal film | 映像から外す | Usuń z filmu | Убрать из фильма | 从影片中移除
+Scenes | Szenen | Escenas | Scènes | Scene | シーン | Sceny | Сцены | 场景
+Straight cut | Harter Schnitt | Corte | Coupe | Stacco | カット切り替え | Cięcie | Склейка | 硬切
+Match layers | Mitführen | Seguir | Suivi | Segui | 追従 | Śledzenie | Слежение | 跟随
+Transition | Übergang | Transición | Transition | Transizione | トランジション | Przejście | Переход | 转场
+Cover | Überdecken | Cubrir | Recouvrir | Copri | カバー | Zakryj | Наложение | 覆盖
+Add a sound | Ton hinzufügen | Añadir un sonido | Ajouter un son | Aggiungi un suono | サウンドを追加 | Dodaj dźwięk | Добавить звук | 添加声音
+Sounds | Töne | Sonidos | Sons | Suoni | サウンド | Dźwięki | Звуки | 声音
+Sound | Ton | Sonido | Son | Suono | サウンド | Dźwięk | Звук | 声音
+Volume | Lautstärke | Volumen | Volume | Volume | 音量 | Głośność | Громкость | 音量
+Fades in | Einblenden | Entrada | Fondu début | Entrata | フェードイン | Narastanie | Нарастание | 淡入
+Fades out | Ausblenden | Salida | Fondu fin | Uscita | フェードアウト | Wyciszanie | Затухание | 淡出
+Split at the playhead | Am Abspielkopf teilen | Dividir en el cabezal | Couper à la tête de lecture | Dividi alla testina | 再生位置で分割 | Podziel przy głowicy | Разрезать по указателю | 在播放头处拆分
+This file has no sound Kalka can read | In dieser Datei ist kein Ton, den Kalka lesen kann | Este archivo no tiene sonido que Kalka pueda leer | Ce fichier n’a pas de son que Kalka sait lire | Questo file non ha un suono che Kalka sa leggere | このファイルには Kalka で読み込めるサウンドがありません | Ten plik nie ma dźwięku, który Kalka umie odczytać | В этом файле нет звука, который Kalka может прочитать | 此文件中没有 Kalka 能读取的声音
+This sound is too large | Dieser Ton ist zu groß | Este sonido pesa demasiado | Ce son est trop lourd | Questo suono è troppo grande | このサウンドは大きすぎます | Ten dźwięk jest za duży | Этот звук слишком большой | 此声音文件过大
+Leads nowhere | Führt nirgendwohin | No lleva a ninguna parte | Ne mène nulle part | Non porta da nessuna parte | 行き先がありません | Prowadzi donikąd | Никуда не ведёт | 没有目标
+leads nowhere | führt nirgendwohin | no lleva a ninguna parte | ne mène nulle part | non porta da nessuna parte | 行き先なし | prowadzi donikąd | никуда не ведёт | 没有目标

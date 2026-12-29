@@ -1,0 +1,20 @@
+[package]
+name = "kalka-lint"
+description = "What is wrong in a design and what mends it, without a window"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+kalka-doc.workspace = true
+kalka-parts.workspace = true
+kalka-style.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+kalka-canvas.workspace = true
+moteur.workspace = true

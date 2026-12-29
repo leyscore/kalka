@@ -1,0 +1,18 @@
+[package]
+name = "kalka-pen"
+description = "The .pen files of pen.dev, once Pencil, read as Kalka documents"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+kalka-here.workspace = true
+kalka-doc.workspace = true
+kalka-files.workspace = true
+kalka-parts.workspace = true
+kalka-style.workspace = true
+kalka-vector.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

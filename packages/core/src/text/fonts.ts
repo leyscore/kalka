@@ -1,5 +1,0 @@
-export * from './font/browser-faces'
-export * from './font/manager'
-export * from './font/sources'
-export * from './font/style'
-export * from './font/variation'

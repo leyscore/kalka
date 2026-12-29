@@ -1,0 +1,2 @@
+"NSMicrophoneUsageDescription" = "听写时，Kalka 会把你说的话写成文字。";
+"NSSpeechRecognitionUsageDescription" = "Mac 自带的听写会把你对 Kalka 说的话写成文字。";

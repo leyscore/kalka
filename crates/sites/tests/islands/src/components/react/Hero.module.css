@@ -1,0 +1,15 @@
+.hero {
+	padding: 16px;
+}
+
+.title {
+	color: rebeccapurple;
+}
+
+.title:hover {
+	color: hotpink;
+}
+
+.note {
+	font-style: italic;
+}

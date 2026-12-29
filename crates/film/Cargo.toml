@@ -1,0 +1,23 @@
+[package]
+name = "kalka-film"
+description = "A prototype being played: its layers painted apart, placed and moved on the graphics card"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+kalka-here.workspace = true
+kalka-canvas.workspace = true
+kalka-clip.workspace = true
+kalka-doc.workspace = true
+kalka-gfx.workspace = true
+kalka-jsx.workspace = true
+kalka-parts.workspace = true
+kalka-proto.workspace = true
+kalka-sample.workspace = true
+kalka-shade.workspace = true
+kalka-style.workspace = true
+moteur.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,111 @@
+# What examples are made of. English | German | Spanish | French | Italian | Japanese | Polish | Russian | Chinese
+# In `person`, what follows `=` is the name in the letters of an address.
+
+[person]
+Léa Marchetti | Jonas Weidner | Lucía Ferrer | Camille Aubry | Giulia Marchetti | 佐藤 美咲=misaki sato | Zofia Zawadzka | Анна Соколова=anna sokolova | 林晓雨=xiaoyu lin
+Noah Okonkwo | Greta Lindholm | Mateo Aranda | Hugo Vasseur | Matteo Bellini | 高橋 健太=kenta takahashi | Jakub Wrona | Илья Орлов=ilya orlov | 陈子昂=ziang chen
+Maya Lindqvist | Emre Aydin | Inés Valverde | Inès Karoui | Chiara Donati | 鈴木 葵=aoi suzuki | Hanna Sikora | Мария Белова=maria belova | 王思涵=sihan wang
+Tomás Rivera | Clara Hofstetter | Diego Quiroga | Théo Lacombe | Luca Ferrante | 田中 蓮=ren tanaka | Mateusz Gajda | Даниил Левин=daniil levin | 赵一诺=yinuo zhao
+Priya Raman | Felix Brandner | Carmen Solís | Aïcha Benali | Elena Ricciardi | 伊藤 結衣=yui ito | Lena Kubiak | Софья Маркова=sofya markova | 刘宇航=yuhang liu
+Oscar Bergström | Nadia Rahimi | Adrián Montero | Louis Garnier | Davide Colombo | 渡辺 大和=yamato watanabe | Oskar Malik | Артём Зайцев=artyom zaytsev | 黄诗琪=shiqi huang
+Hana Whitfield | Lukas Steiger | Valeria Campos | Jeanne Delcourt | Sara Fontana | 山本 さくら=sakura yamamoto | Maja Olszak | Ольга Никитина=olga nikitina | 周明轩=mingxuan zhou
+Samuel Adeyemi | Mira Kessler | Andrés Roldán | Malik Fournier | Pietro Galli | 中村 陽翔=haruto nakamura | Igor Banaś | Тимур Галиев=timur galiev | 吴佳怡=jiayi wu
+Clara Novotná | Paul Achterberg | Nuria Esteve | Élodie Perrin | Irene Moretti | 小林 凛=rin kobayashi | Julia Czerny | Вера Лаптева=vera lapteva | 徐子墨=zimo xu
+Ravi Desai | Ida Sommerfeld | Bruno Salgado | Rayan Mercadier | Nicolò Serra | 加藤 悠真=yuma kato | Kacper Lis | Павел Крылов=pavel krylov | 孙若溪=ruoxi sun
+Ingrid Vale | Can Yildirim | Elena Barrios | Margot Tessier | Alessia Conte | 吉田 芽依=mei yoshida | Alicja Bednarz | Дарья Фомина=darya fomina | 朱俊杰=junjie zhu
+Elias Moreau | Johanna Riedl | Pablo Arenas | Victor Lemoine | Tommaso Greco | 山田 樹=itsuki yamada | Adam Pawlik | Глеб Осипов=gleb osipov | 胡雅婷=yating hu
+
+[long person]
+Maximiliana Alexandra Featherstonehaugh-Cholmondeley | Maximilian Alexander von Hohenfels-Wittgenau | María Fernanda de los Ángeles Etxeberria Goikoetxea | Anne-Charlotte de Beauregard-Villeneuve d’Entremont | Massimiliano Alessandro Quattrocchi della Rovere | 勅使河原 長五郎左衛門=chogorozaemon teshigawara | Aleksandra Maksymiliana Brzęczyszczykiewicz-Wojciechowska | Константин Всеволодович Рождественский-Преображенский=konstantin rozhdestvensky | 欧阳慕容诗涵=murongshihan ouyang
+
+[short person]
+Bo Li | Jo Ek | Leo Gil | Zoé Ly | Ugo Re | 林 圭=kei lin | Ewa Ryś | Ян Ли=yan li | 李一=yi li
+
+[company]
+Tidewell | Tidewell | Tidewell | Tidewell | Tidewell | Tidewell | Tidewell | Tidewell | Tidewell
+Copperleaf Studio | Copperleaf Studio | Copperleaf Studio | Copperleaf Studio | Copperleaf Studio | Copperleaf Studio | Copperleaf Studio | Copperleaf Studio | Copperleaf Studio
+Norrland Labs | Norrland Labs | Norrland Labs | Norrland Labs | Norrland Labs | Norrland Labs | Norrland Labs | Norrland Labs | Norrland Labs
+Paperkite | Paperkite | Paperkite | Paperkite | Paperkite | Paperkite | Paperkite | Paperkite | Paperkite
+Juniper & Oak | Juniper & Oak | Juniper & Oak | Juniper & Oak | Juniper & Oak | Juniper & Oak | Juniper & Oak | Juniper & Oak | Juniper & Oak
+Stellaway | Stellaway | Stellaway | Stellaway | Stellaway | Stellaway | Stellaway | Stellaway | Stellaway
+Mossgrove Health | Mossgrove Health | Mossgrove Health | Mossgrove Health | Mossgrove Health | Mossgrove Health | Mossgrove Health | Mossgrove Health | Mossgrove Health
+Quillbright | Quillbright | Quillbright | Quillbright | Quillbright | Quillbright | Quillbright | Quillbright | Quillbright
+
+[city]
+Lisbon | Lissabon | Lisboa | Lisbonne | Lisbona | リスボン | Lizbona | Лиссабон | 里斯本
+Montreal | Montreal | Montreal | Montréal | Montréal | モントリオール | Montreal | Монреаль | 蒙特利尔
+Kyoto | Kyoto | Kioto | Kyoto | Kyoto | 京都 | Kioto | Киото | 京都
+Nairobi | Nairobi | Nairobi | Nairobi | Nairobi | ナイロビ | Nairobi | Найроби | 内罗毕
+Copenhagen | Kopenhagen | Copenhague | Copenhague | Copenaghen | コペンハーゲン | Kopenhaga | Копенгаген | 哥本哈根
+Melbourne | Melbourne | Melbourne | Melbourne | Melbourne | メルボルン | Melbourne | Мельбурн | 墨尔本
+Seville | Sevilla | Sevilla | Séville | Siviglia | セビリア | Sewilla | Севилья | 塞维利亚
+
+[job]
+Product designer | Produktdesign | Diseño de producto | Design produit | Design di prodotto | プロダクトデザイナー | Projektowanie produktu | Продуктовый дизайн | 产品设计师
+Head of marketing | Leitung Marketing | Dirección de marketing | Direction marketing | Direzione marketing | マーケティング責任者 | Kierownictwo marketingu | Руководство маркетингом | 市场总监
+Software engineer | Softwareentwicklung | Ingeniería de software | Développement logiciel | Sviluppo software | ソフトウェアエンジニア | Inżynieria oprogramowania | Разработка ПО | 软件工程师
+Customer support | Kundenbetreuung | Atención al cliente | Relation client | Assistenza clienti | カスタマーサポート | Obsługa klienta | Поддержка клиентов | 客户支持
+Data analyst | Datenanalyse | Análisis de datos | Analyse de données | Analisi dei dati | データアナリスト | Analiza danych | Анализ данных | 数据分析师
+Art director | Art-Direktion | Dirección de arte | Direction artistique | Direzione artistica | アートディレクター | Kierownictwo artystyczne | Арт-дирекшн | 艺术总监
+
+[status]
+Active | Aktiv | Activo | Actif | Attivo | 有効 | Aktywny | Активен | 进行中
+Pending | Ausstehend | Pendiente | En attente | In attesa | 保留中 | Oczekuje | Ожидает | 待处理
+Paid | Bezahlt | Pagado | Payé | Pagato | 支払い済み | Opłacone | Оплачено | 已付款
+Draft | Entwurf | Borrador | Brouillon | Bozza | 下書き | Szkic | Черновик | 草稿
+Shipped | Versandt | Enviado | Expédié | Spedito | 発送済み | Wysłane | Отправлено | 已发货
+In review | In Prüfung | En revisión | En relecture | In revisione | 確認中 | W ocenie | На проверке | 审核中
+Overdue | Überfällig | Vencido | En retard | In ritardo | 期限切れ | Po terminie | Просрочено | 已逾期
+Done | Erledigt | Terminado | Terminé | Completato | 完了 | Gotowe | Готово | 已完成
+
+[product]
+Linen work shirt | Arbeitshemd aus Leinen | Camisa de lino | Chemise de travail en lin | Camicia da lavoro in lino | リネンのワークシャツ | Lniana koszula robocza | Льняная рубашка | 亚麻工装衬衫
+Stoneware teapot | Teekanne aus Steinzeug | Tetera de gres | Théière en grès | Teiera in gres | 陶器のティーポット | Kamionkowy imbryk | Керамический чайник | 陶土茶壶
+Oak reading lamp | Leselampe aus Eiche | Lámpara de lectura de roble | Lampe de lecture en chêne | Lampada da lettura in rovere | オークの読書灯 | Dębowa lampka do czytania | Дубовая лампа для чтения | 橡木阅读灯
+Merino scarf | Merinoschal | Bufanda de merino | Écharpe en mérinos | Sciarpa in merino | メリノのマフラー | Szal z merynosa | Шарф из мериноса | 美利奴羊毛围巾
+Weekend bag | Reisetasche | Bolsa de fin de semana | Sac de week-end | Borsone da weekend | ボストンバッグ | Torba weekendowa | Дорожная сумка | 周末旅行包
+Enamel mug, set of two | Emaillebecher, 2er-Set | Dos tazas esmaltadas | Deux tasses émaillées | Due tazze smaltate | ホーローマグ 2個セット | Dwa kubki emaliowane | Две эмалированные кружки | 珐琅杯两件套
+Cork yoga mat | Yogamatte aus Kork | Esterilla de corcho | Tapis de yoga en liège | Tappetino yoga in sughero | コルクのヨガマット | Korkowa mata do jogi | Пробковый коврик | 软木瑜伽垫
+Brass desk clock | Tischuhr aus Messing | Reloj de mesa de latón | Horloge de bureau en laiton | Orologio da tavolo in ottone | 真鍮の置き時計 | Mosiężny zegar na biurko | Латунные настольные часы | 黄铜台钟
+Field notebook | Notizbuch für unterwegs | Cuaderno de campo | Carnet de terrain | Taccuino da viaggio | フィールドノート | Notatnik terenowy | Полевой блокнот | 户外笔记本
+Wool throw | Wolldecke | Manta de lana | Plaid en laine | Plaid di lana | ウールのブランケット | Wełniany pled | Шерстяной плед | 羊毛毯
+
+[article]
+What a year without meetings taught us | Was uns ein Jahr ohne Meetings gelehrt hat | Lo que aprendimos de un año sin reuniones | Ce qu’une année sans réunions nous a appris | Cosa ci ha insegnato un anno senza riunioni | 会議のない一年で学んだこと | Czego nauczył nas rok bez spotkań | Чему нас научил год без совещаний | 一年不开会，我们学到了什么
+The first five minutes of a good product | Die ersten fünf Minuten eines guten Produkts | Los cinco primeros minutos de un buen producto | Les cinq premières minutes d’un bon produit | I primi cinque minuti di un buon prodotto | 良い製品の最初の5分 | Pierwsze pięć minut dobrego produktu | Первые пять минут хорошего продукта | 好产品的前五分钟
+How we chose our colors | Wie wir unsere Farben gefunden haben | Cómo elegimos nuestros colores | Comment nous avons choisi nos couleurs | Come abbiamo scelto i nostri colori | 私たちの色の選び方 | Jak wybraliśmy nasze kolory | Как мы выбирали цвета | 我们如何选择颜色
+A small guide to clear writing | Kleiner Leitfaden für klare Texte | Una pequeña guía para escribir claro | Petit guide pour écrire clairement | Piccola guida per scrivere chiaro | わかりやすい文章の小さな手引き | Krótki poradnik jasnego pisania | Небольшое руководство по ясным текстам | 清晰写作小指南
+Behind the scenes of our new workshop | Ein Blick in unsere neue Werkstatt | Nuestro nuevo taller por dentro | Dans les coulisses de notre nouvel atelier | Dietro le quinte del nuovo laboratorio | 新しい工房の舞台裏 | Za kulisami naszej nowej pracowni | За кулисами нашей новой мастерской | 新工作室的幕后故事
+Why slow deliveries can be better | Warum langsame Lieferungen besser sein können | Por qué un envío lento puede ser mejor | Pourquoi une livraison lente peut être meilleure | Perché una consegna lenta può essere migliore | ゆっくり届く配送が良い理由 | Dlaczego wolniejsza dostawa bywa lepsza | Почему медленная доставка бывает лучше | 为什么慢一点的配送更好
+
+[item]
+Spring catalogue | Frühjahrskatalog | Catálogo de primavera | Catalogue de printemps | Catalogo di primavera | 春のカタログ | Katalog wiosenny | Весенний каталог | 春季目录
+New website | Neue Website | Nuevo sitio web | Nouveau site web | Nuovo sito web | 新しいウェブサイト | Nowa strona | Новый сайт | 新网站
+Customer interviews | Kundeninterviews | Entrevistas con clientes | Entretiens clients | Interviste ai clienti | 顧客インタビュー | Wywiady z klientami | Интервью с клиентами | 客户访谈
+Team offsite | Teamausflug | Jornada de equipo | Séminaire d’équipe | Ritiro del team | チーム合宿 | Wyjazd zespołu | Выездная встреча | 团队外出活动
+Budget for next year | Budget für nächstes Jahr | Presupuesto del próximo año | Budget de l’an prochain | Budget del prossimo anno | 来年の予算 | Budżet na przyszły rok | Бюджет на следующий год | 明年预算
+Store opening | Ladeneröffnung | Apertura de la tienda | Ouverture de la boutique | Apertura del negozio | 店舗オープン | Otwarcie sklepu | Открытие магазина | 门店开业
+Photo shoot | Fotoshooting | Sesión de fotos | Séance photo | Servizio fotografico | 写真撮影 | Sesja zdjęciowa | Фотосессия | 拍摄计划
+Monthly newsletter | Monatlicher Newsletter | Boletín mensual | Lettre du mois | Newsletter mensile | 月刊ニュースレター | Miesięczny newsletter | Ежемесячная рассылка | 每月简报
+
+[review]
+Better than I hoped. The finish is lovely and it arrived a day early. | Besser als erhofft. Schön verarbeitet und einen Tag früher da. | Mejor de lo que esperaba. El acabado es precioso y llegó un día antes. | Mieux que ce que j’espérais. La finition est superbe et c’est arrivé un jour plus tôt. | Meglio di quanto sperassi. Finiture splendide e arrivo con un giorno di anticipo. | 期待以上でした。仕上げが美しく、1日早く届きました。 | Lepsze, niż się spodziewałam. Piękne wykończenie i dostawa dzień wcześniej. | Лучше, чем я ожидала. Отличная отделка, и пришло на день раньше. | 比预期更好，做工精致，还提前一天送达。
+I use it every day and it still looks new. I would buy it again. | Ich nutze es täglich und es sieht noch aus wie neu. Jederzeit wieder. | Lo uso a diario y sigue como nuevo. Volvería a comprarlo. | Je m’en sers tous les jours et on le croirait neuf. Je le reprendrais. | Lo uso ogni giorno e sembra ancora nuovo. Lo ricomprerei. | 毎日使っていますが、まだ新品のようです。また買います。 | Używam codziennie, a wciąż wygląda jak nowe. Kupiłbym ponownie. | Пользуюсь каждый день, а выглядит как новое. Купил бы снова. | 每天都在用，看起来还是新的，会再次购买。
+Very good, though a little smaller than in the pictures. | Sehr gut, nur etwas kleiner als auf den Bildern. | Muy bueno, aunque algo más pequeño que en las fotos. | Très bien, même si c’est un peu plus petit que sur les photos. | Molto buono, anche se un po’ più piccolo che nelle foto. | とても良いですが、写真より少し小さめです。 | Bardzo dobre, choć trochę mniejsze niż na zdjęciach. | Очень хорошо, хотя чуть меньше, чем на фото. | 很不错，只是比图片上稍小一些。
+Clear, quick and friendly. My question was answered the same morning. | Klar, schnell und freundlich. Meine Frage war am selben Vormittag geklärt. | Claro, rápido y amable. Respondieron a mi duda esa misma mañana. | Clair, rapide et aimable. J’ai eu ma réponse dans la matinée. | Chiaro, rapido e cortese. Mi hanno risposto la mattina stessa. | わかりやすく、早くて親切。質問にはその日の午前中に返事がありました。 | Jasno, szybko i miło. Odpowiedź dostałam tego samego ranka. | Понятно, быстро и вежливо. На вопрос ответили тем же утром. | 清楚、迅速又友好，当天上午就回复了我的问题。
+The whole team moved to it in a week, and nobody looked back. | Das ganze Team ist in einer Woche umgestiegen, niemand will zurück. | Todo el equipo se pasó en una semana y nadie mira atrás. | Toute l’équipe est passée dessus en une semaine, et personne ne regrette. | Tutto il team è passato in una settimana e nessuno tornerebbe indietro. | チーム全員が1週間で移行し、戻りたい人はいません。 | Cały zespół przesiadł się w tydzień i nikt nie chce wracać. | Вся команда перешла за неделю, и никто не хочет назад. | 整个团队一周内就完成了切换，没有人想换回去。
+
+[about]
+Made in small batches by a family workshop, from materials that last. | In kleinen Serien von einem Familienbetrieb gefertigt, aus Materialien, die halten. | Hecho en pequeñas series por un taller familiar, con materiales que duran. | Fabriqué en petites séries par un atelier familial, dans des matières qui durent. | Prodotto in piccole serie da un laboratorio di famiglia, con materiali che durano. | 家族経営の工房が、長持ちする素材で少しずつ作っています。 | Wytwarzane w małych seriach przez rodzinną pracownię, z trwałych materiałów. | Сделано небольшими партиями в семейной мастерской из прочных материалов. | 由家庭作坊小批量制作，选用经久耐用的材料。
+Everything in one place, so that nobody has to ask where things are. | Alles an einem Ort, damit niemand mehr suchen muss. | Todo en un solo lugar, para que nadie tenga que preguntar dónde está cada cosa. | Tout au même endroit, pour que personne n’ait à demander où sont les choses. | Tutto in un unico posto, così nessuno deve chiedere dove si trovano le cose. | すべてを一か所に。どこにあるか、もう誰も聞かなくて済みます。 | Wszystko w jednym miejscu, żeby nikt nie musiał pytać, gdzie co jest. | Всё в одном месте, чтобы никому не приходилось спрашивать, где что лежит. | 一切集中在一处，再也不用问东西在哪里。
+A quiet companion for busy days, simple to use and easy to repair. | Ein ruhiger Begleiter für volle Tage, einfach zu nutzen und leicht zu reparieren. | Un compañero discreto para días ajetreados, fácil de usar y de reparar. | Un compagnon discret pour les journées bien remplies, simple à utiliser et facile à réparer. | Un compagno discreto per le giornate piene, semplice da usare e facile da riparare. | 忙しい日の静かな相棒。使い方は簡単で、修理もしやすい。 | Cichy towarzysz na zabiegane dni, prosty w użyciu i łatwy w naprawie. | Тихий помощник для насыщенных дней: прост в работе и легко чинится. | 忙碌日子里的安静伙伴，使用简单，易于维修。
+See what changed this week, what needs you today and what can wait. | Sehen Sie, was sich diese Woche geändert hat, was heute ansteht und was warten kann. | Mira qué cambió esta semana, qué te necesita hoy y qué puede esperar. | Voyez ce qui a changé cette semaine, ce qui vous attend aujourd’hui et ce qui peut attendre. | Guarda cosa è cambiato questa settimana, cosa serve oggi e cosa può aspettare. | 今週変わったこと、今日必要なこと、後でよいことが一目でわかります。 | Zobacz, co zmieniło się w tym tygodniu, co czeka dziś, a co może poczekać. | Видно, что изменилось за неделю, что нужно сегодня и что подождёт. | 查看本周的变化、今天要处理的事，以及可以稍后再做的事。
+Three ideas you can try tomorrow, with the numbers behind each one. | Drei Ideen zum Ausprobieren, mit den Zahlen dahinter. | Tres ideas para probar mañana, con las cifras de cada una. | Trois idées à essayer dès demain, avec les chiffres derrière chacune. | Tre idee da provare domani, con i numeri di ciascuna. | 明日から試せる3つのアイデアと、その裏付けとなる数字。 | Trzy pomysły do wypróbowania jutro, każdy poparty liczbami. | Три идеи, которые можно попробовать завтра, с цифрами по каждой. | 三个明天就能尝试的想法，并附上各自的数据。
+
+[ago]
+5 minutes ago | vor 5 Minuten | hace 5 minutos | il y a 5 minutes | 5 minuti fa | 5分前 | 5 minut temu | 5 минут назад | 5 分钟前
+40 minutes ago | vor 40 Minuten | hace 40 minutos | il y a 40 minutes | 40 minuti fa | 40分前 | 40 minut temu | 40 минут назад | 40 分钟前
+2 hours ago | vor 2 Stunden | hace 2 horas | il y a 2 heures | 2 ore fa | 2時間前 | 2 godziny temu | 2 часа назад | 2 小时前
+yesterday | gestern | ayer | hier | ieri | 昨日 | wczoraj | вчера | 昨天
+3 days ago | vor 3 Tagen | hace 3 días | il y a 3 jours | 3 giorni fa | 3日前 | 3 dni temu | 3 дня назад | 3 天前
+2 weeks ago | vor 2 Wochen | hace 2 semanas | il y a 2 semaines | 2 settimane fa | 2週間前 | 2 tygodnie temu | 2 недели назад | 2 周前

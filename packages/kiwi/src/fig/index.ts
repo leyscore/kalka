@@ -1,6 +1,0 @@
-export { mayHoldAssetReferences } from './compact-headers'
-export { parseVariableId } from './guid'
-export { extractFigPageManifest, type FigPageManifestEntry } from './page-manifest'
-export * from './protocol'
-export { default as figmaSchema } from './schema'
-export type { Color, GUID, KiwiVideoPlayback, Matrix, Vector } from './types'

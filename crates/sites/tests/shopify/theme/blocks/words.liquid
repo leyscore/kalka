@@ -1,0 +1,4 @@
+<div class="words" {{ block.shopify_attributes }}>{{ block.settings.text }}</div>
+{% schema %}
+{ "name": "Words", "settings": [{ "type": "richtext", "id": "text", "label": "Text", "default": "<p>Say something</p>" }] }
+{% endschema %}

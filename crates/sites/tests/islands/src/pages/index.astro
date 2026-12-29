@@ -1,0 +1,41 @@
+---
+import Hero from '../components/react/Hero.tsx';
+import { Badge, Plain } from '../components/react/Badge';
+import Team from '../components/vue/Team.vue';
+import Faq from '../components/svelte/Faq.svelte';
+import Old from '../components/svelte/Old.svelte';
+import Counter from '../components/solid/Counter.tsx';
+import Quote from '../components/preact/Quote.jsx';
+import Ask from '../components/vue/Ask.vue';
+import '../styles/site.css';
+const name = 'Of the page';
+---
+<html lang="en">
+	<head><meta charset="utf-8" /><title>Lab</title></head>
+	<body>
+		<h1>All of them</h1>
+		<Hero client:load title="A hero of React" intro={name}>
+			<b slot="icon">An icon</b>
+			<p>Put in React by Astro</p>
+		</Hero>
+		<Hero title="Another one" />
+		<Badge className="here">Alone</Badge>
+		<Plain />
+		<Team client:visible title="A team of Vue">
+			<p>Put in Vue by Astro</p>
+			<i slot="end">The end of Vue</i>
+		</Team>
+		<Faq client:idle title="Questions of Svelte">
+			<p>Put in Svelte by Astro</p>
+			<i slot="end">The end of Svelte</i>
+		</Faq>
+		<Old client:load><p>In the old one</p></Old>
+		<Counter client:load title="Solid as rock"><i>Put in Solid</i></Counter>
+		<Quote by="Someone">Said by Preact</Quote>
+		<Hero client:only="react" title="Only in the browser" />
+		<Ask client:load />
+	</body>
+</html>
+<style>
+	h1 { color: black }
+</style>

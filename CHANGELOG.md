@@ -2,6 +2,39 @@
 
 ## Unreleased
 
+## 0.3.3 — 2026-12-29
+
+Kalka is a new app, written in Rust. It takes the place of 0.3.2 and keeps your language, preferences, recent files and skills. Your keys come over once you say yes.
+
+### Before you update
+
+- Save your documents. A file saved with 0.3.3 no longer opens in 0.3.2
+- On a Mac, Kalka now needs macOS 15 or later. An older Mac keeps 0.3.2
+- The first questions show once more, with your answers already in them
+- If an agent no longer finds Kalka, copy its command again in Settings › MCP connections
+- Both people in a direct room need 0.3.3. A room is now shared by a code instead of a link
+
+### New
+
+- **Build**, beside Design, opens a site that already exists: WordPress, Webflow, a GitHub project, or a folder made with Astro, React, Vue or Svelte. Change its real pages on the canvas, review the list, then send. A Shopify shop opens to be looked at. A WordPress site needs the plugin below, `kalka-wordpress.zip`
+- **Turn into a project…** writes a design as a React project in a folder and opens it in Build
+- **Timeline**: animate opacity, position, scale, rotation and blur, on the canvas, in the preview and in exported pages
+- **Video and GIF** export of a frame, up to one minute and without sound
+- **3D objects** and Lottie files on the canvas, and layers that tilt out of the page
+- **Export as a website**: Astro, React, a Shopify theme or a WordPress theme
+- **Sketch, Penpot and Adobe XD** files open, and Kalka brings in the file open in Paper
+- **Retouch** a picture where it stands, with your own key
+- **Link screens** (X) draws arrows that explain a flow and stay out of exports
+- **Color blindness** view, and checks for missing descriptions, small gaps between buttons and keyboard order
+
+### Gone
+
+Kalka Fresh, the export of Storybook stories, and the agent tools that carried the names of Figma's.
+
+### Licence
+
+- The app moves from MIT to the Mozilla Public License 2.0. Versions up to 0.3.2 stay under MIT, in the branch `electron`.
+
 ## 0.3.2 — 2026-12-25
 
 ### Fixed

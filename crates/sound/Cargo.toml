@@ -1,0 +1,14 @@
+[package]
+name = "kalka-sound"
+description = "The sounds of a film: read, seen as a wave, mixed, and packed for a video"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+opus-pure = "0.2"
+symphonia = { version = "0.6", default-features = false, features = ["aac", "adpcm", "aiff", "alac", "flac", "isomp4", "mp3", "ogg", "pcm", "vorbis", "wav"] }
+
+[lints]
+workspace = true

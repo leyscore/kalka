@@ -1,0 +1,12 @@
+@namespace url(http://www.w3.org/2000/svg);
+svg:not(:root),symbol,image,marker,pattern,foreignObject{overflow:hidden}
+svg:not(:root){overflow-clip-margin:content-box}
+text,foreignObject{display:block}
+text{white-space-collapse:collapse}
+foreignObject{unicode-bidi:isolate}
+defs,clipPath,mask,desc,title,linearGradient,radialGradient,stop,pattern,metadata,style,script,filter{display:none}
+symbol,marker{display:block}
+:is(text,foreignObject){text-indent:0}
+*{transform-origin:0 0}
+svg{transform-origin:50% 50%}
+svg>svg,g>svg,a>svg,switch>svg,defs>svg,symbol>svg,marker>svg,pattern>svg,mask>svg,clipPath>svg{transform-origin:0 0}

@@ -1,0 +1,356 @@
+moverow 1 0
+<table><colgroup><col span="2"><col></colgroup><thead><tr><th>a</th><th>b</th><th>c</th></tr><tr><th>d</th><th>e</th><th>f</th></tr></thead><tbody><tr><td>g</td><td>h</td><td>i</td></tr></tbody></table>
+table(colgroup(col{span=2}()col())thead(tr(th(d)th(e)th(f))tr(th(a)th(b)th(c)))tbody(tr(td(g)td(h)td(i))))
+
+moverow 0 1
+<table><colgroup><col span="2"><col><col></colgroup><tbody><tr><th>a</th><td>b</td><td id="k2">c</td><td>d</td></tr></tbody></table>
+table(colgroup(col{span=2}()col()col())tbody(tr(th(a)td(b)td{id=k2}(c)td(d))))
+
+moverow 4 0
+<table><thead><tr><th>a</th><th>b</th><th colspan="2">c</th></tr></thead><tbody><tr><td>d</td><td colspan="2" id="k4">e</td><td>f</td></tr><tr><td>g</td><td id="k7">h</td><td>i</td><td>j</td></tr><tr><td>k</td><td colspan="2">l</td><td>m</td></tr></tbody><tbody><tr><td rowspan="2">n</td><td>o</td><td>p</td><td>q</td></tr><tr><td>r</td><td>s</td><td>t</td></tr></tbody></table>
+table(thead(tr(th(a)th(b)th{colspan=2}(c)))tbody(tr(td(d)td{colspan=2,id=k4}(e)td(f))tr(td(g)td{id=k7}(h)td(i)td(j))tr(td(k)td{colspan=2}(l)td(m)))tbody(tr(td{rowspan=2}(n)td(o)td(p)td(q))tr(td(r)td(s)td(t))))
+
+moverow 2 0
+<table><colgroup span="2"></colgroup><thead><tr><th rowspan="2">a</th><th>b</th></tr><tr><th id="k2">c</th></tr></thead><tr><td>d</td><td>e</td></tr><tr><th>f</th><td>g</td></tr></table>
+table(colgroup{span=2}()thead(tr(th{rowspan=2}(a)th(b))tr(th{id=k2}(c)))tr(td(d)td(e))tr(th(f)td(g)))
+
+moverow 0 0
+<table><colgroup><col><col></colgroup><tfoot><tr><td>a</td><td>b</td></tr></tfoot><tbody><tr><th id="k2">c</th><td>d</td></tr></tbody></table>
+table(colgroup(col()col())tfoot(tr(td(a)td(b)))tbody(tr(th{id=k2}(c)td(d))))
+
+moverow 0 0
+<table><thead><tr><th colspan="2">a</th><th>b</th></tr><tr><th>c</th><th>d</th><th>e</th></tr></thead><tr><th>f</th><td>g</td><td rowspan="2">h</td></tr><tr><td id="k8">i</td><td>j</td></tr></table>
+table(thead(tr(th{colspan=2}(a)th(b))tr(th(c)th(d)th(e)))tr(th(f)td(g)td{rowspan=2}(h))tr(td{id=k8}(i)td(j)))
+
+moverow 0 1
+<table><colgroup><col><col><col></colgroup><thead><tr><th rowspan="2">a</th><th>b</th><th>c</th></tr><tr><th>d</th><th id="k4">e</th></tr></thead><tr><th id="k5">f</th><td>g</td><td>h</td></tr><tbody><tr><th colspan="2" id="k8">i</th><td>j</td></tr></tbody></table>
+table(colgroup(col()col()col())thead(tr(th{rowspan=2}(a)th(b)th(c))tr(th(d)th{id=k4}(e)))tr(th{id=k5}(f)td(g)td(h))tbody(tr(th{colspan=2,id=k8}(i)td(j))))
+
+moverow 0 0
+<table><colgroup><col span="2"><col><col></colgroup><tbody><tr><td colspan="2">a</td><td>b</td><td>c</td></tr></tbody></table>
+table(colgroup(col{span=2}()col()col())tbody(tr(td{colspan=2}(a)td(b)td(c))))
+
+moverow 2 0
+<table><colgroup><col span="2"><col></colgroup><thead><tr><th colspan="2">a</th><th id="k1">b</th></tr></thead><tbody><tr><td>c</td><td>d</td><td>e</td></tr><tr><th colspan="2">f</th><td id="k6">g</td></tr><tr><td>h</td><td rowspan="2">i</td><td id="k9">j</td></tr><tr><th>k</th><td>l</td></tr></tbody></table>
+table(colgroup(col{span=2}()col())thead(tr(th{colspan=2}(a)th{id=k1}(b)))tbody(tr(th{colspan=2}(f)td{id=k6}(g))tr(td(c)td(d)td(e))tr(td(h)td{rowspan=2}(i)td{id=k9}(j))tr(th(k)td(l))))
+
+align 2 0
+<table><colgroup span="3"></colgroup><tbody><tr><td colspan="2">a</td><td>b</td></tr></tbody></table>
+table(colgroup{span=3}()tbody(tr(td{colspan=2}(a)td{style=text-align:right}(b))))
+
+align 3 0
+<table><colgroup><col span="2"><col><col></colgroup><tbody><tr><td>a</td><td>b</td><td rowspan="3">c</td><td>d</td></tr><tr><td>e</td><td>f</td><td>g</td></tr><tr><td>h</td><td id="k8">i</td><td>j</td></tr></tbody><tbody><tr><td>k</td><td>l</td><td>m</td><td>n</td></tr></tbody></table>
+table(colgroup(col{span=2}()col()col())tbody(tr(td(a)td(b)td{rowspan=3}(c)td{style=text-align:right}(d))tr(td(e)td(f)td{style=text-align:right}(g))tr(td(h)td{id=k8}(i)td{style=text-align:right}(j)))tbody(tr(td(k)td(l)td(m)td{style=text-align:right}(n))))
+
+align 3 0
+<table><colgroup span="4"></colgroup><tbody><tr><th>a</th><td>b</td><td>c</td><td id="k3">d</td></tr><tr><td rowspan="2">e</td><td>f</td><td>g</td><td>h</td></tr><tr><td>i</td><td>j</td><td id="k10">k</td></tr><tr><td>l</td><td id="k12">m</td><td>n</td><td>o</td></tr></tbody></table>
+table(colgroup{span=4}()tbody(tr(th(a)td(b)td(c)td{id=k3,style=text-align:right}(d))tr(td{rowspan=2}(e)td(f)td(g)td{style=text-align:right}(h))tr(td(i)td(j)td{id=k10,style=text-align:right}(k))tr(td(l)td{id=k12}(m)td(n)td{style=text-align:right}(o))))
+
+align 0 0
+<table><colgroup span="2"></colgroup><thead><tr><th colspan="2" id="k0">a</th></tr></thead><tbody><tr><td rowspan="2">b</td><td rowspan="2">c</td></tr><tr></tr></tbody></table>
+table(colgroup{span=2}()thead(tr(th{colspan=2,id=k0}(a)))tbody(tr(td{rowspan=2,style=text-align:right}(b)td{rowspan=2}(c))tr()))
+
+align 0 0
+<table><colgroup><col span="2"></colgroup><tbody><tr><td rowspan="3">a</td><td>b</td></tr><tr><td id="k2">c</td></tr><tr><td>d</td></tr></tbody></table>
+table(colgroup(col{span=2}())tbody(tr(td{rowspan=3,style=text-align:right}(a)td(b))tr(td{id=k2}(c))tr(td(d))))
+
+align 2 0
+<table><colgroup><col><col><col><col></colgroup><tbody><tr><td rowspan="2">a</td><td colspan="2">b</td><td rowspan="2">c</td></tr><tr><td>d</td><td>e</td></tr></tbody></table>
+table(colgroup(col()col()col()col())tbody(tr(td{rowspan=2}(a)td{colspan=2}(b)td{rowspan=2}(c))tr(td(d)td{style=text-align:right}(e))))
+
+align 0 0
+<table><colgroup><col><col></colgroup><tbody><tr><th>a</th><td id="k1">b</td></tr><tr><td>c</td><td>d</td></tr><tr><td>e</td><td>f</td></tr><tr><td>g</td><td>h</td></tr></tbody><tbody><tr><td>i</td><td>j</td></tr><tr><td>k</td><td>l</td></tr></tbody></table>
+table(colgroup(col()col())tbody(tr(th{style=text-align:right}(a)td{id=k1}(b))tr(td{style=text-align:right}(c)td(d))tr(td{style=text-align:right}(e)td(f))tr(td{style=text-align:right}(g)td(h)))tbody(tr(td{style=text-align:right}(i)td(j))tr(td{style=text-align:right}(k)td(l))))
+
+align 0 0
+<table><thead><tr><th>a</th><th>b</th><th>c</th></tr></thead><tbody><tr><td>d</td><td rowspan="2" id="k4">e</td><td>f</td></tr><tr><th>g</th><td rowspan="2">h</td></tr><tr><td>i</td><td>j</td></tr></tbody></table>
+table(thead(tr(th{style=text-align:right}(a)th(b)th(c)))tbody(tr(td{style=text-align:right}(d)td{id=k4,rowspan=2}(e)td(f))tr(th{style=text-align:right}(g)td{rowspan=2}(h))tr(td{style=text-align:right}(i)td(j))))
+
+align 1 0
+<table><tr><td>a</td><td>b</td><td>c</td></tr><tbody><tr><th>d</th><td>e</td><td>f</td></tr><tr><th>g</th><td>h</td><td>i</td></tr></tbody></table>
+table(tr(td(a)td{style=text-align:right}(b)td(c))tbody(tr(th(d)td{style=text-align:right}(e)td(f))tr(th(g)td{style=text-align:right}(h)td(i))))
+
+movecol 1 1
+<table><colgroup span="2"></colgroup><thead><tr><th id="k0">a</th><th>b</th></tr></thead><tbody><tr><td>c</td><td id="k3">d</td></tr><tr><th>e</th><td id="k5">f</td></tr></tbody></table>
+table(colgroup{span=2}()thead(tr(th{id=k0}(a)th(b)))tbody(tr(td(c)td{id=k3}(d))tr(th(e)td{id=k5}(f))))
+
+movecol 2 0
+<table><colgroup><col span="2"><col></colgroup><thead><tr><th>a</th><th colspan="2">b</th></tr></thead><tbody><tr><td>c</td><td colspan="2" rowspan="2">d</td></tr><tr><td id="k4">e</td></tr></tbody></table>
+table(colgroup(col{span=2}()col())thead(tr(th(a)th{colspan=2}(b)))tbody(tr(td(c)td{colspan=2,rowspan=2}(d))tr(td{id=k4}(e))))
+
+movecol 0 0
+<table><tfoot><tr><td>a</td><td>b</td></tr></tfoot><tbody><tr><th id="k2">c</th><td>d</td></tr></tbody><tbody><tr><th rowspan="2">e</th><td rowspan="2">f</td></tr><tr></tr></tbody></table>
+table(tfoot(tr(td(a)td(b)))tbody(tr(th{id=k2}(c)td(d)))tbody(tr(th{rowspan=2}(e)td{rowspan=2}(f))tr()))
+
+movecol 0 1
+<table><colgroup><col><col><col><col></colgroup><tfoot><tr><td>a</td><td>b</td><td colspan="2">c</td></tr></tfoot><tbody><tr><th rowspan="2">d</th><td rowspan="2">e</td><td>f</td><td id="k6">g</td></tr><tr><td>h</td><td>i</td></tr></tbody><tbody><tr><td colspan="2" id="k9">j</td><td>k</td><td>l</td></tr></tbody></table>
+table(colgroup(col()col()col()col())tfoot(tr(td(a)td(b)td{colspan=2}(c)))tbody(tr(th{rowspan=2}(d)td{rowspan=2}(e)td(f)td{id=k6}(g))tr(td(h)td(i)))tbody(tr(td{colspan=2,id=k9}(j)td(k)td(l))))
+
+movecol 0 0
+<table><colgroup><col><col><col></colgroup><thead><tr><th>a</th><th>b</th><th>c</th></tr></thead><tbody><tr><td colspan="2">d</td><td>e</td></tr><tr><th>f</th><td id="k6">g</td><td>h</td></tr><tr><td>i</td><td>j</td><td>k</td></tr></tbody></table>
+table(colgroup(col()col()col())thead(tr(th(a)th(b)th(c)))tbody(tr(td{colspan=2}(d)td(e))tr(th(f)td{id=k6}(g)td(h))tr(td(i)td(j)td(k))))
+
+movecol 2 0
+<table><colgroup><col span="2"><col><col></colgroup><thead><tr><th>a</th><th>b</th><th id="k2">c</th><th>d</th></tr><tr><th>e</th><th>f</th><th id="k6">g</th><th>h</th></tr></thead><tbody><tr><td id="k8">i</td><td>j</td><td>k</td><td>l</td></tr></tbody><tbody><tr><td>m</td><td>n</td><td>o</td><td>p</td></tr></tbody></table>
+table(colgroup(col{span=2}()col()col())thead(tr(th(a)th{id=k2}(c)th(b)th(d))tr(th(e)th{id=k6}(g)th(f)th(h)))tbody(tr(td{id=k8}(i)td(k)td(j)td(l)))tbody(tr(td(m)td(o)td(n)td(p))))
+
+movecol 0 0
+<table><tfoot><tr><td id="k0">a</td><td>b</td></tr></tfoot><tbody><tr><th>c</th><td>d</td></tr></tbody></table>
+table(tfoot(tr(td{id=k0}(a)td(b)))tbody(tr(th(c)td(d))))
+
+movecol 0 1
+<table><tr><th>a</th><td>b</td></tr><tr><td rowspan="2" id="k2">c</td><td rowspan="2">d</td></tr><tr></tr></table>
+table(tr(th(a)td(b))tr(td{id=k2,rowspan=2}(c)td{rowspan=2}(d))tr())
+
+movecol 0 0
+<table><colgroup><col><col><col><col></colgroup><thead><tr><th rowspan="2">a</th><th rowspan="2" id="k1">b</th><th rowspan="2">c</th><th>d</th></tr><tr><th>e</th></tr></thead><tbody><tr><th colspan="3" id="k5">f</th><td>g</td></tr></tbody></table>
+table(colgroup(col()col()col()col())thead(tr(th{rowspan=2}(a)th{id=k1,rowspan=2}(b)th{rowspan=2}(c)th(d))tr(th(e)))tbody(tr(th{colspan=3,id=k5}(f)td(g))))
+
+width 3 120
+<table><colgroup span="4"></colgroup><tfoot><tr><td>a</td><td>b</td><td>c</td><td>d</td></tr></tfoot><tbody><tr><th>e</th><td>f</td><td>g</td><td>h</td></tr></tbody></table>
+table(colgroup{span=4}()tfoot(tr(td(a)td(b)td(c)td(d)))tbody(tr(th(e)td(f)td(g)td{style=box-sizing:border-box;width:120px}(h))))
+
+width 2 120
+<table><colgroup span="3"></colgroup><tbody><tr><td rowspan="3" id="k0">a</td><td>b</td><td>c</td></tr><tr><td>d</td><td rowspan="2">e</td></tr><tr><td>f</td></tr></tbody></table>
+table(colgroup{span=3}()tbody(tr(td{id=k0,rowspan=3}(a)td(b)td{style=box-sizing:border-box;width:120px}(c))tr(td(d)td{rowspan=2}(e))tr(td(f))))
+
+width 0 120
+<table><colgroup><col><col></colgroup><thead><tr><th>a</th><th>b</th></tr><tr><th>c</th><th id="k3">d</th></tr></thead><tbody><tr><th rowspan="2">e</th><td>f</td></tr><tr><td>g</td></tr><tr><td>h</td><td>i</td></tr><tr><th>j</th><td>k</td></tr></tbody></table>
+table(colgroup(col()col())thead(tr(th{style=box-sizing:border-box;width:120px}(a)th(b))tr(th(c)th{id=k3}(d)))tbody(tr(th{rowspan=2}(e)td(f))tr(td(g))tr(td(h)td(i))tr(th(j)td(k))))
+
+width 2 120
+<table><colgroup><col span="2"><col></colgroup><tfoot><tr><th colspan="3" id="k0">a</th></tr></tfoot><tbody><tr><th>b</th><td rowspan="2">c</td><td id="k3">d</td></tr><tr><td>e</td><td>f</td></tr></tbody><tbody><tr><td>g</td><td>h</td><td>i</td></tr></tbody></table>
+table(colgroup(col{span=2}()col())tfoot(tr(th{colspan=3,id=k0}(a)))tbody(tr(th(b)td{rowspan=2}(c)td{id=k3,style=box-sizing:border-box;width:120px}(d))tr(td(e)td(f)))tbody(tr(td(g)td(h)td(i))))
+
+width 3 120
+<table><colgroup><col span="2"><col><col></colgroup><tfoot><tr><td>a</td><td>b</td><td>c</td><td>d</td></tr></tfoot><tbody><tr><th>e</th><td>f</td><td>g</td><td id="k7">h</td></tr></tbody></table>
+table(colgroup(col{span=2}()col()col())tfoot(tr(td(a)td(b)td(c)td(d)))tbody(tr(th(e)td(f)td(g)td{id=k7,style=box-sizing:border-box;width:120px}(h))))
+
+width 2 120
+<table><colgroup><col span="2"><col></colgroup><tr><td>a</td><td>b</td><td>c</td></tr><tbody><tr><td>d</td><td colspan="2">e</td></tr><tr><th>f</th><td>g</td><td>h</td></tr></tbody></table>
+table(colgroup(col{span=2}()col())tr(td(a)td(b)td{style=box-sizing:border-box;width:120px}(c))tbody(tr(td(d)td{colspan=2}(e))tr(th(f)td(g)td(h))))
+
+width 1 120
+<table><colgroup><col><col></colgroup><tbody><tr><td>a</td><td id="k1">b</td></tr><tr><td>c</td><td>d</td></tr><tr><td id="k4">e</td><td>f</td></tr><tr><td>g</td><td>h</td></tr></tbody></table>
+table(colgroup(col()col())tbody(tr(td(a)td{id=k1,style=box-sizing:border-box;width:120px}(b))tr(td(c)td(d))tr(td{id=k4}(e)td(f))tr(td(g)td(h))))
+
+width 1 120
+<table><tfoot><tr><td>a</td><td id="k1">b</td></tr></tfoot><tr><th>c</th><td id="k3">d</td></tr><tr><td rowspan="2">e</td><td rowspan="2">f</td></tr><tr></tr></table>
+table(tfoot(tr(td(a)td{id=k1}(b)))tr(th(c)td{id=k3,style=box-sizing:border-box;width:120px}(d))tr(td{rowspan=2}(e)td{rowspan=2}(f))tr())
+
+width 0 120
+<table><colgroup><col span="2"><col></colgroup><tfoot><tr><td id="k0">a</td><td>b</td><td>c</td></tr></tfoot><tbody><tr><td rowspan="2">d</td><td colspan="2">e</td></tr><tr><td id="k5">f</td><td>g</td></tr><tr><td>h</td><td rowspan="2">i</td><td id="k9">j</td></tr><tr><td>k</td><td>l</td></tr></tbody></table>
+table(colgroup(col{span=2}()col())tfoot(tr(td{id=k0}(a)td(b)td(c)))tbody(tr(td{rowspan=2,style=box-sizing:border-box;width:120px}(d)td{colspan=2}(e))tr(td{id=k5}(f)td(g))tr(td(h)td{rowspan=2}(i)td{id=k9}(j))tr(td(k)td(l))))
+
+addrow 1 1
+<table><colgroup span="3"></colgroup><tbody><tr><td id="k0">a</td><td>b</td><td id="k2">c</td></tr></tbody><tbody><tr><td colspan="2">d</td><td>e</td></tr></tbody></table>
+table(colgroup{span=3}()tbody(tr(td{id=k0}(a)td(b)td{id=k2}(c)))tbody(tr(td{colspan=2}(d)td(e))tr(td{colspan=2}(d)td(e))))
+
+addrow 0 1
+<table><colgroup><col span="2"><col></colgroup><tfoot><tr><td>a</td><td id="k1">b</td><td>c</td></tr></tfoot><tbody><tr><td rowspan="4">d</td><td>e</td><td>f</td></tr><tr><td>g</td><td>h</td></tr><tr><td rowspan="2">i</td><td>j</td></tr><tr><td id="k10">k</td></tr></tbody><tbody><tr><td>l</td><td>m</td><td>n</td></tr><tr><td colspan="2">o</td><td>p</td></tr></tbody></table>
+table(colgroup(col{span=2}()col())tfoot(tr(td(a)td{id=k1}(b)td(c)))tbody(tr(td{rowspan=5}(d)td(e)td(f))tr(td(e)td(f))tr(td(g)td(h))tr(td{rowspan=2}(i)td(j))tr(td{id=k10}(k)))tbody(tr(td(l)td(m)td(n))tr(td{colspan=2}(o)td(p))))
+
+addrow 0 0
+<table><tr><td id="k0">a</td><td>b</td></tr><tr><td>c</td><td id="k3">d</td></tr><tbody><tr><td>e</td><td>f</td></tr></tbody></table>
+table(tr(td(a)td(b))tr(td{id=k0}(a)td(b))tr(td(c)td{id=k3}(d))tbody(tr(td(e)td(f))))
+
+addrow 1 1
+<table><tbody><tr><th>a</th><td>b</td><td colspan="2">c</td></tr><tr><td colspan="3" rowspan="2">d</td><td>e</td></tr><tr><td>f</td></tr><tr><td>g</td><td>h</td><td>i</td><td>j</td></tr></tbody></table>
+table(tbody(tr(th(a)td(b)td{colspan=2}(c))tr(td{colspan=3,rowspan=3}(d)td(e))tr(td(e))tr(td(f))tr(td(g)td(h)td(i)td(j))))
+
+addrow 1 0
+<table><colgroup span="3"></colgroup><thead><tr><th rowspan="2">a</th><th id="k1">b</th><th>c</th></tr><tr><th>d</th><th>e</th></tr></thead><tr><td>f</td><td colspan="2">g</td></tr></table>
+table(colgroup{span=3}()thead(tr(th{rowspan=3}(a)th{id=k1}(b)th(c))tr(th(d)th(e))tr(th(d)th(e)))tr(td(f)td{colspan=2}(g)))
+
+addrow 1 0
+<table><tbody><tr><th>a</th><td>b</td></tr><tr><th>c</th><td>d</td></tr><tr><th rowspan="2">e</th><td>f</td></tr><tr><td>g</td></tr></tbody><tbody><tr><th>h</th><td rowspan="2" id="k8">i</td></tr><tr><th>j</th></tr></tbody></table>
+table(tbody(tr(th(a)td(b))tr(th(c)td(d))tr(th(c)td(d))tr(th{rowspan=2}(e)td(f))tr(td(g)))tbody(tr(th(h)td{id=k8,rowspan=2}(i))tr(th(j))))
+
+addrow 2 0
+<table><colgroup span="3"></colgroup><thead><tr><th>a</th><th id="k1">b</th><th>c</th></tr></thead><tr><th>d</th><td>e</td><td rowspan="2">f</td></tr><tr><th>g</th><td id="k7">h</td></tr></table>
+table(colgroup{span=3}()thead(tr(th(a)th{id=k1}(b)th(c)))tr(th(d)td(e)td{rowspan=3}(f))tr(th(g)td(h))tr(th(g)td{id=k7}(h)))
+
+addrow 4 1
+<table><thead><tr><th>a</th><th>b</th></tr></thead><tfoot><tr><td>c</td><td>d</td></tr></tfoot><tr><td>e</td><td>f</td></tr><tr><th>g</th><td id="k7">h</td></tr><tr><th colspan="2">i</th></tr></table>
+table(thead(tr(th(a)th(b)))tfoot(tr(td(c)td(d))tr(td(c)td(d)))tr(td(e)td(f))tr(th(g)td{id=k7}(h))tr(th{colspan=2}(i)))
+
+addrow 2 1
+<table><tbody><tr><th>a</th><td>b</td></tr><tr><td>c</td><td>d</td></tr><tr><th>e</th><td>f</td></tr></tbody></table>
+table(tbody(tr(th(a)td(b))tr(td(c)td(d))tr(th(e)td(f))tr(th(e)td(f))))
+
+addcol 0 1
+<table><colgroup><col><col></colgroup><tfoot><tr><td>a</td><td>b</td></tr></tfoot><tbody><tr><th rowspan="4" id="k2">c</th><td>d</td></tr><tr><td>e</td></tr><tr><td id="k5">f</td></tr><tr><td id="k6">g</td></tr></tbody></table>
+table(colgroup(col()col()col())tfoot(tr(td(a)td(a)td(b)))tbody(tr(th{id=k2,rowspan=4}(c)th{rowspan=4}(c)td(d))tr(td(e))tr(td{id=k5}(f))tr(td{id=k6}(g))))
+
+addcol 3 0
+<table><thead><tr><th>a</th><th>b</th><th id="k2">c</th><th>d</th></tr><tr><th>e</th><th>f</th><th>g</th><th>h</th></tr></thead><tbody><tr><th colspan="3">i</th><td>j</td></tr></tbody></table>
+table(thead(tr(th(a)th(b)th{id=k2}(c)th(d)th(d))tr(th(e)th(f)th(g)th(h)th(h)))tbody(tr(th{colspan=3}(i)td(j)td(j))))
+
+addcol 1 0
+<table><tbody><tr><td>a</td><td>b</td><td>c</td><td id="k3">d</td></tr></tbody></table>
+table(tbody(tr(td(a)td(b)td(b)td(c)td{id=k3}(d))))
+
+addcol 0 1
+<table><tfoot><tr><td>a</td><td>b</td><td>c</td><td>d</td></tr></tfoot><tbody><tr><th>e</th><td>f</td><td>g</td><td id="k7">h</td></tr></tbody></table>
+table(tfoot(tr(td(a)td(a)td(b)td(c)td(d)))tbody(tr(th(e)th(e)td(f)td(g)td{id=k7}(h))))
+
+addcol 3 0
+<table><tbody><tr><td>a</td><td colspan="2" id="k1">b</td><td>c</td></tr><tr><td>d</td><td>e</td><td>f</td><td>g</td></tr></tbody></table>
+table(tbody(tr(td(a)td{colspan=2,id=k1}(b)td(c)td(c))tr(td(d)td(e)td(f)td(g)td(g))))
+
+addcol 3 0
+<table><thead><tr><th id="k0">a</th><th>b</th><th id="k2">c</th><th>d</th></tr></thead><tbody><tr><td>e</td><td>f</td><td>g</td><td>h</td></tr><tr><td colspan="2" rowspan="3">i</td><td colspan="2">j</td></tr><tr><td colspan="2">k</td></tr><tr><td>l</td><td>m</td></tr></tbody></table>
+table(thead(tr(th{id=k0}(a)th(b)th{id=k2}(c)th(d)th(d)))tbody(tr(td(e)td(f)td(g)td(h)td(h))tr(td{colspan=2,rowspan=3}(i)td{colspan=3}(j))tr(td{colspan=3}(k))tr(td(l)td(m)td(m))))
+
+addcol 1 0
+<table><colgroup><col span="2"></colgroup><thead><tr><th>a</th><th>b</th></tr><tr><th id="k2">c</th><th>d</th></tr></thead><tbody><tr><td rowspan="3">e</td><td>f</td></tr><tr><td>g</td></tr><tr><td>h</td></tr><tr><td>i</td><td>j</td></tr></tbody></table>
+table(colgroup(col{span=3}())thead(tr(th(a)th(b)th(b))tr(th{id=k2}(c)th(d)th(d)))tbody(tr(td{rowspan=3}(e)td(f)td(f))tr(td(g)td(g))tr(td(h)td(h))tr(td(i)td(j)td(j))))
+
+addcol 1 1
+<table><thead><tr><th colspan="2" rowspan="2">a</th><th>b</th></tr><tr><th>c</th></tr></thead><tbody><tr><th>d</th><td>e</td><td>f</td></tr><tr><td rowspan="2">g</td><td>h</td><td rowspan="3">i</td></tr><tr><td>j</td></tr><tr><th>k</th><td>l</td></tr></tbody></table>
+table(thead(tr(th{colspan=2,rowspan=2}(a)th{rowspan=2}(a)th(b))tr(th(c)))tbody(tr(th(d)td(e)td(e)td(f))tr(td{rowspan=2}(g)td(h)td(h)td{rowspan=3}(i))tr(td(j)td(j))tr(th(k)td(l)td(l))))
+
+addcol 1 1
+<table><colgroup><col><col></colgroup><tr><td>a</td><td id="k1">b</td></tr><tbody><tr><th>c</th><td>d</td></tr><tr><th>e</th><td>f</td></tr></tbody></table>
+table(colgroup(col()col()col())tr(td(a)td{id=k1}(b)td(b))tbody(tr(th(c)td(d)td(d))tr(th(e)td(f)td(f))))
+
+empty 1 0
+<table><tr><td id="k0">a</td><td>b</td></tr></table>
+table(tr(td{id=k0}(a)))
+
+empty 1,3,5,7,9,11 0
+<table><colgroup><col><col></colgroup><thead><tr><th>a</th><th>b</th></tr><tr><th>c</th><th>d</th></tr></thead><tbody><tr><td id="k4">e</td><td>f</td></tr><tr><th>g</th><td>h</td></tr><tr><td>i</td><td>j</td></tr><tr><th>k</th><td>l</td></tr></tbody></table>
+table(colgroup(col())thead(tr(th(a))tr(th(c)))tbody(tr(td{id=k4}(e))tr(th(g))tr(td(i))tr(th(k))))
+
+empty 2 0
+<table><colgroup span="3"></colgroup><thead><tr><th>a</th><th id="k1">b</th><th id="k2">c</th></tr><tr><th id="k3">d</th><th id="k4">e</th><th id="k5">f</th></tr></thead><tbody><tr><td id="k6">g</td><td>h</td><td>i</td></tr></tbody></table>
+table(colgroup{span=3}()thead(tr(th(a)th{id=k1}(b)th{id=k2}())tr(th{id=k3}(d)th{id=k4}(e)th{id=k5}(f)))tbody(tr(td{id=k6}(g)td(h)td(i))))
+
+empty 2,6 0
+<table><colgroup><col><col><col><col></colgroup><thead><tr><th colspan="2">a</th><th>b</th><th>c</th></tr></thead><tbody><tr><td>d</td><td>e</td><td>f</td><td rowspan="2">g</td></tr><tr><td>h</td><td colspan="2">i</td></tr></tbody></table>
+table(colgroup(col()col()col())thead(tr(th{colspan=2}(a)th(b)))tbody(tr(td(d)td(e)td(f))tr(td(h)td{colspan=2}(i))))
+
+empty 6 0
+<table><thead><tr><th id="k0">a</th><th>b</th></tr><tr><th>c</th><th>d</th></tr></thead><tfoot><tr><th colspan="2" id="k4">e</th></tr></tfoot><tr><td id="k5">f</td><td>g</td></tr><tr><th colspan="2">h</th></tr><tr><th>i</th><td>j</td></tr><tbody><tr><th rowspan="2">k</th><td>l</td></tr><tr><td>m</td></tr></tbody></table>
+table(thead(tr(th{id=k0}(a)th(b))tr(th(c)th(d)))tfoot(tr(th{colspan=2,id=k4}(e)))tr(td{id=k5}(f)td(g))tr(th(i)td(j))tbody(tr(th{rowspan=2}(k)td(l))tr(td(m))))
+
+empty 1,3,5 0
+<table><colgroup span="2"></colgroup><tbody><tr><td>a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr><tr><td>e</td><td id="k5">f</td></tr></tbody></table>
+table(colgroup()tbody(tr(td(a))tr(td(c))tr(td(e))))
+
+empty 13,15 0
+<table><colgroup><col><col><col><col></colgroup><tbody><tr><th>a</th><td>b</td><td>c</td><td>d</td></tr><tr><td>e</td><td id="k5">f</td><td>g</td><td id="k7">h</td></tr><tr><td id="k8">i</td><td id="k9">j</td><td>k</td><td>l</td></tr><tr><td>m</td><td>n</td><td id="k14">o</td><td>p</td></tr></tbody></table>
+table(colgroup(col()col()col()col())tbody(tr(th(a)td(b)td(c)td(d))tr(td(e)td{id=k5}(f)td(g)td{id=k7}(h))tr(td{id=k8}(i)td{id=k9}(j)td(k)td(l))tr(td(m)td()td{id=k14}(o)td())))
+
+empty 6 0
+<table><colgroup><col><col></colgroup><thead><tr><th>a</th><th>b</th></tr><tr><th id="k2">c</th><th>d</th></tr></thead><tbody><tr><td>e</td><td>f</td></tr><tr><td colspan="2">g</td></tr></tbody></table>
+table(colgroup(col()col())thead(tr(th(a)th(b))tr(th{id=k2}(c)th(d)))tbody(tr(td(e)td(f))))
+
+empty 1,2 0
+<table><tbody><tr><th colspan="2">a</th></tr><tr><td rowspan="2">b</td><td rowspan="2">c</td></tr><tr></tr></tbody></table>
+table(tbody(tr(th{colspan=2}(a))))
+
+dup 15,16,17 0
+<table><colgroup><col><col><col></colgroup><tbody><tr><td>a</td><td>b</td><td>c</td></tr><tr><th>d</th><td id="k4">e</td><td id="k5">f</td></tr><tr><td>g</td><td id="k7">h</td><td>i</td></tr><tr><td>j</td><td>k</td><td>l</td></tr></tbody><tbody><tr><th>m</th><td id="k13">n</td><td>o</td></tr><tr><td id="k15">p</td><td id="k16">q</td><td>r</td></tr></tbody></table>
+table(colgroup(col()col()col())tbody(tr(td(a)td(b)td(c))tr(th(d)td{id=k4}(e)td{id=k5}(f))tr(td(g)td{id=k7}(h)td(i))tr(td(j)td(k)td(l)))tbody(tr(th(m)td{id=k13}(n)td(o))tr(td{id=k15}(p)td{id=k16}(q)td(r))tr(td(p)td(q)td(r))))
+
+dup 2 0
+<table><colgroup span="4"></colgroup><tbody><tr><td>a</td><td>b</td><td>c</td><td>d</td></tr></tbody></table>
+table(colgroup{span=4}()tbody(tr(td(a)td(b)td(c)td(d))tr(td(a)td(b)td(c)td(d))))
+
+dup 0,1,2 0
+<table><thead><tr><th>a</th><th>b</th><th>c</th></tr></thead><tr><td>d</td><td>e</td><td id="k5">f</td></tr><tr><td>g</td><td>h</td><td>i</td></tr><tr><td id="k9">j</td><td>k</td><td>l</td></tr></table>
+table(thead(tr(th(a)th(b)th(c)))tr(td(d)td(e)td(f))tr(td(d)td(e)td{id=k5}(f))tr(td(g)td(h)td(i))tr(td{id=k9}(j)td(k)td(l)))
+
+dup 0,2 0
+<table><colgroup span="2"></colgroup><tbody><tr><th>a</th><td>b</td></tr><tr><th colspan="2">c</th></tr></tbody></table>
+table(colgroup{span=3}()tbody(tr(th(a)td(b)td(b))tr(th{colspan=3}(c))))
+
+dup 0,1 0
+<table><tr><td colspan="2" rowspan="3">a</td><td colspan="2" id="k1">b</td></tr><tr><td rowspan="2">c</td><td>d</td></tr><tr><td>e</td></tr></table>
+table(tr(td{colspan=3,rowspan=3}(a)td{rowspan=3}(a)td{colspan=2,id=k1}(b))tr(td{rowspan=2}(c)td(d))tr(td(e)))
+
+dup 1,3 0
+<table><tbody><tr><td rowspan="2">a</td><td colspan="2">b</td></tr><tr><td>c</td><td>d</td></tr></tbody></table>
+table(tbody(tr(td{rowspan=2}(a)td{colspan=2}(b)td(b))tr(td(c)td(d)td(d))))
+
+dup 2 0
+<table><colgroup span="3"></colgroup><tbody><tr><td id="k0">a</td><td>b</td><td>c</td></tr></tbody><tbody><tr><td>d</td><td colspan="2" id="k4">e</td></tr></tbody></table>
+table(colgroup{span=3}()tbody(tr(td{id=k0}(a)td(b)td(c))tr(td(a)td(b)td(c)))tbody(tr(td(d)td{colspan=2,id=k4}(e))))
+
+dup 2,9,13 0
+<table><colgroup><col><col><col><col></colgroup><tbody><tr><td>a</td><td>b</td><td rowspan="2">c</td><td>d</td></tr><tr><th>e</th><td>f</td><td id="k6">g</td></tr><tr><th>h</th><td>i</td><td>j</td><td id="k10">k</td></tr></tbody><tbody><tr><td>l</td><td>m</td><td id="k13">n</td><td>o</td></tr></tbody></table>
+table(colgroup(col()col()col()col()col())tbody(tr(td(a)td(b)td{rowspan=2}(c)td{rowspan=2}(c)td(d))tr(th(e)td(f)td{id=k6}(g))tr(th(h)td(i)td(j)td(j)td{id=k10}(k)))tbody(tr(td(l)td(m)td{id=k13}(n)td(n)td(o))))
+
+dup 1,5 0
+<table><colgroup><col><col><col><col></colgroup><thead><tr><th>a</th><th colspan="2">b</th><th>c</th></tr></thead><tbody><tr><th>d</th><td rowspan="2">e</td><td rowspan="3" id="k5">f</td><td id="k6">g</td></tr><tr><td>h</td><td>i</td></tr><tr><td colspan="2">j</td><td>k</td></tr></tbody></table>
+table(colgroup(col()col()col()col()col())thead(tr(th(a)th{colspan=2}(b)th(b)th(c)))tbody(tr(th(d)td{rowspan=2}(e)td{id=k5,rowspan=3}(f)td{rowspan=3}(f)td{id=k6}(g))tr(td(h)td(i))tr(td{colspan=2}(j)td(k))))
+
+delrow 1 0
+<table><tbody><tr><td>a</td><td>b</td><td>c</td></tr><tr><td rowspan="2">d</td><td colspan="2">e</td></tr><tr><td colspan="2">f</td></tr><tr><th>g</th><td id="k7">h</td><td>i</td></tr></tbody></table>
+table(tbody(tr(td(a)td(b)td(c))tr(td(d)td{colspan=2}(f))tr(th(g)td{id=k7}(h)td(i))))
+
+delrow 0 0
+<table><tbody><tr><th>a</th><td rowspan="2">b</td><td id="k2">c</td><td id="k3">d</td></tr><tr><td id="k4">e</td><td id="k5">f</td><td>g</td></tr></tbody><tbody><tr><th>h</th><td>i</td><td>j</td><td id="k10">k</td></tr></tbody></table>
+table(tbody(tr(td{id=k4}(e)td(b)td{id=k5}(f)td(g)))tbody(tr(th(h)td(i)td(j)td{id=k10}(k))))
+
+delrow 0 0
+<table><colgroup><col><col><col></colgroup><tbody><tr><td>a</td><td>b</td><td>c</td></tr><tr><th id="k3">d</th><td colspan="2">e</td></tr><tr><th id="k5">f</th><td>g</td><td>h</td></tr></tbody></table>
+table(colgroup(col()col()col())tbody(tr(th{id=k3}(d)td{colspan=2}(e))tr(th{id=k5}(f)td(g)td(h))))
+
+delrow 2 0
+<table><colgroup><col><col><col></colgroup><thead><tr><th>a</th><th id="k1">b</th><th>c</th></tr></thead><tbody><tr><th id="k3">d</th><td>e</td><td id="k5">f</td></tr><tr><td>g</td><td>h</td><td>i</td></tr></tbody></table>
+table(colgroup(col()col()col())thead(tr(th(a)th{id=k1}(b)th(c)))tbody(tr(th{id=k3}(d)td(e)td{id=k5}(f))))
+
+delrow 3 0
+<table><colgroup><col span="2"><col></colgroup><tfoot><tr><td>a</td><td>b</td><td>c</td></tr></tfoot><tbody><tr><td colspan="2" id="k3">d</td><td>e</td></tr><tr><td>f</td><td id="k6">g</td><td rowspan="3">h</td></tr><tr><th>i</th><td>j</td></tr><tr><td>k</td><td>l</td></tr></tbody></table>
+table(colgroup(col{span=2}()col())tfoot(tr(td(a)td(b)td(c)))tbody(tr(td{colspan=2,id=k3}(d)td(e))tr(td(f)td{id=k6}(g)td{rowspan=2}(h))tr(th(i)td(j))))
+
+delrow 3 0
+<table><thead><tr><th colspan="2">a</th><th rowspan="2" id="k1">b</th></tr><tr><th>c</th><th>d</th></tr></thead><tbody><tr><td colspan="2">e</td><td>f</td></tr><tr><td>g</td><td colspan="2">h</td></tr><tr><th>i</th><td colspan="2">j</td></tr></tbody></table>
+table(thead(tr(th{colspan=2}(a)th{id=k1,rowspan=2}(b))tr(th(c)th(d)))tbody(tr(td{colspan=2}(e)td(f))tr(th(i)td{colspan=2}(j))))
+
+delrow 1 0
+<table><colgroup><col span="2"><col><col></colgroup><tbody><tr><th>a</th><td>b</td><td>c</td><td>d</td></tr><tr><td>e</td><td>f</td><td>g</td><td>h</td></tr></tbody></table>
+table(colgroup(col{span=2}()col()col())tbody(tr(th(a)td(b)td(c)td(d))))
+
+delrow 1 0
+<table><colgroup><col><col></colgroup><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td id="k2">c</td><td>d</td></tr></tbody><tbody><tr><td>e</td><td>f</td></tr></tbody></table>
+table(colgroup(col()col())thead(tr(th(a)th(b)))tbody(tr(td(e)td(f))))
+
+delcol 1 0
+<table><thead><tr><th colspan="2" rowspan="2">a</th></tr><tr></tr></thead><tr><td>b</td><td rowspan="2">c</td></tr><tr><td>d</td></tr><tr><td colspan="2">e</td></tr></table>
+table(thead(tr(th{rowspan=2}(a))tr())tr(td(b))tr(td(d))tr(td(e)))
+
+delcol 2 0
+<table><colgroup><col><col><col><col></colgroup><tbody><tr><td>a</td><td>b</td><td>c</td><td>d</td></tr><tr><td>e</td><td>f</td><td>g</td><td>h</td></tr><tr><td>i</td><td>j</td><td id="k10">k</td><td>l</td></tr></tbody></table>
+table(colgroup(col()col()col())tbody(tr(td(a)td(b)td(d))tr(td(e)td(f)td(h))tr(td(i)td(j)td(l))))
+
+delcol 2 0
+<table><colgroup span="4"></colgroup><thead><tr><th>a</th><th>b</th><th rowspan="2">c</th><th>d</th></tr><tr><th colspan="2">e</th><th id="k5">f</th></tr></thead><tbody><tr><td id="k6">g</td><td>h</td><td>i</td><td>j</td></tr><tr><th colspan="2" id="k10">k</th><td>l</td><td>m</td></tr></tbody></table>
+table(colgroup{span=3}()thead(tr(th(a)th(b)th(d))tr(th{colspan=2}(e)th{id=k5}(f)))tbody(tr(td{id=k6}(g)td(h)td(j))tr(th{colspan=2,id=k10}(k)td(m))))
+
+delcol 0 0
+<table><colgroup><col><col><col></colgroup><thead><tr><th rowspan="2">a</th><th colspan="2">b</th></tr><tr><th>c</th><th>d</th></tr></thead><tr><td>e</td><td id="k5">f</td><td rowspan="2">g</td></tr><tr><td>h</td><td rowspan="2">i</td></tr><tr><td>j</td><td>k</td></tr></table>
+table(colgroup(col()col())thead(tr(th{colspan=2}(b))tr(th(c)th(d)))tr(td{id=k5}(f)td{rowspan=2}(g))tr(td{rowspan=2}(i))tr(td(k)))
+
+delcol 1 0
+<table><colgroup span="4"></colgroup><tbody><tr><td>a</td><td id="k1">b</td><td id="k2">c</td><td>d</td></tr><tr><th>e</th><td>f</td><td>g</td><td>h</td></tr><tr><td>i</td><td>j</td><td>k</td><td>l</td></tr><tr><td>m</td><td>n</td><td>o</td><td id="k15">p</td></tr></tbody></table>
+table(colgroup{span=3}()tbody(tr(td(a)td{id=k2}(c)td(d))tr(th(e)td(g)td(h))tr(td(i)td(k)td(l))tr(td(m)td(o)td{id=k15}(p))))
+
+delcol 1 0
+<table><tbody><tr><th rowspan="3">a</th><td>b</td><td>c</td><td id="k3">d</td></tr><tr><td id="k4">e</td><td>f</td><td rowspan="2">g</td></tr><tr><td>h</td><td>i</td></tr></tbody></table>
+table(tbody(tr(th{rowspan=3}(a)td(c)td{id=k3}(d))tr(td(f)td{rowspan=2}(g))tr(td(i))))
+
+delcol 1 0
+<table><tbody><tr><th>a</th><td>b</td></tr></tbody></table>
+table(tbody(tr(th(a))))
+
+delcol 2 0
+<table><colgroup span="3"></colgroup><thead><tr><th>a</th><th>b</th><th>c</th></tr><tr><th>d</th><th>e</th><th>f</th></tr></thead><tbody><tr><td>g</td><td colspan="2">h</td></tr><tr><td>i</td><td colspan="2">j</td></tr><tr><td colspan="2">k</td><td>l</td></tr></tbody></table>
+table(colgroup{span=2}()thead(tr(th(a)th(b))tr(th(d)th(e)))tbody(tr(td(g)td(h))tr(td(i)td(j))tr(td{colspan=2}(k))))
+
+delcol 0 0
+<table><tbody><tr><td>a</td><td id="k1">b</td><td>c</td></tr><tr><th>d</th><td>e</td><td>f</td></tr></tbody></table>
+table(tbody(tr(td{id=k1}(b)td(c))tr(td(e)td(f))))
+

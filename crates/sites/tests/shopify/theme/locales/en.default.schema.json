@@ -1,0 +1,4 @@
+{
+  "settings": { "colors": "Colors" },
+  "sections": { "hero": { "name": "Hero", "title": { "label": "Title" } } }
+}

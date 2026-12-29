@@ -1,0 +1,77 @@
+# The languages that can be dictated on this computer: code, files that have it (the first is the one to fetch), then its name,
+# from the Unicode CLDR 48: English | German | Spanish | French | Italian | Japanese | Polish | Russian | Chinese
+
+af | nl-sv-no-da-is-af | Afrikaans | Afrikaans | afrikáans | afrikaans | afrikaans | アフリカーンス語 | afrikaans | африкаанс | 南非荷兰语
+sq | ro-sq | Albanian | Albanisch | albanés | albanais | albanese | アルバニア語 | albański | албанский | 阿尔巴尼亚语
+am | am | Amharic | Amharisch | amárico | amharique | amarico | アムハラ語 | amharski | амхарский | 阿姆哈拉语
+ar | ar | Arabic | Arabisch | árabe | arabe | arabo | アラビア語 | arabski | арабский | 阿拉伯语
+hy | ka-hy | Armenian | Armenisch | armenio | arménien | armeno | アルメニア語 | ormiański | армянский | 亚美尼亚语
+as | gu-bn-pa-si-or-as | Assamese | Assamesisch | asamés | assamais | assamese | アッサム語 | asamski | ассамский | 阿萨姆语
+az | tr-az | Azerbaijani | Aserbaidschanisch | azerbaiyano | azerbaïdjanais | azerbaigiano | アゼルバイジャン語 | azerbejdżański | азербайджанский | 阿塞拜疆语
+bn | bn gu-bn-pa-si-or-as | Bangla | Bengalisch | bengalí | bengali | bengalese | ベンガル語 | bengalski | бенгальский | 孟加拉语
+ba | tt-ba | Bashkir | Baschkirisch | baskir | bachkir | baschiro | バシキール語 | baszkirski | башкирский | 巴什基尔语
+be | be | Belarusian | Belarussisch | bielorruso | biélorusse | bielorusso | ベラルーシ語 | białoruski | белорусский | 白俄罗斯语
+bs | bg-sr-hr-bs-sl-mk | Bosnian | Bosnisch | bosnio | bosniaque | bosniaco | ボスニア語 | bośniacki | боснийский | 波斯尼亚语
+bg | bg-sr-hr-bs-sl-mk | Bulgarian | Bulgarisch | búlgaro | bulgare | bulgaro | ブルガリア語 | bułgarski | болгарский | 保加利亚语
+my | my | Burmese | Birmanisch | birmano | birman | birmano | ミャンマー語 | birmański | бирманский | 缅甸语
+yue | yue | Cantonese | Kantonesisch | cantonés | cantonais | cantonese | 広東語 | kantoński | кантонский | 粤语
+ku-Sorani | ku | Central Kurdish | Zentralkurdisch | kurdo sorani | sorani | curdo centrale | 中央クルド語 | sorani | центральнокурдский | 中库尔德语
+zh | zh | Chinese | Chinesisch | chino | chinois | cinese | 中国語 | chiński | китайский | 中文
+hr | bg-sr-hr-bs-sl-mk | Croatian | Kroatisch | croata | croate | croato | クロアチア語 | chorwacki | хорватский | 克罗地亚语
+cs | pl-cs-sk | Czech | Tschechisch | checo | tchèque | ceco | チェコ語 | czeski | чешский | 捷克语
+da | nl-sv-no-da-is-af | Danish | Dänisch | danés | danois | danese | デンマーク語 | duński | датский | 丹麦语
+nl | nl-sv-no-da-is-af | Dutch | Niederländisch | neerlandés | néerlandais | olandese | オランダ語 | niderlandzki | нидерландский | 荷兰语
+en | en-ru-uk en-es-it-pt en-fa | English | Englisch | inglés | anglais | inglese | 英語 | angielski | английский | 英语
+et | hu-fi-et | Estonian | Estnisch | estonio | estonien | estone | エストニア語 | estoński | эстонский | 爱沙尼亚语
+fi | hu-fi-et | Finnish | Finnisch | finés | finnois | finlandese | フィンランド語 | fiński | финский | 芬兰语
+fr | fr-de | French | Französisch | francés | français | francese | フランス語 | francuski | французский | 法语
+ka | ka-hy | Georgian | Georgisch | georgiano | géorgien | georgiano | ジョージア語 | gruziński | грузинский | 格鲁吉亚语
+de | fr-de | German | Deutsch | alemán | allemand | tedesco | ドイツ語 | niemiecki | немецкий | 德语
+el | el | Greek | Griechisch | griego | grec | greco | ギリシャ語 | grecki | греческий | 希腊语
+gu | gu-bn-pa-si-or-as | Gujarati | Gujarati | guyaratí | goudjarati | gujarati | グジャラート語 | gudżarati | гуджарати | 古吉拉特语
+he | he | Hebrew | Hebräisch | hebreo | hébreu | ebraico | ヘブライ語 | hebrajski | иврит | 希伯来语
+hi | hi-mr-ur | Hindi | Hindi | hindi | hindi | hindi | ヒンディー語 | hindi | хинди | 印地语
+hu | hu-fi-et | Hungarian | Ungarisch | húngaro | hongrois | ungherese | ハンガリー語 | węgierski | венгерский | 匈牙利语
+is | nl-sv-no-da-is-af | Icelandic | Isländisch | islandés | islandais | islandese | アイスランド語 | islandzki | исландский | 冰岛语
+id | id-ms | Indonesian | Indonesisch | indonesio | indonésien | indonesiano | インドネシア語 | indonezyjski | индонезийский | 印度尼西亚语
+it | en-es-it-pt | Italian | Italienisch | italiano | italien | italiano | イタリア語 | włoski | итальянский | 意大利语
+ja | ja | Japanese | Japanisch | japonés | japonais | giapponese | 日本語 | japoński | японский | 日语
+kn | ta-te-kn-ml | Kannada | Kannada | canarés | kannada | kannada | カンナダ語 | kannada | каннада | 卡纳达语
+kk | kk-ky | Kazakh | Kasachisch | kazajo | kazakh | kazako | カザフ語 | kazachski | казахский | 哈萨克语
+km | en-km | Khmer | Khmer | jemer | khmer | khmer | クメール語 | khmerski | кхмерский | 高棉语
+ko | ko | Korean | Koreanisch | coreano | coréen | coreano | 韓国語 | koreański | корейский | 韩语
+ku-Kurmanji | ku | Kurdish | Kurdisch | kurdo | kurde | curdo | クルド語 | kurdyjski | курдский | 库尔德语
+ky | kk-ky | Kyrgyz | Kirgisisch | kirguís | kirghize | kirghiso | キルギス語 | kirgiski | киргизский | 吉尔吉斯语
+lo | th-lo | Lao | Laotisch | lao | lao | lao | ラオ語 | laotański | лаосский | 老挝语
+lv | lt-lv | Latvian | Lettisch | letón | letton | lettone | ラトビア語 | łotewski | латышский | 拉脱维亚语
+lt | lt-lv | Lithuanian | Litauisch | lituano | lituanien | lituano | リトアニア語 | litewski | литовский | 立陶宛语
+mk | bg-sr-hr-bs-sl-mk | Macedonian | Mazedonisch | macedonio | macédonien | macedone | マケドニア語 | macedoński | македонский | 马其顿语
+ms | id-ms | Malay | Malaiisch | malayo | malais | malese | マレー語 | malajski | малайский | 马来语
+ml | ta-te-kn-ml | Malayalam | Malayalam | malayálam | malayalam | malayalam | マラヤーラム語 | malajalam | малаялам | 马拉雅拉姆语
+mr | hi-mr-ur | Marathi | Marathi | maratí | marathi | marathi | マラーティー語 | marathi | маратхи | 马拉地语
+mn | mn | Mongolian | Mongolisch | mongol | mongol | mongolo | モンゴル語 | mongolski | монгольский | 蒙古语
+no | nl-sv-no-da-is-af | Norwegian | Norwegisch | noruego | norvégien | norvegese | ノルウェー語 | norweski | норвежский | 挪威语
+or | gu-bn-pa-si-or-as | Odia | Oriya | oriya | odia | odia | オディア語 | orija | ория | 奥里亚语
+fa | fa en-fa | Persian | Persisch | persa | persan | persiano | ペルシア語 | perski | персидский | 波斯语
+pl | pl-cs-sk | Polish | Polnisch | polaco | polonais | polacco | ポーランド語 | polski | польский | 波兰语
+pt | en-es-it-pt | Portuguese | Portugiesisch | portugués | portugais | portoghese | ポルトガル語 | portugalski | португальский | 葡萄牙语
+pa | gu-bn-pa-si-or-as | Punjabi | Punjabi | punyabí | pendjabi | punjabi | パンジャブ語 | pendżabski | панджаби | 旁遮普语
+ro | ro-sq | Romanian | Rumänisch | rumano | roumain | rumeno | ルーマニア語 | rumuński | румынский | 罗马尼亚语
+ru | en-ru-uk | Russian | Russisch | ruso | russe | russo | ロシア語 | rosyjski | русский | 俄语
+sr | bg-sr-hr-bs-sl-mk | Serbian | Serbisch | serbio | serbe | serbo | セルビア語 | serbski | сербский | 塞尔维亚语
+si | gu-bn-pa-si-or-as | Sinhala | Singhalesisch | cingalés | cingalais | singalese | シンハラ語 | syngaleski | сингальский | 僧伽罗语
+sk | pl-cs-sk | Slovak | Slowakisch | eslovaco | slovaque | slovacco | スロバキア語 | słowacki | словацкий | 斯洛伐克语
+sl | bg-sr-hr-bs-sl-mk | Slovenian | Slowenisch | esloveno | slovène | sloveno | スロベニア語 | słoweński | словенский | 斯洛文尼亚语
+es | en-es-it-pt | Spanish | Spanisch | español | espagnol | spagnolo | スペイン語 | hiszpański | испанский | 西班牙语
+sv | nl-sv-no-da-is-af | Swedish | Schwedisch | sueco | suédois | svedese | スウェーデン語 | szwedzki | шведский | 瑞典语
+tg | tg | Tajik | Tadschikisch | tayiko | tadjik | tagico | タジク語 | tadżycki | таджикский | 塔吉克语
+ta | ta-te-kn-ml | Tamil | Tamil | tamil | tamoul | tamil | タミル語 | tamilski | тамильский | 泰米尔语
+tt | tt-ba | Tatar | Tatarisch | tártaro | tatar | tataro | タタール語 | tatarski | татарский | 鞑靼语
+te | ta-te-kn-ml | Telugu | Telugu | telugu | télougou | telugu | テルグ語 | telugu | телугу | 泰卢固语
+th | th-lo | Thai | Thailändisch | tailandés | thaï | thailandese | タイ語 | tajski | тайский | 泰语
+tr | tr-az | Turkish | Türkisch | turco | turc | turco | トルコ語 | turecki | турецкий | 土耳其语
+tk | tk | Turkmen | Turkmenisch | turcomano | turkmène | turcomanno | トルクメン語 | turkmeński | туркменский | 土库曼语
+uk | en-ru-uk | Ukrainian | Ukrainisch | ucraniano | ukrainien | ucraino | ウクライナ語 | ukraiński | украинский | 乌克兰语
+ur | hi-mr-ur | Urdu | Urdu | urdu | ourdou | urdu | ウルドゥー語 | urdu | урду | 乌尔都语
+uz | uz | Uzbek | Usbekisch | uzbeko | ouzbek | uzbeco | ウズベク語 | uzbecki | узбекский | 乌兹别克语
+vi | vi | Vietnamese | Vietnamesisch | vietnamita | vietnamien | vietnamita | ベトナム語 | wietnamski | вьетнамский | 越南语

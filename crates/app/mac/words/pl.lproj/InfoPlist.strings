@@ -1,0 +1,2 @@
+"NSMicrophoneUsageDescription" = "Kalka zapisuje to, co mówisz podczas dyktowania.";
+"NSSpeechRecognitionUsageDescription" = "Dyktowanie na Macu zapisuje to, co mówisz do Kalki.";

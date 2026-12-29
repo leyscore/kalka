@@ -1,0 +1,18 @@
+[package]
+name = "kalka-sample"
+description = "Believable content for a design: what a text holds, examples of the same kind, and the person's own data"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+kalka-doc.workspace = true
+kalka-parts.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+kalka-files.workspace = true
+
+[lints]
+workspace = true

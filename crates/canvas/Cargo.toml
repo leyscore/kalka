@@ -1,0 +1,23 @@
+[package]
+name = "kalka-canvas"
+description = "The artboards on screen: pages opened by the engine on every core, drawn as tiles"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+kalka-here.workspace = true
+foldhash.workspace = true
+image.workspace = true
+kalka-doc.workspace = true
+kalka-gfx.workspace = true
+kalka-shade.workspace = true
+kalka-vector.workspace = true
+moteur.workspace = true
+
+[dev-dependencies]
+kalka-files.workspace = true
+
+[lints]
+workspace = true

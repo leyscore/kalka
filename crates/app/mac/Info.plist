@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>APP_ID</string>
+	<key>CFBundleName</key>
+	<string>APP_NAME</string>
+	<key>CFBundleDisplayName</key>
+	<string>APP_NAME</string>
+	<key>CFBundleExecutable</key>
+	<string>kalka</string>
+	<key>CFBundleIconFile</key>
+	<string>icon</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>VERSION</string>
+	<key>CFBundleVersion</key>
+	<string>VERSION</string>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>de</string>
+		<string>es</string>
+		<string>fr</string>
+		<string>it</string>
+		<string>ja</string>
+		<string>pl</string>
+		<string>ru</string>
+		<string>zh-Hans</string>
+	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>APP_ID</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>APP_SCHEME</string>
+			</array>
+		</dict>
+	</array>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Kalka</string>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>kalka</string>
+			</array>
+			<key>CFBundleTypeIconFile</key>
+			<string>icon</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>APP_RANK</string>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Design</string>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>fig</string>
+				<string>pen</string>
+			</array>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+		</dict>
+	</array>
+	<key>LSMinimumSystemVersion</key>
+	<string>15.0</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Kalka writes down what you say when you dictate.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Your Mac writes down what you say, without sending it anywhere.</string>
+</dict>
+</plist>

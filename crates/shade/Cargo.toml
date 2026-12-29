@@ -1,0 +1,15 @@
+[package]
+name = "kalka-shade"
+description = "The live backgrounds of layers: what a document says of them, and the drawing it asks for"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+kalka-doc.workspace = true
+kalka-gfx.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

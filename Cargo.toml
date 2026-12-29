@@ -1,0 +1,127 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "browser/*", "engine"]
+
+[workspace.package]
+edition = "2024"
+version = "0.3.3"
+publish = false
+license = "MPL-2.0"
+
+[workspace.dependencies]
+moteur = { package = "kalka-engine", path = "engine" }
+kalka-doc = { path = "crates/doc" }
+kalka-files = { path = "crates/files" }
+kalka-foreign = { path = "crates/foreign" }
+kalka-fig = { path = "crates/fig" }
+kalka-here = { path = "crates/here" }
+kalka-gfx = { path = "crates/gfx" }
+kalka-ui = { path = "crates/ui" }
+kalka-canvas = { path = "crates/canvas" }
+kalka-edit = { path = "crates/edit" }
+kalka-element = { path = "crates/element" }
+kalka-style = { path = "crates/style" }
+kalka-parts = { path = "crates/parts" }
+kalka-lint = { path = "crates/lint" }
+kalka-versions = { path = "crates/versions" }
+kalka-pen = { path = "crates/pen" }
+kalka-penpot = { path = "crates/penpot" }
+kalka-paper = { path = "crates/paper" }
+kalka-sketch = { path = "crates/sketch" }
+kalka-vector = { path = "crates/vector" }
+kalka-xd = { path = "crates/xd" }
+kalka-export = { path = "crates/export" }
+kalka-agent = { path = "crates/agent" }
+kalka-jsx = { path = "crates/jsx" }
+kalka-chat = { path = "crates/chat" }
+kalka-sys = { path = "crates/sys" }
+kalka-prefs = { path = "crates/prefs" }
+kalka-net = { path = "crates/net" }
+kalka-live = { path = "crates/live" }
+kalka-clip = { path = "crates/clip" }
+kalka-sites = { path = "crates/sites" }
+kalka-sample = { path = "crates/sample" }
+kalka-shade = { path = "crates/shade" }
+kalka-solid = { path = "crates/solid" }
+kalka-sound = { path = "crates/sound" }
+kalka-lottie = { path = "crates/lottie" }
+kalka-proto = { path = "crates/proto" }
+kalka-web = { path = "crates/web" }
+kalka-widths = { path = "crates/widths" }
+base64 = "0.23"
+encoding_rs = "0.8"
+foldhash = "0.2"
+kalka-film = { path = "crates/film" }
+kalka-video = { path = "crates/video" }
+kalka-notes = { path = "crates/notes" }
+kalka-room = { path = "crates/room" }
+kalka-peers = { path = "crates/peers" }
+kalka-renew = { path = "crates/renew" }
+bytemuck = { version = "1", features = ["derive"] }
+harfrust = "0.16.2"
+jiff = { version = "1", default-features = false, features = ["std", "tzdb-bundle-always"] }
+md-5 = "0.10"
+crc32fast = "1.5"
+gif = "0.14.2"
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+memchr = "2.8"
+memmap2 = "0.9.12"
+mimalloc = { version = "0.1", default-features = false }
+miniz_oxide = "0.9.1"
+pollster = "1"
+regex-lite = "0.1"
+ruzstd = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha1 = "0.10"
+sha2 = "0.11"
+skrifa = "0.50.0"
+unicode-normalization = "0.1"
+unicode-segmentation = "1"
+# Writes the pictures that move: nothing in Rust makes them small and clear at once.
+webp = { version = "0.3.1", default-features = false }
+wgpu = "31.0.1"
+wuff = "0.2.10"
+winit = "0.30.13"
+
+[workspace.lints.rust]
+unused_must_use = "deny"
+unsafe_op_in_unsafe_fn = "warn"
+
+[profile.release]
+lto = "thin"
+codegen-units = 16
+panic = "unwind"
+
+# For a page of a browser: what it weighs is what the person waits for.
+[profile.web]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+opt-level = "s"
+strip = true
+# The same while one works on it.
+[profile.web-trial]
+inherits = "release"
+lto = false
+opt-level = 2
+incremental = true
+
+# Everything but our own crates is optimised in development too: the engine is unusable otherwise.
+[profile.dev.package."*"]
+opt-level = 3
+[profile.dev.package.kalka-solid]
+opt-level = 3
+[profile.dev.package.kalka-engine]
+opt-level = 3
+[profile.dev.package.kalka-sound]
+opt-level = 3
+[profile.dev.package.kalka-video]
+opt-level = 3
+# Lines for a panic, nothing for a debugger: a third of the disk and of the link.
+[profile.dev]
+debug = "line-tables-only"
+opt-level = 1
+
+[workspace.lints.cargo]
+unused_workspace_dependencies = "allow"

@@ -1,0 +1,23 @@
+[package]
+name = "kalka-renew"
+description = "A newer Kalka: found, fetched, checked, and put in the place of the one that runs"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "kalka-seal"
+path = "src/bin/seal.rs"
+
+[dependencies]
+kalka-here.workspace = true
+aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
+base64.workspace = true
+kalka-files.workspace = true
+kalka-net.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[lints]
+workspace = true

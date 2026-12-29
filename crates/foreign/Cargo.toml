@@ -1,0 +1,17 @@
+[package]
+name = "kalka-foreign"
+description = "What the readers of other apps' files share"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+kalka-doc.workspace = true
+kalka-parts.workspace = true
+kalka-style.workspace = true
+kalka-vector.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

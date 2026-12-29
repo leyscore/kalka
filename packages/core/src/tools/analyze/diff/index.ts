@@ -1,6 +1,0 @@
-export * from './documents'
-export { diffApply, diffCreate, diffShow } from './tools'
-export { diffChanges } from './changes'
-export { diffPageLayersJSX, jsxPatch, type LayerJSXChange } from './jsx'
-export { diffVisual, type VisualDiff } from './visual'
-export type { PatchedLayer } from './check'

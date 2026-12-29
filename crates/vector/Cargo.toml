@@ -1,0 +1,13 @@
+[package]
+name = "kalka-vector"
+description = "Points, matrices and paths: their geometry, without a document"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+kalka-here.workspace = true
+
+[lints]
+workspace = true

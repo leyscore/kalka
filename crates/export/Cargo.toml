@@ -1,0 +1,26 @@
+[package]
+name = "kalka-export"
+description = "Layers as files: HTML, Tailwind, React, SVG, PDF, PowerPoint and pictures"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+kalka-doc.workspace = true
+kalka-element.workspace = true
+kalka-shade.workspace = true
+kalka-style.workspace = true
+kalka-files.workspace = true
+kalka-canvas.workspace = true
+kalka-parts.workspace = true
+kalka-proto.workspace = true
+kalka-vector.workspace = true
+kalka-widths.workspace = true
+image.workspace = true
+miniz_oxide.workspace = true
+moteur.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

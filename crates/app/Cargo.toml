@@ -1,0 +1,78 @@
+[package]
+name = "kalka-app"
+description = "Kalka's window: the bars, the panels and the canvas, put together"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "kalka"
+path = "src/main.rs"
+
+[dependencies]
+kalka-here.workspace = true
+base64.workspace = true
+qrcodegen = "1.8"
+image.workspace = true
+kalka-agent.workspace = true
+kalka-canvas.workspace = true
+kalka-chat.workspace = true
+kalka-clip.workspace = true
+kalka-doc.workspace = true
+kalka-edit.workspace = true
+kalka-element.workspace = true
+kalka-fig.workspace = true
+kalka-export.workspace = true
+kalka-files.workspace = true
+kalka-film.workspace = true
+kalka-gfx.workspace = true
+kalka-jsx.workspace = true
+kalka-lint.workspace = true
+kalka-live.workspace = true
+kalka-parts.workspace = true
+kalka-pen.workspace = true
+kalka-penpot.workspace = true
+kalka-paper.workspace = true
+kalka-sketch.workspace = true
+kalka-net.workspace = true
+kalka-notes.workspace = true
+kalka-prefs.workspace = true
+kalka-proto.workspace = true
+kalka-room.workspace = true
+kalka-sample.workspace = true
+kalka-sites.workspace = true
+kalka-shade.workspace = true
+kalka-solid.workspace = true
+kalka-lottie.workspace = true
+kalka-style.workspace = true
+kalka-ui.workspace = true
+regex-lite.workspace = true
+unicode-normalization.workspace = true
+kalka-vector.workspace = true
+kalka-versions.workspace = true
+kalka-sound.workspace = true
+kalka-video.workspace = true
+kalka-web.workspace = true
+kalka-xd.workspace = true
+kalka-widths.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+wuff.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+kalka-peers.workspace = true
+kalka-renew.workspace = true
+kalka-sys.workspace = true
+mimalloc.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+kalka-peers-browser = { path = "../../browser/peers" }
+kalka-renew-browser = { path = "../../browser/renew" }
+kalka-sys-browser = { path = "../../browser/sys" }
+
+[dev-dependencies]
+aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
+
+[lints]
+workspace = true

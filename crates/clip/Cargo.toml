@@ -1,0 +1,15 @@
+[package]
+name = "kalka-clip"
+description = "Videos, read and played by the system's web view in a program apart"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+kalka-here.workspace = true
+kalka-live.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,16 @@
+[package]
+name = "kalka-room"
+description = "Several people in one document: copies that stay the same, and what goes between them; no window, no network"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+kalka-doc.workspace = true
+kalka-files.workspace = true
+miniz_oxide.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

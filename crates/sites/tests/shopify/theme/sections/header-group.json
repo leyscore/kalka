@@ -1,0 +1,15 @@
+{
+  "type": "header",
+  "name": "Header",
+  "sections": {
+    "header": {
+      "type": "header",
+      "settings": {
+        "tagline": "Shoes since 1998"
+      }
+    }
+  },
+  "order": [
+    "header"
+  ]
+}

@@ -1,0 +1,7 @@
+#!/bin/bash
+# Tells the app of `cargo run -p kalka-app --example hands` what to do, a line at a time:
+#   tools/hands 'click New design' 'shot /tmp/a.png'      or lines on the standard input
+# KALKA_HANDS is its port, 4400 when nothing is said: each one who plays has an app of their own.
+exec 3<>/dev/tcp/127.0.0.1/${KALKA_HANDS:-4400} || exit 1
+say() { printf '%s\n' "$1" >&3; echo "> $1"; IFS= read -r -d '' a <&3; IFS= read -r _ <&3; printf '%s' "$a"; }
+if [ $# -gt 0 ]; then for l; do say "$l"; done; else while IFS= read -r l; do say "$l"; done; fi

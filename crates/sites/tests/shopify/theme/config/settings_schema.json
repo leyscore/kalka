@@ -1,0 +1,20 @@
+[
+  { "name": "theme_info", "theme_name": "Kalka trial" },
+  {
+    "name": "t:settings.colors",
+    "settings": [
+      { "type": "header", "content": "Schemes" },
+      {
+        "type": "color_scheme_group",
+        "id": "color_schemes",
+        "definition": [
+          { "type": "color", "id": "background", "label": "Background", "default": "#FFFFFF" },
+          { "type": "color", "id": "text", "label": "Text", "default": "#121212" }
+        ],
+        "role": { "text": "text", "background": "background" }
+      },
+      { "type": "color", "id": "accent", "label": "Accent", "default": "#ff5500" },
+      { "type": "range", "id": "page_width", "label": "Page width", "min": 1000, "max": 1600, "step": 100, "unit": "px", "default": 1200 }
+    ]
+  }
+]

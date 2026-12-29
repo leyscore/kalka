@@ -1,0 +1,554 @@
+# The panel of the picked layers. English | German | Spanish | French | Italian | Japanese | Polish | Russian | Chinese
+
+Add font | Schrift hinzufügen | Añadir fuente | Ajouter une police | Aggiungi font | フォントを追加 | Dodaj krój pisma | Добавить шрифт | 添加字体
+Choose image | Bild auswählen | Elegir imagen | Choisir une image | Scegli immagine | 画像を選択 | Wybierz obraz | Выбрать изображение | 选择图片
+Fonts | Schriften | Fuentes | Polices | Font | フォント | Kroje pisma | Шрифты | 字体
+
+# Sections, and what is said of the page
+Design | Design | Diseño | Design | Design | デザイン | Projekt | Дизайн | 设计
+Prototype | Prototyp | Prototipo | Prototype | Prototipo | プロトタイプ | Prototyp | Прототип | 原型
+layers | Ebenen | capas | calques | livelli | レイヤー | warstw | слоёв | 个图层
+Page | Seite | Página | Page | Pagina | ページ | Strona | Страница | 页面
+Mixed | Gemischt | Mixto | Mixte | Misto | 混在 | Różne | Разные | 混合
+Settings | Einstellungen | Ajustes | Réglages | Impostazioni | 設定 | Ustawienia | Настройки | 设置
+Close the settings | Einstellungen schließen | Cerrar los ajustes | Fermer les réglages | Chiudi le impostazioni | 設定を閉じる | Zamknij ustawienia | Закрыть настройки | 关闭设置
+Show | Einblenden | Mostrar | Afficher | Mostra | 表示する | Pokaż | Показать | 显示
+Remove | Entfernen | Quitar | Retirer | Rimuovi | 削除 | Usuń | Убрать | 移除
+Reorder | Neu anordnen | Reordenar | Réordonner | Riordina | 並べ替え | Zmień kolejność | Изменить порядок | 重新排序
+Other | Andere | Otro | Autre | Altro | その他 | Inne | Другое | 其他
+
+# Position and layout
+Position | Position | Posición | Position | Posizione | 位置 | Pozycja | Положение | 位置
+Align horizontal centers | Horizontal zentrieren | Alinear centros en horizontal | Centrer horizontalement | Allinea i centri in orizzontale | 水平方向中央に揃える | Wyrównaj środki w poziomie | Выровнять центры по горизонтали | 水平居中对齐
+Align vertical centers | Vertikal zentrieren | Alinear centros en vertical | Centrer verticalement | Allinea i centri in verticale | 垂直方向中央に揃える | Wyrównaj środki w pionie | Выровнять центры по вертикали | 垂直居中对齐
+More ways to arrange | Weitere Anordnungen | Más formas de organizar | Autres façons de disposer | Altri modi di disporre | その他の配置方法 | Inne sposoby rozmieszczenia | Другие способы расположения | 更多排列方式
+Distribute horizontally | Horizontal verteilen | Distribuir en horizontal | Répartir horizontalement | Distribuisci in orizzontale | 水平方向に分布 | Rozłóż w poziomie | Распределить по горизонтали | 水平分布
+Distribute vertically | Vertikal verteilen | Distribuir en vertical | Répartir verticalement | Distribuisci in verticale | 垂直方向に分布 | Rozłóż w pionie | Распределить по вертикали | 垂直分布
+Rotate 90° | Um 90° drehen | Girar 90° | Pivoter de 90° | Ruota di 90° | 90° 回転 | Obróć o 90° | Повернуть на 90° | 旋转 90°
+Constraints | Verankerung | Restricciones | Contraintes | Vincoli | 制約 | Ograniczenia | Привязки | 约束
+Horizontal constraint | Horizontale Verankerung | Restricción horizontal | Contrainte horizontale | Vincolo orizzontale | 水平方向の制約 | Ograniczenie poziome | Привязка по горизонтали | 水平约束
+Vertical constraint | Vertikale Verankerung | Restricción vertical | Contrainte verticale | Vincolo verticale | 垂直方向の制約 | Ograniczenie pionowe | Привязка по вертикали | 垂直约束
+Left | Links | Izquierda | Gauche | Sinistra | 左 | Lewo | Слева | 左
+Right | Rechts | Derecha | Droite | Destra | 右 | Prawo | Справа | 右
+Left and right | Links und rechts | Izquierda y derecha | Gauche et droite | Sinistra e destra | 左右 | Lewo i prawo | Слева и справа | 左右
+Top and bottom | Oben und unten | Arriba y abajo | Haut et bas | Sopra e sotto | 上下 | Góra i dół | Сверху и снизу | 上下
+Center | Mitte | Centro | Centre | Centro | 中央 | Środek | По центру | 居中
+Absolute position | Absolute Position | Posición absoluta | Position absolue | Posizione assoluta | 絶対位置 | Pozycja bezwzględna | Абсолютное положение | 绝对定位
+Auto layout | Auto-Layout | Diseño automático | Mise en page auto | Layout automatico | オートレイアウト | Automatyczny układ | Автораскладка | 自动布局
+Remove auto layout | Auto-Layout entfernen | Quitar diseño automático | Retirer la mise en page auto | Rimuovi layout automatico | オートレイアウトを解除 | Usuń automatyczny układ | Убрать автораскладку | 移除自动布局
+Free | Frei | Libre | Libre | Libero | 自由 | Dowolny | Свободно | 自由
+Horizontal | Horizontal | Horizontal | Horizontal | Orizzontale | 水平 | Poziomo | По горизонтали | 水平
+Vertical | Vertikal | Vertical | Vertical | Verticale | 垂直 | Pionowo | По вертикали | 垂直
+Wrap | Umbruch | Ajuste | Retour à la ligne | A capo | 折り返し | Zawijanie | Перенос | 换行
+Grid | Raster | Cuadrícula | Grille | Griglia | グリッド | Siatka | Сетка | 网格
+Gap | Abstand | Espacio | Espacement | Spazio | 間隔 | Odstęp | Интервал | 间距
+Auto (space between) | Auto (gleichmäßig verteilt) | Auto (espacio entre) | Auto (réparti) | Auto (spazio distribuito) | 自動（均等配置） | Auto (równe odstępy) | Авто (равномерно) | 自动（两端对齐）
+Individual padding | Innenabstand je Seite | Relleno por lado | Marges par côté | Margine per lato | 辺ごとの余白 | Dopełnienie każdej strony | Отступы по сторонам | 各边内边距
+Columns it covers | Spalten, die es belegt | Columnas que ocupa | Colonnes qu’il couvre | Colonne che occupa | またがる列数 | Zajmowane kolumny | Занимает столбцов | 跨越的列数
+Rows it covers | Zeilen, die es belegt | Filas que ocupa | Lignes qu’il couvre | Righe che occupa | またがる行数 | Zajmowane wiersze | Занимает строк | 跨越的行数
+Columns | Spalten | Columnas | Colonnes | Colonne | 列 | Kolumny | Столбцы | 列
+Rows | Zeilen | Filas | Lignes | Righe | 行 | Wiersze | Строки | 行
+Add a column | Spalte hinzufügen | Añadir una columna | Ajouter une colonne | Aggiungi una colonna | 列を追加 | Dodaj kolumnę | Добавить столбец | 添加列
+Add a row | Zeile hinzufügen | Añadir una fila | Ajouter une ligne | Aggiungi una riga | 行を追加 | Dodaj wiersz | Добавить строку | 添加行
+Fill (fr) | Füllen (fr) | Llenar (fr) | Remplir (fr) | Riempi (fr) | 比率（fr） | Wypełnij (fr) | Заполнить (fr) | 填充（fr）
+Fixed (px) | Fest (px) | Fijo (px) | Fixe (px) | Fisso (px) | 固定（px） | Stały (px) | Фиксированно (px) | 固定（px）
+Resizing | Größenanpassung | Redimensionado | Redimensionnement | Ridimensionamento | サイズ調整 | Zmiana rozmiaru | Изменение размера | 尺寸调整
+Auto width | Automatische Breite | Ancho automático | Largeur auto | Larghezza automatica | 幅を自動調整 | Automatyczna szerokość | Автоширина | 自动宽度
+Auto height | Automatische Höhe | Alto automático | Hauteur auto | Altezza automatica | 高さを自動調整 | Automatyczna wysokość | Автовысота | 自动高度
+Fixed size | Feste Größe | Tamaño fijo | Taille fixe | Dimensione fissa | 固定サイズ | Stały rozmiar | Фиксированный размер | 固定尺寸
+Fixed | Fest | Fijo | Fixe | Fisso | 固定 | Stały | Фикс. | 固定
+Hug | Anpassen | Ceñir | Ajuster | Adatta | 内包 | Dopasuj | По содержимому | 适应
+Hug contents | An Inhalt anpassen | Ceñir al contenido | Ajuster au contenu | Adatta al contenuto | コンテンツを内包 | Dopasuj do zawartości | По содержимому | 适应内容
+Fill | Füllung | Relleno | Remplissage | Riempimento | 塗り | Wypełnienie | Заливка | 填充
+Fills | Füllt | Llena | Remplit | Riempie | 拡大 | Wypełnia | Растянуто | 撑满
+Fill container | Container füllen | Llenar el contenedor | Remplir le conteneur | Riempi il contenitore | コンテナに合わせる | Wypełnij kontener | Заполнить контейнер | 填满容器
+Width | Breite | Ancho | Largeur | Larghezza | 幅 | Szerokość | Ширина | 宽度
+Height | Höhe | Alto | Hauteur | Altezza | 高さ | Wysokość | Высота | 高度
+W | B | An | L | L | W | S | Ш | 宽
+H | H | Al | H | A | H | W | В | 高
+Min | Min. | Mín. | Min | Min | 最小 | Min. | Мин. | 最小
+Max | Max. | Máx. | Max | Max | 最大 | Maks. | Макс. | 最大
+Add min width | Mindestbreite hinzufügen | Añadir ancho mínimo | Ajouter une largeur min | Aggiungi larghezza minima | 最小幅を追加 | Dodaj minimalną szerokość | Добавить мин. ширину | 添加最小宽度
+Add max width | Höchstbreite hinzufügen | Añadir ancho máximo | Ajouter une largeur max | Aggiungi larghezza massima | 最大幅を追加 | Dodaj maksymalną szerokość | Добавить макс. ширину | 添加最大宽度
+Add min height | Mindesthöhe hinzufügen | Añadir alto mínimo | Ajouter une hauteur min | Aggiungi altezza minima | 最小の高さを追加 | Dodaj minimalną wysokość | Добавить мин. высоту | 添加最小高度
+Add max height | Höchsthöhe hinzufügen | Añadir alto máximo | Ajouter une hauteur max | Aggiungi altezza massima | 最大の高さを追加 | Dodaj maksymalną wysokość | Добавить макс. высоту | 添加最大高度
+Remove min width | Mindestbreite entfernen | Quitar ancho mínimo | Retirer la largeur min | Rimuovi larghezza minima | 最小幅を削除 | Usuń minimalną szerokość | Убрать мин. ширину | 移除最小宽度
+Remove max width | Höchstbreite entfernen | Quitar ancho máximo | Retirer la largeur max | Rimuovi larghezza massima | 最大幅を削除 | Usuń maksymalną szerokość | Убрать макс. ширину | 移除最大宽度
+Remove min height | Mindesthöhe entfernen | Quitar alto mínimo | Retirer la hauteur min | Rimuovi altezza minima | 最小の高さを削除 | Usuń minimalną wysokość | Убрать мин. высоту | 移除最小高度
+Remove max height | Höchsthöhe entfernen | Quitar alto máximo | Retirer la hauteur max | Rimuovi altezza massima | 最大の高さを削除 | Usuń maksymalną wysokość | Убрать макс. высоту | 移除最大高度
+Clip content | Inhalt beschneiden | Recortar contenido | Rogner le contenu | Ritaglia contenuto | コンテンツを切り抜く | Przytnij zawartość | Обрезать содержимое | 裁剪内容
+
+# Appearance
+Appearance | Darstellung | Apariencia | Apparence | Aspetto | 外観 | Wygląd | Внешний вид | 外观
+Opacity | Deckkraft | Opacidad | Opacité | Opacità | 不透明度 | Krycie | Непрозрачность | 不透明度
+Corner radius | Eckenradius | Radio de esquina | Rayon des coins | Raggio degli angoli | 角の半径 | Promień rogów | Радиус углов | 圆角半径
+Independent corners | Ecken einzeln | Esquinas independientes | Coins indépendants | Angoli indipendenti | 角ごとに設定 | Rogi niezależnie | Углы по отдельности | 独立圆角
+Blend mode | Mischmodus | Modo de fusión | Mode de fusion | Metodo di fusione | 描画モード | Tryb mieszania | Режим наложения | 混合模式
+Pass through | Hindurchwirken | Atravesar | Transfert | Passante | 通過 | Przepuszczanie | Сквозной | 穿透
+Normal | Normal | Normal | Normal | Normale | 通常 | Normalny | Обычный | 正常
+Darken | Abdunkeln | Oscurecer | Obscurcir | Scurisci | 比較（暗） | Ciemniej | Затемнение | 变暗
+Multiply | Multiplizieren | Multiplicar | Produit | Moltiplica | 乗算 | Mnożenie | Умножение | 正片叠底
+Color burn | Farbig nachbelichten | Subexponer color | Densité couleur + | Colore brucia | 焼き込みカラー | Ściemnianie koloru | Затемнение основы | 颜色加深
+Lighten | Aufhellen | Aclarar | Éclaircir | Schiarisci | 比較（明） | Jaśniej | Осветление | 变亮
+Screen | Negativ multiplizieren | Trama | Superposition | Scolora | スクリーン | Ekran | Экран | 滤色
+Color dodge | Farbig abwedeln | Sobreexponer color | Densité couleur - | Colore scherma | 覆い焼きカラー | Rozjaśnianie koloru | Осветление основы | 颜色减淡
+Overlay | Ineinanderkopieren | Superponer | Incrustation | Sovrapponi | オーバーレイ | Nakładka | Перекрытие | 叠加
+Soft light | Weiches Licht | Luz suave | Lumière tamisée | Luce soffusa | ソフトライト | Łagodne światło | Мягкий свет | 柔光
+Hard light | Hartes Licht | Luz fuerte | Lumière crue | Luce intensa | ハードライト | Ostre światło | Жёсткий свет | 强光
+Difference | Differenz | Diferencia | Différence | Differenza | 差の絶対値 | Różnica | Разница | 差值
+Exclusion | Ausschluss | Exclusión | Exclusion | Esclusione | 除外 | Wykluczenie | Исключение | 排除
+Hue | Farbton | Tono | Teinte | Tonalità | 色相 | Barwa | Цветовой тон | 色相
+Saturation | Sättigung | Saturación | Saturation | Saturazione | 彩度 | Nasycenie | Насыщенность | 饱和度
+Color | Farbe | Color | Couleur | Colore | カラー | Kolor | Цвет | 颜色
+Luminosity | Luminanz | Luminosidad | Luminosité | Luminosità | 輝度 | Jasność | Яркость | 明度
+
+# Texts
+Typography | Typografie | Tipografía | Typographie | Tipografia | タイポグラフィ | Typografia | Типографика | 文字排版
+Font weight | Schriftstärke | Grosor | Graisse | Spessore | 太さ | Grubość pisma | Насыщенность шрифта | 字重
+Font size | Schriftgröße | Tamaño de fuente | Taille de police | Dimensione font | フォントサイズ | Rozmiar pisma | Размер шрифта | 字号
+Thin | Extradünn | Fina | Très fin | Sottile | 極細 | Najcieńsza | Тонкий | 极细
+Extra light | Extraleicht | Extraligera | Extra léger | Extra leggero | 特細 | Bardzo cienka | Сверхсветлый | 特细
+Regular | Normal | Normal | Normal | Normale | 標準 | Zwykła | Обычный | 常规
+Medium | Mittel | Media | Moyen | Medio | 中字 | Średnia | Средний | 中等
+Semi bold | Halbfett | Seminegrita | Demi-gras | Semi grassetto | 中太 | Półgruba | Полужирный | 半粗
+Extra bold | Extrafett | Extranegrita | Extra gras | Extra grassetto | 特太 | Bardzo gruba | Сверхжирный | 特粗
+Black | Schwarz | Negra | Noir | Nero | 極太 | Czarna | Чёрный | 黑体
+Line height | Zeilenhöhe | Interlineado | Hauteur de ligne | Interlinea | 行の高さ | Wysokość wiersza | Высота строки | 行高
+Letter spacing | Zeichenabstand | Espaciado de letras | Interlettrage | Spaziatura lettere | 文字間隔 | Odstępy liter | Межбуквенный интервал | 字间距
+Pixels | Pixel | Píxeles | Pixels | Pixel | ピクセル | Piksele | Пиксели | 像素
+Percent | Prozent | Porcentaje | Pourcentage | Percentuale | パーセント | Procent | Проценты | 百分比
+Text formatting | Textformatierung | Formato de texto | Mise en forme | Formattazione testo | テキストの書式 | Formatowanie tekstu | Форматирование | 文本格式
+Text case | Groß- und Kleinschreibung | Mayúsculas | Casse | Maiuscole | 大文字と小文字 | Wielkość liter | Регистр | 大小写
+Original | Original | Original | D’origine | Originale | 元のまま | Oryginalna | Исходный | 原样
+Uppercase | Großbuchstaben | Mayúsculas | Majuscules | Maiuscolo | 大文字 | Wielkie litery | Прописные | 大写
+Lowercase | Kleinbuchstaben | Minúsculas | Minuscules | Minuscolo | 小文字 | Małe litery | Строчные | 小写
+Title case | Große Anfangsbuchstaben | Tipo título | Initiales en majuscule | Iniziali maiuscole | 単語の先頭を大文字 | Jak w tytule | Каждое слово с прописной | 首字母大写
+Justify | Blocksatz | Justificar | Justifier | Giustifica | 両端揃え | Wyjustuj | По ширине | 两端对齐
+Text settings | Texteinstellungen | Ajustes del texto | Réglages du texte | Impostazioni testo | テキスト設定 | Ustawienia tekstu | Настройки текста | 文本设置
+Paragraph spacing | Absatzabstand | Espacio entre párrafos | Espace entre paragraphes | Spazio tra paragrafi | 段落間隔 | Odstęp akapitów | Между абзацами | 段落间距
+Paragraph indent | Absatzeinzug | Sangría | Retrait de paragraphe | Rientro paragrafo | 段落インデント | Wcięcie akapitu | Отступ абзаца | 段落缩进
+Direction | Richtung | Dirección | Direction | Direzione | 方向 | Kierunek | Направление | 方向
+Left to right | Von links nach rechts | De izquierda a derecha | De gauche à droite | Da sinistra a destra | 左から右 | Od lewej do prawej | Слева направо | 从左到右
+Right to left | Von rechts nach links | De derecha a izquierda | De droite à gauche | Da destra a sinistra | 右から左 | Od prawej do lewej | Справа налево | 从右到左
+Truncation | Kürzen | Truncado | Troncature | Troncamento | 省略 | Skracanie | Усечение | 截断
+Ending | Am Ende | Al final | À la fin | Alla fine | 末尾 | Na końcu | В конце | 末尾
+Disabled | Deaktiviert | Desactivado | Désactivé | Disattivato | 無効 | Wyłączony | Отключено | 已停用
+Maximum lines | Höchstzahl an Zeilen | Líneas máximas | Nombre maximal de lignes | Righe massime | 最大行数 | Maksymalna liczba wierszy | Максимум строк | 最大行数
+Standard ligatures | Standardligaturen | Ligaduras estándar | Ligatures standard | Legature standard | 標準の合字 | Ligatury standardowe | Стандартные лигатуры | 标准连字
+Contextual alternates | Kontextbedingte Varianten | Alternativas contextuales | Variantes contextuelles | Alternative contestuali | 前後関係に依存する字形 | Warianty kontekstowe | Контекстные варианты | 上下文替代字
+Kerning | Unterschneidung | Kerning | Crénage | Crenatura | カーニング | Kerning | Кернинг | 字偶间距
+
+# Fonts
+Search fonts… | Schriften suchen… | Buscar fuentes… | Rechercher une police… | Cerca font… | フォントを検索… | Szukaj krojów pisma… | Поиск шрифтов… | 搜索字体…
+No font found | Keine Schrift gefunden | Ninguna fuente encontrada | Aucune police trouvée | Nessun font trovato | フォントが見つかりません | Nie znaleziono kroju pisma | Шрифты не найдены | 未找到字体
+Add font… | Schrift hinzufügen… | Añadir fuente… | Ajouter une police… | Aggiungi font… | フォントを追加… | Dodaj krój pisma… | Добавить шрифт… | 添加字体…
+Add a font | Schrift hinzufügen | Añadir una fuente | Ajouter une police | Aggiungi un font | フォントを追加 | Dodaj krój pisma | Добавить шрифт | 添加字体
+Free fonts are saved in your document with their licence, so it looks the same offline and for your team. | Freie Schriften werden mit ihrer Lizenz in Ihrem Dokument gespeichert, damit es offline und bei Ihrem Team gleich aussieht. | Las fuentes libres se guardan en tu documento con su licencia, así se ve igual sin conexión y para tu equipo. | Les polices libres sont enregistrées dans ton document avec leur licence : il reste le même hors ligne et pour ton équipe. | I font liberi vengono salvati nel documento con la loro licenza, così resta uguale offline e per il tuo team. | 無料フォントはライセンスとともにドキュメントに保存され、オフラインでもチームでも同じ見た目になります。 | Darmowe kroje pisma są zapisywane w dokumencie wraz z licencją, dzięki czemu wygląda on tak samo offline i u zespołu. | Свободные шрифты сохраняются в документе вместе с лицензией, поэтому он выглядит одинаково без сети и у всей команды. | 免费字体会连同许可证一起保存在文档中，离线时和团队成员看到的效果都一样。
+Search Google Fonts and Fontsource | Google Fonts und Fontsource durchsuchen | Buscar en Google Fonts y Fontsource | Chercher dans Google Fonts et Fontsource | Cerca in Google Fonts e Fontsource | Google Fonts と Fontsource を検索 | Szukaj w Google Fonts i Fontsource | Поиск в Google Fonts и Fontsource | 搜索 Google Fonts 和 Fontsource
+Preview text | Vorschautext | Texto de muestra | Texte d’aperçu | Testo di anteprima | プレビュー文字 | Tekst podglądu | Текст образца | 预览文字
+Loading free fonts… | Freie Schriften werden geladen… | Cargando fuentes libres… | Chargement des polices libres… | Caricamento dei font liberi… | 無料フォントを読み込み中… | Wczytywanie darmowych krojów… | Загрузка свободных шрифтов… | 正在加载免费字体…
+The free catalogue can’t be reached. | Der freie Katalog ist nicht erreichbar. | No se puede acceder al catálogo libre. | Le catalogue libre est injoignable. | Il catalogo libero non è raggiungibile. | 無料カタログに接続できません。 | Brak połączenia z darmowym katalogiem. | Свободный каталог недоступен. | 无法连接免费字体库。
+The free font catalogue can’t be reached. Check your connection and try again. | Der Katalog freier Schriften ist nicht erreichbar. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut. | No se puede acceder al catálogo de fuentes libres. Revisa tu conexión e inténtalo de nuevo. | Le catalogue de polices libres est injoignable. Vérifie ta connexion et réessaie. | Il catalogo dei font liberi non è raggiungibile. Controlla la connessione e riprova. | 無料フォントのカタログに接続できません。接続を確認してもう一度お試しください。 | Brak połączenia z katalogiem darmowych krojów. Sprawdź połączenie i spróbuj ponownie. | Каталог свободных шрифтов недоступен. Проверьте подключение и повторите попытку. | 无法连接免费字体库。请检查网络后重试。
+No free font has that name. | Keine freie Schrift heißt so. | Ninguna fuente libre tiene ese nombre. | Aucune police libre ne porte ce nom. | Nessun font libero ha quel nome. | その名前の無料フォントはありません。 | Żaden darmowy krój nie ma takiej nazwy. | Нет свободного шрифта с таким названием. | 没有这个名称的免费字体。
+Free fonts online are turned off in the font settings. | Freie Online-Schriften sind in den Schrifteinstellungen ausgeschaltet. | Las fuentes libres en línea están desactivadas en los ajustes de fuentes. | Les polices libres en ligne sont coupées dans les réglages des polices. | I font liberi online sono disattivati nelle impostazioni dei font. | オンラインの無料フォントはフォント設定でオフになっています。 | Darmowe kroje online są wyłączone w ustawieniach krojów pisma. | Свободные шрифты из сети выключены в настройках шрифтов. | 在线免费字体已在字体设置中关闭。
+Try again | Erneut versuchen | Reintentar | Réessayer | Riprova | 再試行 | Spróbuj ponownie | Повторить | 重试
+Variable | Variabel | Variable | Variable | Variabile | バリアブル | Zmienny | Вариативный | 可变
+1 weight | 1 Stärke | 1 grosor | 1 graisse | 1 spessore | 1 ウェイト | 1 grubość | 1 начертание | 1 种字重
+{0} weights | {0} Stärken | {0} grosores | {0} graisses | {0} spessori | {0} ウェイト | Grubości: {0} | Начертаний: {0} | {0} 种字重
+Add | Hinzufügen | Añadir | Ajouter | Aggiungi | 追加 | Dodaj | Добавить | 添加
+Adding… | Wird hinzugefügt… | Añadiendo… | Ajout… | Aggiunta… | 追加中… | Dodawanie… | Добавление… | 正在添加…
+Added | Hinzugefügt | Añadida | Ajoutée | Aggiunto | 追加済み | Dodano | Добавлен | 已添加
+{0} could not be added. {1} | {0} konnte nicht hinzugefügt werden. {1} | No se pudo añadir {0}. {1} | {0} n’a pas pu être ajoutée. {1} | Impossibile aggiungere {0}. {1} | {0} を追加できませんでした。{1} | Nie udało się dodać {0}. {1} | Не удалось добавить {0}. {1} | 无法添加 {0}。{1}
+Drop .woff2, .ttf or .otf files here | Dateien .woff2, .ttf oder .otf hier ablegen | Suelta aquí archivos .woff2, .ttf u .otf | Dépose ici des fichiers .woff2, .ttf ou .otf | Trascina qui file .woff2, .ttf o .otf | .woff2、.ttf、.otf ファイルをここにドロップ | Upuść tu pliki .woff2, .ttf lub .otf | Перетащите сюда файлы .woff2, .ttf или .otf | 将 .woff2、.ttf 或 .otf 文件拖到这里
+Choose files… | Dateien auswählen… | Elegir archivos… | Choisir des fichiers… | Scegli file… | ファイルを選択… | Wybierz pliki… | Выбрать файлы… | 选择文件…
+Done | Fertig | Listo | Terminé | Fine | 完了 | Gotowe | Готово | 完成
+Some files are not fonts Kalka can keep. | Einige Dateien sind keine Schriften, die Kalka behalten kann. | Algunos archivos no son fuentes que Kalka pueda guardar. | Certains fichiers ne sont pas des polices que Kalka peut garder. | Alcuni file non sono font che Kalka può conservare. | Kalka で保存できるフォントではないファイルがあります。 | Niektóre pliki nie są krojami pisma, które Kalka może zachować. | Некоторые файлы не являются шрифтами, которые Kalka может сохранить. | 部分文件不是 Kalka 可保存的字体。
+Font settings | Schrifteinstellungen | Ajustes de fuentes | Réglages des polices | Impostazioni dei font | フォント設定 | Ustawienia krojów pisma | Настройки шрифтов | 字体设置
+Free fonts online | Freie Online-Schriften | Fuentes libres en línea | Polices libres en ligne | Font liberi online | オンラインの無料フォント | Darmowe kroje online | Свободные шрифты из сети | 在线免费字体
+Google Fonts | Google Fonts | Google Fonts | Google Fonts | Google Fonts | Google Fonts | Google Fonts | Google Fonts | Google Fonts
+Fontsource | Fontsource | Fontsource | Fontsource | Fontsource | Fontsource | Fontsource | Fontsource | Fontsource
+Downloaded previews | Geladene Vorschauen | Muestras descargadas | Aperçus téléchargés | Anteprime scaricate | ダウンロード済みのプレビュー | Pobrane podglądy | Загруженные образцы | 已下载的预览
+Clear | Leeren | Vaciar | Vider | Svuota | 消去 | Wyczyść | Очистить | 清除
+
+# Paints
+Add fill | Füllung hinzufügen | Añadir relleno | Ajouter un remplissage | Aggiungi riempimento | 塗りを追加 | Dodaj wypełnienie | Добавить заливку | 添加填充
+Click + to replace mixed fills | Klicken Sie auf +, um gemischte Füllungen zu ersetzen | Pulsa + para reemplazar los rellenos mixtos | Clique sur + pour remplacer les remplissages mixtes | Fai clic su + per sostituire i riempimenti misti | + をクリックして混在する塗りを置き換え | Kliknij +, aby zastąpić różne wypełnienia | Нажмите +, чтобы заменить разные заливки | 点按 + 替换混合填充
+Solid | Einfarbig | Sólido | Uni | Tinta unita | 単色 | Jednolity | Сплошной | 纯色
+Gradient | Verlauf | Degradado | Dégradé | Sfumatura | グラデーション | Gradient | Градиент | 渐变
+Linear | Linear | Lineal | Linéaire | Lineare | 線形 | Liniowy | Линейный | 线性
+Radial | Radial | Radial | Radial | Radiale | 円形 | Promienisty | Радиальный | 径向
+Angular | Winkel | Angular | Conique | Angolare | 扇形 | Kątowy | Угловой | 角度
+Diamond | Raute | Diamante | Losange | Diamante | ひし形 | Romb | Ромбовидный | 菱形
+Image | Bild | Imagen | Image | Immagine | 画像 | Obraz | Изображение | 图片
+Video | Video | Vídeo | Vidéo | Video | 動画 | Wideo | Видео | 视频
+Pattern | Muster | Patrón | Motif | Motivo | パターン | Wzór | Узор | 图案
+Stops | Farbpunkte | Paradas | Étapes | Punti colore | 分岐点 | Punkty koloru | Точки цвета | 色标
+Browsers draw a diamond as a round gradient. | Browser zeigen eine Raute als runden Verlauf. | Los navegadores muestran un rombo como un degradado circular. | Les navigateurs affichent un losange comme un dégradé rond. | I browser mostrano un rombo come un gradiente rotondo. | ブラウザではひし形は円形のグラデーションとして表示されます。 | Przeglądarki pokazują romb jako okrągły gradient. | Браузеры показывают ромб как круглый градиент. | 浏览器会将菱形渐变显示为圆形渐变。
+Add a stop | Farbpunkt hinzufügen | Añadir una parada | Ajouter une étape | Aggiungi un punto colore | 分岐点を追加 | Dodaj punkt koloru | Добавить точку цвета | 添加色标
+Alpha | Alpha | Alfa | Alpha | Alfa | アルファ | Alfa | Альфа | 透明度
+Pick a color from the screen | Farbe vom Bildschirm aufnehmen | Tomar un color de la pantalla | Prendre une couleur à l’écran | Preleva un colore dallo schermo | 画面から色を取得 | Pobierz kolor z ekranu | Взять цвет с экрана | 从屏幕取色
+Change a color | Farbe ändern | Cambiar un color | Changer une couleur | Cambia un colore | 色を変更 | Zmień kolor | Изменить цвет | 更改颜色
+Replace image | Bild ersetzen | Reemplazar imagen | Remplacer l’image | Sostituisci immagine | 画像を置き換え | Zastąp obraz | Заменить изображение | 替换图片
+Adjust image | Bild anpassen | Ajustar imagen | Régler l’image | Regola immagine | 画像を調整 | Dostosuj obraz | Настроить изображение | 调整图片
+Adjustments | Anpassungen | Ajustes | Retouches | Regolazioni | 調整 | Korekty | Коррекция | 调整
+Exposure | Belichtung | Exposición | Exposition | Esposizione | 露光量 | Ekspozycja | Экспозиция | 曝光
+Contrast | Kontrast | Contraste | Contraste | Contrasto | コントラスト | Kontrast | Контраст | 对比度
+Temperature | Temperatur | Temperatura | Température | Temperatura | 色温度 | Temperatura | Температура | 色温
+Tint | Tönung | Tinte | Nuance | Tinta | 色かぶり | Odcień | Оттенок | 色调
+Highlights | Lichter | Luces | Hautes lumières | Luci | ハイライト | Światła | Светлые тона | 高光
+Shadows | Tiefen | Sombras | Ombres | Ombre | シャドウ | Cienie | Тени | 阴影
+Crop | Zuschneiden | Recortar | Rogner | Ritaglia | トリミング | Przytnij | Кадрировать | 裁剪
+Fit | Einpassen | Encajar | Adapter | Adatta | 全体を表示 | Zmieść | Вписать | 适应
+Tile | Kacheln | Mosaico | Mosaïque | Affianca | タイル | Kafelki | Плитка | 平铺
+Stretch | Strecken | Estirar | Étirer | Estendi | 引き伸ばし | Rozciągnij | Растянуть | 拉伸
+This file cannot be read | Diese Datei lässt sich nicht lesen | No se puede leer este archivo | Ce fichier est illisible | Impossibile leggere questo file | このファイルは読み込めません | Nie można odczytać tego pliku | Не удаётся прочитать файл | 无法读取此文件
+This file is not an image Kalka can show | Diese Datei ist kein Bild, das Kalka anzeigen kann | Este archivo no es una imagen que Kalka pueda mostrar | Ce fichier n’est pas une image que Kalka peut afficher | Questo file non è un’immagine che Kalka può mostrare | Kalka で表示できる画像ではありません | Ten plik nie jest obrazem, który Kalka może wyświetlić | Этот файл не является изображением, которое Kalka может показать | 此文件不是 Kalka 可显示的图片
+This image is too large | Dieses Bild ist zu groß | Esta imagen es demasiado grande | Cette image est trop grande | Questa immagine è troppo grande | 画像が大きすぎます | Ten obraz jest za duży | Изображение слишком большое | 图片过大
+This paint is kept as it came | Diese Farbe bleibt, wie sie war | Esta pintura se conserva como llegó | Cette peinture est gardée telle quelle | Questa tinta resta com’era | この塗りは元のまま保持されます | To wypełnienie pozostaje bez zmian | Эта заливка оставлена как есть | 此填充保持原样
+
+# Strokes
+Stroke | Kontur | Trazo | Contour | Traccia | 線 | Obrys | Обводка | 描边
+Add stroke | Kontur hinzufügen | Añadir trazo | Ajouter un contour | Aggiungi traccia | 線を追加 | Dodaj obrys | Добавить обводку | 添加描边
+Click + to replace mixed strokes | Klicken Sie auf +, um gemischte Konturen zu ersetzen | Pulsa + para reemplazar los trazos mixtos | Clique sur + pour remplacer les contours mixtes | Fai clic su + per sostituire le tracce miste | + をクリックして混在する線を置き換え | Kliknij +, aby zastąpić różne obrysy | Нажмите +, чтобы заменить разные обводки | 点按 + 替换混合描边
+Stroke settings | Kontureinstellungen | Ajustes del trazo | Réglages du contour | Impostazioni traccia | 線の設定 | Ustawienia obrysu | Настройки обводки | 描边设置
+Stroke per side | Kontur je Seite | Trazo por lado | Contour par côté | Traccia per lato | 辺ごとの線 | Obrys każdej strony | Обводка по сторонам | 各边描边
+Stroke cap | Linienende | Extremo del trazo | Extrémités | Estremità traccia | 線端 | Zakończenie obrysu | Концы линии | 描边端点
+Stroke join | Linienecke | Unión del trazo | Angles | Giunzione traccia | 線の結合 | Łączenie obrysu | Соединение линий | 描边连接
+Inside | Innen | Interior | Intérieur | Interno | 内側 | Wewnątrz | Внутри | 内部
+Outside | Außen | Exterior | Extérieur | Esterno | 外側 | Na zewnątrz | Снаружи | 外部
+None | Keine | Ninguno | Aucun | Nessuno | なし | Brak | Нет | 无
+Round | Rund | Redondo | Arrondi | Arrotondato | 丸型 | Zaokrąglone | Скруглённый | 圆形
+Square | Quadratisch | Cuadrado | Carré | Quadrato | 角型 | Kwadratowe | Квадратный | 方形
+Line arrow | Linienpfeil | Flecha de líneas | Flèche en traits | Freccia lineare | 線の矢印 | Strzałka liniowa | Линейная стрелка | 线形箭头
+Triangle arrow | Dreieckspfeil | Flecha triangular | Flèche triangulaire | Freccia triangolare | 三角の矢印 | Strzałka trójkątna | Треугольная стрелка | 三角箭头
+Miter | Gehrung | Inglete | Onglet | Spigolo vivo | マイター | Ostre | Острый | 尖角
+Bevel | Abgeschrägt | Bisel | Biseau | Smusso | ベベル | Ścięte | Скошенный | 斜角
+Miter limit | Gehrungsgrenze | Límite de inglete | Limite d’onglet | Limite spigolo | マイターリミット | Limit ostrza | Предел угла | 尖角限制
+Dashed stroke | Gestrichelte Kontur | Trazo discontinuo | Contour en tirets | Traccia tratteggiata | 破線 | Obrys przerywany | Пунктирная обводка | 虚线描边
+Dash | Strich | Guion | Tiret | Tratto | 線分 | Kreska | Штрих | 虚线段
+
+# Effects
+Effects | Effekte | Efectos | Effets | Effetti | 効果 | Efekty | Эффекты | 效果
+Effect | Effekt | Efecto | Effet | Effetto | 効果 | Efekt | Эффект | 效果
+Add effect | Effekt hinzufügen | Añadir efecto | Ajouter un effet | Aggiungi effetto | 効果を追加 | Dodaj efekt | Добавить эффект | 添加效果
+Click + to replace mixed effects | Klicken Sie auf +, um gemischte Effekte zu ersetzen | Pulsa + para reemplazar los efectos mixtos | Clique sur + pour remplacer les effets mixtes | Fai clic su + per sostituire gli effetti misti | + をクリックして混在する効果を置き換え | Kliknij +, aby zastąpić różne efekty | Нажмите +, чтобы заменить разные эффекты | 点按 + 替换混合效果
+Drop shadow | Schlagschatten | Sombra paralela | Ombre portée | Ombra esterna | ドロップシャドウ | Cień | Внешняя тень | 投影
+Inner shadow | Innerer Schatten | Sombra interior | Ombre interne | Ombra interna | インナーシャドウ | Cień wewnętrzny | Внутренняя тень | 内阴影
+Layer blur | Ebenenunschärfe | Desenfoque de capa | Flou du calque | Sfocatura livello | レイヤーブラー | Rozmycie warstwy | Размытие слоя | 图层模糊
+Background blur | Hintergrundunschärfe | Desenfoque de fondo | Flou d’arrière-plan | Sfocatura sfondo | 背景のぼかし | Rozmycie tła | Размытие фона | 背景模糊
+Foreground blur | Vordergrundunschärfe | Desenfoque frontal | Flou de premier plan | Sfocatura primo piano | 前景のぼかし | Rozmycie pierwszego planu | Размытие переднего плана | 前景模糊
+Noise | Rauschen | Ruido | Bruit | Rumore | ノイズ | Szum | Шум | 噪点
+Texture | Textur | Textura | Texture | Texture | テクスチャ | Tekstura | Текстура | 纹理
+Glass | Glas | Cristal | Verre | Vetro | ガラス | Szkło | Стекло | 玻璃
+Blur type | Art der Unschärfe | Tipo de desenfoque | Type de flou | Tipo di sfocatura | ぼかしの種類 | Rodzaj rozmycia | Тип размытия | 模糊类型
+Uniform | Gleichmäßig | Uniforme | Uniforme | Uniforme | 均一 | Jednolite | Равномерное | 均匀
+Progressive | Progressiv | Progresivo | Progressif | Progressiva | 段階的 | Stopniowe | Постепенное | 渐进
+To the top | Nach oben | Hacia arriba | Vers le haut | Verso l’alto | 上へ | W górę | Вверх | 向上
+To the bottom | Nach unten | Hacia abajo | Vers le bas | Verso il basso | 下へ | W dół | Вниз | 向下
+To the left | Nach links | Hacia la izquierda | Vers la gauche | Verso sinistra | 左へ | W lewo | Влево | 向左
+To the right | Nach rechts | Hacia la derecha | Vers la droite | Verso destra | 右へ | W prawo | Вправо | 向右
+Noise type | Art des Rauschens | Tipo de ruido | Type de bruit | Tipo di rumore | ノイズの種類 | Rodzaj szumu | Тип шума | 噪点类型
+Monotone | Einfarbig | Monotono | Une couleur | Monocromatico | 単色 | Jeden kolor | Одноцветный | 单色
+Duotone | Zweifarbig | Duotono | Deux couleurs | Bicromatico | 2 色 | Dwa kolory | Двухцветный | 双色
+Multitone | Mehrfarbig | Multitono | Plusieurs couleurs | Multicolore | 多色 | Wiele kolorów | Многоцветный | 多色
+Second color | Zweite Farbe | Segundo color | Deuxième couleur | Secondo colore | 2 番目の色 | Drugi kolor | Второй цвет | 第二种颜色
+Density | Dichte | Densidad | Densité | Densità | 密度 | Gęstość | Плотность | 密度
+Size | Größe | Tamaño | Taille | Dimensione | サイズ | Rozmiar | Размер | 大小
+Radius | Radius | Radio | Rayon | Raggio | 半径 | Promień | Радиус | 半径
+Clip to shape | Auf Form beschneiden | Recortar a la forma | Limiter à la forme | Ritaglia sulla forma | 形状で切り抜く | Przytnij do kształtu | Обрезать по форме | 裁剪到形状
+Light angle | Lichtwinkel | Ángulo de la luz | Angle de la lumière | Angolo della luce | 光の角度 | Kąt światła | Угол света | 光照角度
+Refraction | Brechung | Refracción | Réfraction | Rifrazione | 屈折 | Załamanie | Преломление | 折射
+Depth | Tiefe | Profundidad | Profondeur | Profondità | 奥行き | Głębia | Глубина | 深度
+Dispersion | Dispersion | Dispersión | Dispersion | Dispersione | 分散 | Rozproszenie | Дисперсия | 色散
+Frost | Mattierung | Esmerilado | Givre | Satinatura | すりガラス | Zmatowienie | Матовость | 磨砂
+
+# Layout guides
+Layout guide | Layout-Hilfslinien | Guía de diseño | Guide de mise en page | Guida di layout | レイアウトガイド | Siatka układu | Направляющие макета | 布局参考线
+Add layout guide | Layout-Hilfslinien hinzufügen | Añadir guía de diseño | Ajouter un guide de mise en page | Aggiungi guida di layout | レイアウトガイドを追加 | Dodaj siatkę układu | Добавить направляющие макета | 添加布局参考线
+Click + to replace mixed layout guides | Klicken Sie auf +, um gemischte Layout-Hilfslinien zu ersetzen | Pulsa + para reemplazar las guías de diseño mixtas | Clique sur + pour remplacer les guides de mise en page mixtes | Fai clic su + per sostituire le guide di layout miste | + をクリックして混在するレイアウトガイドを置き換え | Kliknij +, aby zastąpić różne siatki układu | Нажмите +, чтобы заменить разные направляющие макета | 点按 + 替换混合布局参考线
+Count | Anzahl | Cantidad | Nombre | Numero | 数 | Liczba | Количество | 数量
+Type | Typ | Tipo | Type | Tipo | 種類 | Typ | Тип | 类型
+Margin | Rand | Margen | Marge | Margine | マージン | Margines | Поле | 边距
+Gutter | Zwischenraum | Medianil | Gouttière | Spaziatura | ガター | Odstęp między kolumnami | Промежуток | 栏间距
+Offset | Versatz | Desplazamiento | Décalage | Scostamento | オフセット | Przesunięcie | Смещение | 偏移
+
+# Frames of known sizes
+Phone | Smartphone | Teléfono | Téléphone | Telefono | スマートフォン | Telefon | Телефон | 手机
+Tablet | Tablet | Tableta | Tablette | Tablet | タブレット | Tablet | Планшет | 平板
+Desktop | Desktop | Escritorio | Ordinateur | Desktop | デスクトップ | Komputer | Компьютер | 桌面
+Presentation | Präsentation | Presentación | Présentation | Presentazione | プレゼンテーション | Prezentacja | Презентация | 演示文稿
+Watch | Uhr | Reloj | Montre | Orologio | ウォッチ | Zegarek | Часы | 手表
+Paper | Papier | Papel | Papier | Carta | 用紙 | Papier | Бумага | 纸张
+Social media | Soziale Medien | Redes sociales | Réseaux sociaux | Social media | ソーシャルメディア | Media społecznościowe | Соцсети | 社交媒体
+Figma community | Figma-Community | Comunidad de Figma | Communauté Figma | Community di Figma | Figma コミュニティ | Społeczność Figmy | Сообщество Figma | Figma 社区
+Archive | Archiv | Archivo | Archives | Archivio | アーカイブ | Archiwum | Архив | 归档
+
+# The eyedropper
+{0} is copied | {0} ist kopiert | {0} se ha copiado | {0} est copié | {0} è stato copiato | {0} をコピーしました | Skopiowano {0} | {0} скопирован | 已复制 {0}
+# What a frame can become
+Convert to | Umwandeln in | Convertir en | Convertir en | Converti in | 変換先 | Zamień na | Преобразовать в | 转换为
+Group | Gruppe | Grupo | Groupe | Gruppo | グループ | Grupa | Группа | 编组
+# A polygon or a star
+Corners | Ecken | Esquinas | Coins | Angoli | 角の数 | Rogi | Углы | 角数
+Inner radius | Innenradius | Radio interior | Rayon intérieur | Raggio interno | 内側の半径 | Promień wewnętrzny | Внутренний радиус | 内半径
+# Themes, and the modes variables are read in
+Collections | Sammlungen | Colecciones | Collections | Raccolte | コレクション | Kolekcje | Коллекции | 集合
+Shown on every layer without a theme of its own. | Gilt für jede Ebene ohne eigenes Theme. | Se muestra en cada capa sin tema propio. | Affiché sur chaque calque sans thème à lui. | Mostrato su ogni livello senza un tema proprio. | 独自のテーマを持たないすべてのレイヤーに表示されます。 | Widoczny na każdej warstwie bez własnego motywu. | Показывается на всех слоях без своей темы. | 应用于所有没有自己主题的图层。
+This frame and everything inside it. | Dieser Frame und alles darin. | Este marco y todo lo que contiene. | Ce cadre et tout ce qu’il contient. | Questo frame e tutto il suo contenuto. | このフレームとその中のすべて。 | Ta ramka i wszystko w niej. | Этот фрейм и всё внутри него. | 此画框及其中的所有内容。
+same as the page | wie die Seite | igual que la página | comme la page | come la pagina | ページと同じ | jak strona | как у страницы | 与页面相同
+Variable modes | Variablenmodi | Modos de variables | Modes des variables | Modalità delle variabili | バリアブルのモード | Tryby zmiennych | Режимы переменных | 变量模式
+# What a layer is in HTML
+More | Mehr | Más | Plus | Altro | その他 | Więcej | Ещё | 更多
+Remove mask | Maske entfernen | Quitar máscara | Retirer le masque | Rimuovi maschera | マスクを解除 | Usuń maskę | Убрать маску | 移除蒙版
+Tag | Tag | Etiqueta | Balise | Tag | タグ | Znacznik | Тег | 标签
+Classes | Klassen | Clases | Classes | Classi | クラス | Klasy | Классы | 类
+1 value of its own | 1 eigener Wert | 1 valor propio | 1 valeur propre | 1 valore proprio | 独自の値 1 個 | 1 własna wartość | Своих значений: 1 | 1 个独有值
+{n} values of its own | {n} eigene Werte | {n} valores propios | {n} valeurs propres | {n} valori propri | 独自の値 {n} 個 | Własne wartości: {n} | Своих значений: {n} | {n} 个独有值
+Reset to class | Auf Klasse zurücksetzen | Volver a la clase | Revenir à la classe | Torna alla classe | クラスに戻す | Przywróć z klasy | Вернуть к классу | 还原为类
+Update class | Klasse aktualisieren | Actualizar clase | Mettre à jour la classe | Aggiorna classe | クラスを更新 | Zaktualizuj klasę | Обновить класс | 更新类
+Move and resize | Verschieben und skalieren | Mover y redimensionar | Déplacer et redimensionner | Sposta e ridimensiona | 移動とサイズ変更 | Przesuń i zmień rozmiar | Переместить и изменить размер | 移动和调整大小
+Reading the video… | Video wird gelesen… | Leyendo el vídeo… | Lecture de la vidéo… | Lettura del video… | 動画を読み込み中… | Odczytywanie wideo… | Чтение видео… | 正在读取视频…
+This computer has nothing that plays videos | Dieser Computer hat nichts, das Videos abspielt | Este ordenador no tiene nada que reproduzca vídeos | Cet ordinateur n’a rien pour lire les vidéos | Questo computer non ha nulla per riprodurre video | このコンピューターには動画を再生するものがありません | Na tym komputerze nic nie odtwarza wideo | На этом компьютере нечем воспроизвести видео | 此电脑没有可播放视频的组件
+This video cannot be read | Dieses Video lässt sich nicht lesen | No se puede leer este vídeo | Cette vidéo ne peut pas être lue | Impossibile leggere questo video | この動画は読み込めません | Nie można odczytać tego wideo | Это видео не читается | 无法读取此视频
+This file is not a video Kalka can play | Diese Datei ist kein Video, das Kalka abspielen kann | Este archivo no es un vídeo que Kalka pueda reproducir | Ce fichier n’est pas une vidéo que Kalka sait lire | Questo file non è un video che Kalka può riprodurre | このファイルは Kalka で再生できる動画ではありません | Ten plik nie jest wideo, które Kalka odtworzy | Этот файл — не видео, которое Kalka может воспроизвести | 此文件不是 Kalka 能播放的视频
+Open variables | Variablen öffnen | Abrir variables | Ouvrir les variables | Apri variabili | 変数を開く | Otwórz zmienne | Открыть переменные | 打开变量
+1 font to check | 1 Schrift zu prüfen | 1 fuente por revisar | 1 police à vérifier | 1 font da controllare | 確認が必要なフォントが1個あります | 1 krój pisma do sprawdzenia | Проверить шрифт: 1 | 1 个字体待检查
+{0} fonts to check | {0} Schriften zu prüfen | {0} fuentes por revisar | {0} polices à vérifier | {0} font da controllare | 確認が必要なフォントが{0}個あります | Kroje pisma do sprawdzenia: {0} | Проверить шрифты: {0} | {0} 个字体待检查
+{0} fonts replaced with {1}. | {0} Schriften durch {1} ersetzt. | {0} fuentes sustituidas por {1}. | {0} polices remplacées par {1}. | {0} font sostituiti con {1}. | {0}個のフォントを {1} に置き換えました。 | Kroje pisma zamienione na {1}: {0}. | Шрифты заменены на {1}: {0}. | 已将 {0} 个字体替换为 {1}。
+1 font added. | 1 Schrift hinzugefügt. | 1 fuente añadida. | 1 police ajoutée. | 1 font aggiunto. | フォントを1個追加しました。 | Dodano 1 krój pisma. | Добавлен 1 шрифт. | 已添加 1 个字体。
+{0} fonts added. | {0} Schriften hinzugefügt. | {0} fuentes añadidas. | {0} polices ajoutées. | {0} font aggiunti. | フォントを{0}個追加しました。 | Dodane kroje pisma: {0}. | Добавлено шрифтов: {0}. | 已添加 {0} 个字体。
+Can be added | Können hinzugefügt werden | Se pueden añadir | À ajouter | Si possono aggiungere | 追加できます | Można dodać | Можно добавить | 可以添加
+Not found anywhere | Nirgends gefunden | No encontradas | Introuvables | Non trovati | 見つかりません | Nie znaleziono | Не найдены | 找不到
+Add all | Alle hinzufügen | Añadir todas | Tout ajouter | Aggiungi tutti | すべて追加 | Dodaj wszystkie | Добавить все | 全部添加
+Replace all… | Alle ersetzen… | Sustituir todas… | Tout remplacer… | Sostituisci tutti… | すべて置き換え… | Zamień wszystkie… | Заменить все… | 全部替换…
+Adding fonts… | Schriften werden hinzugefügt… | Añadiendo fuentes… | Ajout des polices… | Aggiunta dei font… | フォントを追加中… | Dodawanie krojów pisma… | Добавление шрифтов… | 正在添加字体…
+Replace… | Ersetzen… | Sustituir… | Remplacer… | Sostituisci… | 置き換え… | Zamień… | Заменить… | 替换…
+{0} replaced with {1}. | {0} durch {1} ersetzt. | {0} se ha sustituido por {1}. | {0} est remplacée par {1}. | {0} sostituito con {1}. | {0} を {1} に置き換えました。 | Zamieniono {0} na {1}. | {0} заменён на {1}. | 已将 {0} 替换为 {1}。
+1 layer | 1 Ebene | 1 capa | 1 calque | 1 livello | 1レイヤー | 1 warstwa | 1 слой | 1 个图层
+Select layers | Ebenen auswählen | Seleccionar capas | Sélectionner les calques | Seleziona livelli | レイヤーを選択 | Zaznacz warstwy | Выбрать слои | 选择图层
+Icon | Symbol | Icono | Icône | Icona | アイコン | Ikona | Иконка | 图标
+Icons | Symbole | Iconos | Icônes | Icone | アイコン | Ikony | Иконки | 图标
+Insert icon | Symbol einfügen | Insertar icono | Insérer une icône | Inserisci icona | アイコンを挿入 | Wstaw ikonę | Вставить иконку | 插入图标
+Swap icon | Symbol austauschen | Cambiar icono | Changer d’icône | Sostituisci icona | アイコンを入れ替え | Zamień ikonę | Заменить иконку | 替换图标
+Reset icon | Symbol zurücksetzen | Restablecer icono | Rétablir l’icône | Ripristina icona | アイコンを元に戻す | Przywróć ikonę | Сбросить иконку | 重置图标
+Modified | Geändert | Modificado | Modifiée | Modificata | 変更済み | Zmieniona | Изменена | 已修改
+Icon color | Symbolfarbe | Color del icono | Couleur de l’icône | Colore dell’icona | アイコンの色 | Kolor ikony | Цвет иконки | 图标颜色
+Change the icon set | Symbolsatz wechseln | Cambiar el conjunto de iconos | Changer de jeu d’icônes | Cambia il set di icone | アイコンセットを変更 | Zmień zestaw ikon | Сменить набор иконок | 更换图标集
+Several sets | Mehrere Sätze | Varios conjuntos | Plusieurs jeux | Più set | 複数のセット | Kilka zestawów | Несколько наборов | 多个图标集
+Changing icons… | Symbole werden gewechselt… | Cambiando iconos… | Changement des icônes… | Cambio delle icone… | アイコンを変更中… | Zmienianie ikon… | Замена иконок… | 正在更换图标…
+Search icons… | Symbole suchen… | Buscar iconos… | Rechercher une icône… | Cerca icone… | アイコンを検索… | Szukaj ikon… | Поиск иконок… | 搜索图标…
+Search icon sets… | Symbolsätze suchen… | Buscar conjuntos… | Rechercher un jeu… | Cerca set… | アイコンセットを検索… | Szukaj zestawów… | Поиск наборов… | 搜索图标集…
+All icon sets | Alle Symbolsätze | Todos los conjuntos | Tous les jeux | Tutti i set | すべてのセット | Wszystkie zestawy | Все наборы | 所有图标集
+Popular | Beliebt | Populares | Les plus utilisés | Più usati | 人気 | Popularne | Популярные | 常用
+Other sets | Weitere Sätze | Otros conjuntos | Autres jeux | Altri set | その他のセット | Inne zestawy | Другие наборы | 其他图标集
+In this file | In dieser Datei | En este archivo | Dans ce fichier | In questo file | このファイル内 | W tym pliku | В этом файле | 此文件中
+Recently used | Zuletzt verwendet | Usados recientemente | Utilisées récemment | Usate di recente | 最近使った項目 | Ostatnio używane | Недавно использованные | 最近使用
+Searching… | Suche läuft… | Buscando… | Recherche… | Ricerca… | 検索中… | Wyszukiwanie… | Поиск… | 正在搜索…
+Loading icons… | Symbole werden geladen… | Cargando iconos… | Chargement des icônes… | Caricamento delle icone… | アイコンを読み込み中… | Wczytywanie ikon… | Загрузка иконок… | 正在加载图标…
+Loading icon sets… | Symbolsätze werden geladen… | Cargando conjuntos… | Chargement des jeux d’icônes… | Caricamento dei set… | セットを読み込み中… | Wczytywanie zestawów… | Загрузка наборов… | 正在加载图标集…
+No icons found | Keine Symbole gefunden | No se encontraron iconos | Aucune icône trouvée | Nessuna icona trovata | アイコンが見つかりません | Nie znaleziono ikon | Иконки не найдены | 未找到图标
+No icon set matches | Kein passender Symbolsatz | Ningún conjunto coincide | Aucun jeu ne correspond | Nessun set corrisponde | 一致するセットがありません | Brak pasującego zestawu | Подходящих наборов нет | 没有匹配的图标集
+Search 200,000 open source icons by name | Über 200.000 freie Symbole, nach Namen auffindbar | Más de 200 000 iconos libres, por nombre | Plus de 200 000 icônes libres, à chercher par leur nom | Oltre 200.000 icone libere, da cercare per nome | 20万以上のオープンソースアイコンを名前で検索 | Ponad 200 000 wolnych ikon, wyszukiwanych po nazwie | Более 200 000 свободных иконок, поиск по названию | 超过 200,000 个开源图标，可按名称查找
+The icons didn’t load. Check that you are online. | Die Symbole wurden nicht geladen. Prüfen Sie Ihre Verbindung. | No se cargaron los iconos. Compruebe su conexión. | Les icônes n’ont pas pu être chargées. Vérifie ta connexion. | Le icone non sono state caricate. Controlli la connessione. | アイコンを読み込めませんでした。接続を確認してください。 | Nie udało się wczytać ikon. Sprawdź połączenie. | Иконки не загрузились. Проверьте подключение. | 图标未能加载。请检查网络连接。
+The icons couldn’t be changed. Check your connection. | Die Symbole konnten nicht gewechselt werden. Prüfen Sie Ihre Verbindung. | No se pudieron cambiar los iconos. Compruebe su conexión. | Les icônes n’ont pas pu être changées. Vérifie ta connexion. | Non è stato possibile cambiare le icone. Controlli la connessione. | アイコンを変更できませんでした。接続を確認してください。 | Nie udało się zmienić ikon. Sprawdź połączenie. | Не удалось заменить иконки. Проверьте подключение. | 无法更换图标。请检查网络连接。
+This icon couldn’t be added. | Dieses Symbol konnte nicht hinzugefügt werden. | No se pudo añadir este icono. | Cette icône n’a pas pu être ajoutée. | Non è stato possibile aggiungere questa icona. | このアイコンを追加できませんでした。 | Nie udało się dodać tej ikony. | Не удалось добавить эту иконку. | 无法添加此图标。
+No icon of this set matches the ones in use. | Kein Symbol dieses Satzes passt zu den verwendeten. | Ningún icono de este conjunto corresponde a los usados. | Aucune icône de ce jeu ne correspond à celles utilisées. | Nessuna icona di questo set corrisponde a quelle in uso. | このセットには使用中のアイコンに対応するものがありません。 | Żadna ikona z tego zestawu nie odpowiada używanym. | В этом наборе нет иконок, соответствующих используемым. | 此图标集中没有与正在使用的图标匹配的图标。
+Icons changed: {0}. | Gewechselte Symbole: {0}. | Iconos cambiados: {0}. | Icônes changées : {0}. | Icone cambiate: {0}. | 変更したアイコン：{0}個。 | Zmienione ikony: {0}. | Заменено иконок: {0}. | 已更换图标：{0} 个。
+Icons changed: {0}. Without a match in this set: {1}. | Gewechselte Symbole: {0}. Ohne Entsprechung in diesem Satz: {1}. | Iconos cambiados: {0}. Sin equivalente en este conjunto: {1}. | Icônes changées : {0}. Sans équivalent dans ce jeu : {1}. | Icone cambiate: {0}. Senza corrispondenza in questo set: {1}. | 変更したアイコン：{0}個。このセットに対応なし：{1}個。 | Zmienione ikony: {0}. Bez odpowiednika w tym zestawie: {1}. | Заменено иконок: {0}. Без соответствия в этом наборе: {1}. | 已更换图标：{0} 个。此图标集中无匹配：{1} 个。
+{0} in use | {0} verwendet | {0} en uso | {0} utilisées | {0} in uso | {0}個使用中 | W użyciu: {0} | Используется: {0} | 使用中 {0} 个
+Results: {0} | Ergebnisse: {0} | Resultados: {0} | Résultats : {0} | Risultati: {0} | 結果：{0}件 | Wyniki: {0} | Результаты: {0} | 结果：{0}
+Apply variable | Variable anwenden | Aplicar variable | Appliquer une variable | Applica variabile | バリアブルを適用 | Zastosuj zmienną | Применить переменную | 应用变量
+Detach variable | Variable lösen | Separar variable | Détacher la variable | Scollega variabile | バリアブルを切り離す | Odłącz zmienną | Открепить переменную | 分离变量
+Search variables… | Variablen suchen… | Buscar variables… | Rechercher une variable… | Cerca variabili… | バリアブルを検索… | Szukaj zmiennych… | Поиск переменных… | 搜索变量…
+No variables found | Keine Variablen gefunden | No se encontraron variables | Aucune variable trouvée | Nessuna variabile trovata | バリアブルが見つかりません | Nie znaleziono zmiennych | Переменные не найдены | 未找到变量
+Variable name | Name der Variable | Nombre de la variable | Nom de la variable | Nome della variabile | バリアブル名 | Nazwa zmiennej | Имя переменной | 变量名称
+Make {0} a color variable | {0} zur Farbvariable machen | Convertir {0} en variable de color | Faire de {0} une variable de couleur | Rendi {0} una variabile di colore | {0}をカラーバリアブルにする | Utwórz zmienną koloru z {0} | Сделать {0} переменной цвета | 将 {0} 设为颜色变量
+Make {0} a number variable | {0} zur Zahlenvariable machen | Convertir {0} en variable numérica | Faire de {0} une variable numérique | Rendi {0} una variabile numerica | {0}を数値バリアブルにする | Utwórz zmienną liczbową z {0} | Сделать {0} числовой переменной | 将 {0} 设为数字变量
+Numbers | Zahlen | Números | Nombres | Numeri | 数値 | Liczby | Числа | 数字
+Tweaks | Feinschliff | Ajustes rápidos | Réglages rapides | Regolazioni rapide | クイック調整 | Szybkie poprawki | Быстрые настройки | 快速调整
+Create tweaks | Feinschliff anlegen | Crear ajustes rápidos | Créer des réglages rapides | Crea regolazioni rapide | クイック調整を作成 | Utwórz szybkie poprawki | Создать быстрые настройки | 创建快速调整
+Remove tweaks | Feinschliff entfernen | Quitar los ajustes rápidos | Retirer les réglages rapides | Rimuovi le regolazioni rapide | クイック調整を削除 | Usuń szybkie poprawki | Убрать быстрые настройки | 移除快速调整
+Nothing on this screen can be tweaked: add spacing, corners, text or colors first. | Auf diesem Screen lässt sich nichts anpassen: Fügen Sie zuerst Abstände, Ecken, Text oder Farben hinzu. | No hay nada que ajustar en esta pantalla: añade antes espacios, esquinas, texto o colores. | Rien à régler sur cet écran : ajoute d'abord des espacements, des coins arrondis, du texte ou des couleurs. | In questa schermata non c'è nulla da regolare: aggiungi prima spazi, angoli, testo o colori. | この画面には調整できるものがありません。先に余白、角丸、テキスト、色を追加してください。 | Na tym ekranie nie ma czego poprawiać: najpierw dodaj odstępy, zaokrąglenia, tekst lub kolory. | На этом экране нечего настраивать: сначала добавьте отступы, скругления, текст или цвета. | 此画面没有可调整的内容：请先添加间距、圆角、文字或颜色。
+Reset all sliders | Alle Regler zurücksetzen | Restablecer todos los controles | Remettre tous les curseurs à zéro | Reimposta tutti i cursori | すべてのスライダーをリセット | Zresetuj wszystkie suwaki | Сбросить все ползунки | 重置所有滑块
+Include new layers | Neue Ebenen einbeziehen | Incluir las capas nuevas | Inclure les nouveaux calques | Includi i nuovi livelli | 新しいレイヤーを含める | Uwzględnij nowe warstwy | Включить новые слои | 包含新图层
+Choose which sliders appear | Sichtbare Regler wählen | Elegir qué controles se ven | Choisir les curseurs visibles | Scegli i cursori visibili | 表示するスライダーを選択 | Wybierz widoczne suwaki | Выбрать видимые ползунки | 选择显示的滑块
+Spacing | Abstände | Espaciado | Espacements | Spaziatura | 余白 | Odstępy | Отступы | 间距
+Headings | Überschriften | Títulos | Titres | Titoli | 見出し | Nagłówki | Заголовки | 标题
+Text size | Textgröße | Tamaño del texto | Taille du texte | Dimensione del testo | 文字サイズ | Rozmiar tekstu | Размер текста | 文字大小
+Shadow | Schatten | Sombra | Ombre | Ombra | 影 | Cień | Тень | 阴影
+Accent | Akzent | Acento | Accent | Accento | アクセント | Akcent | Акцент | 强调色
+Dark mode | Dunkler Modus | Modo oscuro | Mode sombre | Modalità scura | ダークモード | Tryb ciemny | Тёмный режим | 深色模式
+Preset {0} | Vorgabe {0} | Preajuste {0} | Préréglage {0} | Preimpostazione {0} | プリセット{0} | Ustawienie {0} | Пресет {0} | 预设 {0}
+Preset name | Name der Vorgabe | Nombre del preajuste | Nom du préréglage | Nome della preimpostazione | プリセット名 | Nazwa ustawienia | Название пресета | 预设名称
+Save as preset | Als Vorgabe sichern | Guardar como preajuste | Enregistrer un préréglage | Salva come preimpostazione | プリセットとして保存 | Zapisz jako ustawienie | Сохранить пресет | 存为预设
+Share with client | Mit Kunden teilen | Compartir con el cliente | Partager avec le client | Condividi con il cliente | クライアントと共有 | Udostępnij klientowi | Поделиться с клиентом | 与客户分享
+Slider settings | Einstellungen der Regler | Opciones de los controles | Options des curseurs | Opzioni dei cursori | スライダーの設定 | Ustawienia suwaków | Настройки ползунков | 滑块设置
+Width profile | Breitenprofil | Perfil de grosor | Profil d'épaisseur | Profilo di spessore | 線幅プロファイル | Profil grubości | Профиль толщины | 宽度配置
+Wedge | Keil | Cuña | Biseau | Cuneo | くさび | Klin | Клин | 楔形
+Taper | Auslaufend | Afilado | Effilé | Affusolato | 先細り | Zwężenie | Сужение | 渐细
+Eye | Auge | Ojo | Œil | Occhio | 目 | Oko | Глаз | 眼形
+Pinch | Tailliert | Pellizco | Pincé | Strozzato | くびれ | Przewężenie | Перетяжка | 收腰
+This stroke has widths of its own. | Diese Kontur hat eigene Breiten. | Este trazo tiene sus propios grosores. | Ce contour a ses propres épaisseurs. | Questo tratto ha spessori propri. | この線には個別の線幅が設定されています。 | Ten obrys ma własne grubości. | У этой обводки своя толщина. | 此描边有自定义宽度。
+Brush | Pinsel | Pincel | Pinceau | Pennello | ブラシ | Pędzel | Кисть | 画笔
+Calligraphy | Kalligrafie | Caligrafía | Calligraphie | Calligrafia | カリグラフィ | Kaligrafia | Каллиграфия | 书法
+Ink | Tusche | Tinta | Encre | Inchiostro | インク | Tusz | Чернила | 墨水
+Ribbon | Band | Cinta | Ruban | Nastro | リボン | Wstążka | Лента | 丝带
+Strands | Strähnen | Hebras | Brins | Fili | 毛束 | Pasma | Пряди | 丝缕
+Dotted | Gepunktet | Punteado | En pointillés | Punteggiata | 点線 | Kropkowany | Точечная | 点线
+Dots | Punkte | Puntos | Points | Punti | ドット | Kropki | Точки | 圆点
+Stars | Sterne | Estrellas | Étoiles | Stelle | 星 | Gwiazdki | Звёзды | 星星
+Leaves | Blätter | Hojas | Feuilles | Foglie | 葉 | Liście | Листья | 树叶
+Confetti | Konfetti | Confeti | Confettis | Coriandoli | 紙吹雪 | Konfetti | Конфетти | 彩纸
+Reverse direction | Richtung umkehren | Invertir la dirección | Inverser le sens | Inverti la direzione | 向きを反転 | Odwróć kierunek | Обратное направление | 反转方向
+Wiggle | Streuung | Dispersión | Dispersion | Dispersione | ばらつき | Rozrzut | Разброс | 散布
+Size jitter | Größenvariation | Variación de tamaño | Variation de taille | Variazione dimensione | サイズの変化 | Zmienność rozmiaru | Вариация размера | 大小抖动
+Angle jitter | Winkelvariation | Variación de ángulo | Variation d'angle | Variazione angolo | 角度の変化 | Zmienność kąta | Вариация угла | 角度抖动
+Rotation | Drehung | Rotación | Rotation | Rotazione | 回転 | Obrót | Поворот | 旋转
+Shuffle | Neu mischen | Mezclar | Mélanger | Rimescola | シャッフル | Wymieszaj | Перемешать | 随机
+Choose video | Video auswählen | Elegir vídeo | Choisir une vidéo | Scegli video | 動画を選択 | Wybierz wideo | Выбрать видео | 选择视频
+Playback | Wiedergabe | Reproducción | Lecture | Riproduzione | 再生 | Odtwarzanie | Воспроизведение | 播放
+Form field | Formularfeld | Campo de formulario | Champ de formulaire | Campo del modulo | フォームの入力欄 | Pole formularza | Поле формы | 表单字段
+Placeholder | Platzhalter | Texto de ejemplo | Texte indicatif | Segnaposto | プレースホルダー | Tekst zastępczy | Подсказка | 占位文字
+Options | Optionen | Opciones | Options | Opzioni | 選択肢 | Opcje | Варианты | 选项
+Add option | Option hinzufügen | Añadir opción | Ajouter une option | Aggiungi opzione | 選択肢を追加 | Dodaj opcję | Добавить вариант | 添加选项
+Selected at first | Anfangs ausgewählt | Seleccionada al inicio | Choisie au départ | Selezionata all'inizio | 最初に選択 | Wybrana na początku | Выбран изначально | 初始选中
+Step | Schrittweite | Incremento | Pas | Incremento | ステップ | Krok | Шаг | 步长
+Checked | Angekreuzt | Marcado | Coché | Selezionato | チェック済み | Zaznaczone | Отмечено | 已勾选
+Required | Pflichtfeld | Obligatorio | Obligatoire | Obbligatorio | 必須 | Wymagane | Обязательное | 必填
+Several choices | Mehrere Auswahlen | Varias opciones a la vez | Plusieurs choix | Più scelte | 複数選択 | Wiele wyborów | Несколько вариантов | 可多选
+URL | URL | URL | URL | URL | URL | URL | URL | 网址
+Date | Datum | Fecha | Date | Data | 日付 | Data | Дата | 日期
+Time | Uhrzeit | Hora | Heure | Ora | 時刻 | Godzina | Время | 时间
+Radio | Optionsfeld | Botón de opción | Bouton radio | Pulsante di opzione | ラジオボタン | Przycisk opcji | Переключатель | 单选按钮
+Range | Bereich | Rango | Curseur | Intervallo | 範囲 | Zakres | Диапазон | 范围
+Submit | Absenden | Enviar | Envoyer | Invia | 送信 | Wyślij | Отправить | 提交
+Table | Tabelle | Tabla | Tableau | Tabella | 表 | Tabela | Таблица | 表格
+Row | Zeile | Fila | Ligne | Riga | 行 | Wiersz | Строка | 行
+Column | Spalte | Columna | Colonne | Colonna | 列 | Kolumna | Столбец | 列
+Add row above | Zeile darüber einfügen | Añadir fila encima | Ajouter une ligne au-dessus | Aggiungi riga sopra | 上に行を追加 | Dodaj wiersz powyżej | Добавить строку выше | 在上方添加行
+Add row below | Zeile darunter einfügen | Añadir fila debajo | Ajouter une ligne en dessous | Aggiungi riga sotto | 下に行を追加 | Dodaj wiersz poniżej | Добавить строку ниже | 在下方添加行
+Move row up | Zeile nach oben | Subir fila | Monter la ligne | Sposta riga in alto | 行を上へ移動 | Przenieś wiersz w górę | Переместить строку вверх | 上移行
+Move row down | Zeile nach unten | Bajar fila | Descendre la ligne | Sposta riga in basso | 行を下へ移動 | Przenieś wiersz w dół | Переместить строку вниз | 下移行
+Delete row | Zeile löschen | Eliminar fila | Supprimer la ligne | Elimina riga | 行を削除 | Usuń wiersz | Удалить строку | 删除行
+Add column to the left | Spalte links einfügen | Añadir columna a la izquierda | Ajouter une colonne à gauche | Aggiungi colonna a sinistra | 左に列を追加 | Dodaj kolumnę po lewej | Добавить столбец слева | 在左侧添加列
+Add column to the right | Spalte rechts einfügen | Añadir columna a la derecha | Ajouter une colonne à droite | Aggiungi colonna a destra | 右に列を追加 | Dodaj kolumnę po prawej | Добавить столбец справа | 在右侧添加列
+Move column left | Spalte nach links | Mover columna a la izquierda | Déplacer la colonne à gauche | Sposta colonna a sinistra | 列を左へ移動 | Przenieś kolumnę w lewo | Переместить столбец влево | 左移列
+Move column right | Spalte nach rechts | Mover columna a la derecha | Déplacer la colonne à droite | Sposta colonna a destra | 列を右へ移動 | Przenieś kolumnę w prawo | Переместить столбец вправо | 右移列
+Delete column | Spalte löschen | Eliminar columna | Supprimer la colonne | Elimina colonna | 列を削除 | Usuń kolumnę | Удалить столбец | 删除列
+Column width | Spaltenbreite | Ancho de columna | Largeur de colonne | Larghezza colonna | 列の幅 | Szerokość kolumny | Ширина столбца | 列宽
+Column alignment | Spaltenausrichtung | Alineación de columna | Alignement | Allineamento colonna | 列の配置 | Wyrównanie kolumny | Выравнивание | 列对齐
+Dialog | Dialog | Diálogo | Boîte de dialogue | Finestra di dialogo | ダイアログ | Okno dialogowe | Диалоговое окно | 对话框
+Collapsible content | Ausklappbarer Inhalt | Contenido desplegable | Contenu dépliable | Contenuto espandibile | 折りたたみコンテンツ | Zwijana treść | Сворачиваемое содержимое | 可折叠内容
+Open when the page loads | Beim Laden der Seite geöffnet | Abierto al cargar la página | Ouvert au chargement de la page | Aperto al caricamento della pagina | ページ読み込み時に開く | Otwarte po wczytaniu strony | Открыто при загрузке страницы | 页面加载时打开
+Its content is hidden on the canvas while it is closed. | Der Inhalt ist auf der Arbeitsfläche verborgen, solange er geschlossen ist. | Su contenido está oculto en el lienzo mientras está cerrado. | Son contenu est masqué sur le canvas tant qu'il est fermé. | Il contenuto è nascosto nell'area di lavoro finché è chiuso. | 閉じている間、内容はキャンバスに表示されません。 | Treść jest ukryta na obszarze roboczym, dopóki jest zamknięta. | Пока блок закрыт, его содержимое скрыто на холсте. | 关闭时，其内容在画布上隐藏。
+Show content | Inhalt zeigen | Mostrar contenido | Afficher le contenu | Mostra contenuto | 内容を表示 | Pokaż treść | Показать содержимое | 显示内容
+States and screens | Zustände und Bildschirme | Estados y pantallas | États et écrans | Stati e schermi | 状態と画面 | Stany i ekrany | Состояния и экраны | 状态与屏幕
+Add a state | Zustand hinzufügen | Añadir un estado | Ajouter un état | Aggiungi uno stato | 状態を追加 | Dodaj stan | Добавить состояние | 添加状态
+Hover | Darüberfahren | Al pasar el cursor | Survol | Al passaggio del mouse | ホバー | Najechanie | Наведение | 悬停
+Keyboard focus | Tastaturfokus | Foco del teclado | Focus clavier | Focus da tastiera | キーボードフォーカス | Fokus klawiatury | Фокус клавиатуры | 键盘焦点
+Around the content | Um den Inhalt | Alrededor del contenido | Autour du contenu | Intorno al contenuto | 内容の前後 | Wokół treści | Вокруг содержимого | 内容前后
+Before the content | Vor dem Inhalt | Antes del contenido | Avant le contenu | Prima del contenuto | 内容の前 | Przed treścią | Перед содержимым | 内容之前
+After the content | Nach dem Inhalt | Después del contenido | Après le contenu | Dopo il contenuto | 内容の後 | Po treści | После содержимого | 内容之后
+{0} on {1} | {0} auf {1} | {0} en {1} | {0} sur {1} | {0} su {1} | {1}の{0} | {0}: {1} | {0}: {1} | {1} 的{0}
+{0} to {1} px | {0} bis {1} px | De {0} a {1} px | De {0} à {1} px | Da {0} a {1} px | {0}〜{1} px | Od {0} do {1} px | От {0} до {1} px | {0} 至 {1} px
+From {0} px | Ab {0} px | Desde {0} px | À partir de {0} px | Da {0} px | {0} px以上 | Od {0} px | От {0} px | 从 {0} px 起
+Up to {0} px | Bis {0} px | Hasta {0} px | Jusqu'à {0} px | Fino a {0} px | {0} px以下 | Do {0} px | До {0} px | 最多 {0} px
+Tablet, up to {0} px | Tablet, bis {0} px | Tableta, hasta {0} px | Tablette, jusqu'à {0} px | Tablet, fino a {0} px | タブレット、{0} px以下 | Tablet, do {0} px | Планшет, до {0} px | 平板，最多 {0} px
+Phone, up to {0} px | Smartphone, bis {0} px | Móvil, hasta {0} px | Téléphone, jusqu'à {0} px | Telefono, fino a {0} px | スマートフォン、{0} px以下 | Telefon, do {0} px | Телефон, до {0} px | 手机，最多 {0} px
+Preview: {0} | Vorschau: {0} | Vista previa: {0} | Aperçu : {0} | Anteprima: {0} | プレビュー：{0} | Podgląd: {0} | Просмотр: {0} | 预览：{0}
+Move or scale | Verschieben oder skalieren | Mover o escalar | Déplacer ou agrandir | Sposta o scala | 移動または拡大縮小 | Przesuń lub skaluj | Сдвиг или масштаб | 移动或缩放
+Border color | Rahmenfarbe | Color del borde | Couleur de la bordure | Colore del bordo | 枠線の色 | Kolor obramowania | Цвет границы | 边框颜色
+Display | Anzeige | Visualización | Affichage | Visualizzazione | 表示 | Wyświetlanie | Отображение | 显示方式
+Outline | Umriss | Contorno exterior | Contour externe | Contorno esterno | アウトライン | Kontur | Внешний контур | 外轮廓
+Text decoration | Textdekoration | Decoración del texto | Décoration du texte | Decorazione del testo | テキスト装飾 | Dekoracja tekstu | Оформление текста | 文字装饰
+Text color | Textfarbe | Color del texto | Couleur du texte | Colore del testo | 文字の色 | Kolor tekstu | Цвет текста | 文字颜色
+Another CSS property | Andere CSS-Eigenschaft | Otra propiedad CSS | Autre propriété CSS | Altra proprietà CSS | 別のCSSプロパティ | Inna właściwość CSS | Другое свойство CSS | 其他 CSS 属性
+Choose what changes. | Wählen Sie, was sich ändert. | Elija lo que cambia. | Choisis ce qui change. | Scelga cosa cambia. | 変更する項目を選択してください。 | Wybierz, co się zmienia. | Выберите, что меняется. | 请选择要更改的内容。
+Also changes 1 other layer | Ändert auch 1 andere Ebene | También cambia otra capa | Change aussi 1 autre calque | Modifica anche 1 altro livello | 他の1レイヤーも変更 | Zmienia też 1 inną warstwę | Меняет ещё 1 слой | 还会更改另外 1 个图层
+Also changes {0} other layers | Ändert auch {0} andere Ebenen | También cambia otras {0} capas | Change aussi {0} autres calques | Modifica anche altri {0} livelli | 他の{0}レイヤーも変更 | Zmienia też inne warstwy: {0} | Меняет и другие слои: {0} | 还会更改另外 {0} 个图层
+The code of the page does not take this value. | Der Code der Seite nimmt diesen Wert nicht an. | El código de la página no admite este valor. | Le code de la page n'accepte pas cette valeur. | Il codice della pagina non accetta questo valore. | ページのコードはこの値を受け付けません。 | Kod strony nie przyjmuje tej wartości. | Код страницы не принимает это значение. | 页面代码不接受此值。
+Write a property as in CSS: letter-spacing: 1px | Schreiben Sie eine Eigenschaft wie in CSS: letter-spacing: 1px | Escriba una propiedad como en CSS: letter-spacing: 1px | Écris une propriété comme en CSS : letter-spacing: 1px | Scriva una proprietà come in CSS: letter-spacing: 1px | CSSの形式で入力してください：letter-spacing: 1px | Wpisz właściwość jak w CSS: letter-spacing: 1px | Введите свойство как в CSS: letter-spacing: 1px | 请按 CSS 格式输入属性：letter-spacing: 1px
+List spacing | Listenabstand | Espaciado de lista | Espacement de liste | Spaziatura elenco | リストの間隔 | Odstępy listy | Интервал в списке | 列表间距
+Files from other sites | Dateien von anderen Websites | Archivos de otros sitios | Fichiers d’autres sites | File da altri siti | 他サイトのファイル | Pliki z innych witryn | Файлы с других сайтов | 来自其他网站的文件
+This page uses files from {0}. They are not loaded, because the site would know who opens the document. Once loaded, they stay in the document. | Diese Seite verwendet Dateien von {0}. Sie werden nicht geladen, weil die Website sonst wüsste, wer das Dokument öffnet. Einmal geladen, bleiben sie im Dokument. | Esta página usa archivos de {0}. No se cargan, porque el sitio sabría quién abre el documento. Una vez cargados, se quedan en el documento. | Cette page utilise des fichiers de {0}. Ils ne sont pas chargés, car le site saurait qui ouvre le document. Une fois chargés, ils restent dans le document. | Questa pagina usa file da {0}. Non vengono caricati, perché il sito saprebbe chi apre il documento. Una volta caricati, restano nel documento. | このページは {0} のファイルを使用しています。ドキュメントを開いた人がサイトに知られるため、読み込まれていません。一度読み込むとドキュメントに保存されます。 | Ta strona używa plików z {0}. Nie są wczytywane, bo witryna wiedziałaby, kto otwiera dokument. Po wczytaniu zostają w dokumencie. | Эта страница использует файлы с {0}. Они не загружены, потому что сайт узнал бы, кто открывает документ. После загрузки они останутся в документе. | 此页面使用来自 {0} 的文件。它们未被加载，因为网站会知道谁打开了文档。加载后，它们会保留在文档中。
+Load into the document | In das Dokument laden | Cargar en el documento | Charger dans le document | Carica nel documento | ドキュメントに読み込む | Wczytaj do dokumentu | Загрузить в документ | 加载到文档中
+None of these files could be loaded. | Keine dieser Dateien konnte geladen werden. | No se pudo cargar ninguno de estos archivos. | Aucun de ces fichiers n’a pu être chargé. | Nessuno di questi file è stato caricato. | これらのファイルを読み込めませんでした。 | Nie udało się wczytać żadnego z tych plików. | Не удалось загрузить ни один из этих файлов. | 这些文件均无法加载。
+
+# Live backgrounds
+Shader | Shader | Shader | Shader | Shader | シェーダー | Shader | Шейдер | 着色器
+Add shader | Shader hinzufügen | Añadir shader | Ajouter un shader | Aggiungi shader | シェーダーを追加 | Dodaj shader | Добавить шейдер | 添加着色器
+Remove shader | Shader entfernen | Quitar shader | Retirer le shader | Rimuovi shader | シェーダーを削除 | Usuń shader | Убрать шейдер | 移除着色器
+Mesh gradient | Netzverlauf | Degradado de malla | Dégradé en maille | Gradiente a maglia | メッシュグラデーション | Gradient siatkowy | Сетчатый градиент | 网格渐变
+Grain gradient | Körniger Verlauf | Degradado granulado | Dégradé granuleux | Gradiente a grana | 粒状グラデーション | Ziarnisty gradient | Зернистый градиент | 颗粒渐变
+Warp | Verzerrung | Deformación | Déformation | Deformazione | ワープ | Odkształcenie | Искривление | 扭曲
+Swirl | Wirbel | Remolino | Tourbillon | Vortice | 渦 | Wir | Вихрь | 漩涡
+Noise bands | Rauschbänder | Bandas de ruido | Bandes de bruit | Bande di rumore | ノイズバンド | Pasma szumu | Полосы шума | 噪声带
+Metaballs | Metabälle | Metabolas | Métaballes | Metaball | メタボール | Metakule | Метаболы | 融球
+Light rays | Lichtstrahlen | Rayos de luz | Rayons de lumière | Raggi di luce | 光線 | Promienie światła | Лучи света | 光线
+Smoke ring | Rauchring | Anillo de humo | Anneau de fumée | Anello di fumo | 煙の輪 | Pierścień dymu | Кольцо дыма | 烟圈
+Glowing border | Leuchtender Rand | Borde brillante | Bordure lumineuse | Bordo luminoso | 光る枠 | Świecąca krawędź | Светящаяся рамка | 发光边框
+Neural noise | Neuronales Rauschen | Ruido neuronal | Bruit neuronal | Rumore neurale | ニューラルノイズ | Szum neuronowy | Нейронный шум | 神经噪声
+Waves | Wellen | Ondas | Vagues | Onde | 波 | Fale | Волны | 波浪
+Spiral | Spirale | Espiral | Spirale | Spirale | らせん | Spirala | Спираль | 螺旋
+Dithering | Dithering | Tramado | Tramage | Dithering | ディザ | Dithering | Дизеринг | 抖动
+Distortion | Verzerrung | Distorsión | Distorsion | Distorsione | 歪み | Zniekształcenie | Искажение | 失真
+Grain | Körnung | Grano | Grain | Grana | 粒子 | Ziarno | Зерно | 颗粒
+Softness | Weichheit | Suavidad | Douceur | Morbidezza | 柔らかさ | Miękkość | Мягкость | 柔和度
+Intensity | Intensität | Intensidad | Intensité | Intensità | 強度 | Intensywność | Интенсивность | 强度
+Proportion | Anteil | Proporción | Proportion | Proporzione | 割合 | Proporcja | Пропорция | 比例
+Bands | Bänder | Bandas | Bandes | Bande | 帯 | Pasma | Полосы | 条带
+Twist | Drehung | Torsión | Torsion | Torsione | ねじれ | Skręt | Скручивание | 旋扭
+Steps | Stufen | Pasos | Étapes | Passaggi | 段階 | Stopnie | Ступени | 级数
+Bloom | Leuchten | Resplandor | Halo | Bagliore | ブルーム | Poświata | Свечение | 辉光
+Spots | Flecken | Manchas | Taches | Macchie | 斑点 | Plamki | Пятна | 斑点
+Thickness | Dicke | Grosor | Épaisseur | Spessore | 太さ | Grubość | Толщина | 粗细
+Roundness | Rundung | Redondez | Arrondi | Rotondità | 丸み | Zaokrąglenie | Скругление | 圆度
+Brightness | Helligkeit | Brillo | Luminosité | Luminosità | 明るさ | Jasność | Яркость | 亮度
+Frequency | Frequenz | Frecuencia | Fréquence | Frequenza | 周波数 | Częstotliwość | Частота | 频率
+Amplitude | Amplitude | Amplitud | Amplitude | Ampiezza | 振幅 | Amplituda | Амплитуда | 振幅
+Line width | Linienbreite | Grosor de línea | Épaisseur du trait | Spessore linea | 線の幅 | Grubość linii | Толщина линии | 线宽
+Pixel size | Pixelgröße | Tamaño de píxel | Taille des pixels | Dimensione pixel | ピクセルサイズ | Rozmiar piksela | Размер пикселя | 像素大小
+Speed | Geschwindigkeit | Velocidad | Vitesse | Velocità | 速度 | Prędkość | Скорость | 速度
+Remove color | Farbe entfernen | Quitar color | Retirer la couleur | Rimuovi colore | 色を削除 | Usuń kolor | Убрать цвет | 移除颜色
+Background | Hintergrund | Fondo | Arrière-plan | Sfondo | 背景 | Tło | Фон | 背景
+1 artboard | 1 Zeichenfläche | 1 mesa de trabajo | 1 plan de travail | 1 tavola | アートボード 1 個 | 1 obszar roboczy | 1 артборд | 1 个画板
+{0} artboards | {0} Zeichenflächen | {0} mesas de trabajo | {0} plans de travail | {0} tavole | アートボード {0} 個 | Obszary robocze: {0} | Артбордов: {0} | {0} 个画板
+Nothing on it yet. Draw a frame with F, or ask Pebble. | Noch nichts darauf. Zeichnen Sie mit F einen Frame oder fragen Sie Pebble. | Aún no hay nada. Dibuja un frame con F o pídeselo a Pebble. | Rien dessus pour l'instant. Dessine un cadre avec F, ou demande à Pebble. | Ancora niente. Disegna un frame con F o chiedi a Pebble. | まだ何もありません。F でフレームを描くか、Pebble に頼んでください。 | Jeszcze nic tu nie ma. Narysuj ramkę klawiszem F albo poproś Pebble. | Здесь пока пусто. Нарисуйте фрейм клавишей F или попросите Pebble. | 这里还没有内容。按 F 画一个画框，或交给 Pebble。
+Nothing on it yet. Draw a frame with F. | Noch nichts darauf. Zeichnen Sie mit F einen Frame. | Aún no hay nada. Dibuja un frame con F. | Rien dessus pour l'instant. Dessine un cadre avec F. | Ancora niente. Disegna un frame con F. | まだ何もありません。F でフレームを描いてください。 | Jeszcze nic tu nie ma. Narysuj ramkę klawiszem F. | Здесь пока пусто. Нарисуйте фрейм клавишей F. | 这里还没有内容。按 F 画一个画框。
+Titles | Überschriften | Títulos | Titres | Titoli | 見出し | Nagłówki | Заголовки | 标题
+Titles and text | Überschriften und Text | Títulos y texto | Titres et texte | Titoli e testo | 見出しと本文 | Nagłówki i tekst | Заголовки и текст | 标题和正文
+Set by a variable | Von einer Variable gesetzt | Definido por una variable | Réglé par une variable | Impostato da una variabile | 変数で設定 | Ustawiony przez zmienną | Задан переменной | 由变量设置
+Saved in | Gespeichert in | Guardado en | Enregistré dans | Salvato in | 保存先 | Zapisano w | Сохранено в | 保存于
+Not saved yet | Noch nicht gespeichert | Aún sin guardar | Pas encore enregistré | Non ancora salvato | 未保存 | Jeszcze nie zapisano | Ещё не сохранено | 尚未保存
+{0} replaced the icon you had edited. | {0} hat das Symbol ersetzt, das Sie bearbeitet hatten. | {0} ha sustituido el icono que habías editado. | {0} a remplacé l’icône que tu avais modifiée. | {0} ha sostituito l’icona che avevi modificato. | 編集したアイコンを {0} に置き換えました。 | {0} zastąpiła edytowaną ikonę. | {0} заменил изменённый вами значок. | {0} 已替换你编辑过的图标。
+
+# What a picture shows
+Image description | Bildbeschreibung | Descripción de la imagen | Description de l’image | Descrizione dell’immagine | 画像の説明 | Opis obrazu | Описание изображения | 图片说明
+What does it show? | Was ist zu sehen? | ¿Qué muestra? | Que montre-t-elle ? | Che cosa mostra? | 何が写っていますか？ | Co przedstawia? | Что на нём? | 图片展示了什么？
+Only decorates the page | Dient nur der Dekoration | Solo decora la página | Sert seulement à décorer | Serve solo a decorare | 装飾のみ | Tylko ozdabia stronę | Только украшает страницу | 仅作装饰
+
+# What can be done to a picture
+Edit image | Bild bearbeiten | Retocar imagen | Retoucher l’image | Ritocca immagine | 画像を加工 | Edytuj obraz | Ретушь изображения | 修饰图像
+Remove background | Hintergrund entfernen | Quitar el fondo | Enlever le fond | Rimuovi lo sfondo | 背景を削除 | Usuń tło | Убрать фон | 移除背景
+Erase or change | Entfernen oder ändern | Borrar o cambiar | Effacer ou changer | Cancella o cambia | 消去または変更 | Wymaż lub zmień | Стереть или заменить | 擦除或更改
+Enlarge | Vergrößern | Ampliar | Agrandir | Ingrandisci | 拡大 | Powiększ | Увеличить | 放大
+More pixels, in the same place | Mehr Pixel, am selben Platz | Más píxeles, en el mismo sitio | Plus de pixels, à la même place | Più pixel, nello stesso posto | 同じ場所のまま画素数を増やします | Więcej pikseli w tym samym miejscu | Больше пикселей на том же месте | 位置不变，像素更多
+Twice as large | Doppelt so groß | El doble de grande | Deux fois plus grande | Due volte più grande | 2 倍に拡大 | Dwa razy większy | В два раза больше | 放大到两倍
+Four times as large | Viermal so groß | Cuatro veces más grande | Quatre fois plus grande | Quattro volte più grande | 4 倍に拡大 | Cztery razy większy | В четыре раза больше | 放大到四倍
+Start from this image | Von diesem Bild ausgehen | Partir de esta imagen | Partir de cette image | Parti da questa immagine | この画像をもとに作成 | Zacznij od tego obrazu | Взять за основу | 以此图像为基础
+{0} × {1} pixels | {0} × {1} Pixel | {0} × {1} píxeles | {0} × {1} pixels | {0} × {1} pixel | {0} × {1} ピクセル | {0} × {1} pikseli | {0} × {1} пикселей | {0} × {1} 像素
+About {0} at {1} | Etwa {0} bei {1} | Unos {0} en {1} | Environ {0} chez {1} | Circa {0} su {1} | {1} で約 {0} | Około {0} w {1} | Около {0} в {1} | {1} 约收费 {0}
+Paint over the image | Bild übermalen | Pinta sobre la imagen | Peins sur l’image | Dipingi sull’immagine | 画像の上を塗る | Maluj po obrazie | Закрасьте на изображении | 在图片上涂抹
+Brush size | Pinselgröße | Tamaño del pincel | Taille du pinceau | Dimensione del pennello | ブラシのサイズ | Rozmiar pędzla | Размер кисти | 画笔大小
+Undo stroke | Strich zurücknehmen | Deshacer trazo | Annuler le trait | Annulla tratto | ひと塗り戻す | Cofnij pociągnięcie | Отменить мазок | 撤销一笔
+What to put there | Was dort hinkommt | Qué poner ahí | À mettre à la place | Cosa mettere al suo posto | 代わりに入れるもの | Co ma się tam znaleźć | Что поставить на это место | 在此处放置的内容
+Erase | Entfernen | Borrar | Effacer | Cancella | 消去 | Wymaż | Стереть | 擦除
+
+# The sizes of a screen, and what a layer has of its own at one
+Same as on desktop | Wie auf dem Desktop | Igual que en escritorio | Comme sur ordinateur | Come su desktop | デスクトップと同じにする | Tak jak na komputerze | Как на компьютере | 与桌面一致
+Same as on tablet | Wie auf dem Tablet | Igual que en tableta | Comme sur tablette | Come su tablet | タブレットと同じにする | Tak jak na tablecie | Как на планшете | 与平板一致
+Same as on the wider screen | Wie auf dem breiteren Bildschirm | Igual que en la pantalla más ancha | Comme sur l'écran plus large | Come sullo schermo più largo | 幅の広い画面と同じにする | Tak jak na szerszym ekranie | Как на более широком экране | 与较宽的屏幕一致
+All of them | Alles | Todo | Tout | Tutto | すべてまとめて | Wszystko | Всё сразу | 全部恢复
+Padding | Innenabstand | Relleno | Marges intérieures | Margine interno | 内側の余白 | Dopełnienie | Внутренний отступ | 内边距
+What was copied in Figma could not be read | Was in Figma kopiert wurde, konnte nicht gelesen werden | No se pudo leer lo copiado en Figma | Ce qui a été copié dans Figma n’a pas pu être lu | Impossibile leggere ciò che è stato copiato in Figma | Figma でコピーした内容を読み込めませんでした | Nie udało się odczytać tego, co skopiowano w Figmie | Не удалось прочитать скопированное в Figma | 无法读取从 Figma 复制的内容
+Figma does not copy pictures. Open the .fig file to have them. | Figma kopiert keine Bilder. Öffnen Sie die .fig-Datei, um sie zu haben. | Figma no copia las imágenes. Abre el archivo .fig para tenerlas. | Figma ne copie pas les images. Ouvre le fichier .fig pour les avoir. | Figma non copia le immagini. Apri il file .fig per averle. | Figma は画像をコピーしません。画像も取り込むには .fig ファイルを開いてください。 | Figma nie kopiuje obrazów. Otwórz plik .fig, aby je mieć. | Figma не копирует изображения. Чтобы получить их, открой файл .fig. | Figma 不会复制图片。打开 .fig 文件即可获得图片。

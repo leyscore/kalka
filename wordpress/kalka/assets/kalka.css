@@ -1,0 +1,173 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not
+   distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+/* The pages of Kalka in WordPress look like the app: its colours, sizes and movements are the same. */
+
+@font-face { font-family: "Kalka Geist"; font-weight: 100 900; font-display: swap; src: url(geist-latin.woff2) format("woff2"); }
+@font-face { font-family: "Kalka Geist"; font-weight: 100 900; font-display: swap; src: url(geist-latin-ext.woff2) format("woff2"); unicode-range: U+0100-02BA, U+1E00-1EFF, U+20A0-20AB, U+20AD-20C0, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Kalka Geist"; font-weight: 100 900; font-display: swap; src: url(geist-cyrillic.woff2) format("woff2"); unicode-range: U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: "Kalka Bricolage"; font-weight: 200 800; font-display: swap; src: url(bricolage-grotesque-latin.woff2) format("woff2"); }
+@font-face { font-family: "Kalka Bricolage"; font-weight: 200 800; font-display: swap; src: url(bricolage-grotesque-latin-ext.woff2) format("woff2"); unicode-range: U+0100-02BA, U+1E00-1EFF, U+20A0-20AB, U+20AD-20C0, U+2C60-2C7F, U+A720-A7FF; }
+
+.kalka {
+	--page: #fdfdfc; --ink: #1b1b1d; --muted: #5d5d62; --faint: #66666c; --label: #3c3c40;
+	--field: #1e1e1c0d; --field-on: #1e1e1c16; --hover: #1e1e1c0a; --line: #1e1e1c14; --edge: #1e1e1c1f; --menu: #fefefd;
+	--accent: #2f5bea; --accent-on: #4169ec; --accent-ink: #2f5bea; --accent-soft: #dce4fc; --accent-soft-on: #cdd9fb;
+	--gone: #fbeaea; --gone-ink: #b91c1c; --come: #e3f4e9; --come-ink: #1f7a45;
+	--ease: cubic-bezier(.22, .8, .36, 1);
+	color: var(--ink);
+	font: 13px/20px "Kalka Geist", system-ui, sans-serif;
+	font-variant-numeric: tabular-nums;
+	-webkit-font-smoothing: antialiased;
+}
+.kalka, .kalka *, .kalka *::before, .kalka *::after { box-sizing: border-box; }
+.kalka h1, .kalka h2, .kalka h3, .kalka p, .kalka ul, .kalka form { margin: 0; padding: 0; }
+.kalka [hidden] { display: none !important; }
+.kalka p { font-size: 13px; line-height: 20px; }
+.kalka .soft { color: var(--muted); }
+.kalka :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; box-shadow: none; }
+
+/* ---- the page of the menu */
+
+body.kalka-page, body.kalka-page #wpwrap { background: #fdfdfc; }
+.kalka.wrap { max-width: 800px; margin: 40px auto 64px; padding: 0 20px; }
+.kalka .top { display: flex; align-items: center; gap: 12px; }
+.kalka .mark { flex: none; display: block; width: 28px; height: 28px; border-radius: 8px; padding: 6px; background: var(--accent); color: #fff; }
+.kalka .top h1 { font: 600 24px/32px "Kalka Bricolage", "Kalka Geist", system-ui, sans-serif; letter-spacing: -.01em; color: var(--ink); }
+.kalka section { margin-top: 40px; }
+.kalka h2 { font-size: 14px; line-height: 20px; font-weight: 600; color: var(--ink); }
+.kalka h2 + p { margin-top: 2px; }
+.kalka ul { list-style: none; margin-top: 12px; }
+.kalka li { margin: 0; }
+
+.kalka .button-k {
+	display: inline-flex; align-items: center; justify-content: center; height: 30px; padding: 0 12px; border: 0; border-radius: 8px;
+	background: var(--field); color: var(--label); font: 500 13px/20px "Kalka Geist", system-ui, sans-serif; text-decoration: none; white-space: nowrap; cursor: pointer;
+	transition: background .12s, color .12s;
+}
+.kalka .button-k:hover { background: var(--field-on); color: var(--ink); }
+.kalka .button-k.go { background: var(--accent-soft); color: var(--accent-ink); }
+.kalka .button-k.go:hover { background: var(--accent-soft-on); }
+.kalka .button-k.full { background: var(--accent); color: #fff; }
+.kalka .button-k.full:hover { background: var(--accent-on); }
+.kalka .button-k.icon { width: 30px; padding: 0; background: none; color: var(--muted); }
+.kalka .button-k.icon:hover { background: var(--field); color: var(--ink); }
+.kalka .button-k svg { width: 16px; height: 16px; }
+
+/* One line: what it is on the left, what one can do on the right. The background goes 12 past the column, so that words stay under the title. */
+.kalka .row { position: relative; margin: 0 -12px; border-radius: 10px; }
+.kalka .row .said, .kalka .row summary { display: block; padding: 10px 12px; min-width: 0; }
+.kalka .row strong { display: block; font-weight: 500; font-size: 13px; line-height: 20px; }
+.kalka .row .soft { font-size: 12px; line-height: 18px; }
+.kalka .row .does { position: absolute; top: 14px; inset-inline-end: 12px; display: flex; align-items: center; gap: 2px; }
+.kalka .row .does form:last-child:not(:first-child) { margin-inline-start: 6px; }
+.kalka .row.three .said, .kalka .row.three summary { padding-inline-end: 210px; }
+.kalka .row.one .said, .kalka .row.one summary { padding-inline-end: 190px; }
+.kalka summary { list-style: none; cursor: pointer; border-radius: 10px; }
+.kalka summary::-webkit-details-marker { display: none; }
+.kalka .row:has(summary):hover, .kalka .row:has(details[open]) { background: var(--hover); }
+.kalka summary strong::after, .kalka .more > summary::after {
+	content: ""; display: inline-block; width: 5px; height: 5px; margin-inline-start: 8px; vertical-align: 2px;
+	border: solid var(--faint); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); transition: transform .2s var(--ease);
+}
+.kalka details[open] > summary strong::after, .kalka .more[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
+.kalka .more > summary { display: inline-block; margin-top: 4px; padding: 6px 0; color: var(--muted); }
+.kalka .more > summary:hover { color: var(--ink); }
+.kalka .more > ul { margin-top: 0; }
+
+/* Before and after, side by side. */
+.kalka .change { padding: 2px 12px 14px; animation: kalka-in .32s var(--ease); }
+.kalka .change h3 { margin: 8px 0 4px; font-size: 12px; line-height: 18px; font-weight: 500; color: var(--muted); }
+.kalka table.diff { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0 2px; background: none; border: 0; }
+.kalka table.diff col, .kalka table.diff col.content { width: auto; }
+.kalka table.diff tr, .kalka table.diff tr:nth-child(odd) { background: none; }
+.kalka table.diff td, .kalka table.diff th { padding: 6px 10px; border: 0; font: 13px/20px "Kalka Geist", system-ui, sans-serif; color: var(--muted); vertical-align: top; word-wrap: break-word; overflow-wrap: break-word; word-break: normal; white-space: normal; }
+.kalka table.diff td:first-child { border-inline-end: 4px solid transparent; background-clip: padding-box; }
+.kalka table.diff td + td { border-inline-start: 4px solid transparent; background-clip: padding-box; }
+.kalka table.diff .diff-deletedline { background-color: var(--gone); color: var(--ink); border-radius: 8px 10px 10px 8px; }
+.kalka table.diff .diff-addedline { background-color: var(--come); color: var(--ink); border-radius: 10px 8px 8px 10px; }
+.kalka table.diff del, .kalka table.diff ins { background: none; text-decoration: none; font-weight: 500; }
+.kalka table.diff del { color: var(--gone-ink); }
+.kalka table.diff ins { color: var(--come-ink); }
+.kalka table.diff .dashicons { display: none; }
+
+/* ---- which contents show */
+
+.kalka .kinds { display: grid; grid-template-columns: 1fr 1fr; column-gap: 48px; }
+.kalka .kinds label { display: flex; align-items: center; min-height: 34px; cursor: pointer; }
+.kalka .kinds .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: color .2s; }
+.kalka .kinds .many { margin-inline-start: 8px; font-size: 12px; color: var(--faint); }
+.kalka .kinds .switch { margin-inline-start: auto; }
+.kalka .kinds label:not(:has(:checked)) .name { color: var(--faint); }
+.kalka .save { margin-top: 12px; }
+.kalka input[type="checkbox"].switch {
+	-webkit-appearance: none; appearance: none; flex: none; position: relative; width: 28px; min-width: 0; height: 16px; margin-block: 0; margin-inline-end: 0; padding: 0; border: 0; border-radius: 8px;
+	background: var(--field-on); box-shadow: none; cursor: pointer; transition: background .2s var(--ease);
+}
+.kalka input[type="checkbox"].switch::before {
+	content: ""; position: absolute; float: none; top: 2px; left: 2px; width: 12px; height: 12px; margin: 0; border-radius: 6px; background: var(--muted); transition: left .2s var(--ease), width .12s, background .2s;
+}
+.kalka input[type="checkbox"].switch:checked { background: var(--accent); }
+.kalka input[type="checkbox"].switch:checked::before { left: 14px; background: #fff; }
+.kalka input[type="checkbox"].switch:active::before { width: 15px; }
+.kalka input[type="checkbox"].switch:checked:active::before { left: 11px; }
+.kalka input[type="checkbox"].switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---- what was done, or not: the same pill as in the app */
+
+.kalka .pill {
+	position: fixed; z-index: 9999; top: 48px; left: 50%; display: flex; align-items: center; gap: 10px; max-width: min(520px, calc(100vw - 32px)); padding: 9px 16px 9px 10px;
+	border: 1px solid var(--line); border-radius: 22px; background: var(--menu); color: var(--ink); box-shadow: 0 2px 10px #00000038; transform: translateX(-50%); animation: kalka-pill .32s var(--ease);
+}
+body.kalka-page .kalka .pill { left: calc(50% + 80px); }
+body.kalka-page.folded .kalka .pill { left: calc(50% + 18px); }
+.kalka .pill i { flex: none; width: 20px; height: 20px; border-radius: 10px; background: #2f9e5f; }
+.kalka .pill.wrong i { background: #d0282e; }
+.kalka .pill svg { display: block; width: 20px; height: 20px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 20; animation: kalka-pen .4s .12s var(--ease) backwards; }
+.kalka .pill.done { animation: kalka-pill .32s var(--ease), kalka-away .16s 4s forwards; }
+.kalka .pill.done:hover { animation: none; }
+
+/* ---- the page where one says yes to an app: only that, on the whole screen */
+
+body.kalka-ask #adminmenumain, body.kalka-ask #wpadminbar, body.kalka-ask #wpfooter, body.kalka-ask #screen-meta, body.kalka-ask #screen-meta-links, body.kalka-ask #wpbody-content > :not(.kalka) { display: none; }
+html:has(body.kalka-ask) { padding: 0 !important; }
+body.kalka-ask #wpcontent { margin: 0; padding: 0; height: auto; }
+body.kalka-ask, body.kalka-ask #wpwrap { height: auto; min-height: 100vh; }
+body.kalka-ask #wpbody { padding: 0; }
+body.kalka-ask #wpbody-content { float: none; padding: 0; }
+body.kalka-ask #wpbody-content .clear { display: none; }
+body.kalka-ask, body.kalka-ask #wpwrap { background: linear-gradient(#bcdcff, #eef6ff) fixed; }
+.kalka.ask { display: grid; place-items: center; min-height: 100vh; padding: 24px; }
+.kalka.ask main { width: 100%; max-width: 420px; padding: 32px; border-radius: 20px; background: var(--page); box-shadow: 0 1px 2px #0000000f, 0 16px 40px #0000001a; animation: kalka-in .32s var(--ease); }
+.kalka.ask .mark { width: 40px; height: 40px; border-radius: 11px; padding: 9px; }
+.kalka.ask h1 { margin-top: 20px; font: 600 22px/28px "Kalka Bricolage", "Kalka Geist", system-ui, sans-serif; letter-spacing: -.01em; text-wrap: balance; color: var(--ink); }
+.kalka.ask p { margin-top: 10px; font-size: 14px; line-height: 21px; color: var(--muted); }
+.kalka.ask p.heed { color: var(--ink); font-weight: 500; }
+.kalka.ask label { display: flex; align-items: center; gap: 16px; margin-top: 20px; padding: 12px 14px; border-radius: 10px; background: var(--field); font-size: 13px; cursor: pointer; }
+.kalka.ask label .switch { margin-inline-start: auto; }
+.kalka.ask .ends { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 24px; }
+
+@media (prefers-color-scheme: dark) {
+	/* WordPress is always light: only the page that takes the whole screen follows the computer. */
+	body.kalka-ask, body.kalka-ask #wpwrap { background: linear-gradient(#16213a, #1c1c1f) fixed; }
+	.kalka.ask {
+		--page: #29292b; --ink: #ededf0; --muted: #adadb4; --faint: #9a9aa2; --label: #c8c8ce; --field: #ffffff0f; --field-on: #ffffff1a; color-scheme: dark;
+	}
+}
+@media (max-width: 782px) {
+	.kalka.wrap { margin-top: 24px; padding: 0 12px; }
+	.kalka .kinds { grid-template-columns: 1fr; }
+	.kalka .kinds label { min-height: 44px; }
+	.kalka .row.three .said, .kalka .row.three summary { padding-inline-end: 12px; }
+	.kalka .row.three .does { position: static; padding: 0 4px 12px; }
+	.kalka .button-k { height: 36px; }
+	.kalka .button-k.icon { width: 36px; }
+	body.kalka-page .kalka .pill { top: 60px; left: 50%; }
+}
+@media (prefers-reduced-motion: reduce) {
+	.kalka *, .kalka *::before, .kalka *::after { animation-duration: .01s !important; transition: none !important; }
+}
+@keyframes kalka-in { from { opacity: 0; transform: translateY(-8px); } }
+@keyframes kalka-pill { from { opacity: 0; transform: translate(-50%, -14px); } }
+@keyframes kalka-pen { from { stroke-dashoffset: 20; } }
+@keyframes kalka-away { to { opacity: 0; visibility: hidden; } }

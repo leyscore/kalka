@@ -1,0 +1,17 @@
+[package]
+name = "kalka-versions"
+description = "The versions of a document: kept, compared, brought back, and those in Git, without a window"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+kalka-here.workspace = true
+kalka-doc.workspace = true
+kalka-files.workspace = true
+kalka-parts.workspace = true
+kalka-style.workspace = true
+serde_json.workspace = true

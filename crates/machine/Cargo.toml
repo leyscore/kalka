@@ -1,0 +1,18 @@
+[package]
+name = "kalka-machine"
+description = "A machine for one project of code, where a Kalka in a browser has it opened, drawn and changed"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+kalka-here.workspace = true
+kalka-live.workspace = true
+kalka-net.workspace = true
+kalka-sites.workspace = true
+kalka-sys.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

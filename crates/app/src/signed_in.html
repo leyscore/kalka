@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="{lang}">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+{go}<title>{title}</title>
+<style>
+{fonts}
+:root{--top:#bcdcff;--low:#eef6ff;--card:#fdfdfc;--ink:#1b1b1d;--soft:#5d5d62;--k:#2f5bea}
+@media (prefers-color-scheme:dark){:root{--top:#16213a;--low:#1c1c1f;--card:#29292b;--ink:#ededf0;--soft:#adadb4;--k:#7f9dff}}
+*{margin:0;box-sizing:border-box}
+body{min-height:100vh;display:grid;place-items:center;padding:24px;background:linear-gradient(var(--top),var(--low)) fixed;color:var(--ink);font:16px/24px {words},system-ui,sans-serif}
+main{width:100%;max-width:400px;padding:40px 32px;border-radius:20px;background:var(--card);text-align:center;box-shadow:0 1px 2px #0000000f,0 16px 40px #0000001a}
+svg{display:block;width:44px;height:44px;margin:0 auto 24px;color:var(--k)}
+h1{font:600 26px/32px {titles},{words},system-ui,sans-serif;letter-spacing:-.01em;text-wrap:balance}
+p{margin-top:8px;color:var(--soft);text-wrap:balance}
+a{display:inline-block;margin-top:24px;padding:10px 18px;border-radius:10px;background:var(--k);color:var(--card);font-weight:600;text-decoration:none}
+a:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+</style>
+<main><svg viewBox="14 14 72 72" fill="currentColor" aria-hidden="true"><path d="M14 14h22v72H14zM40 50 86 14v36zM86 50H40a46 36 0 0 0 46 36z"/></svg><h1>{title}</h1><p>{text}</p>{button}</main>
+</html>

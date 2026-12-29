@@ -1,5 +1,0 @@
-export * from './web-font/coverage'
-export * from './web-font/files'
-export type { WebFontFetch } from './web-font/provider-fetch'
-export * from './web-font/resolver'
-export * from './web-font/settings'

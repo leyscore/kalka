@@ -23,11 +23,10 @@ body:
     attributes:
       label: Platform
       options:
-        - Web
-        - macOS (Tauri)
-        - Windows (Tauri)
-        - Linux (Tauri)
-        - CLI
+        - Browser demo or Kalka Cloud
+        - macOS
+        - Windows
+        - Linux
         - MCP server
         - Not sure
     validations:
@@ -55,9 +54,8 @@ body:
         - Canvas rendering
         - .fig import/export
         - SVG/PDF/raster export
-        - CLI
         - MCP / automation
-        - Tauri desktop
+        - Build
         - Collaboration
         - Documentation
         - Not sure
@@ -66,8 +64,8 @@ body:
     id: version
     attributes:
       label: Version or build
-      description: App version, commit SHA, package version, or “latest web app”.
-      placeholder: v0.13.2, latest web app, commit abc123
+      description: The version of the app, in its settings.
+      placeholder: 0.3.3
 
   - type: input
     id: browser
@@ -87,8 +85,8 @@ body:
     attributes:
       label: Diagnostics
       description: |
-        In the app, **Settings › Diagnostics › Save diagnostics…** saves recent technical events. It leaves out chat messages and tool payloads and scrubs keys and personal paths from error messages, but an error can still quote a name from your file, so skim it before attaching. For an AI chat problem, the conversation's **… › Save trace…** saves the whole conversation, including your prompts and tool output, so review it before attaching.
-      placeholder: Drag the saved .json files here.
+        Add what the app says about the error. Skim it first: it can quote a name from your file.
+      placeholder: Paste or drag it here.
 
   - type: textarea
     id: logs

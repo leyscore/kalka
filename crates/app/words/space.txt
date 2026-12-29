@@ -1,0 +1,51 @@
+# Layers tilted out of the page, and 3D objects. English | German | Spanish | French | Italian | Japanese | Polish | Russian | Chinese
+
+# Placing one
+3D object | 3D-Objekt | Objeto 3D | Objet 3D | Oggetto 3D | 3D オブジェクト | Obiekt 3D | 3D-объект | 3D 对象
+3D object… | 3D-Objekt… | Objeto 3D… | Objet 3D… | Oggetto 3D… | 3D オブジェクト… | Obiekt 3D… | 3D-объект… | 3D 对象…
+3D objects | 3D-Objekte | Objetos 3D | Objets 3D | Oggetti 3D | 3D オブジェクト | Obiekty 3D | 3D-объекты | 3D 对象
+Images, videos and 3D objects | Bilder, Videos und 3D-Objekte | Imágenes, vídeos y objetos 3D | Images, vidéos et objets 3D | Immagini, video e oggetti 3D | 画像、動画、3D オブジェクト | Obrazy, filmy i obiekty 3D | Изображения, видео и 3D-объекты | 图片、视频和 3D 对象
+Import a 3D object | 3D-Objekt importieren | Importar un objeto 3D | Importer un objet 3D | Importa un oggetto 3D | 3D オブジェクトを読み込む | Importuj obiekt 3D | Импортировать 3D-объект | 导入 3D 对象
+Import a file… | Datei importieren… | Importar un archivo… | Importer un fichier… | Importa un file… | ファイルを読み込む… | Importuj plik… | Импортировать файл… | 导入文件…
+Swap 3D object | 3D-Objekt austauschen | Cambiar el objeto 3D | Remplacer l’objet 3D | Sostituisci l’oggetto 3D | 3D オブジェクトを差し替える | Zamień obiekt 3D | Заменить 3D-объект | 替换 3D 对象
+
+# The shapes
+Cube | Würfel | Cubo | Cube | Cubo | 立方体 | Sześcian | Куб | 立方体
+Sphere | Kugel | Esfera | Sphère | Sfera | 球 | Kula | Сфера | 球体
+Cylinder | Zylinder | Cilindro | Cylindre | Cilindro | 円柱 | Walec | Цилиндр | 圆柱
+Cone | Kegel | Cono | Cône | Cono | 円錐 | Stożek | Конус | 圆锥
+Ring | Ring | Anillo | Anneau | Anello | リング | Pierścień | Кольцо | 圆环
+Capsule | Kapsel | Cápsula | Capsule | Capsula | カプセル | Kapsuła | Капсула | 胶囊
+Pyramid | Pyramide | Pirámide | Pyramide | Piramide | ピラミッド | Piramida | Пирамида | 金字塔
+Knot | Knoten | Nudo | Nœud | Nodo | 結び目 | Węzeł | Узел | 绳结
+
+# How it looks
+Material | Material | Material | Matière | Materiale | 質感 | Materiał | Материал | 材质
+Matte | Matt | Mate | Mat | Opaco | マット | Mat | Матовый | 哑光
+Glossy | Glänzend | Brillante | Brillant | Lucido | 光沢 | Połysk | Глянцевый | 光泽
+Metal | Metall | Metal | Métal | Metallo | 金属 | Metal | Металл | 金属
+Clay | Ton | Arcilla | Argile | Argilla | 粘土 | Glina | Глина | 黏土
+Own colors | Eigene Farben | Colores propios | Ses couleurs | Colori propri | 元の色 | Własne kolory | Свои цвета | 自带颜色
+Lighting | Beleuchtung | Iluminación | Lumière | Luce | 照明 | Oświetlenie | Освещение | 光照
+Around | Rundum | Alrededor | Autour | Attorno | 周囲 | Dookoła | Вокруг | 环绕
+
+# What it does by itself
+Spins | Dreht sich | Gira | Tourne | Gira | 回転 | Obraca się | Вращается | 旋转
+
+# Turning
+Tilt in 3D | In 3D neigen | Inclinar en 3D | Incliner en 3D | Inclina in 3D | 3D で傾ける | Pochyl w 3D | Наклонить в 3D | 3D 倾斜
+Lay flat | Flach legen | Poner plano | Remettre à plat | Rimetti in piano | 平らに戻す | Połóż płasko | Положить ровно | 放平
+Turn on the canvas | Auf der Arbeitsfläche drehen | Girar en el lienzo | Tourner sur le canvas | Ruota sull’area di lavoro | キャンバス上で回す | Obracaj na obszarze roboczym | Вращать на холсте | 在画布上旋转
+Drag to turn | Zum Drehen ziehen | Arrastra para girar | Glisse pour tourner | Trascina per ruotare | ドラッグして回す | Przeciągnij, aby obrócić | Потяните, чтобы повернуть | 拖动旋转
+Tilt up and down | Auf und ab neigen | Inclinar arriba y abajo | Incliner de haut en bas | Inclina su e giù | 上下に傾ける | Pochyl w górę i w dół | Наклон вверх и вниз | 上下倾斜
+Turn left and right | Nach links und rechts drehen | Girar a izquierda y derecha | Tourner de gauche à droite | Ruota a sinistra e a destra | 左右に回す | Obróć w lewo i w prawo | Поворот влево и вправо | 左右旋转
+Roll | Rollen | Rodar | Rouler | Rollio | ロール | Przechyl | Крен | 翻滚
+Perspective | Perspektive | Perspectiva | Perspective | Prospettiva | 遠近感 | Perspektywa | Перспектива | 透视
+Distance from the page | Abstand zur Seite | Distancia a la página | Distance à la page | Distanza dalla pagina | ページからの距離 | Odległość od strony | Расстояние от страницы | 与页面的距离
+
+# What can go wrong
+This 3D file cannot be read | Diese 3D-Datei kann nicht gelesen werden | No se puede leer este archivo 3D | Ce fichier 3D est illisible | Impossibile leggere questo file 3D | この 3D ファイルは読み込めません | Nie można odczytać tego pliku 3D | Не удаётся прочитать этот 3D-файл | 无法读取此 3D 文件
+This 3D object is too heavy | Dieses 3D-Objekt ist zu groß | Este objeto 3D pesa demasiado | Cet objet 3D est trop lourd | Questo oggetto 3D è troppo pesante | この 3D オブジェクトは大きすぎます | Ten obiekt 3D jest za duży | Этот 3D-объект слишком большой | 此 3D 对象过大
+This 3D file is compressed. Export it again without Draco or meshopt compression. | Diese 3D-Datei ist komprimiert. Exportiere sie erneut ohne Draco- oder meshopt-Komprimierung. | Este archivo 3D está comprimido. Expórtalo de nuevo sin compresión Draco ni meshopt. | Ce fichier 3D est compressé. Exporte-le à nouveau sans compression Draco ni meshopt. | Questo file 3D è compresso. Esportalo di nuovo senza compressione Draco o meshopt. | この 3D ファイルは圧縮されています。Draco や meshopt の圧縮なしで書き出し直してください。 | Ten plik 3D jest skompresowany. Wyeksportuj go ponownie bez kompresji Draco lub meshopt. | Этот 3D-файл сжат. Экспортируйте его снова без сжатия Draco или meshopt. | 此 3D 文件已压缩。请在不使用 Draco 或 meshopt 压缩的情况下重新导出。
+A file this 3D object needs is not beside it. Export it as one GLB file. | Eine Datei, die dieses 3D-Objekt braucht, liegt nicht daneben. Exportiere es als eine GLB-Datei. | Falta junto a este objeto 3D un archivo que necesita. Expórtalo como un solo archivo GLB. | Il manque à côté de cet objet 3D un fichier dont il a besoin. Exporte-le en un seul fichier GLB. | Accanto a questo oggetto 3D manca un file necessario. Esportalo come un unico file GLB. | この 3D オブジェクトに必要なファイルが見つかりません。1 つの GLB ファイルとして書き出してください。 | Obok tego obiektu 3D brakuje potrzebnego pliku. Wyeksportuj go jako jeden plik GLB. | Рядом с этим 3D-объектом нет нужного файла. Экспортируйте его одним файлом GLB. | 此 3D 对象所需的文件不在旁边。请导出为单个 GLB 文件。
+There is nothing to show in this 3D file | In dieser 3D-Datei gibt es nichts zu zeigen | No hay nada que mostrar en este archivo 3D | Il n’y a rien à montrer dans ce fichier 3D | Non c’è nulla da mostrare in questo file 3D | この 3D ファイルには表示するものがありません | W tym pliku 3D nie ma nic do pokazania | В этом 3D-файле нечего показать | 此 3D 文件中没有可显示的内容

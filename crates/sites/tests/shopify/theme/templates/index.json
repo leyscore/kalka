@@ -1,0 +1,72 @@
+/*
+ * IMPORTANT: The contents of this file are auto-generated.
+ */
+{
+  "sections": {
+    "hero": {
+      "type": "hero",
+      "blocks": {
+        "text": {
+          "type": "text",
+          "settings": {
+            "text": "<p>Made in <strong>wool<\/strong>, for &amp; by walkers.<\/p>"
+          }
+        },
+        "go": {
+          "type": "button",
+          "settings": {
+            "label": "See them all",
+            "link": "shopify:\/\/collections\/winter"
+          }
+        },
+        "one": {
+          "type": "card",
+          "settings": {
+            "title": "Same",
+            "text": "First"
+          }
+        },
+        "two": {
+          "type": "card",
+          "settings": {
+            "title": "Same",
+            "text": "Second"
+          }
+        }
+      },
+      "block_order": [
+        "text",
+        "go",
+        "one",
+        "two"
+      ],
+      "settings": {
+        "image": "shopify:\/\/shop_images\/side.png",
+        "title": "Warm feet"
+      }
+    },
+    "featured": {
+      "type": "featured",
+      "settings": {
+        "collection": "winter",
+        "more": [
+          "cap"
+        ]
+      }
+    },
+    "last": {
+      "type": "hero",
+      "custom_css": [
+        "h2 {font-size: 40px;}"
+      ],
+      "settings": {
+        "title": "See you soon"
+      }
+    }
+  },
+  "order": [
+    "hero",
+    "featured",
+    "last"
+  ]
+}

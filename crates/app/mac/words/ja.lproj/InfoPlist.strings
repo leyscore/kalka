@@ -1,0 +1,2 @@
+"NSMicrophoneUsageDescription" = "音声入力で話した言葉を Kalka が文字にします。";
+"NSSpeechRecognitionUsageDescription" = "Mac の音声認識が、Kalka に話した言葉を文字にします。";

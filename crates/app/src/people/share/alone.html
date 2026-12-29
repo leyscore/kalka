@@ -1,0 +1,100 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="Kalka">
+<title>{title}</title>
+<style>
+body { margin: 0; min-height: 100vh; background: {around}; }
+iframe { display: block; margin: 0 auto; border: 0; background: #fff; }
+</style>
+</head>
+<body>
+<script type="application/json" id="prototype">{prototype}</script>
+<script>
+'use strict'
+// Only what is in this file is shown: it opens anywhere, without a network.
+const all = JSON.parse(document.getElementById('prototype').textContent)
+const byId = new Map(all.screens.map(s => [s.id, s]))
+const trail = []
+let shown = null
+let view = null
+
+// Of the versions of a screen, the narrowest that fills the window, or the widest there is.
+function fitting(id) {
+  const family = all.families[id]
+  const versions = all.screens.filter(s => all.families[s.id] === family).sort((a, b) => a.width - b.width)
+  return versions.find(s => s.width >= innerWidth) || versions[versions.length - 1]
+}
+
+function show(screen) {
+  if (!screen) return
+  shown = screen
+  document.title = screen.name + ' – ' + all.name
+  // Another frame each time: setting the page of one adds a step to the history of the browser.
+  const next = document.createElement('iframe')
+  // The page may be read from here, and runs nothing by itself.
+  next.sandbox = 'allow-same-origin'
+  next.title = screen.name
+  next.style.width = screen.width + 'px'
+  next.style.height = screen.height + 'px'
+  const fonts = '<style>' + all.fonts + '</style>'
+  const at = screen.html.indexOf('</head>')
+  next.srcdoc = at < 0 ? fonts + screen.html : screen.html.slice(0, at) + fonts + screen.html.slice(at)
+  next.onload = () => wire(next, screen)
+  if (view) view.remove()
+  view = next
+  document.body.prepend(next)
+  scrollTo(0, 0)
+}
+
+function wire(frame, screen) {
+  const page = frame.contentDocument
+  frame.style.height = Math.max(screen.height, page.documentElement.scrollHeight) + 'px'
+  const goes = new Map(all.links.filter(l => l.screen === screen.id).map(l => [l.node, l.target]))
+  const layerOf = e => e.closest('[data-kalka-node-id]')
+  for (const e of page.querySelectorAll('[data-kalka-node-id]'))
+    if (goes.has(e.dataset.kalkaNodeId)) e.style.cursor = 'pointer'
+  page.addEventListener('click', event => {
+    // What the page itself links to is not in this file.
+    event.preventDefault()
+    for (let e = layerOf(event.target); e; e = e.parentElement && layerOf(e.parentElement)) {
+      const target = goes.get(e.dataset.kalkaNodeId)
+      if (target) return go(target)
+    }
+  })
+  page.addEventListener('submit', event => event.preventDefault())
+  page.addEventListener('keydown', keys)
+}
+
+function go(target) {
+  if (target.kind === 'back') return show(trail.pop())
+  if (target.kind === 'url') return void open(target.url, '_blank', 'noopener')
+  const to = byId.has(target.id) && fitting(target.id)
+  if (!to) return
+  trail.push(shown)
+  show(to)
+}
+
+function keys(event) {
+  const typing = event.target.closest && event.target.closest('input, textarea, [contenteditable]')
+  if (!typing && (event.key === 'Backspace' || event.altKey && event.key === 'ArrowLeft')) {
+    event.preventDefault()
+    show(trail.pop())
+  }
+}
+addEventListener('keydown', keys)
+
+let rest = 0
+addEventListener('resize', () => {
+  clearTimeout(rest)
+  rest = setTimeout(() => {
+    const now = fitting(shown.id)
+    if (now !== shown) show(now)
+  }, 150)
+})
+show(fitting(all.start))
+</script>
+</body>
+</html>

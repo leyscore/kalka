@@ -1,0 +1,407 @@
+# English | German | Spanish | French | Italian | Japanese | Polish | Russian | Chinese
+
+# The menus
+File | Datei | Archivo | Fichier | File | ファイル | Plik | Файл | 文件
+Edit | Bearbeiten | Editar | Édition | Modifica | 編集 | Edycja | Правка | 编辑
+View | Ansicht | Ver | Affichage | Vista | 表示 | Widok | Вид | 视图
+Object | Objekt | Objeto | Objet | Oggetto | オブジェクト | Obiekt | Объект | 对象
+Vector | Vektor | Vector | Vecteur | Vettore | ベクター | Wektor | Вектор | 矢量
+Text | Text | Texto | Texte | Testo | テキスト | Tekst | Текст | 文本
+Arrange | Anordnen | Organizar | Disposition | Disponi | 配置 | Rozmieść | Расположение | 排列
+New | Neu | Nuevo | Nouveau | Nuovo | 新規 | Nowy | Создать | 新建
+New window | Neues Fenster | Nueva ventana | Nouvelle fenêtre | Nuova finestra | 新規ウィンドウ | Nowe okno | Новое окно | 新建窗口
+Open… | Öffnen… | Abrir… | Ouvrir… | Apri… | 開く… | Otwórz… | Открыть… | 打开…
+Open shared storage… | Gemeinsamen Speicher öffnen… | Abrir almacenamiento compartido… | Ouvrir le stockage partagé… | Apri archivio condiviso… | 共有ストレージを開く… | Otwórz wspólny magazyn… | Открыть общее хранилище… | 打开共享存储…
+Import Claude Design project… | Claude-Design-Projekt importieren… | Importar proyecto de Claude Design… | Importer un projet Claude Design… | Importa progetto Claude Design… | Claude Design プロジェクトを読み込む… | Importuj projekt Claude Design… | Импортировать проект Claude Design… | 导入 Claude Design 项目…
+Place image/video… | Bild/Video platzieren… | Colocar imagen o vídeo… | Placer une image ou une vidéo… | Inserisci immagine/video… | 画像/動画を配置… | Umieść obraz/wideo… | Вставить изображение или видео… | 置入图片/视频…
+Save | Sichern | Guardar | Enregistrer | Salva | 保存 | Zapisz | Сохранить | 保存
+Save as… | Sichern unter… | Guardar como… | Enregistrer sous… | Salva con nome… | 別名で保存… | Zapisz jako… | Сохранить как… | 另存为…
+Save to shared storage… | Im gemeinsamen Speicher sichern… | Guardar en el almacenamiento compartido… | Enregistrer dans le stockage partagé… | Salva nell’archivio condiviso… | 共有ストレージに保存… | Zapisz we wspólnym magazynie… | Сохранить в общее хранилище… | 保存到共享存储…
+Duplicate file | Datei duplizieren | Duplicar archivo | Dupliquer le fichier | Duplica file | ファイルを複製 | Duplikuj plik | Дублировать файл | 复制文件副本
+Duplicate | Duplizieren | Duplicar | Dupliquer | Duplica | 複製 | Duplikuj | Дублировать | 创建副本
+Save to version history… | Im Versionsverlauf sichern… | Guardar en el historial de versiones… | Enregistrer dans l’historique des versions… | Salva nella cronologia versioni… | バージョン履歴に保存… | Zapisz w historii wersji… | Сохранить в историю версий… | 保存到版本历史…
+Revert to saved | Zur gesicherten Version zurück | Volver a lo guardado | Revenir à la version enregistrée | Ripristina versione salvata | 保存時の状態に戻す | Przywróć zapisaną wersję | Вернуть сохранённую версию | 恢复到已保存版本
+Export selection… | Auswahl exportieren… | Exportar selección… | Exporter la sélection… | Esporta selezione… | 選択範囲を書き出す… | Eksportuj zaznaczenie… | Экспортировать выделенное… | 导出所选内容…
+Export frames to PDF… | Frames als PDF exportieren… | Exportar marcos a PDF… | Exporter les cadres en PDF… | Esporta frame in PDF… | フレームを PDF に書き出す… | Eksportuj ramki do PDF… | Экспортировать фреймы в PDF… | 将画框导出为 PDF…
+Save to the local file automatically | Automatisch in der lokalen Datei sichern | Guardar automáticamente en el archivo local | Enregistrer automatiquement dans le fichier local | Salva automaticamente nel file locale | ローカルファイルに自動保存 | Zapisuj automatycznie w pliku lokalnym | Автоматически сохранять в локальный файл | 自动保存到本地文件
+Close tab | Tab schließen | Cerrar pestaña | Fermer l’onglet | Chiudi scheda | タブを閉じる | Zamknij kartę | Закрыть вкладку | 关闭标签页
+Move tab to new window | Tab in neues Fenster bewegen | Mover la pestaña a una ventana nueva | Déplacer l’onglet dans une nouvelle fenêtre | Sposta scheda in una nuova finestra | タブを新規ウィンドウに移動 | Przenieś kartę do nowego okna | Переместить вкладку в новое окно | 将标签页移到新窗口
+Reopen closed tab | Geschlossenen Tab wieder öffnen | Reabrir la pestaña cerrada | Rouvrir l’onglet fermé | Riapri scheda chiusa | 閉じたタブを再度開く | Otwórz ponownie zamkniętą kartę | Открыть закрытую вкладку | 重新打开关闭的标签页
+Undo | Widerrufen | Deshacer | Annuler | Annulla | 取り消す | Cofnij | Отменить | 撤销
+Redo | Wiederholen | Rehacer | Rétablir | Ripeti | やり直す | Ponów | Повторить | 重做
+Copy | Kopieren | Copiar | Copier | Copia | コピー | Kopiuj | Копировать | 复制
+Cut | Ausschneiden | Cortar | Couper | Taglia | カット | Wytnij | Вырезать | 剪切
+Paste | Einsetzen | Pegar | Coller | Incolla | ペースト | Wklej | Вставить | 粘贴
+Paste over selection | Über der Auswahl einsetzen | Pegar sobre la selección | Coller sur la sélection | Incolla sulla selezione | 選択範囲の上にペースト | Wklej na zaznaczenie | Вставить поверх выделенного | 粘贴到所选内容上方
+Paste to replace | Einsetzen und ersetzen | Pegar para reemplazar | Coller pour remplacer | Incolla e sostituisci | ペーストして置換 | Wklej, aby zastąpić | Вставить с заменой | 粘贴并替换
+Copy properties | Eigenschaften kopieren | Copiar propiedades | Copier les propriétés | Copia proprietà | プロパティをコピー | Kopiuj właściwości | Копировать свойства | 复制属性
+Paste properties | Eigenschaften einsetzen | Pegar propiedades | Coller les propriétés | Incolla proprietà | プロパティをペースト | Wklej właściwości | Вставить свойства | 粘贴属性
+Set default properties | Als Standardeigenschaften festlegen | Definir propiedades por defecto | Définir les propriétés par défaut | Imposta proprietà predefinite | デフォルトのプロパティに設定 | Ustaw właściwości domyślne | Сделать свойствами по умолчанию | 设为默认属性
+What you draw next in this file will look like this. | Was Sie in dieser Datei als Nächstes zeichnen, sieht so aus. | Lo próximo que dibujes en este archivo se verá así. | Ce que tu dessineras ensuite dans ce fichier aura ce style. | Ciò che disegnerai in questo file avrà questo aspetto. | このファイルで次に描くものは、この見た目になります。 | To, co narysujesz dalej w tym pliku, będzie tak wyglądać. | Всё, что вы дальше нарисуете в этом файле, будет выглядеть так. | 接下来在此文件中绘制的内容将采用此外观。
+Pick color | Farbe aufnehmen | Tomar color | Prélever une couleur | Preleva colore | 色を抽出 | Pobierz kolor | Взять цвет | 吸取颜色
+Copy as PNG | Als PNG kopieren | Copiar como PNG | Copier en PNG | Copia come PNG | PNG としてコピー | Kopiuj jako PNG | Копировать как PNG | 复制为 PNG
+Delete | Löschen | Eliminar | Supprimer | Elimina | 削除 | Usuń | Удалить | 删除
+Rename selection… | Auswahl umbenennen… | Renombrar selección… | Renommer la sélection… | Rinomina selezione… | 選択範囲の名前を変更… | Zmień nazwę zaznaczenia… | Переименовать выделенное… | 重命名所选内容…
+Find and replace… | Suchen und ersetzen… | Buscar y reemplazar… | Rechercher et remplacer… | Trova e sostituisci… | 検索と置換… | Znajdź i zamień… | Найти и заменить… | 查找和替换…
+Select all | Alles auswählen | Seleccionar todo | Tout sélectionner | Seleziona tutto | すべて選択 | Zaznacz wszystko | Выделить всё | 全选
+Select parent | Übergeordnete Ebene auswählen | Seleccionar el contenedor | Sélectionner le parent | Seleziona livello superiore | 親を選択 | Zaznacz element nadrzędny | Выделить родителя | 选择父级
+Select child | Untergeordnete Ebene auswählen | Seleccionar el contenido | Sélectionner l’enfant | Seleziona livello interno | 子を選択 | Zaznacz element podrzędny | Выделить вложенный слой | 选择子级
+Select inverse | Auswahl umkehren | Invertir la selección | Inverser la sélection | Inverti selezione | 選択範囲を反転 | Odwróć zaznaczenie | Инвертировать выделение | 反选
+Select matching layers | Passende Ebenen auswählen | Seleccionar capas coincidentes | Sélectionner les calques semblables | Seleziona livelli corrispondenti | 一致するレイヤーを選択 | Zaznacz pasujące warstwy | Выделить похожие слои | 选择匹配的图层
+Select all with same | Alle auswählen mit gleicher | Seleccionar todo con igual | Tout sélectionner avec le même | Seleziona tutto con stesso | 同じ条件ですべて選択 | Zaznacz wszystko z tym samym | Выделить все с одинаковым | 选择具有相同项的全部内容
+Select all with same fill | Alle mit gleicher Füllung auswählen | Seleccionar todo con igual relleno | Tout sélectionner avec le même fond | Seleziona tutto con lo stesso riempimento | 同じ塗りをすべて選択 | Zaznacz wszystko z tym samym wypełnieniem | Выделить все с одинаковой заливкой | 选择所有相同填充
+Select all with same stroke | Alle mit gleicher Kontur auswählen | Seleccionar todo con igual trazo | Tout sélectionner avec le même contour | Seleziona tutto con la stessa traccia | 同じ線をすべて選択 | Zaznacz wszystko z tym samym obrysem | Выделить все с одинаковой обводкой | 选择所有相同描边
+Select all with same effect | Alle mit gleichem Effekt auswählen | Seleccionar todo con igual efecto | Tout sélectionner avec le même effet | Seleziona tutto con lo stesso effetto | 同じ効果をすべて選択 | Zaznacz wszystko z tym samym efektem | Выделить все с одинаковым эффектом | 选择所有相同效果
+Select all with same text properties | Alle mit gleichen Texteigenschaften auswählen | Seleccionar todo con iguales propiedades de texto | Tout sélectionner avec les mêmes propriétés de texte | Seleziona tutto con le stesse proprietà del testo | 同じテキストプロパティをすべて選択 | Zaznacz wszystko z tymi samymi właściwościami tekstu | Выделить все с одинаковыми свойствами текста | 选择所有相同文本属性
+Select all with same font | Alle mit gleicher Schrift auswählen | Seleccionar todo con igual fuente | Tout sélectionner avec la même police | Seleziona tutto con lo stesso font | 同じフォントをすべて選択 | Zaznacz wszystko z tą samą czcionką | Выделить все с одинаковым шрифтом | 选择所有相同字体
+Select all with same instance | Alle mit gleicher Instanz auswählen | Seleccionar todo con igual instancia | Tout sélectionner avec la même instance | Seleziona tutto con la stessa istanza | 同じインスタンスをすべて選択 | Zaznacz wszystko z tą samą instancją | Выделить все одинаковые экземпляры | 选择所有相同实例
+Select all with same properties | Alle mit gleichen Eigenschaften auswählen | Seleccionar todo con iguales propiedades | Tout sélectionner avec les mêmes propriétés | Seleziona tutto con le stesse proprietà | 同じプロパティをすべて選択 | Zaznacz wszystko z tymi samymi właściwościami | Выделить все с одинаковыми свойствами | 选择所有相同属性
+Zoom to 100% | Auf 100 % zoomen | Zoom al 100 % | Zoom à 100 % | Zoom al 100% | 100% 表示 | Powiększ do 100% | Масштаб 100 % | 缩放至 100%
+Zoom to fit | Einpassen | Ajustar a la ventana | Tout afficher | Adatta alla finestra | 全体を表示 | Dopasuj do okna | Показать всё | 缩放以适应
+Zoom to selection | Auf Auswahl zoomen | Zoom a la selección | Zoomer sur la sélection | Zoom sulla selezione | 選択範囲に合わせてズーム | Powiększ zaznaczenie | Масштаб по выделенному | 缩放至所选内容
+Zoom in | Vergrößern | Acercar | Zoomer | Ingrandisci | 拡大 | Powiększ | Увеличить | 放大
+Zoom out | Verkleinern | Alejar | Dézoomer | Riduci | 縮小 | Pomniejsz | Уменьшить | 缩小
+Zoom to 50% | Auf 50 % zoomen | Zoom al 50 % | Zoom à 50 % | Zoom al 50% | 50% 表示 | Powiększ do 50% | Масштаб 50 % | 缩放至 50%
+Zoom to 200% | Auf 200 % zoomen | Zoom al 200 % | Zoom à 200 % | Zoom al 200% | 200% 表示 | Powiększ do 200% | Масштаб 200 % | 缩放至 200%
+Zoom to previous frame | Zum vorherigen Frame zoomen | Zoom al marco anterior | Zoomer sur le cadre précédent | Zoom sul frame precedente | 前のフレームにズーム | Powiększ poprzednią ramkę | К предыдущему фрейму | 缩放至上一个画框
+Zoom to next frame | Zum nächsten Frame zoomen | Zoom al marco siguiente | Zoomer sur le cadre suivant | Zoom sul frame successivo | 次のフレームにズーム | Powiększ następną ramkę | К следующему фрейму | 缩放至下一个画框
+Previous page | Vorherige Seite | Página anterior | Page précédente | Pagina precedente | 前のページ | Poprzednia strona | Предыдущая страница | 上一页
+Next page | Nächste Seite | Página siguiente | Page suivante | Pagina successiva | 次のページ | Następna strona | Следующая страница | 下一页
+Split right | Rechts teilen | Dividir a la derecha | Diviser à droite | Dividi a destra | 右に分割 | Podziel w prawo | Разделить вправо | 向右拆分
+Split down | Unten teilen | Dividir hacia abajo | Diviser vers le bas | Dividi in basso | 下に分割 | Podziel w dół | Разделить вниз | 向下拆分
+Split view | Ansicht teilen | Dividir la vista | Diviser la vue | Dividi la vista | 表示を分割 | Podziel widok | Разделить вид | 拆分视图
+Close view | Ansicht schließen | Cerrar la vista | Fermer la vue | Chiudi la vista | 表示を閉じる | Zamknij widok | Закрыть вид | 关闭视图
+Rulers | Lineale | Reglas | Règles | Righelli | 定規 | Linijki | Линейки | 标尺
+Pixel grid | Pixelraster | Cuadrícula de píxeles | Grille de pixels | Griglia pixel | ピクセルグリッド | Siatka pikseli | Пиксельная сетка | 像素网格
+Layout grids | Layoutraster | Cuadrículas de diseño | Grilles de mise en page | Griglie di layout | レイアウトグリッド | Siatki układu | Сетки макета | 布局网格
+Outlines | Konturen | Contornos | Contours | Contorni | アウトライン | Kontury | Контуры | 轮廓
+Show outlines | Konturen anzeigen | Mostrar contornos | Afficher les contours | Mostra contorni | アウトラインを表示 | Pokaż kontury | Показать контуры | 显示轮廓
+Show outlines for selection | Konturen der Auswahl anzeigen | Mostrar contornos de la selección | Afficher les contours de la sélection | Mostra contorni della selezione | 選択範囲のアウトラインを表示 | Pokaż kontury zaznaczenia | Показать контуры выделенного | 显示所选内容的轮廓
+Include hidden layers | Ausgeblendete Ebenen einschließen | Incluir capas ocultas | Inclure les calques masqués | Includi livelli nascosti | 非表示レイヤーを含める | Uwzględnij ukryte warstwy | Включая скрытые слои | 包含隐藏图层
+Include object bounds | Objektgrenzen einschließen | Incluir límites de los objetos | Inclure les limites des objets | Includi limiti degli oggetti | オブジェクトの境界を含める | Uwzględnij granice obiektów | Включая границы объектов | 包含对象边界
+Mask outlines | Maskenkonturen | Contornos de máscaras | Contours des masques | Contorni delle maschere | マスクのアウトライン | Kontury masek | Контуры масок | 蒙版轮廓
+Frame outlines | Frame-Konturen | Contornos de marcos | Contours des cadres | Contorni dei frame | フレームのアウトライン | Kontury ramek | Контуры фреймов | 画框轮廓
+Pixel preview | Pixelvorschau | Vista previa de píxeles | Aperçu en pixels | Anteprima pixel | ピクセルプレビュー | Podgląd pikseli | Просмотр в пикселях | 像素预览
+Off | Aus | Desactivado | Désactivé | Disattivata | オフ | Wyłączony | Выключено | 关闭
+Multiplayer cursors | Zeiger der anderen | Cursores de los demás | Curseurs des autres | Cursori degli altri | 他の人のカーソル | Kursory innych osób | Курсоры участников | 协作者光标
+Design issues | Designprobleme | Problemas de diseño | Problèmes de design | Problemi di design | デザインの問題 | Problemy projektu | Проблемы дизайна | 设计问题
+Theme | Erscheinungsbild | Tema | Thème | Tema | テーマ | Motyw | Тема | 主题
+Light | Hell | Claro | Clair | Chiaro | ライト | Jasny | Светлая | 浅色
+Dark | Dunkel | Oscuro | Sombre | Scuro | ダーク | Ciemny | Тёмная | 深色
+Auto | Auto | Auto | Auto | Auto | 自動 | Auto | Авто | 自动
+Language | Sprache | Idioma | Langue | Lingua | 言語 | Język | Язык | 语言
+Same as the computer | Wie der Computer | Igual que el ordenador | Comme l’ordinateur | Come il computer | コンピュータと同じ | Jak w komputerze | Как на компьютере | 与电脑相同
+Preferences | Voreinstellungen | Preferencias | Préférences | Preferenze | 環境設定 | Preferencje | Параметры | 偏好设置
+Snap to geometry | An Geometrie ausrichten | Ajustar a la geometría | Magnétisme sur la géométrie | Aggancia alla geometria | ジオメトリにスナップ | Przyciągaj do geometrii | Привязка к геометрии | 吸附到几何图形
+Snap to objects | An Objekten ausrichten | Ajustar a los objetos | Magnétisme sur les objets | Aggancia agli oggetti | オブジェクトにスナップ | Przyciągaj do obiektów | Привязка к объектам | 吸附到对象
+Snap to pixel grid | Am Pixelraster ausrichten | Ajustar a la cuadrícula de píxeles | Magnétisme sur la grille de pixels | Aggancia alla griglia pixel | ピクセルグリッドにスナップ | Przyciągaj do siatki pikseli | Привязка к пиксельной сетке | 吸附到像素网格
+Keep tool selected after use | Werkzeug nach Gebrauch beibehalten | Mantener la herramienta tras usarla | Garder l’outil après usage | Mantieni lo strumento dopo l’uso | 使用後もツールを保持 | Zachowaj narzędzie po użyciu | Не сбрасывать инструмент после использования | 使用后保持工具选中
+Rename duplicated layers | Duplizierte Ebenen umbenennen | Renombrar capas duplicadas | Renommer les calques dupliqués | Rinomina livelli duplicati | 複製したレイヤーの名前を変更 | Zmieniaj nazwy zduplikowanych warstw | Переименовывать дубликаты слоёв | 重命名复制的图层
+Nudge amount… | Schrittweite… | Distancia de desplazamiento… | Pas de déplacement… | Passo di spostamento… | 移動量… | Krok przesunięcia… | Шаг сдвига… | 微移距离…
+Settings… | Einstellungen… | Ajustes… | Réglages… | Impostazioni… | 設定… | Ustawienia… | Настройки… | 设置…
+Keyboard Shortcuts | Tastaturkurzbefehle | Atajos de teclado | Raccourcis clavier | Scorciatoie da tastiera | キーボードショートカット | Skróty klawiszowe | Сочетания клавиш | 键盘快捷键
+Keyboard shortcuts | Tastaturkurzbefehle | Atajos de teclado | Raccourcis clavier | Scorciatoie da tastiera | キーボードショートカット | Skróty klawiszowe | Сочетания клавиш | 键盘快捷键
+Documentation | Dokumentation | Documentación | Documentation | Documentazione | ドキュメント | Dokumentacja | Документация | 文档
+About Kalka | Über Kalka | Acerca de Kalka | À propos de Kalka | Informazioni su Kalka | Kalka について | O Kalka | О Kalka | 关于 Kalka
+Services | Dienste | Servicios | Services | Servizi | サービス | Usługi | Службы | 服务
+Hide Kalka | Kalka ausblenden | Ocultar Kalka | Masquer Kalka | Nascondi Kalka | Kalka を隠す | Ukryj Kalka | Скрыть Kalka | 隐藏 Kalka
+Hide others | Andere ausblenden | Ocultar otros | Masquer les autres | Nascondi altre | ほかを隠す | Ukryj inne | Скрыть остальные | 隐藏其他
+Quit Kalka | Kalka beenden | Salir de Kalka | Quitter Kalka | Esci da Kalka | Kalka を終了 | Zakończ Kalka | Завершить Kalka | 退出 Kalka
+Toggle UI | Oberfläche ein-/ausblenden | Mostrar u ocultar la interfaz | Afficher ou masquer l’interface | Mostra/nascondi interfaccia | UI の表示/非表示 | Pokaż/ukryj interfejs | Показать или скрыть интерфейс | 显示/隐藏界面
+Full-screen canvas | Canvas im Vollbild | Lienzo a pantalla completa | Canvas en plein écran | Canvas a schermo intero | キャンバスを全画面表示 | Kanwa na pełnym ekranie | Холст на весь экран | 全屏画布
+Reset panel widths | Bereichsbreiten zurücksetzen | Restablecer el ancho de los paneles | Rétablir la largeur des panneaux | Ripristina larghezza dei pannelli | パネルの幅をリセット | Przywróć szerokość paneli | Сбросить ширину панелей | 重置面板宽度
+Preview | Vorschau | Vista previa | Aperçu | Anteprima | プレビュー | Podgląd | Просмотр | 预览
+Preview in New Window | Vorschau in neuem Fenster | Vista previa en una ventana nueva | Aperçu dans une nouvelle fenêtre | Anteprima in una nuova finestra | 新規ウィンドウでプレビュー | Podgląd w nowym oknie | Просмотр в новом окне | 在新窗口中预览
+Group selection | Auswahl gruppieren | Agrupar selección | Grouper la sélection | Raggruppa selezione | 選択範囲をグループ化 | Grupuj zaznaczenie | Сгруппировать выделенное | 编组所选内容
+Frame selection | Auswahl einrahmen | Enmarcar selección | Encadrer la sélection | Inserisci selezione in un frame | 選択範囲をフレーム化 | Umieść zaznaczenie w ramce | Поместить выделенное во фрейм | 为所选内容添加画框
+Ungroup | Gruppierung aufheben | Desagrupar | Dégrouper | Separa gruppo | グループ解除 | Rozgrupuj | Разгруппировать | 取消编组
+Remove frame | Frame entfernen | Quitar marco | Retirer le cadre | Rimuovi frame | フレームを解除 | Usuń ramkę | Убрать фрейм | 移除画框
+Resize to fit | An Inhalt anpassen | Ajustar al contenido | Ajuster au contenu | Adatta al contenuto | 内容に合わせてサイズ変更 | Dopasuj do zawartości | По размеру содержимого | 调整大小以适应内容
+Insert Icon… | Symbol einfügen… | Insertar icono… | Insérer une icône… | Inserisci icona… | アイコンを挿入… | Wstaw ikonę… | Вставить иконку… | 插入图标…
+Generate Image… | Bild erzeugen… | Generar imagen… | Générer une image… | Genera immagine… | 画像を生成… | Wygeneruj obraz… | Создать изображение… | 生成图片…
+Generate SVG… | SVG erzeugen… | Generar SVG… | Générer un SVG… | Genera SVG… | SVG を生成… | Wygeneruj SVG… | Создать SVG… | 生成 SVG…
+Use as mask | Als Maske verwenden | Usar como máscara | Utiliser comme masque | Usa come maschera | マスクとして使用 | Użyj jako maski | Использовать как маску | 用作蒙版
+Show/Hide | Ein-/ausblenden | Mostrar u ocultar | Afficher ou masquer | Mostra/nascondi | 表示/非表示 | Pokaż/ukryj | Показать или скрыть | 显示/隐藏
+Lock/Unlock | Sperren/entsperren | Bloquear o desbloquear | Verrouiller ou déverrouiller | Blocca/sblocca | ロック/ロック解除 | Zablokuj/odblokuj | Заблокировать или разблокировать | 锁定/解锁
+Hide other layers | Andere Ebenen ausblenden | Ocultar las demás capas | Masquer les autres calques | Nascondi gli altri livelli | 他のレイヤーを隠す | Ukryj pozostałe warstwy | Скрыть остальные слои | 隐藏其他图层
+Collapse layers | Ebenen einklappen | Contraer capas | Replier les calques | Comprimi livelli | レイヤーを折りたたむ | Zwiń warstwy | Свернуть слои | 折叠图层
+Flip horizontal | Horizontal spiegeln | Voltear en horizontal | Retourner horizontalement | Rifletti in orizzontale | 左右反転 | Odbij w poziomie | Отразить по горизонтали | 水平翻转
+Flip vertical | Vertikal spiegeln | Voltear en vertical | Retourner verticalement | Rifletti in verticale | 上下反転 | Odbij w pionie | Отразить по вертикали | 垂直翻转
+Rotate 180° | Um 180° drehen | Girar 180° | Pivoter de 180° | Ruota di 180° | 180° 回転 | Obróć o 180° | Повернуть на 180° | 旋转 180°
+Rotate 90° left | Um 90° nach links drehen | Girar 90° a la izquierda | Pivoter de 90° à gauche | Ruota di 90° a sinistra | 左に 90° 回転 | Obróć o 90° w lewo | Повернуть на 90° влево | 向左旋转 90°
+Rotate 90° right | Um 90° nach rechts drehen | Girar 90° a la derecha | Pivoter de 90° à droite | Ruota di 90° a destra | 右に 90° 回転 | Obróć o 90° w prawo | Повернуть на 90° вправо | 向右旋转 90°
+Swap fill and stroke | Füllung und Kontur tauschen | Intercambiar relleno y trazo | Échanger le fond et le contour | Scambia riempimento e traccia | 塗りと線を入れ替え | Zamień wypełnienie i obrys | Поменять заливку и обводку | 互换填充和描边
+Remove fill | Füllung entfernen | Quitar relleno | Retirer le fond | Rimuovi riempimento | 塗りを削除 | Usuń wypełnienie | Убрать заливку | 移除填充
+Remove stroke | Kontur entfernen | Quitar trazo | Retirer le contour | Rimuovi traccia | 線を削除 | Usuń obrys | Убрать обводку | 移除描边
+Union selection | Auswahl vereinigen | Unir selección | Unir la sélection | Unisci selezione | 選択範囲を合体 | Połącz zaznaczenie | Объединить выделенное | 合并所选内容
+Subtract selection | Auswahl abziehen | Restar selección | Soustraire la sélection | Sottrai selezione | 選択範囲を型抜き | Odejmij zaznaczenie | Вычесть выделенное | 减去所选内容
+Intersect selection | Schnittmenge der Auswahl | Intersecar selección | Intersection de la sélection | Interseca selezione | 選択範囲を交差 | Przetnij zaznaczenie | Пересечение выделенного | 所选内容相交
+Exclude selection | Überlappung ausschließen | Excluir selección | Exclure la sélection | Escludi selezione | 選択範囲を中マド | Wyklucz zaznaczenie | Исключить выделенное | 排除所选内容
+Flatten | Reduzieren | Acoplar | Aplatir | Appiattisci | 結合 | Spłaszcz | Свести | 拼合
+Outline text | Text in Konturen umwandeln | Convertir texto en contornos | Vectoriser le texte | Converti testo in contorni | テキストをアウトライン化 | Zamień tekst na krzywe | Преобразовать текст в контуры | 文本转轮廓
+Outline stroke | Kontur in Fläche umwandeln | Convertir trazo en contorno | Vectoriser le contour | Converti traccia in contorno | 線をアウトライン化 | Zamień obrys na kształt | Преобразовать обводку в контур | 描边转轮廓
+Rasterize selection | Auswahl rastern | Rasterizar selección | Pixelliser la sélection | Rasterizza selezione | 選択範囲をラスタライズ | Rasteryzuj zaznaczenie | Растрировать выделенное | 栅格化所选内容
+Set as thumbnail | Als Miniatur festlegen | Usar como miniatura | Définir comme vignette | Imposta come miniatura | サムネイルに設定 | Ustaw jako miniaturę | Сделать миниатюрой | 设为缩略图
+“{0}” is now the file's thumbnail. | „{0}“ ist jetzt die Miniatur der Datei. | «{0}» es ahora la miniatura del archivo. | « {0} » est maintenant la vignette du fichier. | «{0}» è ora la miniatura del file. | 「{0}」がファイルのサムネイルになりました。 | „{0}” jest teraz miniaturą pliku. | «{0}» теперь миниатюра файла. | “{0}”现在是文件的缩略图。
+The file's thumbnail is the default again. | Die Miniatur der Datei ist wieder die übliche. | La miniatura del archivo vuelve a ser la habitual. | La vignette du fichier est de nouveau celle d'origine. | La miniatura del file è di nuovo quella predefinita. | ファイルのサムネイルを既定に戻しました。 | Miniatura pliku jest znowu domyślna. | Миниатюра файла снова стандартная. | 文件的缩略图已恢复为默认。
+Select one frame, section or component at the top of a page. | Wählen Sie einen Frame, einen Abschnitt oder eine Komponente, die direkt auf einer Seite liegt. | Selecciona un marco, una sección o un componente que esté directamente en una página. | Sélectionne un seul cadre, une section ou un composant posé directement sur une page. | Seleziona un solo frame, una sezione o un componente posto direttamente su una pagina. | ページ直下のフレーム、セクション、コンポーネントを1つ選択してください。 | Zaznacz jedną ramkę, sekcję lub komponent leżący bezpośrednio na stronie. | Выберите один фрейм, раздел или компонент, лежащий прямо на странице. | 请选择一个直接位于页面上的画框、分区或组件。
+Create component | Komponente erstellen | Crear componente | Créer un composant | Crea componente | コンポーネントを作成 | Utwórz komponent | Создать компонент | 创建组件
+Create multiple components | Mehrere Komponenten erstellen | Crear varios componentes | Créer plusieurs composants | Crea più componenti | 複数のコンポーネントを作成 | Utwórz wiele komponentów | Создать несколько компонентов | 创建多个组件
+Create component set | Komponentensatz erstellen | Crear conjunto de componentes | Créer un ensemble de composants | Crea set di componenti | コンポーネントセットを作成 | Utwórz zestaw komponentów | Создать набор компонентов | 创建组件集
+Create instance | Instanz erstellen | Crear instancia | Créer une instance | Crea istanza | インスタンスを作成 | Utwórz instancję | Создать экземпляр | 创建实例
+Create slot | Slot erstellen | Crear ranura | Créer un emplacement | Crea slot | スロットを作成 | Utwórz slot | Создать слот | 创建插槽
+Go to main component | Zur Hauptkomponente | Ir al componente principal | Aller au composant principal | Vai al componente principale | メインコンポーネントに移動 | Przejdź do głównego komponentu | К главному компоненту | 前往主组件
+Reset all changes | Alle Änderungen zurücksetzen | Restablecer todos los cambios | Annuler toutes les modifications | Ripristina tutte le modifiche | すべての変更をリセット | Cofnij wszystkie zmiany | Сбросить все изменения | 重置所有更改
+Push changes to main component | Änderungen auf Hauptkomponente übertragen | Llevar los cambios al componente principal | Appliquer les modifications au composant principal | Applica modifiche al componente principale | 変更をメインコンポーネントに反映 | Przenieś zmiany do głównego komponentu | Применить изменения к главному компоненту | 将更改推送到主组件
+Restore main component | Hauptkomponente wiederherstellen | Restaurar el componente principal | Restaurer le composant principal | Ripristina componente principale | メインコンポーネントを復元 | Przywróć główny komponent | Восстановить главный компонент | 恢复主组件
+Detach instance | Instanz lösen | Separar instancia | Détacher l’instance | Scollega istanza | インスタンスを切り離す | Odłącz instancję | Отсоединить экземпляр | 分离实例
+Detach icon | Symbol lösen | Separar icono | Détacher l’icône | Scollega icona | アイコンを切り離す | Odłącz ikonę | Отсоединить иконку | 分离图标
+Move to page | Auf Seite bewegen | Mover a la página | Déplacer vers la page | Sposta nella pagina | ページに移動 | Przenieś na stronę | Переместить на страницу | 移至页面
+Bring forward | Nach vorne | Traer adelante | Avancer | Porta avanti | 前面へ移動 | Przesuń do przodu | Переместить вперёд | 上移一层
+Bring to front | Ganz nach vorne | Traer al frente | Mettre au premier plan | Porta in primo piano | 最前面へ移動 | Przesuń na wierzch | На передний план | 置于顶层
+Send backward | Nach hinten | Enviar atrás | Reculer | Porta indietro | 背面へ移動 | Przesuń do tyłu | Переместить назад | 下移一层
+Send to back | Ganz nach hinten | Enviar al fondo | Mettre à l’arrière-plan | Porta in secondo piano | 最背面へ移動 | Przesuń na spód | На задний план | 置于底层
+Join selection | Auswahl verbinden | Unir los trazados | Joindre la sélection | Unisci punti selezionati | 選択範囲を連結 | Połącz punkty | Соединить выделенное | 连接所选内容
+Smooth join selection | Auswahl glatt verbinden | Unir con suavidad | Joindre en douceur | Unisci in modo uniforme | 選択範囲をスムーズに連結 | Połącz gładko | Соединить плавно | 平滑连接所选内容
+Delete and heal selection | Auswahl löschen und schließen | Eliminar y cerrar el trazado | Supprimer et refermer | Elimina e richiudi | 削除してパスを修復 | Usuń i domknij | Удалить и замкнуть | 删除并修复所选内容
+Simplify vector… | Vektor vereinfachen… | Simplificar vector… | Simplifier le vecteur… | Semplifica vettore… | ベクターを単純化… | Uprość wektor… | Упростить вектор… | 简化矢量…
+Reverse path direction | Pfadrichtung umkehren | Invertir la dirección del trazado | Inverser le sens du tracé | Inverti direzione tracciato | パスの方向を反転 | Odwróć kierunek ścieżki | Обратить направление контура | 反转路径方向
+Simplify vector | Vektor vereinfachen | Simplificar vector | Simplifier le vecteur | Semplifica vettore | ベクターを単純化 | Uprość wektor | Упростить вектор | 简化矢量
+Offset path | Pfad verschieben | Desplazar trazado | Décaler le tracé | Sposta tracciato | パスのオフセット | Odsuń ścieżkę | Сместить контур | 偏移路径
+Apply | Anwenden | Aplicar | Appliquer | Applica | 適用 | Zastosuj | Применить | 应用
+Corner style | Eckenform | Forma de esquina | Forme des angles | Forma angoli | 角の形状 | Kształt rogów | Форма углов | 拐角样式
+Tolerance | Toleranz | Tolerancia | Tolérance | Tolleranza | 許容値 | Tolerancja | Допуск | 容差
+Offset path… | Pfad verschieben… | Desplazar trazado… | Décaler le tracé… | Sposta tracciato… | パスのオフセット… | Odsuń ścieżkę… | Сместить контур… | 偏移路径…
+Bold | Fett | Negrita | Gras | Grassetto | 太字 | Pogrubienie | Полужирный | 粗体
+Italic | Kursiv | Cursiva | Italique | Corsivo | 斜体 | Kursywa | Курсив | 斜体
+Underline | Unterstrichen | Subrayado | Souligné | Sottolineato | 下線 | Podkreślenie | Подчёркнутый | 下划线
+Strikethrough | Durchgestrichen | Tachado | Barré | Barrato | 取り消し線 | Przekreślenie | Зачёркнутый | 删除线
+Create link | Link erstellen | Crear enlace | Créer un lien | Crea link | リンクを作成 | Utwórz link | Создать ссылку | 创建链接
+Edit link | Link bearbeiten | Editar enlace | Modifier le lien | Modifica link | リンクを編集 | Edytuj link | Изменить ссылку | 编辑链接
+Remove link | Link entfernen | Quitar enlace | Retirer le lien | Rimuovi link | リンクを解除 | Usuń link | Удалить ссылку | 移除链接
+Enter a web, mail or phone address. | Geben Sie eine Web-, E-Mail- oder Telefonadresse ein. | Escribe una dirección web, de correo o un teléfono. | Entre une adresse web, un e-mail ou un numéro de téléphone. | Inserisci un indirizzo web, e-mail o un telefono. | Web、メール、電話のアドレスを入力してください。 | Wpisz adres strony, e-mail lub telefon. | Введите адрес сайта, почту или телефон. | 请输入网址、邮箱或电话。
+Bulleted list | Aufzählung | Lista con viñetas | Liste à puces | Elenco puntato | 箇条書き | Lista punktowana | Маркированный список | 项目符号列表
+Numbered list | Nummerierte Liste | Lista numerada | Liste numérotée | Elenco numerato | 番号付きリスト | Lista numerowana | Нумерованный список | 编号列表
+Alignment | Ausrichtung | Alineación | Alignement | Allineamento | 行揃え | Wyrównanie | Выравнивание | 对齐
+Text align left | Text linksbündig | Texto a la izquierda | Aligner le texte à gauche | Testo a sinistra | テキストを左揃え | Tekst do lewej | Текст по левому краю | 文本左对齐
+Text align center | Text zentriert | Texto centrado | Centrer le texte | Testo centrato | テキストを中央揃え | Tekst do środka | Текст по центру | 文本居中
+Text align right | Text rechtsbündig | Texto a la derecha | Aligner le texte à droite | Testo a destra | テキストを右揃え | Tekst do prawej | Текст по правому краю | 文本右对齐
+Text align justified | Text im Blocksatz | Texto justificado | Justifier le texte | Testo giustificato | テキストを両端揃え | Tekst wyjustowany | Текст по ширине | 文本两端对齐
+Adjust | Anpassen | Ajustar | Ajuster | Regola | 調整 | Dostosuj | Настроить | 调整
+Increase font size | Schrift vergrößern | Aumentar el tamaño del texto | Augmenter la taille du texte | Aumenta dimensione del testo | 文字を大きくする | Zwiększ rozmiar tekstu | Увеличить размер шрифта | 增大字号
+Decrease font size | Schrift verkleinern | Reducir el tamaño del texto | Réduire la taille du texte | Riduci dimensione del testo | 文字を小さくする | Zmniejsz rozmiar tekstu | Уменьшить размер шрифта | 减小字号
+Increase font weight | Schrift fetter | Aumentar el grosor del texto | Augmenter la graisse | Aumenta spessore del testo | 文字を太くする | Zwiększ grubość tekstu | Сделать шрифт жирнее | 增加字重
+Decrease font weight | Schrift leichter | Reducir el grosor del texto | Réduire la graisse | Riduci spessore del testo | 文字を細くする | Zmniejsz grubość tekstu | Сделать шрифт тоньше | 减小字重
+Increase line height | Zeilenhöhe vergrößern | Aumentar el interlineado | Augmenter l’interligne | Aumenta interlinea | 行の高さを広げる | Zwiększ interlinię | Увеличить межстрочный интервал | 增大行高
+Decrease line height | Zeilenhöhe verkleinern | Reducir el interlineado | Réduire l’interligne | Riduci interlinea | 行の高さを狭める | Zmniejsz interlinię | Уменьшить межстрочный интервал | 减小行高
+Increase letter spacing | Zeichenabstand vergrößern | Aumentar el espacio entre letras | Augmenter l’interlettrage | Aumenta spaziatura tra lettere | 文字間隔を広げる | Zwiększ odstępy między literami | Увеличить межбуквенный интервал | 增大字间距
+Decrease letter spacing | Zeichenabstand verkleinern | Reducir el espacio entre letras | Réduire l’interlettrage | Riduci spaziatura tra lettere | 文字間隔を狭める | Zmniejsz odstępy między literami | Уменьшить межбуквенный интервал | 减小字间距
+Add auto layout | Auto-Layout hinzufügen | Añadir diseño automático | Ajouter une mise en page auto | Aggiungi layout automatico | オートレイアウトを追加 | Dodaj automatyczny układ | Добавить автоматический макет | 添加自动布局
+Align left | Links ausrichten | Alinear a la izquierda | Aligner à gauche | Allinea a sinistra | 左揃え | Wyrównaj do lewej | По левому краю | 左对齐
+Align center | Horizontal zentrieren | Centrar en horizontal | Centrer horizontalement | Centra in orizzontale | 左右中央揃え | Wyśrodkuj w poziomie | По центру | 水平居中
+Align right | Rechts ausrichten | Alinear a la derecha | Aligner à droite | Allinea a destra | 右揃え | Wyrównaj do prawej | По правому краю | 右对齐
+Align top | Oben ausrichten | Alinear arriba | Aligner en haut | Allinea in alto | 上揃え | Wyrównaj do góry | По верхнему краю | 顶部对齐
+Align middle | Vertikal zentrieren | Centrar en vertical | Centrer verticalement | Centra in verticale | 上下中央揃え | Wyśrodkuj w pionie | По середине | 垂直居中
+Align bottom | Unten ausrichten | Alinear abajo | Aligner en bas | Allinea in basso | 下揃え | Wyrównaj do dołu | По нижнему краю | 底部对齐
+Distribute horizontal spacing | Horizontal verteilen | Distribuir en horizontal | Répartir horizontalement | Distribuisci in orizzontale | 左右に等間隔で配置 | Rozłóż w poziomie | Распределить по горизонтали | 水平均匀分布
+Distribute vertical spacing | Vertikal verteilen | Distribuir en vertical | Répartir verticalement | Distribuisci in verticale | 上下に等間隔で配置 | Rozłóż w pionie | Распределить по вертикали | 垂直均匀分布
+Tidy up | Aufräumen | Ordenar | Ranger | Riordina | 整列 | Uporządkuj | Упорядочить | 整理
+
+# The tools
+Move | Bewegen | Mover | Déplacer | Sposta | 移動 | Przesuwanie | Перемещение | 移动
+Hand | Hand | Mano | Main | Mano | 手のひら | Rączka | Рука | 抓手
+Hand (hold) | Hand (gedrückt halten) | Mano (mantener) | Main (maintenir) | Mano (tieni premuto) | 手のひら（押している間） | Rączka (przytrzymaj) | Рука (удерживать) | 抓手（按住）
+Scale | Skalieren | Escalar | Échelle | Scala | 拡大縮小 | Skalowanie | Масштаб | 缩放
+Frame | Frame | Marco | Cadre | Frame | フレーム | Ramka | Фрейм | 画框
+Section | Abschnitt | Sección | Section | Sezione | セクション | Sekcja | Секция | 分区
+Rectangle | Rechteck | Rectángulo | Rectangle | Rettangolo | 長方形 | Prostokąt | Прямоугольник | 矩形
+Line | Linie | Línea | Ligne | Linea | 直線 | Linia | Линия | 直线
+Arrow | Pfeil | Flecha | Flèche | Freccia | 矢印 | Strzałka | Стрелка | 箭头
+Ellipse | Ellipse | Elipse | Ellipse | Ellisse | 楕円 | Elipsa | Эллипс | 椭圆
+Polygon | Polygon | Polígono | Polygone | Poligono | 多角形 | Wielokąt | Многоугольник | 多边形
+Star | Stern | Estrella | Étoile | Stella | 星形 | Gwiazda | Звезда | 星形
+Shape builder | Formwerkzeug | Creador de formas | Concepteur de formes | Generatore di forme | シェイプ形成 | Kreator kształtów | Создание фигур | 形状生成器
+Pen | Zeichenstift | Pluma | Plume | Penna | ペン | Pióro | Перо | 钢笔
+Pencil | Buntstift | Lápiz | Crayon | Matita | 鉛筆 | Ołówek | Карандаш | 铅笔
+Variable width | Variable Breite | Ancho variable | Largeur variable | Larghezza variabile | 可変線幅 | Zmienna szerokość | Переменная ширина | 可变宽度
+Comment | Kommentar | Comentario | Commentaire | Commento | コメント | Komentarz | Комментарий | 评论
+Ask Pebble | Pebble fragen | Preguntar a Pebble | Demander à Pebble | Chiedi a Pebble | Pebble に聞く | Zapytaj Pebble | Спросить Pebble | 询问 Pebble
+
+# The other button
+Commands | Befehle | Comandos | Commandes | Comandi | コマンド | Polecenia | Команды | 命令
+Ask Pebble about this | Pebble dazu fragen | Preguntar a Pebble sobre esto | Demander à Pebble | Chiedi a Pebble | Pebble に質問 | Zapytaj o to Pebble | Спросить об этом Pebble | 就此询问 Pebble
+
+# The other button
+Show or hide AI | KI ein-/ausblenden | Mostrar u ocultar la IA | Afficher ou masquer l’IA | Mostra/nascondi IA | AI の表示/非表示 | Pokaż lub ukryj AI | Показать или скрыть ИИ | 显示或隐藏 AI
+Add annotation | Anmerkung hinzufügen | Añadir anotación | Ajouter une annotation | Aggiungi annotazione | 注釈を追加 | Dodaj adnotację | Добавить пометку | 添加标注
+Mark ready for dev | Als bereit für die Entwicklung markieren | Marcar como listo para desarrollo | Marquer comme prêt pour le développement | Segna come pronto per lo sviluppo | 開発準備完了にする | Oznacz jako gotowe dla programistów | Отметить готовым к разработке | 标记为可开发
+With AI | Mit KI | Con IA | Avec l’IA | Con l’IA | AI で | Z AI | С ИИ | 使用 AI
+Make 3 versions of this | 3 Versionen davon erstellen | Hacer 3 versiones de esto | En faire 3 versions | Crea 3 versioni | これを 3 バージョン作る | Zrób 3 wersje | Сделать 3 варианта | 生成 3 个版本
+Make its states: empty, loading, error, long text | Zustände erstellen: leer, lädt, Fehler, langer Text | Hacer sus estados: vacío, carga, error, texto largo | Créer ses états : vide, chargement, erreur, texte long | Crea i suoi stati: vuoto, caricamento, errore, testo lungo | 状態を作る：空、読み込み中、エラー、長い文章 | Utwórz stany: pusty, ładowanie, błąd, długi tekst | Сделать состояния: пусто, загрузка, ошибка, длинный текст | 生成各种状态：空、加载中、错误、长文本
+Fill with examples | Mit Beispielen füllen | Rellenar con ejemplos | Remplir avec des exemples | Riempi con esempi | 例で埋める | Wypełnij przykładami | Заполнить примерами | 填充示例内容
+Make design system | Designsystem erstellen | Crear sistema de diseño | Créer un design system | Crea design system | デザインシステムを作る | Utwórz system projektowy | Создать дизайн-систему | 创建设计系统
+Automations… | Automatisierungen… | Automatizaciones… | Automatisations… | Automazioni… | オートメーション… | Automatyzacje… | Автоматизации… | 自动化…
+Paste here | Hier einsetzen | Pegar aquí | Coller ici | Incolla qui | ここにペースト | Wklej tutaj | Вставить сюда | 粘贴到此处
+Copy as text | Als Text kopieren | Copiar como texto | Copier en texte | Copia come testo | テキストとしてコピー | Kopiuj jako tekst | Копировать как текст | 复制为文本
+Copy as CSS | Als CSS kopieren | Copiar como CSS | Copier en CSS | Copia come CSS | CSS としてコピー | Kopiuj jako CSS | Копировать как CSS | 复制为 CSS
+Copy as SVG | Als SVG kopieren | Copiar como SVG | Copier en SVG | Copia come SVG | SVG としてコピー | Kopiuj jako SVG | Копировать как SVG | 复制为 SVG
+Copy as JSX | Als JSX kopieren | Copiar como JSX | Copier en JSX | Copia come JSX | JSX としてコピー | Kopiuj jako JSX | Копировать как JSX | 复制为 JSX
+Copy node ID | Ebenen-ID kopieren | Copiar el ID de la capa | Copier l’identifiant du calque | Copia ID del livello | ノード ID をコピー | Kopiuj ID warstwy | Копировать ID слоя | 复制节点 ID
+Copy XPath | XPath kopieren | Copiar XPath | Copier le XPath | Copia XPath | XPath をコピー | Kopiuj XPath | Копировать XPath | 复制 XPath
+Copy/Paste as | Kopieren/Einsetzen als | Copiar o pegar como | Copier ou coller en | Copia/incolla come | 形式を指定してコピー/ペースト | Kopiuj/wklej jako | Копировать или вставить как | 复制/粘贴为
+Arrange and mask | Anordnen und maskieren | Organizar y enmascarar | Disposer et masquer | Disponi e maschera | 配置とマスク | Rozmieść i maskuj | Расположение и маска | 排列与蒙版
+For developers | Für Entwickler | Para desarrolladores | Pour les développeurs | Per sviluppatori | 開発者向け | Dla programistów | Для разработчиков | 面向开发者
+
+# Find and replace
+Frames | Frames | Marcos | Cadres | Frame | フレーム | Ramki | Фреймы | 画框
+Sections | Abschnitte | Secciones | Sections | Sezioni | セクション | Sekcje | Секции | 分区
+Components | Komponenten | Componentes | Composants | Componenti | コンポーネント | Komponenty | Компоненты | 组件
+Instances | Instanzen | Instancias | Instances | Istanze | インスタンス | Instancje | Экземпляры | 实例
+Groups | Gruppen | Grupos | Groupes | Gruppi | グループ | Grupy | Группы | 编组
+Shapes | Formen | Formas | Formes | Forme | シェイプ | Kształty | Фигуры | 形状
+Images | Bilder | Imágenes | Images | Immagini | 画像 | Obrazy | Изображения | 图片
+Replaced 1 match | 1 Treffer ersetzt | 1 resultado reemplazado | 1 résultat remplacé | 1 risultato sostituito | 1 件を置換しました | Zamieniono 1 wynik | Заменено: 1 | 已替换 1 处
+Replaced {0} matches | {0} Treffer ersetzt | {0} resultados reemplazados | {0} résultats remplacés | {0} risultati sostituiti | {0} 件を置換しました | Zamienione wyniki: {0} | Заменено: {0} | 已替换 {0} 处
+No results | Keine Ergebnisse | Sin resultados | Aucun résultat | Nessun risultato | 結果なし | Brak wyników | Ничего не найдено | 无结果
+{0} of {1} | {0} von {1} | {0} de {1} | {0} sur {1} | {0} di {1} | {1} 件中 {0} | {0} z {1} | {0} из {1} | {0}/{1}
+1 result | 1 Ergebnis | 1 resultado | 1 résultat | 1 risultato | 1 件 | 1 wynik | 1 результат | 1 个结果
+{0} results | {0} Ergebnisse | {0} resultados | {0} résultats | {0} risultati | {0} 件 | Wyniki: {0} | Результаты: {0} | {0} 个结果
+Find and replace | Suchen und ersetzen | Buscar y reemplazar | Rechercher et remplacer | Trova e sostituisci | 検索と置換 | Znajdź i zamień | Найти и заменить | 查找和替换
+Close | Schließen | Cerrar | Fermer | Chiudi | 閉じる | Zamknij | Закрыть | 关闭
+Find… | Suchen… | Buscar… | Rechercher… | Trova… | 検索… | Znajdź… | Найти… | 查找…
+Filters | Filter | Filtros | Filtres | Filtri | フィルター | Filtry | Фильтры | 筛选
+Replace | Ersetzen | Reemplazar | Remplacer | Sostituisci | 置換 | Zamień | Заменить | 替换
+Replace with… | Ersetzen durch… | Reemplazar por… | Remplacer par… | Sostituisci con… | 置換後の文字… | Zamień na… | Заменить на… | 替换为…
+Replace all | Alle ersetzen | Reemplazar todo | Tout remplacer | Sostituisci tutto | すべて置換 | Zamień wszystko | Заменить все | 全部替换
+Previous result | Vorheriges Ergebnis | Resultado anterior | Résultat précédent | Risultato precedente | 前の結果 | Poprzedni wynik | Предыдущий результат | 上一个结果
+Next result | Nächstes Ergebnis | Resultado siguiente | Résultat suivant | Risultato successivo | 次の結果 | Następny wynik | Следующий результат | 下一个结果
+Find text and layer names. Enter goes to the next result, Shift+Enter to the previous one. | Suchen Sie Texte und Ebenennamen. Enter geht zum nächsten Ergebnis, Umschalt+Enter zum vorherigen. | Busca textos y nombres de capas. Intro va al resultado siguiente y Mayús+Intro al anterior. | Cherche dans les textes et les noms de calques. Entrée va au résultat suivant, Maj+Entrée au précédent. | Cerca nei testi e nei nomi dei livelli. Invio va al risultato successivo, Maiusc+Invio al precedente. | テキストとレイヤー名を検索します。Enter で次の結果、Shift+Enter で前の結果に移動します。 | Szukaj w tekstach i nazwach warstw. Enter przechodzi do następnego wyniku, Shift+Enter do poprzedniego. | Поиск по тексту и названиям слоёв. Enter переходит к следующему результату, Shift+Enter к предыдущему. | 查找文本和图层名称。按 Enter 转到下一个结果，按 Shift+Enter 转到上一个。
+Layer name | Ebenenname | Nombre de capa | Nom de calque | Nome livello | レイヤー名 | Nazwa warstwy | Название слоя | 图层名称
+This page | Diese Seite | Esta página | Cette page | Questa pagina | このページ | Ta strona | Эта страница | 此页面
+All pages | Alle Seiten | Todas las páginas | Toutes les pages | Tutte le pagine | すべてのページ | Wszystkie strony | Все страницы | 所有页面
+Look in | Suchen in | Buscar en | Chercher dans | Cerca in | 検索対象 | Szukaj w | Искать в | 查找范围
+Text content | Textinhalt | Contenido de los textos | Contenu des textes | Contenuto dei testi | テキストの内容 | Treść tekstów | Содержимое текста | 文本内容
+Layer names | Ebenennamen | Nombres de capas | Noms de calques | Nomi dei livelli | レイヤー名 | Nazwy warstw | Названия слоёв | 图层名称
+Match case | Groß-/Kleinschreibung beachten | Distinguir mayúsculas | Respecter la casse | Maiuscole/minuscole | 大文字と小文字を区別 | Uwzględnij wielkość liter | Учитывать регистр | 区分大小写
+Whole words | Ganze Wörter | Palabras completas | Mots entiers | Parole intere | 単語単位 | Całe wyrazy | Слова целиком | 全字匹配
+Layer types | Ebenentypen | Tipos de capa | Types de calques | Tipi di livello | レイヤーの種類 | Typy warstw | Типы слоёв | 图层类型
+
+# The shortcuts
+Tools | Werkzeuge | Herramientas | Outils | Strumenti | ツール | Narzędzia | Инструменты | 工具
+Zoom | Zoom | Zoom | Zoom | Zoom | ズーム | Powiększenie | Масштаб | 缩放
+Shape | Form | Forma | Forme | Forma | シェイプ | Kształt | Фигура | 形状
+Selection | Auswahl | Selección | Sélection | Selezione | 選択 | Zaznaczenie | Выделение | 选择
+Transform | Transformieren | Transformar | Transformer | Trasforma | 変形 | Przekształcanie | Преобразование | 变换
+AI | KI | IA | IA | IA | AI | AI | ИИ | AI
+All | Alle | Todos | Tous | Tutte | すべて | Wszystkie | Все | 全部
+Text and shapes | Text und Formen | Texto y formas | Texte et formes | Testo e forme | テキストとシェイプ | Tekst i kształty | Текст и фигуры | 文本与形状
+File and AI | Datei und KI | Archivo e IA | Fichier et IA | File e IA | ファイルと AI | Plik i AI | Файл и ИИ | 文件与 AI
+Deselect or leave | Auswahl aufheben oder verlassen | Deseleccionar o salir | Désélectionner ou quitter | Deseleziona o esci | 選択解除または終了 | Odznacz lub wyjdź | Снять выделение или выйти | 取消选择或退出
+Nudge | Verschieben | Desplazar | Décaler | Sposta di poco | 少し移動 | Przesuń | Сдвинуть | 微移
+Nudge further | Weiter verschieben | Desplazar más | Décaler davantage | Sposta di più | 大きく移動 | Przesuń dalej | Сдвинуть сильнее | 大幅微移
+Shortcuts you have already used have a check mark. | Kurzbefehle, die Sie schon benutzt haben, haben ein Häkchen. | Los atajos que ya has usado llevan una marca. | Les raccourcis que tu as déjà utilisés sont cochés. | Le scorciatoie già usate hanno un segno di spunta. | 使用済みのショートカットにはチェックが付きます。 | Skróty, których już użyto, mają znacznik. | Уже использованные сочетания отмечены галочкой. | 已使用过的快捷键带有勾选标记。
+Filter shortcuts | Kurzbefehle filtern | Filtrar atajos | Filtrer les raccourcis | Filtra scorciatoie | ショートカットを絞り込む | Filtruj skróty | Фильтр сочетаний | 筛选快捷键
+No shortcut matches this search. | Kein Kurzbefehl passt zu dieser Suche. | Ningún atajo coincide con la búsqueda. | Aucun raccourci ne correspond. | Nessuna scorciatoia corrisponde alla ricerca. | 一致するショートカットはありません。 | Żaden skrót nie pasuje do wyszukiwania. | Нет подходящих сочетаний. | 没有匹配的快捷键。
+You have used it | Schon benutzt | Ya lo has usado | Déjà utilisé | Già usata | 使用済み | Już użyty | Уже использовано | 已使用过
+Press a key or click one to see what it does. | Drücken oder klicken Sie eine Taste, um zu sehen, was sie tut. | Pulsa una tecla o haz clic en ella para ver qué hace. | Appuie sur une touche ou clique dessus pour voir ce qu’elle fait. | Premi un tasto o fai clic su uno per vedere cosa fa. | キーを押すかクリックすると、その機能が表示されます。 | Naciśnij lub kliknij klawisz, aby zobaczyć, co robi. | Нажмите клавишу или щёлкните её, чтобы увидеть, что она делает. | 按下或点击某个键，查看其功能。
+1 shortcut | 1 Kurzbefehl | 1 atajo | 1 raccourci | 1 scorciatoia | 1 件のショートカット | 1 skrót | 1 сочетание | 1 个快捷键
+{0} shortcuts | {0} Kurzbefehle | {0} atajos | {0} raccourcis | {0} scorciatoie | {0} 件のショートカット | Skróty: {0} | Сочетания: {0} | {0} 个快捷键
+Show everything | Alles anzeigen | Mostrar todo | Tout afficher | Mostra tutto | すべて表示 | Pokaż wszystko | Показать всё | 显示全部
+or | oder | o | ou | o | または | lub | или | 或
+
+# Pages and layers
+{0} copy | {0} Kopie | {0} copia | {0} copie | {0} copia | {0} のコピー | {0} kopia | {0} копия | {0} 副本
+Rename | Umbenennen | Renombrar | Renommer | Rinomina | 名前を変更 | Zmień nazwę | Переименовать | 重命名
+Page {0} | Seite {0} | Página {0} | Page {0} | Pagina {0} | ページ {0} | Strona {0} | Страница {0} | 页面 {0}
+Pages | Seiten | Páginas | Pages | Pagine | ページ | Strony | Страницы | 页面
+Add a page | Seite hinzufügen | Añadir una página | Ajouter une page | Aggiungi una pagina | ページを追加 | Dodaj stronę | Добавить страницу | 添加页面
+Layers | Ebenen | Capas | Calques | Livelli | レイヤー | Warstwy | Слои | 图层
+Find a layer | Ebene suchen | Buscar una capa | Chercher un calque | Trova un livello | レイヤーを検索 | Znajdź warstwę | Найти слой | 查找图层
+No layer has this name | Keine Ebene hat diesen Namen | Ninguna capa tiene ese nombre | Aucun calque ne porte ce nom | Nessun livello ha questo nome | この名前のレイヤーはありません | Żadna warstwa nie ma tej nazwy | Нет слоя с таким названием | 没有此名称的图层
+Draw a frame with F to start | Zeichnen Sie mit F einen Frame | Dibuja un marco con F para empezar | Dessine un cadre avec F pour commencer | Disegna un frame con F per iniziare | F でフレームを描いて始めましょう | Narysuj ramkę klawiszem F | Нарисуйте фрейм клавишей F | 按 F 绘制画框开始
+Rename {0} layers | {0} Ebenen umbenennen | Renombrar {0} capas | Renommer {0} calques | Rinomina {0} livelli | {0} 個のレイヤーの名前を変更 | Zmień nazwy warstw ({0}) | Переименовать слои ({0}) | 重命名 {0} 个图层
+and {0} more | und {0} weitere | y {0} más | et {0} de plus | e altri {0} | 他 {0} 個 | i jeszcze {0} | и ещё {0} | 还有 {0} 个
+Match | Suchmuster | Buscar | Rechercher | Trova | 検索パターン | Wzorzec | Найти | 匹配
+Rename to | Umbenennen in | Renombrar a | Renommer en | Rinomina in | 新しい名前 | Nowa nazwa | Новое название | 重命名为
+Name | Name | Nombre | Nom | Nome | 名前 | Nazwa | Имя | 名称
+Number ↑ | Nummer ↑ | Número ↑ | Numéro ↑ | Numero ↑ | 番号 ↑ | Numer ↑ | Номер ↑ | 编号 ↑
+Number ↓ | Nummer ↓ | Número ↓ | Numéro ↓ | Numero ↓ | 番号 ↓ | Numer ↓ | Номер ↓ | 编号 ↓
+Start ascending from | Aufsteigend ab | Ascendente desde | Croissant à partir de | Crescente da | 昇順の開始番号 | Rosnąco od | По возрастанию от | 升序起始值
+Stop descending at | Absteigend bis | Descendente hasta | Décroissant jusqu’à | Decrescente fino a | 降順の終了番号 | Malejąco do | По убыванию до | 降序结束值
+Invalid regular expression | Ungültiger regulärer Ausdruck | Expresión regular no válida | Expression régulière invalide | Espressione regolare non valida | 正規表現が無効です | Nieprawidłowe wyrażenie regularne | Неверное регулярное выражение | 无效的正则表达式
+Cancel | Abbrechen | Cancelar | Annuler | Annulla | キャンセル | Anuluj | Отмена | 取消
+
+# The rail and the palette
+Go to page… | Zur Seite… | Ir a la página… | Aller à la page… | Vai alla pagina… | ページに移動… | Przejdź do strony… | Перейти к странице… | 转到页面…
+Find or run a command… | Befehl suchen oder ausführen… | Buscar o ejecutar un comando… | Chercher ou lancer une commande… | Trova o esegui un comando… | コマンドを検索または実行… | Znajdź lub uruchom polecenie… | Найти или выполнить команду… | 查找或运行命令…
+No commands found. | Keine Befehle gefunden. | No se encontraron comandos. | Aucune commande trouvée. | Nessun comando trovato. | コマンドが見つかりません。 | Nie znaleziono poleceń. | Команды не найдены. | 未找到命令。
+Agent | Agent | Agente | Agent | Agente | エージェント | Agent | Агент | 智能体
+Project | Projekt | Proyecto | Projet | Progetto | プロジェクト | Projekt | Проект | 项目
+Assets | Assets | Recursos | Ressources | Risorse | アセット | Zasoby | Ресурсы | 资源
+Variables | Variablen | Variables | Variables | Variabili | バリアブル | Zmienne | Переменные | 变量
+Code | Code | Código | Code | Codice | コード | Kod | Код | 代码
+Folder | Ordner | Carpeta | Dossier | Cartella | フォルダ | Folder | Папка | 文件夹
+History | Verlauf | Historial | Historique | Cronologia | 履歴 | Historia | История | 历史记录
+Comments | Kommentare | Comentarios | Commentaires | Commenti | コメント | Komentarze | Комментарии | 评论
+Help | Hilfe | Ayuda | Aide | Aiuto | ヘルプ | Pomoc | Справка | 帮助
+
+# The window
+Not made yet | Noch nicht verfügbar | Aún no está hecho | Pas encore fait | Non ancora disponibile | まだありません | Jeszcze niedostępne | Пока не готово | 尚未完成
+Untitled | Ohne Titel | Sin título | Sans titre | Senza titolo | 名称未設定 | Bez tytułu | Без названия | 未命名
+Open | Öffnen | Abrir | Ouvrir | Apri | 開く | Otwórz | Открыть | 打开
+Another app changed this document since you opened it. Use Save as to keep your version. | Eine andere App hat dieses Dokument inzwischen geändert. Nutzen Sie „Sichern unter“, um Ihre Version zu behalten. | Otra aplicación ha cambiado este documento desde que lo abriste. Usa Guardar como para conservar tu versión. | Une autre app a modifié ce document depuis son ouverture. Utilise Enregistrer sous pour garder ta version. | Un’altra app ha modificato questo documento dopo l’apertura. Usa Salva con nome per tenere la tua versione. | 開いた後に別のアプリがこの書類を変更しました。「別名で保存」で自分の版を残せます。 | Inna aplikacja zmieniła ten dokument po otwarciu. Użyj „Zapisz jako”, aby zachować swoją wersję. | Другое приложение изменило документ после открытия. Чтобы оставить свою версию, выберите «Сохранить как». | 打开后，另一个应用更改了此文档。请使用“另存为”保留你的版本。
+Your settings could not be saved. | Ihre Einstellungen konnten nicht gesichert werden. | No se han podido guardar los ajustes. | Tes réglages n’ont pas pu être enregistrés. | Impossibile salvare le impostazioni. | 設定を保存できませんでした。 | Nie udało się zapisać ustawień. | Не удалось сохранить настройки. | 无法保存你的设置。
+Home | Start | Inicio | Accueil | Inizio | ホーム | Strona główna | Главная | 主页
+Share | Teilen | Compartir | Partager | Condividi | 共有 | Udostępnij | Поделиться | 分享
+Choose a photo | Foto auswählen | Elegir una foto | Choisir une photo | Scegli una foto | 写真を選択 | Wybierz zdjęcie | Выбрать фото | 选择照片
+Save diagnostics | Diagnose sichern | Guardar diagnóstico | Enregistrer le diagnostic | Salva diagnostica | 診断情報を保存 | Zapisz diagnostykę | Сохранить диагностику | 保存诊断信息
+Open a folder… | Ordner öffnen… | Abrir una carpeta… | Ouvrir un dossier… | Apri una cartella… | フォルダを開く… | Otwórz folder… | Открыть папку… | 打开文件夹…
+Bottom | Unten | Abajo | En bas | In basso | 下 | Na dole | Снизу | 底部
+Top | Oben | Arriba | En haut | In alto | 上 | U góry | Сверху | 顶部
+Toolbar | Werkzeugleiste | Barra de herramientas | Barre d’outils | Barra degli strumenti | ツールバー | Pasek narzędzi | Панель инструментов | 工具栏
+Left panel | Linkes Panel | Panel izquierdo | Panneau de gauche | Pannello sinistro | 左パネル | Lewy panel | Левая панель | 左侧面板
+Right panel | Rechtes Panel | Panel derecho | Panneau de droite | Pannello destro | 右パネル | Prawy panel | Правая панель | 右侧面板
+Docked | Angedockt | Acoplado | Ancré | Ancorato | 固定 | Zadokowany | Закреплена | 停靠
+Floating | Schwebend | Flotante | Flottant | Fluttuante | フローティング | Pływający | Плавающая | 浮动
+Hidden | Ausgeblendet | Oculto | Masqué | Nascosto | 非表示 | Ukryty | Скрыта | 隐藏
+Dock | Andocken | Acoplar | Ancrer | Ancora | 固定する | Zadokuj | Закрепить | 停靠
+Reset layout | Anordnung zurücksetzen | Restablecer la disposición | Réinitialiser la disposition | Ripristina disposizione | レイアウトをリセット | Przywróć układ | Сбросить расположение | 重置布局
+{0} brings back the full interface | {0} bringt die ganze Oberfläche zurück | {0} recupera la interfaz completa | {0} ramène toute l’interface | {0} riporta l’interfaccia completa | {0} で全体の表示に戻ります | {0} przywraca cały interfejs | {0} вернёт весь интерфейс | {0} 恢复完整界面
+Notifications | Mitteilungen | Notificaciones | Notifications | Notifiche | 通知 | Powiadomienia | Уведомления | 通知
+Clear all | Alle löschen | Borrar todo | Tout effacer | Cancella tutto | すべて消去 | Wyczyść wszystko | Очистить всё | 全部清除
+Nothing yet. What happens while you look elsewhere waits here. | Noch nichts. Was passiert, während Sie woanders hinsehen, wartet hier. | Nada todavía. Lo que pase mientras miras a otro lado te espera aquí. | Rien pour l’instant. Ce qui se passe pendant que tu regardes ailleurs t’attend ici. | Ancora niente. Quello che succede mentre guardi altrove ti aspetta qui. | まだ何もありません。ほかの作業をしている間の出来事がここに残ります。 | Jeszcze nic. To, co wydarzy się, gdy patrzysz gdzie indziej, czeka tutaj. | Пока пусто. Здесь ждёт то, что произошло без вас. | 暂无内容。你在忙别的时发生的事会留在这里。
+Drag to another side | An eine andere Seite ziehen | Arrastrar a otro lado | Glisser vers un autre bord | Trascina su un altro lato | 別の辺へドラッグ | Przeciągnij na inną krawędź | Перетащите к другому краю | 拖到另一侧
+More tools | Mehr Werkzeuge | Más herramientas | Plus d’outils | Altri strumenti | その他のツール | Więcej narzędzi | Другие инструменты | 更多工具
+Arrange the sidebar | Seitenleiste anpassen | Organizar la barra lateral | Ranger la barre latérale | Organizza la barra laterale | サイドバーを整理 | Ułóż pasek boczny | Настроить боковую панель | 整理侧边栏
+In the sidebar | In der Seitenleiste | En la barra lateral | Dans la barre latérale | Nella barra laterale | サイドバーに表示 | Na pasku bocznym | В боковой панели | 侧边栏中显示
+Reset the sidebar | Seitenleiste zurücksetzen | Restablecer la barra lateral | Remettre la barre d'origine | Ripristina la barra laterale | サイドバーを元に戻す | Przywróć pasek boczny | Сбросить боковую панель | 还原侧边栏
+Record a brief | Briefing aufnehmen | Grabar un brief | Enregistrer un brief | Registra un brief | ブリーフを録音 | Nagraj brief | Записать бриф | 录制需求说明
+Close other tabs | Andere Tabs schließen | Cerrar las otras pestañas | Fermer les autres onglets | Chiudi le altre schede | 他のタブを閉じる | Zamknij pozostałe karty | Закрыть другие вкладки | 关闭其他标签页
+Hide | Ausblenden | Ocultar | Masquer | Nascondi | 隠す | Ukryj | Скрыть | 隐藏
+Layout | Layout | Disposición | Disposition | Disposizione | レイアウト | Układ | Расположение | 布局
+The new window could not be opened. | Das neue Fenster konnte nicht geöffnet werden. | No se pudo abrir la ventana nueva. | La nouvelle fenêtre n’a pas pu s’ouvrir. | Impossibile aprire la nuova finestra. | 新規ウィンドウを開けませんでした。 | Nie udało się otworzyć nowego okna. | Не удалось открыть новое окно. | 无法打开新窗口。
+Version {0} | Version {0} | Versión {0} | Version {0} | Versione {0} | バージョン {0} | Wersja {0} | Версия {0} | 版本 {0}
+Drag to move the window | Ziehen, um das Fenster zu bewegen | Arrastra para mover la ventana | Glisse pour déplacer la fenêtre | Trascina per spostare la finestra | ドラッグしてウィンドウを移動 | Przeciągnij, aby przesunąć okno | Потяните, чтобы переместить окно | 拖动以移动窗口
+Minimise | Minimieren | Minimizar | Réduire | Riduci a icona | 最小化 | Minimalizuj | Свернуть | 最小化
+Maximise | Maximieren | Maximizar | Agrandir | Ingrandisci | 最大化 | Maksymalizuj | Развернуть | 最大化
+Arrows between screens | Pfeile zwischen Bildschirmen | Flechas entre pantallas | Flèches entre les écrans | Frecce tra le schermate | 画面間の矢印 | Strzałki między ekranami | Стрелки между экранами | 屏幕之间的箭头
+Arrow label | Beschriftung des Pfeils | Texto de la flecha | Texte de la flèche | Testo della freccia | 矢印のラベル | Etykieta strzałki | Подпись стрелки | 箭头标签
+Right angles | Rechte Winkel | Ángulos rectos | À angles droits | Ad angoli retti | 直角の線 | Kąty proste | Прямые углы | 直角线
+Curved line | Geschwungene Linie | Línea curva | Ligne courbe | Linea curva | 曲線 | Linia krzywa | Кривая линия | 曲线
+Straight line | Gerade Linie | Línea recta | Ligne droite | Linea retta | 直線 | Linia prosta | Прямая линия | 直线
+Dashed line | Gestrichelte Linie | Línea discontinua | Ligne en tirets | Linea tratteggiata | 破線 | Linia przerywana | Пунктирная линия | 虚线
+Turn it around | Umkehren | Invertir el sentido | Inverser le sens | Inverti il verso | 向きを反転 | Odwróć kierunek | Развернуть | 反转方向
+An arrow already goes the other way | Ein Pfeil führt schon in die andere Richtung | Ya hay una flecha en el otro sentido | Une flèche va déjà dans l’autre sens | C’è già una freccia nell’altro verso | 逆向きの矢印がすでにあります | Strzałka w drugą stronę już istnieje | Стрелка в другую сторону уже есть | 已有反方向的箭头
+Type a number first. | Geben Sie zuerst eine Zahl ein. | Escribe primero un número. | Écris d’abord un nombre. | Scrivi prima un numero. | まず数値を入力してください。 | Najpierw wpisz liczbę. | Сначала введи число. | 请先输入数字。
+The whole name | Der ganze Name | El nombre completo | Le nom entier | Il nome intero | 名前全体 | Cała nazwa | Всё название | 整个名称
+Type a new name first. | Geben Sie zuerst einen neuen Namen ein. | Escribe primero un nombre nuevo. | Écris d’abord un nouveau nom. | Scrivi prima un nuovo nome. | まず新しい名前を入力してください。 | Najpierw wpisz nową nazwę. | Сначала введи новое название. | 请先输入新名称。
+Select the layers to rename. | Wählen Sie die Ebenen aus, die umbenannt werden sollen. | Selecciona las capas que quieres renombrar. | Sélectionne les calques à renommer. | Seleziona i livelli da rinominare. | 名前を変えるレイヤーを選択してください。 | Zaznacz warstwy, których nazwy chcesz zmienić. | Выберите слои, которые нужно переименовать. | 请选择要重命名的图层。
+Color blindness | Farbenblindheit | Daltonismo | Daltonisme | Daltonismo | 色覚特性 | Daltonizm | Дальтонизм | 色盲模拟
+Without green (deuteranopia) | Ohne Grün (Deuteranopie) | Sin verde (deuteranopia) | Sans vert (deutéranopie) | Senza verde (deuteranopia) | 緑が見えない（2 型色覚） | Bez zieleni (deuteranopia) | Без зелёного (дейтеранопия) | 看不到绿色（绿色盲）
+Without red (protanopia) | Ohne Rot (Protanopie) | Sin rojo (protanopia) | Sans rouge (protanopie) | Senza rosso (protanopia) | 赤が見えない（1 型色覚） | Bez czerwieni (protanopia) | Без красного (протанопия) | 看不到红色（红色盲）
+Without blue (tritanopia) | Ohne Blau (Tritanopie) | Sin azul (tritanopia) | Sans bleu (tritanopie) | Senza blu (tritanopia) | 青が見えない（3 型色覚） | Bez niebieskiego (tritanopia) | Без синего (тританопия) | 看不到蓝色（蓝色盲）
+Without color (achromatopsia) | Ohne Farbe (Achromatopsie) | Sin color (acromatopsia) | Sans couleur (achromatopsie) | Senza colori (acromatopsia) | 色が見えない（1 色覚） | Bez kolorów (achromatopsja) | Без цвета (ахроматопсия) | 看不到颜色（全色盲）
+Show all colors | Alle Farben zeigen | Mostrar todos los colores | Montrer toutes les couleurs | Mostra tutti i colori | すべての色を表示 | Pokaż wszystkie kolory | Показать все цвета | 显示所有颜色
+
+# The window could not open
+Kalka could not open its window. Updating the driver of the graphics card often solves it. | Kalka konnte sein Fenster nicht öffnen. Ein neuer Treiber für die Grafikkarte hilft oft. | Kalka no ha podido abrir su ventana. Actualizar el controlador de la tarjeta gráfica suele resolverlo. | Kalka n’a pas pu ouvrir sa fenêtre. Mettre à jour le pilote de la carte graphique suffit souvent. | Kalka non è riuscito ad aprire la finestra. Spesso basta aggiornare il driver della scheda grafica. | Kalka のウィンドウを開けませんでした。グラフィックカードのドライバーを更新すると直ることがよくあります。 | Kalka nie może otworzyć okna. Często pomaga aktualizacja sterownika karty graficznej. | Kalka не смогла открыть окно. Часто помогает обновление драйвера видеокарты. | Kalka 无法打开窗口。更新显卡驱动通常可以解决。

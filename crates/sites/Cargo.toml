@@ -1,0 +1,26 @@
+[package]
+name = "kalka-sites"
+description = "The tools people build their sites with: what Kalka reads from them, and real products put in a design"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+kalka-here.workspace = true
+kalka-doc.workspace = true
+kalka-files.workspace = true
+kalka-net.workspace = true
+kalka-style.workspace = true
+base64.workspace = true
+jiff.workspace = true
+md-5.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+unicode-normalization.workspace = true
+
+[dev-dependencies]
+kalka-web.workspace = true
+
+[lints]
+workspace = true

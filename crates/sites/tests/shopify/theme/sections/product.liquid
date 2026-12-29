@@ -1,0 +1,7 @@
+<div class="product">
+  {% for m in product.images %}<img class="product__photo" src="{{ m | image_url: width: 800 }}" alt="{{ m.alt | escape }}">{% endfor %}
+  {% content_for 'blocks' %}
+</div>
+{% schema %}
+{ "name": "Product", "blocks": [{ "type": "@theme" }], "settings": [] }
+{% endschema %}

@@ -1,0 +1,32 @@
+[package]
+name = "kalka-fig"
+description = "Figma's .fig files, read and written"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+kalka-here.workspace = true
+base64.workspace = true
+image.workspace = true
+kalka-canvas.workspace = true
+kalka-doc.workspace = true
+kalka-export.workspace = true
+kalka-files.workspace = true
+kalka-gfx.workspace = true
+kalka-parts.workspace = true
+kalka-shade.workspace = true
+kalka-style.workspace = true
+kalka-vector.workspace = true
+miniz_oxide.workspace = true
+moteur.workspace = true
+ruzstd.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+kalka-notes.workspace = true
+kalka-proto.workspace = true
+
+[lints]
+workspace = true

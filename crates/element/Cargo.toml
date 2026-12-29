@@ -1,0 +1,13 @@
+[package]
+name = "kalka-element"
+description = "What some elements of a web page are for: fields, tables, what opens and closes, and how any of them looks in its states"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+kalka-doc.workspace = true
+
+[lints]
+workspace = true

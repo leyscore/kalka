@@ -1,0 +1,15 @@
+[package]
+name = "kalka-style"
+description = "What a layer's look says, as people think of it: fills, strokes, effects, layout, text; read from CSS and written back"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+kalka-doc.workspace = true
+kalka-vector.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,35 @@
+/*
+ * ------------------------------------------------------------
+ * IMPORTANT: The contents of this file are auto-generated.
+ * ------------------------------------------------------------
+ */
+{
+  "current": {
+    "accent": "#0055ff",
+    "color_schemes": {
+      "scheme-1": {
+        "settings": {
+          "background": "#ffffff",
+          "text": "#111111"
+        }
+      },
+      "scheme-2": {
+        "settings": {
+          "background": "#111111",
+          "text": "#ffffff"
+        }
+      }
+    },
+    "sections": {
+      "bar": {
+        "type": "bar",
+        "settings": {
+          "text": "Free shipping over 50 €"
+        }
+      }
+    }
+  },
+  "presets": {
+    "Default": {}
+  }
+}

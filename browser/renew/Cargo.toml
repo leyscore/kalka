@@ -1,0 +1,16 @@
+[package]
+name = "kalka-renew-browser"
+description = "New versions of the app, in a browser: the page is always the last one"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lib]
+name = "kalka_renew"
+
+[dependencies]
+kalka-net.workspace = true
+
+[lints]
+workspace = true

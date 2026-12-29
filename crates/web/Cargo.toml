@@ -1,0 +1,22 @@
+[package]
+name = "kalka-web"
+description = "A web page, or a piece of HTML, as a document: its own HTML and CSS, with its pictures and fonts"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+kalka-here.workspace = true
+base64.workspace = true
+encoding_rs.workspace = true
+kalka-doc.workspace = true
+kalka-files.workspace = true
+kalka-live.workspace = true
+kalka-net.workspace = true
+kalka-parts.workspace = true
+moteur.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

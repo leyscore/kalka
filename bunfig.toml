@@ -1,4 +1,0 @@
-# Loaded before any test: the first keeps tests away from the mcp.json of a Kalka that is running on
-# this computer, the second gives layout a browser, and the third locks layers against direct writes.
-[test]
-preload = ["./tests/helpers/mcp/discovery-isolation.ts", "./tests/helpers/layout/browser.ts", "./tests/helpers/scene-graph/lock-nodes.ts"]

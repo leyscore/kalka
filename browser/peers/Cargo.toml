@@ -1,0 +1,15 @@
+[package]
+name = "kalka-peers-browser"
+description = "Rooms, in a browser: there are none, a demo is alone"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lib]
+name = "kalka_peers"
+
+[dependencies]
+
+[lints]
+workspace = true

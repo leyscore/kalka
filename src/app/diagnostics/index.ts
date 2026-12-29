@@ -1,8 +1,0 @@
-export { describeDiagnosticError, diagnosticErrorDetails } from './error'
-export { recordChatCompleted, recordModelStepCompleted } from './events/ai'
-export { recordPreparationOutcome } from './events/preparation'
-export { recordRuntimeError } from './events/runtime'
-export { diagnostics } from './journal'
-export { recordFailure } from './record'
-export { summarizeDiagnosticEvent, type DiagnosticEventSummary } from './summary'
-export type { DiagnosticCategory, DiagnosticEvent } from './types'

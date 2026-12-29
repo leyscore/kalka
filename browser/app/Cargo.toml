@@ -1,0 +1,25 @@
+[package]
+name = "kalka-browser"
+description = "Kalka in a page of a browser: what the page calls"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = "0.3"
+kalka-app = { path = "../../crates/app" }
+kalka-here.workspace = true
+kalka-sys-browser = { path = "../sys" }
+kalka-ui.workspace = true
+kalka-web.workspace = true
+moteur.workspace = true
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = ["HtmlCanvasElement"] }
+
+[lints]
+workspace = true
