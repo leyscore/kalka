@@ -106,7 +106,7 @@ export function createGestures(tools: GestureTools): Gestures {
     },
     resize: {
       move: (drag, { cx, cy, event }) =>
-        applyResize(drag, cx, cy, event.shiftKey, editor, event.ctrlKey),
+        applyResize(drag, cx, cy, event.shiftKey, editor, event.ctrlKey, event.altKey),
       release: (drag) => commitResizePreview(drag, editor)
     },
     rotate: {

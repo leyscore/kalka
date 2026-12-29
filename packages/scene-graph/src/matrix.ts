@@ -84,6 +84,11 @@ function mapPoint(matrix: Mat3, { x, y }: Vector): Vector {
   return { x: (a * x + b * y + c) / depth, y: (d * x + e * y + f) / depth }
 }
 
+/** Maps a movement, which a matrix turns and scales but does not shift. */
+function mapVector([xx, yx, , xy, yy]: Mat3, { x, y }: Vector): Vector {
+  return { x: xx * x + yx * y, y: xy * x + yy * y }
+}
+
 /** Maps points given as `x, y, x, y, …`, and gives them back the same way. */
 function mapPoints(matrix: Mat3, coordinates: number[]): number[] {
   if (coordinates.length % 2 !== 0) throw new Error('mapPoints needs a y for every x')
@@ -109,6 +114,7 @@ const Matrix = {
   scaled,
   invert,
   mapPoints,
-  mapPoint
+  mapPoint,
+  mapVector
 }
 export default Matrix

@@ -24,6 +24,7 @@
 - A page of 100,000 layers and more stays much more fluid when a large locked background is behind it: select everything, move it all, or pan with it all selected.
 - In the Tailwind JSX of a page written as HTML, a style with a browser's prefix, such as `-webkit-line-clamp`, now has the name React knows.
 - A `.fig` file saved while Kalka draws a picture of it keeps the glyphs of all its texts. Some could be written without theirs, and the app that opened the file had to lay them out again.
+- Holding Option (Alt on Windows and Linux) while resizing a layer keeps its center in place: the opposite side moves as far the other way. Adding Shift keeps the proportions too.
 
 ## 0.3.2 — 2026-12-25
 
