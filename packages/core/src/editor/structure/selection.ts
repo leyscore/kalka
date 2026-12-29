@@ -1,4 +1,4 @@
-import type { SceneNode } from '@kalka/scene-graph'
+import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
 import { acceptsChildren, prepareSlotEdits } from '#core/editor/components/slots'
 import type { EditorContext } from '#core/editor/types'
@@ -12,6 +12,30 @@ export function selectedLayers(ctx: EditorContext): SceneNode[] {
 export function outermost(layers: readonly SceneNode[]): SceneNode[] {
   const ids = new Set(layers.map((layer) => layer.id))
   return layers.filter(({ parentId }) => parentId === null || !ids.has(parentId))
+}
+
+/**
+ * These layers in tree order, back to front, without those inside another of them at any depth.
+ * Only the layers around them are gone through, not the whole page.
+ */
+export function outermostInTree(graph: SceneGraph, ids: Iterable<string>): SceneNode[] {
+  const wanted = new Set(ids)
+  const around = new Set<string>()
+  for (const id of wanted) {
+    graph.closest(id, (layer) => {
+      const isKnown = around.has(layer.id)
+      around.add(layer.id)
+      return isKnown
+    })
+  }
+  const found: SceneNode[] = []
+  const visit = (id: string): void => {
+    const layer = graph.getNode(id)
+    if (layer && wanted.has(id)) found.push(layer)
+    else if (layer && around.has(id)) layer.childIds.forEach(visit)
+  }
+  visit(graph.rootId)
+  return found
 }
 
 /** The parent all these layers have, or null when they are not siblings. */

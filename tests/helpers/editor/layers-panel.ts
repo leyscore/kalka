@@ -2,8 +2,8 @@ import { expect, type Locator, type Page } from '@playwright/test'
 
 import { boxOf, type EditorSession } from './session'
 
-/** Where over a row a dragged one is let go: on its top edge, or in the middle to go inside. */
-const LANDINGS = { above: 2, inside: 12 }
+/** Where over a row a dragged one is let go: on an edge, or in the middle to go inside. */
+const LANDINGS = { above: 2, inside: 12, below: 26 }
 
 /** The list of layers beside the canvas, front one first. */
 export class LayersPanel {

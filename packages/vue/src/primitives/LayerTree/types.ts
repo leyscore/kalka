@@ -70,8 +70,11 @@ export interface LayerTreeActions {
   setVirtualizer(virtualizer: LayerTreeVirtualizer): void
 }
 
-/** The drag under way: the layer moved, and the row it is over with what a drop there does. */
+/** The drag under way: what moves, and the row it is over with what a drop there does. */
 export interface LayerTreeDrag {
+  /** The layers that move: the selection when the dragged row is in it, else that row's. */
+  movingIds: Ref<ReadonlySet<string>>
+  /** The layer whose row is dragged. */
   draggingId: Ref<string | null>
   instructionTargetId: Ref<string | null>
   instruction: Ref<LayerDragInstruction | null>

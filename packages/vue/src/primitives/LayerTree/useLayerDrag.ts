@@ -10,7 +10,7 @@ import {
   monitorForElements
 } from '@atlaskit/pragmatic-drag-and-drop/element/adapter'
 import { tryOnScopeDispose } from '@vueuse/core'
-import { ref, watchEffect } from 'vue'
+import { ref, shallowRef, watchEffect } from 'vue'
 
 import type { Editor } from '@kalka/core/editor'
 
@@ -29,12 +29,21 @@ function dropPlace(data: Record<string | symbol, unknown>): DropPlace | null {
   return place
 }
 
+/** The layers a drag moves; none for a drag that is not of a layer's row. */
+function movingIn({ moving }: Record<string | symbol, unknown>): string[] {
+  return Array.isArray(moving) ? moving.filter((id) => typeof id === 'string') : []
+}
+
 /** Hears of the layer that took another one in, whose row may be closed. */
 type NestListener = (parentId: string) => void
 
-/** Reorders layers by dragging their rows, each level set in by `indentPerLevel` pixels. */
+/**
+ * Reorders layers by dragging their rows, a selected one with the whole selection. Each level is
+ * set in by `indentPerLevel` pixels.
+ */
 export function useLayerDrag(editor: Editor, indentPerLevel = 16, onNest?: NestListener) {
   const draggingId: LayerTreeDrag['draggingId'] = ref(null)
+  const movingIds: LayerTreeDrag['movingIds'] = shallowRef(new Set())
   const instructionTargetId: LayerTreeDrag['instructionTargetId'] = ref(null)
   const instruction: LayerTreeDrag['instruction'] = ref(null)
 
@@ -43,15 +52,23 @@ export function useLayerDrag(editor: Editor, indentPerLevel = 16, onNest?: NestL
     instructionTargetId.value = place && id
   }
 
-  /** Whether a layer can go into a parent, or come out of the one it is in. */
-  const takes = (parentId: string, layer: string) =>
-    editor.acceptsChildren(parentId, [layer]) &&
-    editor.acceptingParent(parentId, [layer]) === parentId
+  /** The layers that a drag of this row moves. */
+  function movedWith(id: string): string[] {
+    const { selectedIds } = editor.state
+    return selectedIds.has(id) ? editor.layersToMove(selectedIds) : [id]
+  }
 
-  /** The places a row refuses the layer `dragged`; inside an instance only slots take layers. */
-  function blockedPlaces(id: string, dragged: string): Instruction['type'][] {
-    const children = editor.graph.isContainer(id) && takes(id, dragged)
-    const siblings = takes(parentOf(id), dragged)
+  /**
+   * The places a row refuses the layers that move; inside an instance only slots take layers.
+   * Their own rows and those inside them take nothing, rather than leave the drop to the row the
+   * pointer was over before.
+   */
+  function blockedPlaces(id: string, moving: readonly string[]): Instruction['type'][] {
+    const isMoving = moving.some((layer) => editor.graph.isDescendant(id, layer))
+    const takesAll = (parentId: string) =>
+      !isMoving && moving.every((layer) => editor.letsMove(parentId, layer))
+    const children = editor.graph.isContainer(id) && takesAll(id)
+    const siblings = takesAll(parentOf(id))
     const blocked: Instruction['type'][] = ['reparent']
     if (!children) blocked.push('make-child')
     if (!siblings) blocked.push('reorder-above', 'reorder-below')
@@ -65,7 +82,6 @@ export function useLayerDrag(editor: Editor, indentPerLevel = 16, onNest?: NestL
       const element = el.value
       if (!element) return
       const { id, level, hasChildren } = item()
-      const movable = takes(parentOf(id), id)
       const place = {
         currentLevel: level,
         indentPerLevel,
@@ -73,17 +89,18 @@ export function useLayerDrag(editor: Editor, indentPerLevel = 16, onNest?: NestL
       }
       const row = draggable({
         element,
-        canDrag: () => movable,
-        getInitialData: () => ({ id }),
-        onDragStart: () => {
+        canDrag: () => movedWith(id).every((layer) => editor.letsMove(parentOf(layer), layer)),
+        getInitialData: () => ({ moving: movedWith(id) }),
+        onDragStart: ({ source }) => {
           draggingId.value = id
+          movingIds.value = new Set(movingIn(source.data))
         }
       })
       const target = dropTargetForElements({
         element,
-        canDrop: ({ source }) => source.data.id !== id,
+        canDrop: ({ source }) => movingIn(source.data).length > 0,
         getData: ({ input, source }) => {
-          const block = blockedPlaces(id, String(source.data.id))
+          const block = blockedPlaces(id, movingIn(source.data))
           return attachInstruction({ id }, { ...place, block, element, input })
         },
         getIsSticky: () => true,
@@ -94,39 +111,41 @@ export function useLayerDrag(editor: Editor, indentPerLevel = 16, onNest?: NestL
     })
   }
 
-  function move(id: string, targetId: string, { type }: LayerDragInstruction) {
+  function move(ids: readonly string[], targetId: string, { type }: LayerDragInstruction) {
     const { graph } = editor
     const target = graph.getNode(targetId)
-    if (!target || graph.isDescendant(targetId, id)) return
+    if (!target) return
     const parentId = parentOf(targetId)
     const parent = graph.getNode(parentId)
     if (!parent) return
     if (type === 'make-child') {
       if (!graph.isContainer(targetId)) return
-      editor.reorderChildWithUndo(id, targetId, target.childIds.length)
+      editor.reorderChildrenWithUndo(ids, targetId, target.childIds.length)
       onNest?.(targetId)
       return
     }
     // Rows go front to back and children back to front: above a row is after it in its parent.
     const position = parent.childIds.indexOf(targetId)
-    editor.reorderChildWithUndo(id, parentId, type === 'reorder-above' ? position + 1 : position)
+    editor.reorderChildrenWithUndo(
+      ids,
+      parentId,
+      type === 'reorder-above' ? position + 1 : position
+    )
   }
 
   // Hears of every drop, also when the row that was dragged has scrolled out and is gone.
   const stopMonitor = monitorForElements({
     onDrop({ source, location }) {
       draggingId.value = null
+      movingIds.value = new Set()
       aimAt(null, null)
       const target = location.current.dropTargets.at(0)
       const place = target && dropPlace(target.data)
-      const id = source.data.id
       const targetId = target?.data.id
-      if (place && typeof id === 'string' && typeof targetId === 'string') {
-        move(id, targetId, place)
-      }
+      if (place && typeof targetId === 'string') move(movingIn(source.data), targetId, place)
     }
   })
   tryOnScopeDispose(stopMonitor)
 
-  return { draggingId, instruction, instructionTargetId, setupItem }
+  return { draggingId, movingIds, instruction, instructionTargetId, setupItem }
 }
