@@ -3,13 +3,17 @@ import { pick } from 'es-toolkit/object'
 import type { Fill, Stroke } from '@kalka/scene-graph'
 import type { Color } from '@kalka/scene-graph/primitives'
 
-/** A solid paint keeps its opacity in step with its color's alpha. */
+/** The stroke is as see-through as the color put on it. */
 export function applySolidStrokeColor(color: Color): Partial<Stroke> {
   return { color, opacity: color.a }
 }
 
+/**
+ * The solid paint in another color. A new alpha, as the picker's slider gives, sets the opacity
+ * too. A color with the alpha there was leaves the opacity, which the paint has of its own.
+ */
 export function applySolidFillColor(fill: Fill, color: Color): Fill {
-  return { ...fill, color, opacity: color.a }
+  return { ...fill, color, opacity: color.a === fill.color.a ? fill.opacity : color.a }
 }
 
 /**

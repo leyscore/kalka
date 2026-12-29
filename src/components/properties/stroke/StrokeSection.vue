@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 
-import { applySolidStrokeColor, applyStrokePaint, useOkHCL, useStrokeControls } from '@kalka/vue'
+import { applyStrokePaint, useOkHCL, useStrokeControls } from '@kalka/vue'
 
 import ListSection from '@/components/properties/item-list/ListSection.vue'
 import { topFirst } from '@/components/properties/item-list/order'
@@ -34,7 +34,7 @@ const sidesOpen = ref(false)
       :okhcl="paintOkHCL(okhcl, activeNode, 'strokes', index)"
       :flush="flush"
       @replace="actions.update(index, applyStrokePaint(stroke, $event))"
-      @recolor="actions.patch(index, applySolidStrokeColor($event))"
+      @recolor="actions.patch(index, { color: $event })"
       @opacity="actions.patch(index, { opacity: $event })"
     />
 

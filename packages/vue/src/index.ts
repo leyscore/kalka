@@ -187,6 +187,7 @@ export {
   applyStrokePaint,
   BUILT_IN_COLOR_FORMATS,
   fromPercent,
+  takeTyped,
   toPercent,
   useColorModel
 } from '#vue/controls/color-model'

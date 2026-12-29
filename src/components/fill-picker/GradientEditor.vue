@@ -7,7 +7,7 @@ import {
   GradientEditorBar,
   GradientEditorRoot,
   GradientEditorStop,
-  inputValue,
+  takeTyped,
   useI18n
 } from '@kalka/vue'
 
@@ -133,9 +133,8 @@ const MIN_STOPS = 2
           <input
             :class="ui.hex()"
             :value="hex"
-            maxlength="6"
             @click.stop
-            @change="edit.updateColor(inputValue($event))"
+            @change="edit.updateColor(takeTyped($event, hex))"
           />
           <NumberField
             :class="ui.opacity()"

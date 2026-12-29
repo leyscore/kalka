@@ -8,8 +8,7 @@ import {
   type PrototypeDevice,
   type SceneNode
 } from '@kalka/scene-graph'
-import { colorToHexRaw, tryParseColor } from '@kalka/scene-graph/color'
-import { usePrototypeMessages, useSceneComputed } from '@kalka/vue'
+import { takeTyped, useColorModel, usePrototypeMessages, useSceneComputed } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
 import ColorPicker from '@/components/ColorPicker/ColorPicker.vue'
@@ -73,13 +72,10 @@ function setBackground(color: Color) {
   setPage({ prototypeBackground: { ...color, a: 1 } }, 'Change prototype background')
 }
 
-/** Takes the typed colour, or puts the current one back when it is not one. */
-function typeBackground({ target }: Event) {
-  if (!(target instanceof HTMLInputElement)) return
-  const color = tryParseColor(`#${target.value.trim().replace(/^#/, '')}`)
-  if (color) setBackground(color)
-  else target.value = colorToHexRaw(settings.value.background)
-}
+const { hex, updateHex } = useColorModel({
+  color: () => settings.value.background,
+  onUpdate: setBackground
+})
 </script>
 
 <template>
@@ -118,11 +114,10 @@ function typeBackground({ target }: Event) {
         </template>
       </ColorPicker>
       <input
-        maxlength="6"
         :aria-label="m.background"
         :class="theme.hex()"
-        :value="colorToHexRaw(settings.background)"
-        @change="typeBackground"
+        :value="hex"
+        @change="updateHex(takeTyped($event, hex))"
       />
     </div>
   </PanelSection>
