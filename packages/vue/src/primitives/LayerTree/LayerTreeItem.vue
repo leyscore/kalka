@@ -8,11 +8,11 @@ const { node, level, hasChildren } = defineProps<LayerRow>()
 const emit = defineEmits<LayerTreeEmits>()
 
 const tree = useLayerTree()
-const { draggingId, focused, instruction, instructionTargetId } = tree
+const { movingIds, focused, instruction, instructionTargetId } = tree
 /** The rows are listed raw; the one on screen follows what is edited in its layer. */
 const layer = computed(() => reactive(node))
 const isSelected = computed(() => tree.selectedIds.value.has(node.id))
-const isDragging = computed(() => draggingId.value === node.id)
+const isDragging = computed(() => movingIds.value.has(node.id))
 const padLeft = computed(() => `${tree.indentPerLevel * (level - 1)}px`)
 
 const rowEl = shallowRef<HTMLElement | null>(null)

@@ -29,7 +29,7 @@ const tree = useLayerTree()
 const { focused } = tree
 
 const selected = computed(() => tree.selectedIds.value.has(layer.id))
-const dragging = computed(() => tree.draggingId.value === layer.id)
+const dragging = computed(() => tree.movingIds.value.has(layer.id))
 const drop = computed(() => {
   const target = tree.instruction.value
   return target && tree.instructionTargetId.value === layer.id
