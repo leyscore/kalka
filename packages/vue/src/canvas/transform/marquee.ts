@@ -3,7 +3,7 @@ import { drawnLayers, isShownOnCanvas } from '@kalka/scene-graph'
 import { getAxisAlignedWorldBounds } from '@kalka/scene-graph/coordinate'
 import type { Rect } from '@kalka/scene-graph/primitives'
 
-import { startsDrag } from '#vue/shared/input/press'
+import { marqueeRect, startsDrag } from '#vue/shared/input/press'
 import type { DragMarquee } from '#vue/shared/input/types'
 
 function overlaps(a: Rect, b: Rect): boolean {
@@ -37,12 +37,7 @@ function layersIn(marquee: Rect, scopeId: string | null | undefined, editor: Edi
 }
 
 export function handleMarqueeMove(editor: Editor, d: DragMarquee, cx: number, cy: number) {
-  const marquee = {
-    x: Math.min(d.start.x, cx),
-    y: Math.min(d.start.y, cy),
-    width: Math.abs(cx - d.start.x),
-    height: Math.abs(cy - d.start.y)
-  }
+  const marquee = marqueeRect(d.start, cx, cy)
   const taken = layersIn(marquee, d.containerId ?? editor.state.enteredContainerId, editor)
   // Selecting the same layers again would update every panel that shows the selection.
   const { selectedIds } = editor.state

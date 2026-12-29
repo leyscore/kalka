@@ -1,3 +1,5 @@
+import type { Rect, Vector } from '@kalka/scene-graph/primitives'
+
 /** How far, in screen pixels, a press travels before it is a drag and not a click. */
 export const MOVE_DRAG_START_THRESHOLD_PX = 3
 /** Clicks this close in time (ms) and place (screen pixels) make a double or triple click. */
@@ -10,6 +12,16 @@ export function startsDrag(
   distance = MOVE_DRAG_START_THRESHOLD_PX
 ): boolean {
   return Math.hypot(dx, dy) >= distance
+}
+
+/** The box between the press and the pointer, whichever way the drag goes. */
+export function marqueeRect(start: Vector, cx: number, cy: number): Rect {
+  return {
+    x: Math.min(start.x, cx),
+    y: Math.min(start.y, cy),
+    width: Math.abs(cx - start.x),
+    height: Math.abs(cy - start.y)
+  }
 }
 
 /** Counts the clicks that follow each other in one place. */
