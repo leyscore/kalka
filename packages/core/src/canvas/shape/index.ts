@@ -1,6 +1,6 @@
 import type { Canvas, CanvasKit, Paint, Path } from 'canvaskit-wasm'
 
-import type { SceneNode } from '@kalka/scene-graph'
+import type { SceneNode, Stroke } from '@kalka/scene-graph'
 import {
   cornerRadii,
   nodeHasRadius,
@@ -8,6 +8,8 @@ import {
   polygonVertices,
   type CornerRadii
 } from '@kalka/scene-graph/geometry'
+
+import { drawsStrokeOutline } from '#core/vector/stroke-outline'
 
 import { smoothBoxPath } from './corners'
 import type { NodePaths } from './node-paths'
@@ -101,11 +103,27 @@ function ellipseShape(ck: CanvasKit, paths: NodePaths, node: SceneNode): Shape {
   return arc ? ownPath(arc) : boxShape(ck, node)
 }
 
+/**
+ * What a vector without regions fills when its stroke lies beside the edge of its loops: the stroke
+ * and the fill then agree on which loop is a hole. Null for any other.
+ */
+function fillBesideStroke(paths: NodePaths, node: SceneNode): readonly Path[] | null {
+  if (node.vectorNetwork?.regions.length !== 0) return null
+  const isShaped = drawsStrokeOutline(node)
+  const isBeside = ({ visible, align, weight }: Stroke) =>
+    visible && align !== 'CENTER' && !(isShaped && weight > 0)
+  if (!node.strokes.some(isBeside)) return null
+  const { closed, fill } = paths.parts(node)
+  return closed.length > 0 ? fill : null
+}
+
 /** What a layer's fills cover. */
 export function fillShape(ck: CanvasKit, paths: NodePaths, node: SceneNode): Shape {
   switch (node.type) {
     case 'VECTOR':
-      return cachedPaths(paths.fillGeometry(node) ?? paths.network(node) ?? [])
+      return cachedPaths(
+        paths.fillGeometry(node) ?? fillBesideStroke(paths, node) ?? paths.network(node) ?? []
+      )
     case 'LINE':
       return { kind: 'line', x: node.width, y: node.height }
     default:

@@ -1,4 +1,6 @@
-import type { Vector, VectorNetwork, VectorSegment } from '@kalka/scene-graph'
+import type { Vector, VectorNetwork, VectorSegment, WindingRule } from '@kalka/scene-graph'
+
+import { connectedChains } from '#core/vector/closed-parts'
 
 /** How many decimals path data keeps; null writes every number in full. */
 type Precision = number | null
@@ -16,6 +18,10 @@ function written(value: number, precision: Precision): number {
 function pair({ x, y }: Vector, precision: Precision): string {
   return `${written(x, precision)} ${written(y, precision)}`
 }
+
+/** `fill-rule`, or `clip-rule` in a clip, which does not read the other; SVG's default is left out. */
+export const evenOdd = (rule: WindingRule | undefined) =>
+  rule === 'EVENODD' ? 'evenodd' : undefined
 
 // --- Saved geometry ---
 
@@ -115,41 +121,6 @@ function chainPath(network: VectorNetwork, chain: readonly number[], precision: 
     pen = reversed ? segment.start : segment.end
   }
   return !broken && pen === origin ? `${path}Z` : path
-}
-
-/** Every segment of a network once, gathered into the longest runs that connect end to end. */
-function connectedChains({ segments }: VectorNetwork): number[][] {
-  const atVertex = new Map<number, number[]>()
-  for (const [index, { start, end }] of segments.entries()) {
-    for (const vertex of [start, end]) {
-      const incident = atVertex.get(vertex)
-      if (incident) incident.push(index)
-      else atVertex.set(vertex, [index])
-    }
-  }
-
-  const drawn = new Set<number>()
-  /** The run that leaves `vertex` through segments not drawn yet. */
-  const follow = (vertex: number): number[] => {
-    const run: number[] = []
-    for (let at = vertex; ;) {
-      const index = atVertex.get(at)?.find((candidate) => !drawn.has(candidate))
-      if (index === undefined) return run
-      drawn.add(index)
-      run.push(index)
-      const { start, end } = segments[index]
-      at = start === at ? end : start
-    }
-  }
-
-  const chains: number[][] = []
-  for (const [index, { start, end }] of segments.entries()) {
-    if (drawn.has(index)) continue
-    drawn.add(index)
-    const before = follow(start).reverse()
-    chains.push([...before, index, ...follow(end)])
-  }
-  return chains
 }
 
 /** Path data for the segments beside the regions of a network, which enclose nothing. */

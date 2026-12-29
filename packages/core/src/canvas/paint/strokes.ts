@@ -339,17 +339,39 @@ function strokeVectorPaths(
   for (const outline of outlines) canvas.drawPath(outline, paint)
 }
 
-/** Fills the stroke outline a file saved, kept inside the layer's shape for an inside stroke. */
+/**
+ * Strokes the closed part of a vector on the side its alignment asks for, twice as wide with the
+ * wrong half clipped off, and its open part along the middle. False when nothing is closed.
+ */
+function strokeBesideVector(stroking: Stroking): boolean {
+  const { r, canvas, node, stroke } = stroking
+  if (node.type !== 'VECTOR' || stroke.align === 'CENTER') return false
+  const { closed, open } = r.paths.parts(node)
+  if (closed.length === 0) return false
+
+  const pen = { ...layerPen(stroking), dash: stroke.dashPattern }
+  const doubled = setPen(r, { ...pen, width: pen.width * 2 })
+  const isInside = stroke.align === 'INSIDE'
+  const side = isInside ? r.ck.ClipOp.Intersect : r.ck.ClipOp.Difference
+  // Inside, each shape alone: clips add up, and two shapes apart would leave nothing to draw on.
+  for (const group of isInside ? closed.map((path) => [path]) : [closed]) {
+    canvas.save()
+    for (const path of group) canvas.clipPath(path, side, true)
+    for (const path of group) canvas.drawPath(path, doubled)
+    canvas.restore()
+  }
+  const centered = setPen(r, pen)
+  for (const path of open) canvas.drawPath(path, centered)
+  return true
+}
+
+/** Fills the stroke outline a file saved, kept inside the layer's box for an inside stroke. */
 function fillSavedOutline(stroking: Stroking, outlines: readonly Path[]): void {
   const { r, canvas, node, stroke } = stroking
   canvas.save()
-  if (stroke.align === 'INSIDE') {
-    const vector = node.type === 'VECTOR'
-    const shape: Shape = vector
-      ? { kind: 'paths', paths: r.paths.fillGeometry(node) ?? [], owned: false }
-      : boxShape(r.ck, node)
-    withShape(shape, (inside) => clipToShape(r.ck, canvas, inside))
-  }
+  // Only the open path of a vector comes here with a side, and it has none.
+  if (stroke.align === 'INSIDE' && node.type !== 'VECTOR')
+    withShape(boxShape(r.ck, node), (inside) => clipToShape(r.ck, canvas, inside))
   const paint = strokeFill(stroking)
   for (const outline of outlines) canvas.drawPath(outline, paint)
   canvas.restore()
@@ -383,6 +405,10 @@ export function strokeLayer(stroking: Stroking): void {
   if (shaped) {
     canvas.drawPath(shaped, strokeFill(stroking))
     shaped.delete()
+    return
+  }
+  if (strokeBesideVector(stroking)) {
+    drawArrowHeads(stroking)
     return
   }
   if (node.type === 'VECTOR' && node.vectorNetwork && stroke.dashPattern?.length) {
