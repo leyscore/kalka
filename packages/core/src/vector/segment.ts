@@ -28,6 +28,16 @@ export function segmentToAbsolute(network: VectorNetwork, segmentIndex: number):
   }
 }
 
+/** The same segment, named from its other end. */
+export function reversedSegment(segment: VectorSegment): VectorSegment {
+  return {
+    start: segment.end,
+    end: segment.start,
+    tangentStart: { ...segment.tangentEnd },
+    tangentEnd: { ...segment.tangentStart }
+  }
+}
+
 /** Whether no handle bends the segment. */
 export function isLineSegment({ tangentStart, tangentEnd }: VectorSegment): boolean {
   return tangentStart.x === 0 && tangentStart.y === 0 && tangentEnd.x === 0 && tangentEnd.y === 0

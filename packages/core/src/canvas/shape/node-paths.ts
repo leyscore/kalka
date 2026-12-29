@@ -1,15 +1,20 @@
 import type { CanvasKit, Path } from 'canvaskit-wasm'
+import { mapValues } from 'es-toolkit'
 
-import type { SceneNode } from '@kalka/scene-graph'
+import type { GeometryPath, SceneNode } from '@kalka/scene-graph'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
 import { geometryBlobToPath, vectorNetworkToPath } from '#core/vector'
+import { strokeParts, type FilledParts } from '#core/vector/closed-parts'
+
+type PartPaths = Record<keyof FilledParts, Path[]>
 
 interface LayerPaths {
   network?: Path[]
   segments?: Path[]
   fill?: Path[]
   stroke?: Path[]
+  parts?: PartPaths
   /** Outlines of stroked segments, by the stroke's style. */
   outlines: Map<string, Path[]>
 }
@@ -69,6 +74,11 @@ export class NodePaths {
     return (this.layer(node).stroke ??= this.saved(node.strokeGeometry))
   }
 
+  /** A vector's closed and open parts, for a stroke that lies on one side of what is closed. */
+  parts(node: SceneNode): PartPaths {
+    return (this.layer(node).parts ??= mapValues(strokeParts(node), (part) => this.saved(part)))
+  }
+
   /** Outlines `make` draws once for a stroke style. */
   outlines(node: SceneNode, style: string, make: () => Path[]): Path[] {
     const { outlines } = this.layer(node)
@@ -81,9 +91,11 @@ export class NodePaths {
     const layer = this.layers.get(nodeId)
     if (!layer) return
     this.layers.delete(nodeId)
-    const { network = [], segments = [], fill = [], stroke = [], outlines } = layer
+    const { network = [], segments = [], fill = [], stroke = [], parts, outlines } = layer
     const strokes = [...outlines.values()].flat()
-    for (const path of [...network, ...segments, ...fill, ...stroke, ...strokes]) path.delete()
+    const sides = parts ? Object.values(parts).flat() : []
+    const all = [...network, ...segments, ...fill, ...stroke, ...sides, ...strokes]
+    for (const path of all) path.delete()
   }
 
   clear(): void {
@@ -96,7 +108,7 @@ export class NodePaths {
     return layer
   }
 
-  private saved(geometry: SceneNode['fillGeometry']): Path[] {
+  private saved(geometry: readonly GeometryPath[]): Path[] {
     return geometry.map(({ commandsBlob, windingRule }) =>
       geometryBlobToPath(this.ck, commandsBlob, windingRule)
     )

@@ -7,6 +7,7 @@ import { backdropBlur, effectsFilter } from './effects'
 import { svg, type SVGAttrs, type SVGNode } from './node'
 import { paintValue } from './paint'
 import {
+  evenOdd,
   geometryBlobToSVGPath,
   looseSegmentsToSVGPath,
   round,
@@ -19,6 +20,7 @@ import {
   shapedStroke,
   sitsBesideEdge,
   strokeBesideEdge,
+  vectorStrokeBesideEdge,
   type LayerStroke
 } from './strokes'
 import { textElement } from './text'
@@ -49,8 +51,6 @@ function filledShape(
 
 type Geometry = SceneNode['fillGeometry'][number]
 
-const evenOdd = (isEvenOdd: boolean) => (isEvenOdd ? 'evenodd' : undefined)
-
 /**
  * One path of a saved geometry, once per visible fill when the path has fills of its own or
  * `fills` to fall back on. The last fill carries the stroke, so it is drawn over them all.
@@ -64,7 +64,7 @@ function geometryElements(
 ): SVGNode[] {
   const d = geometryBlobToSVGPath(geometry.commandsBlob)
   if (!d) return []
-  const path = { d, 'fill-rule': evenOdd(geometry.windingRule === 'EVENODD'), ...attrs }
+  const path = { d, 'fill-rule': evenOdd(geometry.windingRule), ...attrs }
   const own = geometry.fills?.length ? geometry.fills : fills
   if (!own) return [svg('path', path)]
 
@@ -121,7 +121,13 @@ function isCombined(node: SceneNode, drawing: SVGDrawing): boolean {
 function booleanElements(node: SceneNode, attrs: SVGAttrs, drawing: SVGDrawing): SVGNode[] {
   const outline = drawing.booleanOutline(node)
   if (outline) {
-    return [svg('path', { d: outline.d, 'fill-rule': evenOdd(outline.evenOdd), ...attrs })]
+    return [
+      svg('path', {
+        d: outline.d,
+        'fill-rule': outline.evenOdd ? 'evenodd' : undefined,
+        ...attrs
+      })
+    ]
   }
   return isCombined(node, drawing)
     ? vectorElements(node, attrs, drawing)
@@ -179,12 +185,16 @@ function layerPaints(node: SceneNode, drawing: SVGDrawing): LayerPaints {
 }
 
 /** A layer's outline with its fills, the topmost one stroked as well. */
-function paintedOutline(node: SceneNode, paints: LayerPaints, drawing: SVGDrawing): SVGNode[] {
+function paintedOutline(
+  node: SceneNode,
+  paints: LayerPaints,
+  drawing: SVGDrawing,
+  shape = (attrs: SVGAttrs) => outlineElements(node, attrs, drawing)
+): SVGNode[] {
   const { fills, fill, isStroked } = paints
   const strokeAttrs = paints.stroke?.attrs
   const single = { fill: fill ?? 'none', ...strokeAttrs }
   if (hasPathFills(node)) return vectorElements(node, single, drawing, fills)
-  const shape = (attrs: SVGAttrs) => outlineElements(node, attrs, drawing)
   if (fills.length > 1) {
     return fills.flatMap((paint, index) => {
       const value = paintValue(paint, node, drawing)
@@ -205,6 +215,12 @@ function ownElements(node: SceneNode, paints: LayerPaints, drawing: SVGDrawing):
 
   const shaped = shapedStroke(node, stroke)
   if (shaped) return [...paintedOutline(node, unstroked, drawing), shaped]
+  const beside = vectorStrokeBesideEdge(node, stroke, drawing)
+  if (beside) {
+    const matched = (attrs: SVGAttrs) =>
+      beside.fill.flatMap((outline) => geometryElements(outline, node, attrs, drawing, undefined))
+    return [...paintedOutline(node, unstroked, drawing, matched), ...beside.stroke]
+  }
   if (!sitsBesideEdge(node, stroke)) {
     return [...paintedOutline(node, paints, drawing), ...arrowheads(node, stroke)]
   }

@@ -1,4 +1,4 @@
-import type { SceneNode, Stroke } from '@kalka/scene-graph'
+import type { GeometryPath, SceneNode, Stroke } from '@kalka/scene-graph'
 import {
   arrowLinesSegments,
   collectArrowEndpoints,
@@ -10,13 +10,14 @@ import {
 import { strokeOverflow } from '@kalka/scene-graph/geometry'
 import { isGradientFill } from '@kalka/scene-graph/gradient'
 
+import { strokeParts } from '#core/vector/closed-parts'
 import { strokeOutlineSVGPath } from '#core/vector/stroke-outline'
 
 import type { SVGDrawing } from './drawing'
 import { svg, type SVGAttrs, type SVGNode } from './node'
 import { paintValue } from './paint'
 import { gradientServer } from './paint/gradient'
-import { round } from './paths'
+import { evenOdd, geometryBlobToSVGPath, round } from './paths'
 import { pointList } from './shapes'
 
 /** The limit SVG cuts pointed corners at when a stroke gives none. */
@@ -120,7 +121,10 @@ export function arrowheads(node: SceneNode, { stroke, paint, opacity }: LayerStr
 
 // --- Strokes SVG has no attribute for ---
 
-/** Layers whose shape stays open, or is made of other layers: their strokes have no inside. */
+/**
+ * Layers whose shape stays open, or is made of other layers: their strokes have no inside. The
+ * closed part of a vector has one, which `vectorStrokeBesideEdge` draws.
+ */
 const WITHOUT_INSIDE: ReadonlySet<SceneNode['type']> = new Set([
   'LINE',
   'VECTOR',
@@ -137,13 +141,14 @@ export function sitsBesideEdge(node: SceneNode, { stroke }: LayerStroke): boolea
 /**
  * A stroke inside or outside the edge: centred on it at twice the weight, then clipped to the
  * shape, or masked to what lies outside it. `shape` draws the layer's outline with the given
- * paint attributes.
+ * paint attributes, and `margin` is how far past the layer the mask lets the stroke show.
  */
 export function strokeBesideEdge(
   node: SceneNode,
   { stroke, attrs }: LayerStroke,
   shape: (attrs: SVGAttrs) => SVGNode[],
-  drawing: SVGDrawing
+  drawing: SVGDrawing,
+  margin = stroke.weight * 2
 ): SVGNode {
   const doubled = round(stroke.weight * 2)
   const drawn = shape({ fill: 'none', ...attrs, 'stroke-width': doubled })
@@ -152,7 +157,6 @@ export function strokeBesideEdge(
     const clip = drawing.define(svg('clipPath', { id: drawing.nextId('clip') }, ...inside))
     return svg('g', { 'clip-path': clip }, ...drawn)
   }
-  const margin = stroke.weight * 2
   const area = {
     x: round(-margin),
     y: round(-margin),
@@ -163,6 +167,43 @@ export function strokeBesideEdge(
   const mask = { id: drawing.nextId('mask'), maskUnits: 'userSpaceOnUse', ...area }
   const outside = drawing.define(svg('mask', mask, everywhere, ...inside))
   return svg('g', { mask: outside }, ...drawn)
+}
+
+/**
+ * The stroke of a vector set to one side: its closed part beside the edge, and its open part, which
+ * has no sides, centred as ever; and the outlines its fill has the same holes with. Null when the
+ * stroke is centred or nothing is closed.
+ */
+export function vectorStrokeBesideEdge(
+  node: SceneNode,
+  layerStroke: LayerStroke,
+  drawing: SVGDrawing
+): { stroke: SVGNode[]; fill: readonly GeometryPath[] } | null {
+  const { stroke, attrs } = layerStroke
+  if (node.type !== 'VECTOR' || stroke.align === 'CENTER') return null
+  const { closed, open, fill } = strokeParts(node)
+  if (closed.length === 0) return null
+
+  /** Draws an outline with any paint; its path data is written once. */
+  const shapeOf = ({ commandsBlob, windingRule }: GeometryPath) => {
+    const rule = evenOdd(windingRule)
+    const d = geometryBlobToSVGPath(commandsBlob)
+    return (paint: SVGAttrs) => svg('path', { d, 'fill-rule': rule, 'clip-rule': rule, ...paint })
+  }
+  // The points of sharp corners reach as many weights out as the miter limit allows.
+  const margin = stroke.weight * Math.max(2, node.strokeMiterLimit)
+  const beside = (outlines: readonly GeometryPath[]) => {
+    const shapes = outlines.map(shapeOf)
+    const draw = (paint: SVGAttrs) => shapes.map((shape) => shape(paint))
+    return strokeBesideEdge(node, layerStroke, draw, drawing, margin)
+  }
+  const elements = [
+    // Inside, each shape keeps to itself; outside, none may cover another.
+    ...(stroke.align === 'INSIDE' ? closed.map((outline) => beside([outline])) : [beside(closed)]),
+    ...open.map((outline) => shapeOf(outline)({ fill: 'none', ...attrs })),
+    ...arrowheads(node, layerStroke)
+  ]
+  return { stroke: elements, fill }
 }
 
 /** A stroke a width profile or a brush shapes, as a path filled with its paint; null otherwise. */

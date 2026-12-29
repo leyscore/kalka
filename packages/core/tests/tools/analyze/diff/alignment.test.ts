@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test'
 
+import { permutations } from '#core-tests/helpers/permutations'
+
 import { stayingPlaces } from '#core/tools/analyze/diff/alignment'
 
 /** The most items any ascending choice keeps, by trying them all. */
@@ -11,13 +13,6 @@ function mostStaying(oldPlaces: number[]): number {
     return place > above ? Math.max(skipped, 1 + longest(at + 1, place)) : skipped
   }
   return longest(0, -1)
-}
-
-function permutations(items: number[]): number[][] {
-  if (items.length === 0) return [[]]
-  return items.flatMap((item, at) =>
-    permutations(items.toSpliced(at, 1)).map((rest) => [item, ...rest])
-  )
 }
 
 test('keeps as many items in place as any order allows', () => {

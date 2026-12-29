@@ -100,6 +100,29 @@ describe('shapes in an HTML export', () => {
   })
 })
 
+describe('a closed vector in an HTML export', () => {
+  const corners = [
+    { x: 0, y: 0 },
+    { x: 80, y: 0 },
+    { x: 80, y: 80 },
+    { x: 0, y: 80 }
+  ]
+
+  test.each([
+    ['INSIDE', 'clipPath', 'clip-path'],
+    ['OUTSIDE', 'mask', 'mask']
+  ] as const)('is stroked %s its edge through a %s', async (align, tag, attribute) => {
+    const card = new Card()
+    const strokes = [line(INK, 6, { align })]
+    card.add('VECTOR', { ...SIDE, vectorNetwork: straightPath(corners, true), strokes })
+    const [drawing] = await card.drawings()
+    const id = new RegExp(`<${tag}[^>]* id="([^"]+)"`).exec(drawing)?.[1]
+    expect(id).toBeDefined()
+    expect(drawing).toContain(`${attribute}="url(#${id})"`)
+    expect(drawing.match(/stroke-width="[^"]+"/g)).toEqual(['stroke-width="12"'])
+  })
+})
+
 describe('icons in an HTML export', () => {
   const LEAF = '<path fill="currentColor" d="M0 0h12v12H0z"/>'
   const RED_VEIN = '<path fill="#ff0000" d="M12 12h12v12H12z"/>'

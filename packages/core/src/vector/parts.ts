@@ -41,6 +41,56 @@ export function findConnectedComponents({ vertices, segments }: VectorNetwork): 
   return pieces
 }
 
+/** The segments that go round: taking one of them away leaves its two ends connected. */
+function segmentsOnCycles(segments: VectorNetwork['segments']): Set<number> {
+  const around = segmentsAtVertices(segments)
+  const onCycles = new Set(segments.keys())
+  /** When each point was reached, walking as deep as possible before turning back. */
+  const reached = new Map<number, number>()
+  const arrive = (vertex: number, via?: number) => {
+    const order = reached.size
+    reached.set(vertex, order)
+    // `earliest` is the first point that can be reached from here on without going back.
+    return { via, order, earliest: order, left: [...(around.get(vertex) ?? [])] }
+  }
+
+  for (const first of around.keys()) {
+    if (reached.has(first)) continue
+    const steps = [arrive(first)]
+    for (let step = steps.at(-1); step; step = steps.at(-1)) {
+      const index = step.left.pop()
+      if (index === undefined) {
+        steps.pop()
+        const before = steps.at(-1)
+        if (!before || step.via === undefined) continue
+        if (step.earliest > before.order) onCycles.delete(step.via)
+        before.earliest = Math.min(before.earliest, step.earliest)
+      } else if (index !== step.via) {
+        const { start, end } = segments[index]
+        const next = reached.get(start) === step.order ? end : start
+        const order = reached.get(next)
+        if (order === undefined) steps.push(arrive(next, index))
+        else step.earliest = Math.min(step.earliest, order)
+      }
+    }
+  }
+  return onCycles
+}
+
+/**
+ * The segments that make closed outlines, whatever their order and direction: those on a cycle, in
+ * groups that one round trip can cover. That takes an even number of them at every point.
+ */
+export function closedSegments({ vertices, segments }: Omit<VectorNetwork, 'regions'>) {
+  const onCycles = segmentsOnCycles(segments)
+  const cyclic = segments.filter((_, index) => onCycles.has(index))
+  const around = segmentsAtVertices(cyclic)
+  const isEven = (vertex: number) => (around.get(vertex)?.length ?? 0) % 2 === 0
+  const groups = findConnectedComponents({ vertices, segments: cyclic, regions: [] })
+  const covered = new Set(groups.filter((group) => group.every(isEven)).flat())
+  return new Set(cyclic.filter(({ start }) => covered.has(start)))
+}
+
 /** The path made of these points and the segments between them. */
 export function extractSubNetwork(network: VectorNetwork, vertexIndices: number[]): VectorNetwork {
   const places = new Map(vertexIndices.map((vertex, place) => [vertex, place]))

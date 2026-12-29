@@ -49,7 +49,8 @@ function regionOutline(network: VectorNetwork, region: VectorRegion): GeometryPa
   return { windingRule: region.windingRule, commandsBlob: recorder.toBlob() }
 }
 
-function openOutline(network: VectorNetwork): Uint8Array {
+/** A path without regions as one outline, in path commands. */
+export function openOutline(network: VectorNetwork): Uint8Array {
   const recorder = new OutlineRecorder()
   drawOpenPaths(recorder, network)
   return recorder.toBlob()
