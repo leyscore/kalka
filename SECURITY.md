@@ -14,4 +14,4 @@ The desktop app runs a server for agents on your computer. It answers on a socke
 
 `kalka-mcp`, the version that an agent starts itself, passes calls to the app. It has the same rights as the agent that started it.
 
-[MCP Server](https://github.com/leyscore/kalka/blob/electron/packages/docs/programmable/mcp-server.md) describes the settings, and what each one gives away.
+[MCP Server](https://github.com/leyscore/kalka/blob/v0.3.2/packages/docs/programmable/mcp-server.md) describes the settings, and what each one gives away.

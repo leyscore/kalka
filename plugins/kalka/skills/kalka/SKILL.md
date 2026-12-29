@@ -14,13 +14,13 @@ kalka tree design.fig   # the file
 kalka tree              # the open document
 ```
 
-`kalka --help`, the help of each command and the schemas of the MCP tools say what the installed version can do. The current documentation is in the [CLI reference](https://github.com/leyscore/kalka/blob/electron/packages/docs/reference/cli.md) and the [MCP guide](https://github.com/leyscore/kalka/blob/electron/packages/docs/programmable/mcp-server.md).
+`kalka --help`, the help of each command and the schemas of the MCP tools say what the installed version can do. The current documentation is in the [CLI reference](https://github.com/leyscore/kalka/blob/v0.3.2/packages/docs/reference/cli.md) and the [MCP guide](https://github.com/leyscore/kalka/blob/v0.3.2/packages/docs/programmable/mcp-server.md).
 
 ## Requirements
 
 - The Kalka desktop app, from [kalka.design](https://kalka.design), open with a document.
-- For headless work on `.fig` files and Kalka folders, the Kalka CLI, `npx @kalka-design/cli` (see the [CLI reference](https://github.com/leyscore/kalka/blob/electron/packages/docs/reference/cli.md)).
-- An MCP client connected to Kalka. In Claude Code and Claude Cowork, the Kalka plugin connects it. For other clients, follow the [MCP server guide](https://github.com/leyscore/kalka/blob/electron/packages/docs/programmable/mcp-server.md).
+- For headless work on `.fig` files and Kalka folders, the Kalka CLI, `npx @kalka-design/cli` (see the [CLI reference](https://github.com/leyscore/kalka/blob/v0.3.2/packages/docs/reference/cli.md)).
+- An MCP client connected to Kalka. In Claude Code and Claude Cowork, the Kalka plugin connects it. For other clients, follow the [MCP server guide](https://github.com/leyscore/kalka/blob/v0.3.2/packages/docs/programmable/mcp-server.md).
 
 While it runs, the desktop app serves automation on this computer only:
 
@@ -207,7 +207,7 @@ kalka tool call create_page design.fig --args '{"name":"Icons"}' --write   # hea
 
 ### Connecting a client
 
-In Claude Code and Claude Cowork, the Kalka plugin starts the server and connects it. Every other MCP client, over stdio or Streamable HTTP, is set up as the [MCP server guide](https://github.com/leyscore/kalka/blob/electron/packages/docs/programmable/mcp-server.md) describes, including its authentication and allowed web origins.
+In Claude Code and Claude Cowork, the Kalka plugin starts the server and connects it. Every other MCP client, over stdio or Streamable HTTP, is set up as the [MCP server guide](https://github.com/leyscore/kalka/blob/v0.3.2/packages/docs/programmable/mcp-server.md) describes, including its authentication and allowed web origins.
 
 The server reads and writes files only inside its filesystem root. The guide explains how to set that root to an explicit, narrow folder; prefer that over the default (the home directory on Windows, the current working directory elsewhere).
 
@@ -228,7 +228,7 @@ Use `undo` / `redo { document_id }` to step back your own changes. They refuse w
 
 A browser that supports WebMCP can give these tools to its own agent, straight from the page through `document.modelContext`, with no MCP server. It is off until the person turns it on in **Settings → MCP → WebMCP**: **Inspect** only reads, **Edit** also changes layers, their properties and variables that already exist, and each change can be undone. The settings of the local MCP server do not affect it. Look for these tools apart from the server's: none creates or deletes layers, runs JavaScript or JSX, loads files from elsewhere, or reaches the disk or credentials.
 
-A call works on the document and page in front when it is made. Cancelling stops an edit that has not begun; one already made is taken back with the editor's undo. An atomic edit fails above 10,000 layers and variables together, and the limit is the same when the app's AI or MCP runs these tools. The [WebMCP guide](https://github.com/leyscore/kalka/blob/electron/packages/docs/programmable/mcp-server.md#webmcp) gives the browsers and the scope.
+A call works on the document and page in front when it is made. Cancelling stops an edit that has not begun; one already made is taken back with the editor's undo. An atomic edit fails above 10,000 layers and variables together, and the limit is the same when the app's AI or MCP runs these tools. The [WebMCP guide](https://github.com/leyscore/kalka/blob/v0.3.2/packages/docs/programmable/mcp-server.md#webmcp) gives the browsers and the scope.
 
 ## Tool discovery
 

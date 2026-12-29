@@ -25,7 +25,7 @@ Open a document in Kalka, then ask Claude, for example:
 
 ## Learn more
 
-- [MCP server guide](https://github.com/leyscore/kalka/blob/electron/packages/docs/programmable/mcp-server.md)
+- [MCP server guide](https://github.com/leyscore/kalka/blob/v0.3.2/packages/docs/programmable/mcp-server.md)
 - [Kalka on GitHub](https://github.com/leyscore/kalka)
 - Privacy: [kalka.design/privacy](https://kalka.design/privacy)
 

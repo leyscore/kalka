@@ -118,7 +118,7 @@ rclone copy kalka: ./kalka-backup
 
 ## GitHub
 
-A file can be linked to a folder of a GitHub repository, so a file edited in the browser lands in Git as a [Kalka folder](https://github.com/leyscore/kalka/blob/electron/packages/docs/reference/kalka-folder.md) does on the desktop: pages as HTML, `styles.css`, tokens as JSON. It is part of the free server and goes through GitHub's REST API; no Git runs on the server.
+A file can be linked to a folder of a GitHub repository, so a file edited in the browser lands in Git as a [Kalka folder](https://github.com/leyscore/kalka/blob/v0.3.2/packages/docs/reference/kalka-folder.md) does on the desktop: pages as HTML, `styles.css`, tokens as JSON. It is part of the free server and goes through GitHub's REST API; no Git runs on the server.
 
 - **Setting it up**: on the console's **GitHub** page, give a token that can write the repositories' contents (a fine-grained token with Contents read and write, or a classic token with `repo`). Optionally, add a webhook in the repository's settings to `https://<your server>/api/git/webhook`, content type `application/json`, push events, with the secret you set as the webhook secret. `KALKA_GITHUB_API` points the server at GitHub Enterprise Server (`https://github.example.com/api/v3`).
 - **Linking a file**: on the Files page, a file's menu › GitHub…, then the repository (`owner/name`), the branch and the folder. Whoever made the file, or an administrator, links and unlinks it. If the folder already holds a Kalka folder, the file takes it, and keeps what it was as a version; otherwise the file is committed there.
