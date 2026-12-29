@@ -256,6 +256,21 @@ export interface DragEditNode {
   points: ReadonlyMap<number, Vector>
 }
 
+/** A selection box drawn around points of the path being edited. */
+export interface DragPathMarquee {
+  type: 'path-marquee'
+  /** The layer whose path was open at the press. */
+  nodeId: string
+  start: Vector
+  /** The points and handles selected at the press, for Shift and Escape. */
+  points: ReadonlySet<number>
+  handles: ReadonlySet<number>
+  /** Shift at the press: the box adds to the selected points. */
+  adds: boolean
+  /** The pointer went far enough to be a drag. */
+  dragging: boolean
+}
+
 /** A Bézier handle of a path: an end of one of its segments. */
 interface PathHandle {
   segmentIndex: number
@@ -342,6 +357,7 @@ export type DragState =
   | DragWidth
   | DragTextSelect
   | DragEditNode
+  | DragPathMarquee
   | DragEditHandle
   | DragBendHandle
   | DragGuide

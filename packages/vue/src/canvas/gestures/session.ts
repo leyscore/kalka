@@ -27,12 +27,23 @@ export function createGestureSession(editor: Editor, gestures: () => Gestures) {
   function letGo(): DragState | null {
     const current = drag.value
     drag.value = null
+    // Another canvas of a split view may have a drag of its own in the same state.
+    if (current) editor.state.exclusiveDrag = false
     return current
   }
 
+  /** Puts back what the drag changed, when its kind can be. */
+  function cancel() {
+    const cancelled = letGo()
+    if (cancelled) gestureOf(cancelled).cancel?.(cancelled)
+  }
+
   function start(next: DragState) {
+    // Another button can go down during the drag, and what an exclusive one draws would stay.
+    if (drag.value && gestureOf(drag.value).exclusive) cancel()
     editor.setMeasurementMode('off')
     drag.value = next
+    editor.state.exclusiveDrag = gestureOf(next).exclusive === true
   }
 
   return {
@@ -50,11 +61,7 @@ export function createGestureSession(editor: Editor, gestures: () => Gestures) {
       release?.(released)
       return !staysOnTool
     },
-    /** Puts back what the drag changed, when its kind can be. */
-    cancel() {
-      const cancelled = letGo()
-      if (cancelled) gestureOf(cancelled).cancel?.(cancelled)
-    },
+    cancel,
     /** Whether Escape cancels the drag. */
     escapes: () => drag.value !== null && gestureOf(drag.value).escapes === true
   }

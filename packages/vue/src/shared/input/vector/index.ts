@@ -6,6 +6,7 @@ import type { Vector } from '@kalka/scene-graph/primitives'
 
 import type { DragEditHandle, DragEditNode, DragState } from '#vue/shared/input/types'
 import { hitTestEditHandle, hitTestEditVertex, isEndpoint } from '#vue/shared/input/vector/hit-test'
+import { startPathMarquee } from '#vue/shared/input/vector/marquee'
 import { applyNodeEditSnap } from '#vue/shared/input/vector/snap'
 import {
   getNodeEditState,
@@ -73,7 +74,7 @@ function pressVertex(
   return { type: 'edit-node', start: { x: cx, y: cy }, points }
 }
 
-/** A press while a path is edited: on one of its handles or points, or outside, which ends it. */
+/** A press while a path is edited: on one of its handles or points, or off them, which starts a box. */
 export function handleNodeEditDown(
   e: Press,
   cx: number,
@@ -84,12 +85,11 @@ export function handleNodeEditDown(
   const state = getNodeEditState(editor)
   if (!state) return
   const drag = pressHandle(state, e, cx, cy, editor) ?? pressVertex(state, e, cx, cy, editor)
-  const { exitNodeEditMode, nodeEditPushHistory } = nodeEditMethods(editor)
   if (!drag) {
-    exitNodeEditMode?.(true)
+    setDrag(startPathMarquee(state, cx, cy, e.shiftKey))
     return
   }
-  nodeEditPushHistory?.()
+  nodeEditMethods(editor).nodeEditPushHistory?.()
   setDrag(drag)
 }
 

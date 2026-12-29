@@ -213,6 +213,11 @@ export interface EditorViewState extends ViewportTransform, ToolOverlays {
   dropTargetId: string | null
   /** Layers are being moved, resized or rotated with the pointer. */
   transforming: boolean
+  /**
+   * A drag over the canvas that takes Escape for itself, so shortcuts leave the key alone. Only the
+   * canvas's own session of drags writes it, so views are not copied with it.
+   */
+  exclusiveDrag?: boolean
   /** Every layer of the page that is not locked, while a drag takes them all along. */
   carried: CarriedLayers | null
   cursorCanvasX?: number | null

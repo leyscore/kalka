@@ -66,6 +66,8 @@ export function selectSibling(store: EditorStore, step: 1 | -1): boolean {
 /** Escape leaves the innermost thing going on, one per press, and deselects once none is left. */
 export function leaveOrDeselect(store: EditorStore): void {
   if (leaveComments(store)) return
+  // The canvas hears the key next, and takes away the box drawn around points of the path.
+  if (store.state.exclusiveDrag) return
   const { play, rotationPreview, nodeEditState, penState, enteredContainerId } = store.state
   if (play) store.stopPlay()
   else if (rotationPreview) store.setRotationPreview(null)

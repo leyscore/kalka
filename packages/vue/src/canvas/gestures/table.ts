@@ -49,6 +49,11 @@ import type {
   DragState
 } from '#vue/shared/input/types'
 import { handleNodeEditMove } from '#vue/shared/input/vector'
+import {
+  cancelPathMarquee,
+  finishPathMarquee,
+  movePathMarquee
+} from '#vue/shared/input/vector/marquee'
 import { nodeEditMethods } from '#vue/shared/input/vector/state'
 
 /** What one kind of drag does between its press and its release. */
@@ -60,6 +65,8 @@ export interface Gesture<Drag extends DragState = DragState> {
   cancel?: (drag: Drag) => void
   /** Escape cancels it, instead of what Escape does otherwise. */
   escapes?: boolean
+  /** Another press cancels it first, and the app's shortcuts leave Escape to it. */
+  exclusive?: boolean
   /** Its release keeps the cursor and what is measured, for tools that go on from there. */
   staysOnTool?: boolean
 }
@@ -167,6 +174,13 @@ export function createGestures(tools: GestureTools): Gestures {
     'edit-node': {
       ...editedPath,
       move: (drag, { cx, cy, event }) => handleNodeEditMove(drag, cx, cy, editor, event)
+    },
+    'path-marquee': {
+      move: (drag, { cx, cy }) => movePathMarquee(drag, cx, cy, editor),
+      release: (drag) => finishPathMarquee(drag, editor),
+      cancel: (drag) => cancelPathMarquee(drag, editor),
+      escapes: true,
+      exclusive: true
     },
     'edit-handle': {
       ...editedPath,

@@ -24,6 +24,7 @@
 - A page of 100,000 layers and more stays much more fluid when a large locked background is behind it: select everything, move it all, or pan with it all selected.
 - In the Tailwind JSX of a page written as HTML, a style with a browser's prefix, such as `-webkit-line-clamp`, now has the name React knows.
 - A `.fig` file saved while Kalka draws a picture of it keeps the glyphs of all its texts. Some could be written without theirs, and the app that opened the file had to lay them out again.
+- With a path open for editing, a box drawn from an empty spot selects the points inside it, and Shift adds them to the ones already selected. Escape during the drag brings the earlier selection back, and a click on an empty spot still leaves the path.
 
 ## 0.3.2 — 2026-12-25
 
