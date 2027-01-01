@@ -253,6 +253,8 @@ enum Told {
     /// A page for something that was drawn.
     Born(send::Born),
     AllBorn,
+    /// These pages were thrown away with the change that made them. What the site opens on, when one was on screen.
+    Thrown(Vec<String>, Option<Box<Came>>),
     /// The page an agent asked for, once the person let it be made: its item and its title.
     Wished(String, String),
     Failed(Doing, Fail),
@@ -1683,7 +1685,9 @@ fn settle(k: &mut Kalka, m: Msg) {
     k.pop = None;
     let Some(o) = k.site_mut().filter(|o| o.busy.is_none()) else { return };
     let Some(p) = o.platform.clone() else { return };
-    let again = Again::of(o);
+    let mut again = Again::of(o);
+    // The pages open here that a change may have made.
+    let held: Vec<String> = o.stash.keys().chain([&o.item]).flatten().filter(|i| !matches!(m, Msg::Publish) && o.waiting.iter().chain(&o.published).any(|c| c.item == **i)).cloned().collect();
     // Pages changed here are not read again: what one did there would go.
     let still = o.count() == 0;
     let all = if matches!(m, Msg::Undo) { o.published.clone() } else { o.waiting.clone() };
@@ -1708,6 +1712,15 @@ fn settle(k: &mut Kalka, m: Msg) {
             _ => Told::Sent(Sent { not, done: vec![], published, left: vec![] }),
         });
         tell(Told::Waiting(tools::lock(&p).changes(false)?));
+        let gone: Vec<String> = held.into_iter().filter(|i| matches!(tools::lock(&p).item(i), Err(Trouble::Refused(why, _)) if why == "gone")).collect();
+        if !gone.is_empty() {
+            let mut home = None;
+            if let Some(page) = again.page.as_mut().filter(|a| a.0.as_ref().is_some_and(|i| gone.contains(i))) {
+                page.0 = None;
+                home = Some(Box::new(tools::page(&p, None)?))
+            }
+            tell(Told::Thrown(gone, home))
+        }
         again.read(&p, still && whole, true, tell)
     })
 }
@@ -1902,8 +1915,18 @@ fn take(k: &mut Kalka, i: usize, told: Told) {
         Told::Born(b) => send::born(k, b),
         Told::AllBorn => {
             o.busy = None;
-            if i == k.tab {
-                send::all_born(k)
+            let here = i == k.tab;
+            send::all_born(k, here)
+        }
+        Told::Thrown(all, home) => {
+            if o.item.as_ref().is_some_and(|i| all.contains(i)) {
+                o.review = false;
+                // Read before what was done there: that stays.
+                let home = if o.stash.contains_key(&None) { None } else { home.map(|c| *c) };
+                turn_in(k, i, None, home);
+            }
+            if let Some(o) = k.tabs[i].site.as_deref_mut() {
+                o.stash.retain(|i, _| i.as_ref().is_none_or(|i| !all.contains(i)))
             }
         }
         Told::Wished(item, title) => agents::made(k, i, item, title),
@@ -1965,7 +1988,11 @@ fn failed(k: &mut Kalka, i: usize, what: Doing, f: Fail) {
         o.contents.problem = Some(tools::said(f));
         return;
     }
-    o.going = None;
+    let going = o.going.take().flatten();
+    if what == Doing::Opening {
+        send::not_opened(k, going.as_deref())
+    }
+    let Some(o) = k.tabs[i].site.as_deref_mut() else { return };
     if let Fail::NoPlugin(page) = f {
         (o.plugin, o.step, o.problem) = (page, Step::Plugin, None);
         return;

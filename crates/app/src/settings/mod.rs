@@ -10,6 +10,7 @@ mod brains;
 pub(crate) use brain_marks::{library, pile, tile};
 pub(crate) use brains::{Choice, logo, offered};
 mod device;
+pub(crate) use device::{price, short};
 mod far;
 mod general;
 mod jobs;

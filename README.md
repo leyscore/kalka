@@ -95,6 +95,6 @@ The app made with Electron, up to 0.3.2, stays under MIT at the tag [`v0.3.2`](h
 
 ## License
 
-The app is under the [Mozilla Public License 2.0](./LICENSE), its engine under [MIT](./engine/LICENSE), and the self-hosted server under the [GNU Affero General Public License v3](./server/LICENSE). The work of others that goes with the app is listed in [THIRD-PARTY.txt](./THIRD-PARTY.txt), and where things come from in [docs/ORIGINS.md](./docs/ORIGINS.md). Dictation is done by [blood-stt](https://github.com/forktheseguys/blood-stt), a separate program under the GNU GPL v3 or later.
+The app is under the [Mozilla Public License 2.0](./LICENSE), its engine under [MIT](./engine/LICENSE), and the self-hosted server under the [GNU Affero General Public License v3](./server/LICENSE). The work of others that goes with the app is listed in [THIRD-PARTY.txt](./THIRD-PARTY.txt), and where things come from in [docs/ORIGINS.md](./docs/ORIGINS.md). Dictation is done by [blood-stt](https://github.com/forktheseguys/blood-stt), a separate program under the Apache License 2.0.
 
 Kalka began in October 2026 as a fork of [OpenPencil](https://github.com/open-pencil/open-pencil). The app was written anew in Rust in December 2026.

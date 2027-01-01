@@ -4,7 +4,7 @@ Tags: design, visual editor, website builder, woocommerce, mcp
 Requires at least: 6.5
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.1.0
+Stable tag: 0.1.1
 License: MPL-2.0
 License URI: https://mozilla.org/MPL/2.0/
 
@@ -75,6 +75,9 @@ Your site should have it, as for any page where you sign in.
 4. An app signs in on your own site, with your account.
 
 == Changelog ==
+
+= 0.1.1 =
+* A field can be shown in a list of contents placed on a page.
 
 = 0.1.0 =
 * First version.

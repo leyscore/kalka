@@ -17,7 +17,7 @@ const RULER: f32 = 24.0;
 fn place(k: &Kalka, window: (f32, f32), w: f32, h: f32) -> Float {
     let stage = Spots::of(k, window).stage;
     let sight = k.now().panes.sight(stage);
-    let foot = crate::tool_bar::foot(stage);
+    let foot = crate::tool_bar::foot(k, stage);
     let e = &k.now().edit;
     let on = k.now().canvas.as_ref().and_then(|c| e.bounds(c)).map(|b| e.camera.rect_to_view(b));
     let (mid, y) = match on {

@@ -86,6 +86,17 @@ fn an_instance_follows_its_component_but_for_what_it_changes() {
 }
 
 #[test]
+fn changes_written_as_pairs_are_read_too() {
+    let d = opened(json!({ "children": [
+        { "id": "use", "type": "ref", "ref": "button", "descendants": { "$$map": [["label", { "content": "Send" }], ["icon", { "width": 20 }], [3], 4] } },
+        button(),
+    ] }));
+    let kids: Vec<Id> = d.layers(at(&d, "use")).collect();
+    is(&d, kids[0], &[("width", "20px")]);
+    assert_eq!((kids.len(), d.text_of(kids[1])), (2, "Send".into()))
+}
+
+#[test]
 fn instances_in_components_go_wherever_these_are_used() {
     let d = opened(json!({ "children": [
         { "id": "use", "type": "ref", "ref": "card", "descendants": { "inner/label": { "content": "Deep" } } },

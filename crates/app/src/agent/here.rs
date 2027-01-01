@@ -102,7 +102,7 @@ pub(crate) fn view(k: &Kalka, ui: &mut Ui<'_, crate::Msg>, spot: Rect) {
     let b = e.camera.rect_to_view(b);
     // Under it, else over it, else in it: always where it is seen.
     let under = b.bottom() + GAP;
-    let foot = crate::tool_bar::foot(spot);
+    let foot = crate::tool_bar::foot(k, spot);
     let y = if under + H <= sight.h - foot { under } else { b.y - GAP - H };
     let y = y.clamp(EDGE_GAP + 24.0, (sight.h - foot - H).max(EDGE_GAP + 24.0));
     let x = (b.x + (b.w - W) / 2.0).clamp(EDGE_GAP + 24.0, (sight.w - W - EDGE_GAP).max(EDGE_GAP + 24.0));

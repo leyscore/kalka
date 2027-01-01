@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Kalka
  * Description:       Connects your site to Kalka: your pages, texts and products in your designs. What you change there waits here until you publish it, and can be undone.
- * Version:           0.1.0
+ * Version:           0.1.1
  * Requires at least: 6.5
  * Requires PHP:      7.4
  * Author:            Kalka
@@ -17,7 +17,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'KALKA_VERSION', '0.1.0' );
+define( 'KALKA_VERSION', '0.1.1' );
 define( 'KALKA_FILE', __FILE__ );
 define( 'KALKA_API', 'kalka/v1' );
 

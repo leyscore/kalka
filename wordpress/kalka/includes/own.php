@@ -188,7 +188,7 @@ function told_of( $t, $news, $do ) {
 	return $v;
 }
 /** How a block says it shows this field (Block Bindings), or null when it cannot. */
-function binding( $name, $t ) {
+function binding( $name, $t, $listed = false ) {
 	if ( 0 === strpos( $name, 'acf:' ) && function_exists( 'acf_get_field' ) ) {
 		$key  = substr( $name, 4 );
 		$f    = strpos( $key, '/' ) ? null : acf_get_field( $key );
@@ -197,7 +197,8 @@ function binding( $name, $t ) {
 	}
 	if ( 0 === strpos( $name, 'meta:' ) ) {
 		$key   = substr( $name, 5 );
-		$types = $t->template ? array_merge( array( '' ), get_post_types() ) : array( '', $t->type );
+		// A page may hold a list of other contents: what is in it speaks of them.
+		$types = $t->template || $listed ? array_merge( array( '' ), get_post_types() ) : array( '', $t->type );
 		foreach ( $types as $type ) {
 			$m = get_registered_meta_keys( 'post', $type )[ $key ] ?? null;
 			if ( $m && ! empty( $m['show_in_rest'] ) && ! is_protected_meta( $key, 'post' ) ) {

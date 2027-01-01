@@ -287,6 +287,8 @@ kept! {
         pub device: String = String::new(),
 
         // ---- agents
+        /// Beta: a microphone beside "Ask Pebble", for what is said to be done on the canvas at once.
+        pub voice_control: bool = false,
         pub access: Access = Access::Ask,
         /// How much it thinks: `low`, `medium`, `high`, `max`, or empty for what its model does by itself.
         pub effort: String = String::new(),

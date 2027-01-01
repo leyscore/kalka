@@ -56,6 +56,12 @@ fn is_orphan(d: &Doc, id: Id) -> bool {
     is_instance(d, id) && component_of(d, id).is_none()
 }
 
+/// The instance a layer is, or is in, when its component is here to take what was changed on it.
+pub(super) fn copy_of(d: &Doc, id: Id) -> Option<Id> {
+    let i = if is_instance(d, id) { id } else { parts::instance_of(d, id)? };
+    component_of(d, i).filter(|c| !parts::is_borrowed(d, *c)).map(|_| i)
+}
+
 pub(crate) fn can(k: &Kalka, deed: Deed) -> bool {
     let (d, all) = (&k.now().edit.doc, k.now().edit.picked());
     let one = k.now().edit.one();
@@ -71,7 +77,7 @@ pub(crate) fn can(k: &Kalka, deed: Deed) -> bool {
         Deed::Slot => one.is_some_and(|i| parts::can_be_slot(d, i) && coded_around(d, i).is_none()),
         Deed::GoToMain => one.is_some_and(|i| is_instance(d, i) && component_of(d, i).is_some()),
         Deed::ResetAll => all.iter().any(|i| is_instance(d, *i) && !is_orphan(d, *i) && parts::has_changes(d, *i)),
-        Deed::Push => one.is_some_and(|i| is_instance(d, i) && parts::has_changes(d, i) && component_of(d, i).is_some_and(|c| !parts::is_borrowed(d, c) && !is_coded(d, c))),
+        Deed::Push => one.and_then(|i| copy_of(d, i)).is_some_and(|i| if component_of(d, i).is_some_and(|c| is_coded(d, c)) { parts::looks_changed(d, i) } else { parts::has_changes(d, i) }),
         Deed::Restore => one.is_some_and(|i| is_orphan(d, i)),
         Deed::Detach => all.iter().any(|i| is_instance(d, *i)),
         Deed::Libraries | Deed::NameVersion => true,
@@ -156,6 +162,17 @@ pub(crate) fn run(k: &mut Kalka, deed: Deed) {
             }
             return;
         }
+        Deed::Push => {
+            let one = tab.edit.one();
+            let d = &mut tab.edit.doc;
+            let Some((i, c)) = one.and_then(|i| copy_of(d, i)).and_then(|i| Some((i, component_of(d, i)?))) else { return };
+            let done = if is_coded(d, c) { component::push(d, i) } else { parts::push_to_component(d, i) };
+            if done {
+                let name = parts::component_name(d, c);
+                crate::bell::done(k, crate::words::say("Applied to {0}, wherever it is used", &[&name]))
+            }
+            return;
+        }
         Deed::Instance => {
             let d = &tab.edit.doc;
             let Some(c) = tab.edit.one().and_then(|i| parts::default_variant(d, i)) else { return };
@@ -203,11 +220,6 @@ pub(crate) fn run(k: &mut Kalka, deed: Deed) {
                 parts::reset(&mut e.doc, i);
             }
         }),
-        Deed::Push => {
-            if let Some(i) = e.one() {
-                parts::push_to_component(&mut e.doc, i);
-            }
-        }
         Deed::Restore => one_step(e, "Restore component", |e| {
             let Some(i) = e.one() else { return };
             let Some(new) = parts::restore_component(&mut e.doc, i) else { return };
@@ -222,7 +234,7 @@ pub(crate) fn run(k: &mut Kalka, deed: Deed) {
                 parts::detach(&mut e.doc, i);
             }
         }),
-        Deed::GoToMain | Deed::Instance | Deed::EditCode | Deed::ToCode | Deed::DropCode | Deed::Libraries | Deed::NameVersion | Deed::MakeSystem => {}
+        Deed::GoToMain | Deed::Push | Deed::Instance | Deed::EditCode | Deed::ToCode | Deed::DropCode | Deed::Libraries | Deed::NameVersion | Deed::MakeSystem => {}
     });
     tab.look = missed.is_some() && deed == Deed::Restore
 }

@@ -122,6 +122,8 @@ fn a_design_is_drawn_while_the_model_writes_it() {
     go.send(()).unwrap();
     until_seen(&mut h, "You are welcome.");
     until_seen(&mut h, "Ready");
+    // What the conversation used is by its state, without opening the settings.
+    assert!(h.sees("36 tokens"));
     see(&mut h, "chat-done");
     let one = asked.recv().unwrap();
     let around = one["messages"][0]["content"].to_string();
@@ -526,7 +528,7 @@ fn a_bar_stands_under_the_selected_screen() {
     h.app.now_mut().edit.pick([board]);
     h.wait(0.5);
     see(&mut h, "under");
-    assert!(["3 versions", "States", "Phone", "Examples", "Review", "Comment"].iter().all(|w| h.sees(w)));
+    assert!(["Try 3 versions", "States", "Phone", "Examples", "Review design", "Comment"].iter().all(|w| h.sees(w)));
     for (language, light) in [("fr", false), ("de", true), ("en", false)] {
         h.app.own.prefs.set(|p| (p.language, p.theme) = (language.into(), if light { kalka_prefs::Theme::Light } else { kalka_prefs::Theme::Dark }));
         h.wait(0.5);
@@ -1309,7 +1311,7 @@ fn a_second_agent_reviews_and_the_first_one_fixes() {
     see(&mut h, "review-fixed");
     h.app.panel = Some(rail::Panel::Agent);
     until_seen(&mut h, "Undo changes");
-    assert!(!h.sees("Undo") && h.sees("Review"));
+    assert!(!h.sees("Undo") && (h.sees("Review design") || h.sees("Review")));
     h.wait(0.1);
     h.click_text("Undo changes");
     h.wait(0.1);
@@ -2944,6 +2946,130 @@ fn what_is_said_is_chosen_copied_and_exported() {
     h.app.talk_to(to.clone());
     until_seen(&mut h, "The file is saved.");
     assert_eq!(std::fs::read_to_string(&to).unwrap(), all + "\n");
+    drop(h);
+    clear(home)
+}
+
+/// All that is said while it works goes to the one that works; "wait" stops it, and not the listening.
+#[test]
+fn a_voice_leads_the_one_that_works() {
+    let draw = |id, name: &str| [begin(), tool(0, id, "write_html", &[&format!("{{\"name\":\"{name}\",\"html\":\"<div style='width:300px;height:300px'><p>One</p>"), "WAIT"])].concat();
+    let ask = [begin(), tool(0, "c3", "ask_person", &["{\"question\":\"Which mood?\"}"]), stop("tool_use")].concat();
+    let last = [begin(), words(0, &["It is calm now."]), stop("end_turn")].concat();
+    let (at, asked, _go) = service(vec![draw("c1", "Prices"), draw("c2", "Offers"), ask, last]);
+    let Some((mut h, home)) = open("led", Some(&at)) else { return };
+    h.app.own.prefs.set(|p| p.voice_control = true);
+    let lasts = |h: &mut Harness<Kalka>, seconds: f64| (0..(seconds * 60.0) as usize).for_each(|_| h.wait(1.0 / 60.0));
+    let next = |h: &mut Harness<Kalka>| {
+        let mut got = None;
+        h.until(|_| {
+            got = got.take().or_else(|| asked.try_recv().ok());
+            got.is_some()
+        });
+        got.unwrap()["messages"].as_array().unwrap().clone()
+    };
+    let mut said = String::from("draw a page with three prices for a bakery");
+    h.app.say_live(&said);
+    lasts(&mut h, 1.4);
+    let one = next(&mut h).last().unwrap().to_string();
+    assert!(one.contains("three prices") && one.contains("out loud") && !one.contains("while you were working"), "{one}");
+    h.until(|k| boards(k) == 1);
+
+    // "No" is about what it draws. It hears it at once, in the same conversation, and what it drew stays.
+    said += ". no rather offers for a florist";
+    h.app.say_live(&said);
+    lasts(&mut h, 1.4);
+    let two = next(&mut h);
+    let (first, now) = (two[0].to_string(), two.last().unwrap().to_string());
+    assert!(first.contains("three prices") && now.contains("offers for a florist") && now.contains("while you were working"), "{two:?}");
+    h.until(|k| boards(k) == 2);
+    assert_eq!((h.app.agents().len(), h.app.lived().0), (1, 2));
+
+    // It stops before the pause that ends a sentence, and goes on listening.
+    said += ". wait";
+    h.app.say_live(&said);
+    lasts(&mut h, 0.4);
+    h.until(|k| k.agents().iter().all(|a| !a.busy));
+    lasts(&mut h, 1.4);
+    assert_eq!(h.app.lived().0, 2, "nothing more is asked");
+    said += ". finish it with a calm mood";
+    h.app.say_live(&said);
+    lasts(&mut h, 1.4);
+    let three = next(&mut h);
+    assert!(three[0].to_string().contains("three prices"), "{three:?}");
+
+    // What it asks is answered by voice too.
+    until_seen(&mut h, "Which mood?");
+    said += ". like a quiet morning";
+    h.app.say_live(&said);
+    lasts(&mut h, 1.4);
+    let four = next(&mut h).last().unwrap().to_string();
+    assert!(four.contains("tool_result") && four.contains("like a quiet morning"), "{four}");
+    until_seen(&mut h, "It is calm now.");
+    assert_eq!(h.app.agents().len(), 1);
+    drop(h);
+    clear(home)
+}
+
+/// Leave is given by voice too, by words that say it, and never by what was said before the question was there.
+#[test]
+fn a_voice_gives_leave_or_not() {
+    let find = |id| [begin(), tool(0, id, "mcp__my-notes__find", &["{\"query\":\"opening hours\"}"]), stop("tool_use")].concat();
+    let late = |id| [hold(), find(id)].concat();
+    let end = [begin(), words(0, &["Open from nine."]), stop("end_turn")].concat();
+    let (at, asked, go) = service(vec![late("a"), find("b"), find("c"), find("d"), end]);
+    let (notes, heard) = stand_in::mcp(|_| json!({ "content": [{ "type": "text", "text": "Nine to five" }] }));
+    let Some((mut h, home)) = open("leave", Some(&at)) else { return };
+    h.app.own.prefs.set(|p| p.voice_control = true);
+    h.app.own.prefs.set(|p| p.links = vec![kalka_prefs::Link { id: "My notes".into(), name: "My notes".into(), url: notes, ..Default::default() }]);
+    let lasts = |h: &mut Harness<Kalka>, seconds: f64| (0..(seconds * 60.0) as usize).for_each(|_| h.wait(1.0 / 60.0));
+    let calls = std::cell::Cell::new(0);
+    let called = || {
+        calls.set(calls.get() + heard.try_iter().filter(|s| String::from_utf8_lossy(&s.2).contains("tools/call")).count());
+        calls.get()
+    };
+    let mut said = String::from("put our opening hours under the map");
+    h.app.say_live(&said);
+    lasts(&mut h, 1.4);
+    h.until(|_| asked.try_recv().is_ok());
+
+    // "Yes" is on its way when the question comes.
+    said += ". yes";
+    h.app.say_live(&said);
+    lasts(&mut h, 0.3);
+    go.send(()).unwrap();
+    until_seen(&mut h, "Can Pebble use My notes?");
+    lasts(&mut h, 1.4);
+    assert!(h.sees("Can Pebble use My notes?") && h.app.agents().iter().any(|a| a.busy));
+    assert_eq!(called(), 0);
+
+    said += ". yes go ahead";
+    h.app.say_live(&said);
+    lasts(&mut h, 1.4);
+    // Only this once: the next is asked again.
+    h.until(|_| called() == 1);
+    h.until(|_| asked.try_recv().is_ok());
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    until_seen(&mut h, "Can Pebble use My notes?");
+    said += ". no";
+    h.app.say_live(&said);
+    lasts(&mut h, 1.4);
+    let refused = {
+        let mut got = None;
+        h.until(|_| {
+            got = got.take().or_else(|| asked.try_recv().ok());
+            got.is_some()
+        });
+        got.unwrap()["messages"].as_array().unwrap().last().unwrap().to_string()
+    };
+    assert!(refused.contains("does not allow it"), "{refused}");
+    until_seen(&mut h, "Can Pebble use My notes?");
+    said += ". yes for this chat";
+    h.app.say_live(&said);
+    lasts(&mut h, 1.4);
+    // The fourth is not asked for.
+    until_seen(&mut h, "Open from nine.");
+    assert_eq!(called(), 3);
     drop(h);
     clear(home)
 }

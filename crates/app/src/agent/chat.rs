@@ -130,6 +130,9 @@ pub(crate) struct Chat {
     /// The choice of its question the keyboard is on.
     pub(super) lit: Option<usize>,
     pub turns: Vec<Turn>,
+    /// The tokens it took so far, read and written, and what they are worth in dollars when that is said.
+    pub tokens: i64,
+    pub cost: Option<f32>,
     /// Who answers, as the settings name it.
     pub model: String,
     /// That model as the settings had it when it was looked for.
@@ -223,6 +226,8 @@ pub enum Msg {
     /// What is seen of what an answer changed.
     Change(super::changes::Msg),
     Connect,
+    /// All that the AI used, day after day.
+    Usage,
     /// The settings, on how agents work.
     Rules,
     /// How much it thinks, and how free it is, from the next message on.
@@ -254,7 +259,7 @@ fn new_id(number: u64) -> u64 {
 }
 impl Chat {
     pub(super) fn new(number: u64, files: Weak<Files>, looked: u64) -> Chat {
-        Chat { number, id: new_id(number), at: crate::state::now(), who: 0, auto: None, own: String::new(), rights: None, files, looked, typing: String::new(), turns: vec![], model: String::new(), served: None, talk: None, rules: Default::default(), finding: None, name: String::new(), naming: None, recall: false, project: String::new(), skills: vec![], resume: None, changed: false, asks: None, reading: None, given: Default::default(), without: vec![], linked: Default::default(), worker: Worker::default(), photos: Default::default(), moods: Default::default(), changes: Default::default(), calls: Default::default(), had: vec![], after: None, held: None, since: None, late: false, aside: false, lit: None, at_end: true.into() }
+        Chat { number, id: new_id(number), at: crate::state::now(), who: 0, auto: None, own: String::new(), rights: None, files, looked, typing: String::new(), turns: vec![], tokens: 0, cost: None, model: String::new(), served: None, talk: None, rules: Default::default(), finding: None, name: String::new(), naming: None, recall: false, project: String::new(), skills: vec![], resume: None, changed: false, asks: None, reading: None, given: Default::default(), without: vec![], linked: Default::default(), worker: Worker::default(), photos: Default::default(), moods: Default::default(), changes: Default::default(), calls: Default::default(), had: vec![], after: None, held: None, since: None, late: false, aside: false, lit: None, at_end: true.into() }
     }
     pub fn is_busy(&self) -> bool {
         self.since.is_some()
@@ -295,6 +300,10 @@ impl Chat {
     /// It waits for the person to answer.
     pub fn asks(&self) -> bool {
         self.asks.is_some() || !self.is_busy() && self.turns.last().is_some_and(|t| t.parts.iter().any(|p| matches!(p, Part::Question { picked: None, .. })))
+    }
+    /// Since when it waits for an answer.
+    pub(super) fn asks_since(&self) -> Option<Instant> {
+        self.asks.as_ref().map(|a| a.1)
     }
     /// What can be answered to it by a choice.
     pub(super) fn choices(&self) -> &[Choice] {
@@ -638,6 +647,7 @@ pub fn update(k: &mut Kalka, m: Msg, cx: &mut Cx) {
             }
         }
         Msg::Connect => settings::open_at(k, settings::Page::Models),
+        Msg::Usage => settings::open_at(k, settings::Page::Activity),
         Msg::Rules => settings::open_at(k, settings::Page::Agent),
         Msg::Effort(e) => {
             k.own.prefs.set(|p| p.effort = e.into());
@@ -689,6 +699,11 @@ pub(super) fn stop(k: &mut Kalka, i: usize) {
     if !kept.is_empty() {
         c.typing = kept.into_iter().chain(Some(std::mem::take(&mut c.typing)).filter(|t| !t.is_empty())).collect::<Vec<_>>().join("\n")
     }
+    interrupt(k, i)
+}
+/// The same, and what waits is said next.
+pub(super) fn interrupt(k: &mut Kalka, i: usize) {
+    let c = &mut k.agents.chats[i];
     match &c.talk {
         Some(t) if c.reading.is_none() => t.stop(),
         _ => {
@@ -1256,6 +1271,9 @@ fn name(c: &mut Chat, call: &str, tool: &str, args: &Map<String, Value>) {
 }
 fn count(k: &mut Kalka, i: usize, u: Used) {
     let agent = k.agents.chats[i].model.split(':').next().unwrap_or("").to_string();
+    let c = &mut k.agents.chats[i];
+    c.tokens += u.read + u.written;
+    c.cost = c.cost.into_iter().chain(u.cost).reduce(|a, b| a + b);
     k.own.count(Reply { at: crate::state::now(), agent, tokens: u.read + u.written, cached: u.cached, cost: u.cost.unwrap_or(-1.0) })
 }
 /// A turn is over: the next one that waited begins.

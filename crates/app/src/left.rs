@@ -618,7 +618,7 @@ pub fn icon_of(d: &Doc, id: Id) -> Icon {
         };
     }
     if matches!(d.style(id, "display"), "flex" | "inline-flex") {
-        return if d.style(id, "flex-direction").starts_with("column") { Icon::RowLayout } else { Icon::ColumnLayout };
+        return if d.style(id, "flex-direction").starts_with("column") { Icon::ColumnLayout } else { Icon::RowLayout };
     }
     if d.style(id, "display") == "grid" {
         return Icon::GridLayout;

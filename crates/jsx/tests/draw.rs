@@ -173,3 +173,15 @@ fn several_new_artboards_stand_apart() {
     let to = read("<Instance of=\"Nope\" />", &[], Flow::None).unwrap();
     assert_eq!(missing(&d, &Alone, &to), [("Nope".to_string(), 0)])
 }
+
+#[test]
+fn a_drawing_says_the_side_its_line_is_on() {
+    let d = doc("<svg data-kalka-props='{\"strokeAlign\":\"OUTSIDE\"}' viewBox=\"0 0 9 9\" style=\"width: 9px; height: 9px\"><path d=\"M0 0H9V9Z\" stroke=\"#ff0000\"/></svg>");
+    let c = code(&d);
+    assert!(c.text.contains("strokeAlign=\"outside\""), "{}", c.text);
+    let mut new = doc("");
+    let body = new.pages()[0].body;
+    draw(&mut new, &Alone, &Drawn::default(), read(&c.text, &[], Flow::None).unwrap(), Spot { parent: body, ..HERE });
+    assert_eq!(kalka_style::stroke::side_of(&new, first(&new)), kalka_style::Align::Outside);
+    assert_eq!(code(&new).text, c.text)
+}

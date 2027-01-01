@@ -73,6 +73,10 @@ fn code_repeats_and_chooses() {
     );
     has(&s, &["'MON 1/2'", "'TUE 2/2'", "background=#000;", "background=#fff;", "width=2px; flex-shrink=0; height=3px;", "width=4px; flex-shrink=0; height=4px;"]);
     assert!(!s.contains("never") && s.lines().count() == 7, "{s}");
+    // What it brings in, named over several lines, with and without an end.
+    for end in ["", ";"] {
+        has(&shown(&format!("import {{\n  Frame,\n  Text as Words, // the letters\n}} from '@kalka/react'{end}\nimport './a.css'{end}\nexport default () => <Text>Here</Text>")), &["'Here'"])
+    }
     // A component alone, as a module exports it.
     has(&shown("export default function App() { const [a, , b = 3] = [1]; return <Text>{a + b}</Text> }"), &["'4'"]);
     has(&shown("const App = ({ a = { b: 2 } }) => { const { b: c, ...rest } = a; return <Text>{c}</Text> }"), &["'2'"])

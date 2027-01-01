@@ -431,7 +431,7 @@ impl Builder<'_> {
             l.css.stand(l.x, l.y)
         }
         // What says its place is no attribute of a drawing.
-        let own = Made { tag: made.tag.clone(), props: made.props.iter().filter(|x| !["name", "size", "w", "h", "x", "y", "color", "strokeWidthProfile", "strokeBrush"].contains(&&*x.0)).cloned().collect(), kids: made.kids.clone(), at: made.at };
+        let own = Made { tag: made.tag.clone(), props: made.props.iter().filter(|x| !["name", "size", "w", "h", "x", "y", "color", "strokeWidthProfile", "strokeBrush", "strokeAlign"].contains(&&*x.0)).cloned().collect(), kids: made.kids.clone(), at: made.at };
         markup(&own, &mut l.words);
         Ok(self.push(l))
     }
@@ -901,7 +901,7 @@ fn shape(p: Props, l: &mut Layer) {
     let brush = dress(p);
     // Only a path can be drawn with a brush.
     let mut out = format!("<svg viewBox=\"0 0 {} {}\">", shown(w), shown(h));
-    out += &if brush.is_empty() { format!("<polygon points=\"{}\"", points.join(" ")) } else { format!("<path d=\"M{} Z\"", points.join(" L")) };
+    out += &if brush.iter().all(|b| b.0 == "strokeAlign") { format!("<polygon points=\"{}\"", points.join(" ")) } else { format!("<path d=\"M{} Z\"", points.join(" L")) };
     out += &format!(" fill=\"{}\"", if fill.is_empty() { "none".into() } else { escaped(&fill) });
     if !edge.is_empty() {
         out += &format!(" stroke=\"{}\" stroke-width=\"{}\"", escaped(&edge), shown(p.get("strokeWidth").num().unwrap_or(1.0)));

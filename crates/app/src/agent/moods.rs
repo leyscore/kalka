@@ -54,7 +54,7 @@ fn light(c: Rgba) -> f32 {
     let line = |v: f32| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
     0.2126 * line(c.r) + 0.7152 * line(c.g) + 0.0722 * line(c.b)
 }
-fn contrast(a: Rgba, b: Rgba) -> f32 {
+pub(super) fn contrast(a: Rgba, b: Rgba) -> f32 {
     let (a, b) = (light(a), light(b));
     (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }

@@ -130,6 +130,9 @@ pub struct Doc {
     pub(crate) shared: HashSet<Arc<str>, Quick>,
 }
 
+/// How the rules an agent writes for one layer begin.
+const SCOPE_OF: &str = "@scope ([data-kalka-id=\"";
+
 impl Doc {
     /// An empty document, without a page.
     pub fn new() -> Doc {
@@ -422,6 +425,12 @@ impl Doc {
             }
         }
         self.nodes[id as usize].tag().into()
+    }
+    /// What the rules written in a layer, `@scope ([data-kalka-id="…"])`, call that layer: its id, or that of the one it
+    /// was copied from when they are still the words of that one, as in an instance.
+    pub fn scope_mark(&self, id: Id) -> Option<&str> {
+        let css = self.children(id).map(|c| self.node(c)).find(|n| n.kind() == Kind::Raw && n.text().starts_with("<style") && n.text().contains(SCOPE_OF))?.text();
+        css[css.find(SCOPE_OF)? + SCOPE_OF.len()..].split('"').next().filter(|m| !m.is_empty())
     }
     /// The layer with this `data-kalka-id`.
     pub fn by_kalka_id(&self, id: &str) -> Option<Id> {

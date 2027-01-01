@@ -26,6 +26,9 @@ pub use page::{give_files, give_words, run_page, wake_page};
 
 /// How often one looks where the pointer is while files are held over the window, in seconds.
 const LOOK: f64 = 1.0 / 60.0;
+/// How long a window that nobody sees waits between two frames, in seconds. No screen holds it back: it would draw as
+/// fast as it can.
+const UNSEEN: f64 = 0.1;
 
 pub struct Options {
     pub size: (f32, f32),
@@ -61,6 +64,8 @@ struct Pane<M> {
     cursor: Cursor,
     title: String,
     dirty: bool,
+    /// Not seen the last time it was drawn: no other frame by itself before then.
+    rest: Option<f64>,
     files: Vec<std::path::PathBuf>,
     /// Files are held over the window: the system says nothing of where, so one looks.
     held: bool,
@@ -275,7 +280,8 @@ impl<A: App, F: FnOnce(Wake) -> A> Run<A, F> {
         let px = g.size();
         let (scene, text) = p.host.frame(now, (px.0 as f32 / scale, px.1 as f32 / scale), scale, light, |ui| app.view(ui));
         w.pre_present_notify();
-        g.draw(scene, text, crate::theme::GROUND.of(light));
+        let seen = g.draw(scene, text, crate::theme::GROUND.of(light)) && !is_covered(w);
+        p.rest = (!seen).then_some(now + UNSEEN);
         p.dirty = p.host.next_frame() || more;
         let title = app.title();
         if title != p.title {
@@ -295,7 +301,12 @@ impl<A: App, F: FnOnce(Wake) -> A> Run<A, F> {
             w.set_ime_cursor_area(LogicalPosition::new(r.x, r.y), LogicalSize::new(r.w, r.h))
         }
         if p.dirty {
-            w.request_redraw()
+            if seen {
+                w.request_redraw()
+            } else {
+                p.dirty = false;
+                p.host.wake_soon()
+            }
         }
         // A frame may ask for work, and comes after all else in a page.
         #[cfg(target_arch = "wasm32")]
@@ -337,7 +348,7 @@ impl<A: App, F: FnOnce(Wake) -> A> Run<A, F> {
             mac::place_buttons(&w);
         }
         self.fronts += 1;
-        self.panes.push(Pane { id, host, window: w.clone(), edge: None, cursor: Cursor::Arrow, title: String::new(), dirty: true, files: vec![], held: false, seen: None, front: self.fronts, #[cfg(target_os = "macos")] moved: false });
+        self.panes.push(Pane { id, host, window: w.clone(), edge: None, cursor: Cursor::Arrow, title: String::new(), dirty: true, rest: None, files: vec![], held: false, seen: None, front: self.fronts, #[cfg(target_os = "macos")] moved: false });
         self.turn(self.panes.len() - 1);
         if let Some(a) = &mut self.app {
             a.fronted(id)
@@ -537,7 +548,7 @@ impl<A: App, F: FnOnce(Wake) -> A> ApplicationHandler for Run<A, F> {
         if let StartCause::ResumeTimeReached { .. } = cause {
             let now = self.now() + 0.001;
             for p in &mut self.panes {
-                if p.host.wake().is_some_and(|t| t <= now) {
+                if next(p.host.wake(), p.rest).is_some_and(|t| t <= now) {
                     p.dirty = true;
                     p.window.request_redraw()
                 }
@@ -584,6 +595,8 @@ impl<A: App, F: FnOnce(Wake) -> A> ApplicationHandler for Run<A, F> {
             }
             WindowEvent::ScaleFactorChanged { .. } | WindowEvent::ThemeChanged(_) => self.dirty(),
             WindowEvent::RedrawRequested => self.draw(),
+            // It is seen again: at once.
+            WindowEvent::Occluded(false) => self.dirty(),
             WindowEvent::Focused(f) => {
                 if f {
                     self.fronts += 1;
@@ -717,13 +730,26 @@ impl<A: App, F: FnOnce(Wake) -> A> ApplicationHandler for Run<A, F> {
         self.windows(events);
         let now = self.now();
         // One that is to be drawn is woken by the system.
-        let due = |p: &Pane<A::Msg>| [p.host.wake().filter(|_| !p.dirty), p.held.then_some(now + LOOK)].into_iter().flatten().reduce(f64::min);
+        let due = |p: &Pane<A::Msg>| [next(p.host.wake(), p.rest).filter(|_| !p.dirty), p.held.then_some(now + LOOK)].into_iter().flatten().reduce(f64::min);
         let flow = match self.panes.iter().filter_map(due).reduce(f64::min) {
             Some(t) => ControlFlow::WaitUntil((self.start + Duration::from_secs_f64(t.max(0.0))).max(Instant::now())),
             None => ControlFlow::Wait,
         };
         events.set_control_flow(flow)
     }
+}
+
+/// When a window draws its next frame by itself.
+fn next(wake: Option<f64>, rest: Option<f64>) -> Option<f64> {
+    wake.map(|w| rest.map_or(w, |r| w.max(r)))
+}
+
+/// Nothing of the window is on screen, where the system says so.
+fn is_covered(_w: &Window) -> bool {
+    #[cfg(target_os = "macos")]
+    return mac::is_covered(_w);
+    #[cfg(not(target_os = "macos"))]
+    false
 }
 
 /// Where the pointer is in a window, where the system can be asked.
@@ -841,5 +867,18 @@ fn icon_of(c: Cursor) -> CursorIcon {
         Cursor::Copy => CursorIcon::Copy,
         Cursor::ZoomIn => CursorIcon::ZoomIn,
         Cursor::ZoomOut => CursorIcon::ZoomOut,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_window_nobody_sees_rests_between_frames() {
+        assert_eq!(next(Some(1.0), None), Some(1.0), "seen, the screen sets the pace");
+        assert_eq!(next(Some(1.0), Some(1.0 + UNSEEN)), Some(1.0 + UNSEEN));
+        assert_eq!(next(Some(5.0), Some(1.0)), Some(5.0));
+        assert_eq!(next(None, Some(1.0)), None, "nothing moves: no frame at all");
     }
 }

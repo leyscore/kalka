@@ -377,7 +377,10 @@ impl<'a> Reader<'a> {
             "import" => {
                 // Everything a file could bring in is here already.
                 let rest = &self.b[self.at..];
-                self.at += rest.iter().position(|c| matches!(c, b';' | b'\n')).unwrap_or(rest.len());
+                // What it takes may be named over several lines, until the file, which alone is between quotes.
+                let quoted = rest.iter().position(|c| matches!(c, b'"' | b'\'' | b';')).filter(|i| rest[*i] != b';');
+                let file = quoted.and_then(|i| Some(i + 1 + rest[i + 1..].iter().position(|c| *c == rest[i])?)).unwrap_or(0);
+                self.at += rest[file..].iter().position(|c| matches!(c, b';' | b'\n')).map_or(rest.len(), |i| file + i);
                 return Ok(());
             }
             "export" => {

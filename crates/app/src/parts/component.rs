@@ -132,6 +132,7 @@ fn more(k: &Kalka, id: Id) -> Vec<Item<crate::Msg>> {
 /// The sections of components, over all the others.
 pub(crate) fn sections<'a>(k: &'a Kalka, ui: &mut U<'a>, id: Id) {
     let d = &k.now().edit.doc;
+    apart(ui, k, id);
     if parts::is_instance(d, id) {
         instance(ui, k, id)
     } else if parts::is_set(d, id) || parts::is_component(d, id) {
@@ -168,6 +169,29 @@ pub(super) fn section<'a>(ui: &mut U<'a>, name: &'static str, buttons: impl FnOn
 }
 
 // ---- an instance
+
+/// What was changed on a copy stays on it: said there, with what gives it to the component, before one wonders why
+/// nothing else moved.
+fn apart(ui: &mut U, k: &Kalka, id: Id) {
+    let d = &k.now().edit.doc;
+    let copy = super::deeds::copy_of(d, id).filter(|i| parts::looks_changed(d, *i));
+    if copy.is_none() || !super::can(k, Deed::Push) {
+        return;
+    }
+    ui.col("apart", bx().fill_w().gap(6.0).pads(0.0, 0.0, 0.0, 12.0), |ui| {
+        note(ui, t("Changed on this copy only"));
+        ui.row("do", bx().fill_w().h(28.0).mid().gap(2.0), |ui| {
+            ui.row("push", bx().fill_w().h(28.0).center().round(6.0).bg(FIELD).hover(FIELD_HOVER), |ui| {
+                ui.text(t("Apply to component"), txt(13.0).medium());
+            })
+            .on_click(do_it(Deed::Push))
+            .tip(t("Every other copy follows"), "");
+            if super::can(k, Deed::ResetAll) {
+                small(ui, Icon::Again, "Reset all changes", do_it(Deed::ResetAll))
+            }
+        });
+    });
+}
 
 /// What one gives an instance without looking inside it, then the instances in it that offer theirs.
 fn instance<'a>(ui: &mut U<'a>, k: &'a Kalka, id: Id) {
@@ -234,7 +258,8 @@ fn by_code<'a>(ui: &mut U<'a>, k: &'a Kalka, id: Id) {
     if all.iter().all(|p| p.kind == PropertyKind::Slot) {
         return;
     }
-    section(ui, "Properties", |_| {}, |ui| {
+    // What is chosen here is what every copy that says nothing shows, not a look at one state.
+    section(ui, "Default values", |_| {}, |ui| {
         for (i, p) in all.iter().enumerate() {
             let q = p.id.clone();
             value(ui, k, (id, i), p, &p.default, None, move |v| Change::Default(id, q.clone(), v))

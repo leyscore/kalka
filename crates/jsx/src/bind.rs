@@ -155,7 +155,7 @@ impl Runner<'_> {
     }
 }
 
-/// The widths and the brush of a stroke, as a layer keeps them; nothing for a plain pen.
+/// The widths, the brush and the side of a stroke, as a layer keeps them; nothing for a plain pen.
 pub(crate) fn dress(p: Props) -> Vec<(&'static str, Json)> {
     let mut out = vec![];
     let mut widths: Vec<(f64, Json)> = vec![];
@@ -168,6 +168,9 @@ pub(crate) fn dress(p: Props) -> Vec<(&'static str, Json)> {
     if !widths.is_empty() {
         widths.sort_by(|a, b| a.0.total_cmp(&b.0));
         out.push(("strokeWidthProfile", widths.into_iter().map(|w| w.1).collect()))
+    }
+    if let side @ ("INSIDE" | "OUTSIDE") = &*p.own("strokeAlign").text().to_ascii_uppercase() {
+        out.push(("strokeAlign", side.into()))
     }
     let b = p.own("strokeBrush");
     let sort = b.get("type").text();

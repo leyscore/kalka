@@ -31,6 +31,9 @@ pub(super) struct Bakery {
     /// The ways it has to make a page, and those that were made.
     pub(super) makers: Vec<(String, String)>,
     pub(super) made: Vec<String>,
+    /// It makes no more than this many.
+    pub(super) most: usize,
+    thrown: Vec<String>,
     /// It has a component, and whether it is on the page.
     pieces: Option<bool>,
     /// What was added, by item.
@@ -43,7 +46,7 @@ impl Bakery {
         let words = |w: &str| Piece { words: Some(w.into()), ..Piece::default() };
         let button = |w: &str| Piece { shared: "button".into(), link: Some("/order".into()), ..words(w) };
         let home = [("0", words("Bread worth waking up for")), ("1", words("Baked at four every morning, with flour from the valley and nothing to hurry it.")), ("2", button("Order for tomorrow")), ("3", words("Country loaf")), ("4", button("Add")), ("5", words("Rye and honey")), ("6", button("Add")), ("7", words("Butter brioche")), ("8", button("Add")), ("9", Piece::default())];
-        Bakery { home: home.into_iter().map(|(a, p)| (a.to_string(), p)).collect(), accent: "#c2410c".into(), kept: vec![], live: vec![], version: 1, beaten: false, many: 0, hides: vec![], makers: vec![], made: vec![], pieces: None, added: Default::default(), gate: None }
+        Bakery { home: home.into_iter().map(|(a, p)| (a.to_string(), p)).collect(), accent: "#c2410c".into(), kept: vec![], live: vec![], version: 1, beaten: false, many: 0, hides: vec![], makers: vec![], made: vec![], most: usize::MAX, thrown: vec![], pieces: None, added: Default::default(), gate: None }
     }
     fn waits(&self, n: usize) {
         while self.gate.as_ref().is_some_and(|g| g.load(std::sync::atomic::Ordering::SeqCst) < n) {
@@ -86,10 +89,16 @@ impl Platform for Bakery {
         Ok(Briefs { items, pages: 1 })
     }
     fn item(&mut self, id: &str) -> Result<Item, Trouble> {
+        if self.thrown.iter().any(|t| t == id) {
+            return Err(Trouble::Refused("gone".into(), String::new()));
+        }
         Ok(Item { id: id.into(), address: format!("https://moulin.example/{id}"), ..Item::default() })
     }
     fn open(&mut self, item: Option<&str>) -> Result<Page, Trouble> {
         self.waits(3);
+        if item.is_some_and(|i| self.thrown.iter().any(|t| t == i)) {
+            return Err(Trouble::Refused("gone".into(), String::new()));
+        }
         let part = |title: &str, touches, pieces| Part { title: title.into(), version: self.version.to_string(), touches, pieces, ..Part::default() };
         let head = [("0".to_string(), Piece::default()), ("1".to_string(), Piece { words: Some("Moulin".into()), ..Piece::default() })].into();
         let parts = [("home".to_string(), part("Home", Some(1), self.home.clone())), ("head".to_string(), part("Header", None, head))].into();
@@ -109,8 +118,13 @@ impl Platform for Bakery {
         Ok(())
     }
     fn create(&mut self, _: &str, title: &str) -> Result<Change, Trouble> {
+        if self.made.len() >= self.most {
+            return Err(Trouble::Refused("rights".into(), String::new()));
+        }
         self.made.push(title.into());
-        Ok(Change { item: format!("new-{}", self.made.len() - 1), ..Change::default() })
+        let c = Change { id: format!("made-{}", self.made.len()), item: format!("new-{}", self.made.len() - 1), title: title.into(), ..Change::default() };
+        self.kept.push(c.clone());
+        Ok(c)
     }
     fn vary(&mut self, _: &str, _: &[(String, String)]) -> Result<Change, Trouble> {
         Ok(Change::default())
@@ -186,6 +200,7 @@ impl Platform for Bakery {
         Ok(self.live.remove(i))
     }
     fn discard(&mut self, change: &str) -> Result<(), Trouble> {
+        self.thrown.extend(self.kept.iter().filter(|c| c.id == change && c.id.starts_with("made-")).map(|c| c.item.clone()));
         self.kept.retain(|c| c.id != change);
         Ok(())
     }
@@ -1506,4 +1521,30 @@ fn components_of_a_real_project() {
     shot(&mut h, "pieces-3-written");
     let o = h.app.site().unwrap();
     assert!(o.problem.is_none() && !o.published.is_empty(), "{:?}", o.problem)
+}
+/// `KALKA_SECTION_AT=address KALKA_BROWSER=program KALKA_TITLE=page`: a section goes on one page of a WordPress whose
+/// template has the title beside the content, and on no other.
+#[test]
+fn a_section_on_one_page_of_a_wordpress() {
+    let var = std::env::var;
+    let (Ok(at), Ok(browser), Ok(title), Some(mut h)) = (var("KALKA_SECTION_AT"), var("KALKA_BROWSER"), var("KALKA_TITLE"), window(1440.0, 900.0)) else { return };
+    h.app.browse = Arc::new(move |page| std::process::Command::new(&browser).arg(page).spawn().is_ok());
+    super::send::tests::drawn(&mut h);
+    let id = h.app.now().edit.doc.by_kalka_id("hero").unwrap();
+    h.app.now_mut().edit.pick([id]);
+    calm(&mut h);
+    h.send(on(Msg::Sends(super::send::Msg::Start)));
+    h.send(on(Msg::Pick(Tool::WordPress)));
+    h.send(on(Msg::Address(at)));
+    h.send(on(Msg::Go));
+    until(&mut h, "the site", |k| k.site().is_some_and(|o| o.is_ready() && o.leaf.was.is_some() && o.busy.is_none()));
+    let item = h.app.site().unwrap().briefs.iter().find(|b| b.title == title).unwrap().id.clone();
+    h.send(on(Msg::Page(Some(item.clone()))));
+    until(&mut h, "the page", |k| k.site().is_some_and(|o| o.is_ready() && o.leaf.was.is_some() && o.busy.is_none() && o.going.is_none() && o.item.as_deref() == Some(&*item)));
+    calm(&mut h);
+    h.send(on(Msg::Sends(super::send::Msg::Here)));
+    calm(&mut h);
+    shot(&mut h, "section-put");
+    let l = &h.app.site().unwrap().leaf;
+    assert_eq!(l.plans.iter().map(|p| p.as_ref().ok().and_then(|p| p.touches)).collect::<Vec<_>>(), [Some(1)])
 }

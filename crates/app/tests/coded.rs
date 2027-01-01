@@ -219,3 +219,69 @@ fn a_component_is_begun_as_code_or_becomes_code() {
     assert!(k.code(c).contains("export default function Button("), "{}", k.code(c));
     k.shot("coded-turned")
 }
+
+const ITEM: &str = r##"const looks = {
+  default: { bg: "#ffffff", ink: "#555555" },
+  hover: { bg: "#f1f1f4", ink: "#111111" },
+  active: { bg: "#111111", ink: "#ffffff" },
+}
+
+export default function NavItem({ label = "Home", state = "default" }) {
+  const s = looks[state]
+  return (
+    <Frame name="NavItem" w={260} flex="row" items="center" gap={12} px={14} py={12} bg={s.bg} rounded={10}>
+      <Text size={15} weight={600} color={s.ink}>{label}</Text>
+    </Frame>
+  )
+}
+"##;
+
+/// A sheet shows each state on a copy: what one changes there is said to be on that copy alone, and one press gives
+/// it to the component, for that state.
+#[test]
+fn a_change_on_a_copy_is_given_to_the_component_where_it_was_made() {
+    let Some(mut k) = desk() else { return };
+    let body = k.h.app.now().edit.body();
+    let d = k.doc();
+    let board = d.layers(body).next().unwrap();
+    let c = kalka_jsx::component::make(d, body, ITEM, &[]).unwrap();
+    d.set_place(c, 520.0, 60.0);
+    let all: Vec<Id> = ["default", "hover", "active", "active"]
+        .iter()
+        .enumerate()
+        .map(|(n, state)| {
+            let i = parts::insert_instance(d, c, board, kalka_doc::NONE).unwrap();
+            parts::set_property(d, i, "code:state", state);
+            d.begin("Place");
+            d.set_styles(i, &[("position", "absolute"), ("left", "60px"), ("top", &format!("{}px", 40 + 80 * n))]);
+            d.commit();
+            i
+        })
+        .collect();
+    k.calm();
+    k.pick(all[2]);
+    assert!(!k.h.sees("Apply to component"));
+    let d = k.doc();
+    d.begin("Look");
+    d.set_styles(all[2], &[("padding", "24px"), ("background", "#0a7d4f")]);
+    d.commit();
+    k.calm();
+    k.shot("copy-changed");
+    // From a layer in it too.
+    let words = k.doc().layers(all[2]).next().unwrap();
+    k.pick(words);
+    assert!(k.h.sees("Apply to component"));
+    k.pick(all[2]);
+    k.say("Apply to component");
+    assert!(k.h.sees("Applied to NavItem, wherever it is used") && !k.h.sees("Apply to component"));
+    k.shot("copy-applied");
+    let of = |k: &mut Desk, i: Id| (k.doc().style(i, "padding").to_string(), k.doc().attr(i, kalka_doc::name::STYLE).contains("#0a7d4f"));
+    assert_eq!([of(&mut k, all[3]), of(&mut k, all[0])], [("24px".into(), true), ("24px".into(), false)]);
+    k.say("Undo");
+    assert!(k.h.sees("Apply to component"));
+    // Under a component, nothing of what a screen alone has.
+    k.pick(c);
+    k.h.wait(0.5);
+    assert!(k.h.sees("Default values") && k.h.sees("Examples") && !k.h.sees("States") && !k.h.sees("Phone"));
+    k.shot("component-main")
+}

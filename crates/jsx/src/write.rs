@@ -810,6 +810,11 @@ impl Writer<'_> {
                     self.code(field, as_code(&v))
                 }
             }
+            match stroke::side_of(d, id) {
+                Align::Inside => self.word("strokeAlign", "inside"),
+                Align::Center => {}
+                Align::Outside => self.word("strokeAlign", "outside"),
+            }
         }
         for a in n.attrs() {
             let key = a.name.text();

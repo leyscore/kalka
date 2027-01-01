@@ -58,6 +58,8 @@ seen! {
     lettered: Option<bool>,
     /// Its stroke can have a width profile or a brush; which it has, the inner `None` for widths told by hand.
     swells: Option<bool>,
+    /// Its line can be on one side of its edge.
+    sided: Option<bool>,
     profile: Option<Option<Profile>>,
     brush: Option<Option<Brush>>,
     /// It can hold others.
@@ -163,6 +165,7 @@ impl Seen {
             text: Some(text),
             lettered: Some(stroke::is_around_letters(s, id)),
             swells: Some(swells),
+            sided: Some(!paint::is_drawing(d, id) || stroke::sided_shape(d, id).is_some()),
             profile: Some(if swells { Profile::of(&widths_of(d, id)) } else { Some(Profile::Uniform) }),
             brush: Some(brush_of(d, id).filter(|_| swells)),
             frame: Some(flow::is_frame(d, id)),

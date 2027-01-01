@@ -18,7 +18,7 @@ use std::collections::HashMap;
 pub(super) type Who = (bool, u64);
 /// Where each pointer is on the canvas, and when it was moved: it glides to where the work is.
 #[derive(Default)]
-pub(crate) struct State(RefCell<HashMap<Who, (f32, f32, f64)>>);
+pub(crate) struct State(RefCell<HashMap<Who, (f32, f32, f64, Flight)>>);
 
 impl State {
     pub fn all(&self) -> Vec<(f32, f32)> {
@@ -26,9 +26,77 @@ impl State {
     }
 }
 
-/// How soon it is there, in seconds, and how near is there.
-const GLIDE: f64 = 0.12;
+/// How soon it is there: a spring this quick, that never goes past. And how near is there.
+const GLIDE: f64 = 0.06;
+/// The same for one that only slows down, while the control by voice is off.
+const STRAIGHT: f64 = 0.12;
 const THERE: f32 = 0.5;
+/// Where it goes changes by this much, in the view, for it to leave in an arc; the arc is for a way this long at most.
+const LEAVES: f32 = 24.0;
+const LONGEST: f32 = 500.0;
+const SLOW: f32 = 120.0;
+/// How long what it leaves behind is seen.
+const TRAIL: f64 = 0.14;
+
+/// How a pointer moves. It starts and ends softly, over the straight way as a hand does, and turns to another place
+/// from the speed it has.
+#[derive(Default, Clone, Debug)]
+pub(crate) struct Flight {
+    speed: (f32, f32),
+    to: Option<(f32, f32)>,
+    past: Vec<(f32, f32, f64)>,
+}
+impl Flight {
+    /// Where it is `dt` later, on the canvas. `soon` as `GLIDE`.
+    pub fn go(&mut self, at: (f32, f32), to: (f32, f32), now: f64, dt: f64, soon: f64, zoom: f32) -> (f32, f32) {
+        let w = 1.0 / soon as f32;
+        let dt = dt.clamp(0.0, 0.1) as f32;
+        let apart = |a: (f32, f32), b: (f32, f32)| (a.0 - b.0).hypot(a.1 - b.1);
+        if self.to.is_none_or(|t| apart(t, to) * zoom > LEAVES) {
+            let far = apart(at, to);
+            // One that flies turns by itself.
+            if far * zoom > LEAVES && self.speed.0.hypot(self.speed.1) * zoom < SLOW {
+                // Of the two sides of the way, the one that is up.
+                let side = if to.0 >= at.0 { ((to.1 - at.1) / far, (at.0 - to.0) / far) } else { ((at.1 - to.1) / far, (to.0 - at.0) / far) };
+                let lift = far.min(LONGEST / zoom) * w * 0.35;
+                self.speed.0 += side.0 * lift;
+                self.speed.1 += side.1 * lift
+            }
+        }
+        self.to = Some(to);
+        let fade = (-w * dt).exp();
+        let one = |at: f32, to: f32, speed: &mut f32| {
+            let away = at - to;
+            let push = (*speed + w * away) * dt;
+            *speed = (*speed - w * push) * fade;
+            to + (away + push) * fade
+        };
+        let next = (one(at.0, to.0, &mut self.speed.0), one(at.1, to.1, &mut self.speed.1));
+        self.past.retain(|p| now - p.2 < TRAIL);
+        if apart(at, next) * zoom > 1.0 {
+            self.past.push((at.0, at.1, now))
+        }
+        next
+    }
+    /// It is there and does not move any more.
+    pub fn rests(&self, at: (f32, f32), to: (f32, f32), zoom: f32) -> bool {
+        (at.0 - to.0).hypot(at.1 - to.1) * zoom < THERE && self.speed.0.hypot(self.speed.1) * zoom < 10.0
+    }
+    /// How far it leans the way it goes, in degrees.
+    pub fn leans(&self, zoom: f32) -> f32 {
+        (self.speed.0 * zoom * 0.012).clamp(-24.0, 24.0)
+    }
+    /// What it leaves behind, at `now`. `place`: from the canvas to the window.
+    pub fn paint(&self, p: &mut Painter, now: f64, color: Ink, place: impl Fn(f32, f32) -> (f32, f32)) {
+        for (x, y, then) in &self.past {
+            let left = (1.0 - (now - then) / TRAIL).clamp(0.0, 1.0) as f32;
+            let (x, y) = place(*x, *y);
+            let side = 2.0 + 5.0 * left;
+            p.round(Rect::new(x + 4.0 - side / 2.0, y + 4.0 - side / 2.0, side, side), side / 2.0, color.fade(0.4 * left))
+        }
+    }
+}
+
 /// Frames marked for one agent, at most, and how far out names are still read.
 const MOST: usize = 12;
 const LEAST: f32 = 24.0;
@@ -86,16 +154,25 @@ pub(crate) fn glide(k: &Kalka, now: f64) -> bool {
     for m in mates(k) {
         // Between two pieces of work it stays where it was.
         let Some(to) = point(e, c, m.worker).or_else(|| all.get(&m.who).map(|p| (p.0, p.1)).filter(|_| m.who.0)) else { continue };
-        let at = match all.get(&m.who) {
-            Some(&(x, y, then)) if !still => {
-                let part = 1.0 - (-(now - then).max(0.0) / GLIDE).exp() as f32;
-                let next = (x + (to.0 - x) * part, y + (to.1 - y) * part);
-                if (next.0 - to.0).abs().max((next.1 - to.1).abs()) * e.camera.zoom < THERE { to } else { next }
+        let (at, flight) = match all.get(&m.who) {
+            Some((x, y, then, f)) if !still => {
+                if !k.own.prefs.voice_control {
+                    let part = 1.0 - (-(now - then).max(0.0) / STRAIGHT).exp() as f32;
+                    let next = (x + (to.0 - x) * part, y + (to.1 - y) * part);
+                    let there = (next.0 - to.0).abs().max((next.1 - to.1).abs()) * e.camera.zoom < THERE;
+                    let at = if there { to } else { next };
+                    moves |= at != to;
+                    kept.insert(m.who, (at.0, at.1, now, Flight::default()));
+                    continue;
+                }
+                let mut f = f.clone();
+                let next = f.go((*x, *y), to, now, now - then, GLIDE, e.camera.zoom);
+                if f.rests(next, to, e.camera.zoom) { (to, Flight { to: Some(to), past: f.past, ..Flight::default() }) } else { (next, f) }
             }
-            _ => to,
+            _ => (to, Flight { to: Some(to), ..Flight::default() }),
         };
-        moves |= at != to;
-        kept.insert(m.who, (at.0, at.1, now));
+        moves |= at != to || !flight.past.is_empty();
+        kept.insert(m.who, (at.0, at.1, now, flight));
     }
     *all = kept;
     moves
@@ -108,6 +185,7 @@ pub(crate) fn paint(k: &Kalka, p: &mut Painter, r: Rect) {
         paint_mates(k, c, e, p, r)
     }
     super::takes::paint(k, p, r);
+    super::live::paint(k, p, r);
     super::point::paint(k, p, r)
 }
 fn paint_mates(k: &Kalka, c: &Canvas, e: &Editor, p: &mut Painter, r: Rect) {
@@ -134,11 +212,14 @@ fn paint_mates(k: &Kalka, c: &Canvas, e: &Editor, p: &mut Painter, r: Rect) {
     }
     // Pointers last, over all the marks.
     for m in mates(k) {
-        let Some(&(x, y, _)) = spots.get(&m.who) else { continue };
+        let Some((x, y, now, flight)) = spots.get(&m.who) else { continue };
+        let (x, y) = (*x, *y);
         let v = to(Rect::new(x, y, 0.0, 0.0));
         if r.holds(v.x, v.y) {
             // White words are read on the deeper of its two colours.
-            pointer(p, v.x, v.y, m.name, Ink { dark: m.color.light, ..m.color }, &m.worker.doing)
+            let deep = Ink { dark: m.color.light, ..m.color };
+            flight.paint(p, *now, m.color, |x, y| { let v = to(Rect::new(x, y, 0.0, 0.0)); (v.x, v.y) });
+            leaning(p, v.x, v.y, flight.leans(e.camera.zoom), m.name, deep, &m.worker.doing)
         }
     }
 }
@@ -153,8 +234,21 @@ pub(super) fn planned<'a>(e: &Editor, c: &Canvas, w: &'a Worker) -> Vec<(&'a str
 
 /// A pointer with whose it is and what they do, in white on their colour.
 pub(crate) fn pointer(p: &mut Painter, x: f32, y: f32, name: &str, deep: Ink, doing: &str) {
+    leaning(p, x, y, 0.0, name, deep, doing)
+}
+/// The same on its way, turned around its tip.
+pub(super) fn leaning(p: &mut Painter, x: f32, y: f32, lean: f32, name: &str, deep: Ink, doing: &str) {
     let color = deep.of(p.light);
-    p.text.drawing(p.scene, ARROW, Rect::new(x, y, 14.0, 14.0), color, |side| kalka_ui::filled("0 0 46 134 72 78 130 56", 140.0, side));
+    // One drawing is kept for every 4 degrees.
+    let turn = (lean / 4.0).round() as i32;
+    if turn == 0 {
+        p.text.drawing(p.scene, ARROW, Rect::new(x, y, 14.0, 14.0), color, |side| kalka_ui::filled("0 0 46 134 72 78 130 56", 140.0, side))
+    } else {
+        let (sin, cos) = (turn as f32 * 4.0).to_radians().sin_cos();
+        let at = |a: f32, b: f32| format!("{} {}", 80.0 + a * cos - b * sin, 80.0 + a * sin + b * cos);
+        let line = [at(0.0, 0.0), at(46.0, 134.0), at(72.0, 78.0), at(130.0, 56.0)].join(" ");
+        p.text.drawing(p.scene, ARROW + (turn + 100) as u64, Rect::new(x - 8.0, y - 8.0, 28.0, 28.0), color, |side| kalka_ui::filled(&line, 280.0, side))
+    }
     let look = txt(12.0).medium().color(Ink::WHITE);
     let quiet = txt(12.0).color(Ink::WHITE.fade(0.85));
     let doing: String = doing.chars().take(48).collect();
@@ -166,5 +260,35 @@ pub(crate) fn pointer(p: &mut Painter, x: f32, y: f32, name: &str, deep: Ink, do
     p.words(&name, look, tag.x + 8.0, top);
     if more > 0.0 {
         p.words(&doing, quiet, tag.x + 14.0 + wide, top);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_pointer_leaves_softly_in_an_arc_and_never_goes_past() {
+        let (mut f, mut at, to) = (Flight::default(), (0.0, 0.0), (600.0, 0.0));
+        let (mut steps, mut up) = (vec![], 0.0_f32);
+        for n in 1..=40 {
+            let next = f.go(at, to, n as f64 / 60.0, 1.0 / 60.0, 0.045, 1.0);
+            steps.push(next.0 - at.0);
+            up = up.min(next.1);
+            assert!(next.0 <= to.0 + 0.01);
+            at = next
+        }
+        let most = steps.iter().copied().fold(0.0, f32::max);
+        assert!(steps[0] < most * 0.7 && steps[39] < 0.5, "{steps:?}");
+        assert!((-120.0..-20.0).contains(&up), "{up}");
+        assert!(f.rests(at, to, 1.0) && f.past.is_empty(), "{at:?} {f:?}");
+        // Another place while it flies: from the speed it has.
+        let (mut f, mut at) = (Flight::default(), (0.0, 0.0));
+        for n in 1..=5 {
+            at = f.go(at, to, n as f64 / 60.0, 1.0 / 60.0, 0.045, 1.0)
+        }
+        let before = f.speed.0;
+        f.go(at, (600.0, 400.0), 0.1, 1.0 / 1000.0, 0.045, 1.0);
+        assert!((f.speed.0 - before).abs() < before * 0.15, "{before} {f:?}")
     }
 }

@@ -335,8 +335,8 @@ fn take(d: &mut Doc, from: Id, to: Id, u: StyleUse, whole: bool) {
         Stroke => {
             let paints = paint::fills(Said { doc: d, rules: &rules }, from);
             let mut now = strokes(Said { doc: d, rules: &rules }, to);
-            let old = std::mem::take(&mut now.list);
-            let like = |i: usize| old.get(i).or(old.last()).cloned().unwrap_or_default();
+            let (old, first) = (std::mem::take(&mut now.list), kalka_style::stroke::first_line(d, to));
+            let like = |i: usize| old.get(i).or(old.last()).cloned().unwrap_or_else(|| first.clone());
             now.list = paints.into_iter().enumerate().map(|(i, paint)| kalka_style::Stroke { paint, ..like(i) }).collect();
             set_strokes(d, &rules, to, &now)
         }

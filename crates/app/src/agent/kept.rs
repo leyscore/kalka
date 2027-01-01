@@ -226,7 +226,7 @@ fn tell(c: &Chat) -> Value {
     };
     let turn = |t: &Turn| json!({ "asked": t.asked, "pictures": t.pictured, "parts": t.parts.iter().map(part).collect::<Vec<_>>(), "took": t.took.map(|d| d.as_millis() as u64) });
     let turns = c.turns.iter().filter(|t| !t.waits).skip(c.turns.len().saturating_sub(MOST_TURNS)).map(turn).collect::<Vec<_>>();
-    json!({ "id": c.id, "at": c.at, "name": c.name, "who": c.who, "auto": c.auto.as_deref().map(Kept::write), "own": c.own, "access": c.rights.map(|r| r.access.write()), "web": c.rights.map(|r| r.web.write()), "model": c.model, "without": c.without, "resume": c.resume, "turns": turns })
+    json!({ "id": c.id, "at": c.at, "name": c.name, "who": c.who, "auto": c.auto.as_deref().map(Kept::write), "own": c.own, "access": c.rights.map(|r| r.access.write()), "web": c.rights.map(|r| r.web.write()), "model": c.model, "without": c.without, "resume": c.resume, "tokens": c.tokens, "cost": c.cost, "turns": turns })
 }
 fn hear(c: &mut Chat, v: &Value) {
     let word = |v: &Value| v.as_str().unwrap_or("").to_string();
@@ -247,6 +247,7 @@ fn hear(c: &mut Chat, v: &Value) {
     let turn = |t: &Value| Turn { asked: word(&t["asked"]), pictured: t["pictures"].as_u64().unwrap_or(0) as usize, parts: list(&t["parts"]).iter().filter_map(part).collect(), took: t["took"].as_u64().map(Duration::from_millis), ..Turn::default() };
     c.turns = list(&v["turns"]).iter().map(turn).collect();
     (c.id, c.at) = (super::past::id_of(v), v["at"].as_i64().unwrap_or(0));
+    (c.tokens, c.cost) = (v["tokens"].as_i64().unwrap_or(0), v["cost"].as_f64().map(|c| c as f32));
     c.name = word(&v["name"]);
     c.model = word(&v["model"]);
     c.without = list(&v["without"]).iter().map(word).collect();

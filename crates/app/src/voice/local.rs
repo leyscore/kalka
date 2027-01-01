@@ -335,7 +335,7 @@ impl Loan {
             let (sound, mut words) = (samples(s), String::new());
             let feed = |give: &mut dyn FnMut(&[i16]) -> bool| _ = give(&sound);
             let hear = |said| {
-                if let Said::Words(w) = said {
+                if let Said::Words(w, _) = said {
                     words = w
                 }
                 !net.is_stopped()

@@ -190,7 +190,7 @@ impl<'a> Check<'a> {
         }
         if control && !around.control && (frame || matches!(w, What::Ellipse | What::Instance | What::Rectangle)) {
             let least = if self.is(Preset::Recommended) { 24.0 } else { 44.0 };
-            if r.w < least || r.h < least {
+            if (r.w < least || r.h < least) && (self.page.rect)(id).is_some() {
                 self.say(Rule::Target, id, Detail::Size { w: r.w, h: r.h }, format!("Only {} by {} pixels to press", num(r.w), num(r.h)), format!("Make it at least {least} by {least} pixels, with padding if it must look small"));
             }
         }

@@ -260,3 +260,88 @@ fn shapes_right_on_the_page_are_built_too() {
     assert!(e.doc.is_artboard(made) && e.doc.is_artboard(rest));
     assert_eq!((at(&e, made), at(&e, rest).w), (b, c.right() - b.right()))
 }
+
+const TRIANGLE: &str = "<svg id=v viewBox='0 0 100 100' style='position: absolute; left: 50px; top: 50px; width: 100px; height: 100px; overflow: visible'><path d='M0 0L100 0L100 100L0 100Z' fill='#00ff00' stroke='#ff0000' stroke-width='10'></path></svg>";
+
+fn side(e: &mut Editor, v: Id, to: kalka_style::Align) {
+    let rules = kalka_style::Rules::default();
+    let mut l = lines(e, v);
+    l.list[0].align = to;
+    e.doc.begin("Change the stroke");
+    kalka_style::stroke::set_strokes(&mut e.doc, &rules, v, &l);
+    e.doc.commit()
+}
+fn lines(e: &Editor, v: Id) -> kalka_style::stroke::Strokes {
+    kalka_style::stroke::strokes(kalka_style::Said::of(&e.doc), v)
+}
+/// How large what the line covers is, and whether its middle is empty.
+fn covers(e: &Editor, v: Id) -> (f64, f64, bool) {
+    let p = cover(e, v).unwrap();
+    let b = p.bounds().unwrap();
+    let mid = kalka_vector::pt((b.min.x + b.max.x) / 2.0, (b.min.y + b.max.y) / 2.0);
+    let r = |v: f64| (v * 10.0).round() / 10.0;
+    (r(b.min.x), r(b.max.x), !p.holds(mid))
+}
+#[test]
+fn the_line_of_a_closed_path_goes_on_the_side_that_is_asked() {
+    use kalka_style::Align;
+    let mut e = page(TRIANGLE);
+    let v = id(&e, "v");
+    let was = html(&e, v);
+    assert_eq!(lines(&e, v).list[0].align, Align::Center);
+    side(&mut e, v, Align::Inside);
+    assert_eq!((lines(&e, v).list[0].align, covers(&e, v)), (Align::Inside, (0.0, 100.0, true)));
+    assert!(cover(&e, v).unwrap().holds(kalka_vector::pt(5.0, 50.0)) && !cover(&e, v).unwrap().holds(kalka_vector::pt(12.0, 50.0)));
+    side(&mut e, v, Align::Outside);
+    assert_eq!((lines(&e, v).list[0].align, covers(&e, v)), (Align::Outside, (-10.0, 110.0, true)));
+    // It is still as wide, and of its colour.
+    assert_eq!((lines(&e, v).list.len(), lines(&e, v).list[0].weight, lines(&e, v).list[0].paint.color.css()), (1, 10.0, "#ff0000".into()));
+    // Its points moved, the line follows.
+    e.pick([v]);
+    e.open_points(&eyes(&e));
+    pull(&mut e, (150.0, 150.0), (200.0, 150.0), false);
+    assert!(covers(&e, v).1 > 155.0, "{:?}", covers(&e, v));
+    e.leave_points();
+    e.undo();
+    side(&mut e, v, Align::Center);
+    assert_eq!(html(&e, v), was);
+    // Widths take the place of the side, which comes back after them.
+    side(&mut e, v, Align::Inside);
+    let inside = html(&e, v);
+    e.pick([v]);
+    e.set_profile(Profile::Eye);
+    assert_eq!(lines(&e, v).list[0].align, Align::Center);
+    e.set_profile(Profile::Uniform);
+    assert_eq!(covers(&e, v), (0.0, 100.0, true));
+    e.undo();
+    e.undo();
+    assert_eq!(html(&e, v), inside);
+    e.undo();
+    assert_eq!(html(&e, v), was)
+}
+#[test]
+fn an_open_line_stays_over_its_path_and_a_star_keeps_its_side_when_it_grows() {
+    use kalka_style::Align;
+    let mut e = page(LINE);
+    let v = id(&e, "v");
+    let was = html(&e, v);
+    side(&mut e, v, Align::Inside);
+    assert_eq!((lines(&e, v).list[0].align, html(&e, v)), (Align::Center, was));
+
+    let mut e = page("");
+    e.tool = Tool::Star;
+    pull(&mut e, (100.0, 100.0), (200.0, 200.0), false);
+    let v = e.one().unwrap();
+    e.doc.begin("Line");
+    let l = kalka_style::stroke::Strokes { list: vec![kalka_style::Stroke { weight: 6.0, align: Align::Inside, dash: vec![4.0, 2.0], ..Default::default() }], ..Default::default() };
+    kalka_style::stroke::set_strokes(&mut e.doc, &kalka_style::Rules::default(), v, &l);
+    e.doc.commit();
+    let (a, b, _) = covers(&e, v);
+    assert!(a >= -0.1 && b <= 100.1 && b > 90.0, "{a} {b}");
+    assert_eq!((lines(&e, v).list[0].align, lines(&e, v).list[0].dash.len()), (Align::Inside, 2));
+    e.doc.begin("Size");
+    e.doc.set_style(v, "width", "200px");
+    e.doc.commit();
+    let (a, b, _) = covers(&e, v);
+    assert!(a >= -0.1 && b <= 200.1 && b > 180.0, "{a} {b}")
+}

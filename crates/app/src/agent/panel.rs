@@ -119,7 +119,10 @@ fn head<'a>(k: &'a Kalka, ui: &mut Ui<'a, crate::Msg>, chat: Option<&'a Chat>, c
                     _ => (kalka_ui::Ink::new(0x4fb477, 0x2f9e5f), t("Ready")),
                 };
                 ui.rect("dot", bx().size(6.0, 6.0).round(3.0).bg(dot));
-                ui.text(words, txt(12.0).color(INK_MUTED).fill());
+                ui.text(words, txt(12.0).color(INK_MUTED));
+                if let Some(c) = chat.filter(|c| c.tokens > 0 && k.own.prefs.keep_usage) {
+                    used(ui, c)
+                }
             });
         });
         ui.stack("more", bx(), |ui| {
@@ -138,6 +141,19 @@ fn head<'a>(k: &'a Kalka, ui: &mut Ui<'a, crate::Msg>, chat: Option<&'a Chat>, c
         ui.small_button("new", Icon::Plus, false, msg(Msg::New)).tip(t("New conversation"), "");
         team::card(k, ui)
     });
+}
+/// What the conversation took so far; the rest is where all is counted.
+fn used(ui: &mut Ui<'_, crate::Msg>, c: &Chat) {
+    let tokens = crate::settings::short(c.tokens);
+    let about = match c.cost {
+        Some(cost) => say("This conversation so far, about {0} at the prices the makers publish", &[&crate::settings::price(cost)]),
+        None => t("This conversation so far").into(),
+    };
+    ui.row("used", bx().round(4.0).hover(FIELD).pad_xy(4.0, 0.0), |ui| {
+        ui.text(say("{0} tokens", &[&tokens]), txt(12.0).color(INK_FAINT));
+    })
+    .on_click(msg(Msg::Usage))
+    .tip(about, "");
 }
 fn chats(k: &Kalka, tab: &crate::Tab, now: Option<&Chat>) -> Vec<Item<crate::Msg>> {
     let mut all: Vec<Item<crate::Msg>> = vec![Item::title(t("Conversations"))];
@@ -262,13 +278,14 @@ fn one<'a>(k: &'a Kalka, ui: &mut Ui<'a, crate::Msg>, c: &'a Chat, i: usize, tur
             }
             if is_back { small(ui, "back", Icon::Redo, "Redo changes", msg(Msg::Back(false))) } else { small(ui, "back", Icon::Undo, "Undo changes", msg(Msg::Back(true))) }
             if !is_back {
-                // In a narrow panel, its sign alone: the words of the first come first, then the copy at the end.
-                let first = ui.width(t("Undo changes"), txt(12.0)) + ui.width(t("Review"), txt(12.0)) + 2.0 * 38.0 + 3.0 * 4.0 + 28.0;
+                // In a narrow panel, one word, then its sign alone: the words of the first come first, then the copy at the end.
+                let first = ui.width(t("Undo changes"), txt(12.0)) + 2.0 * 38.0 + 3.0 * 4.0 + 28.0;
+                let words = ["Review design", "Review"].into_iter().find(|w| first + ui.width(t(w), txt(12.0)) <= room);
                 let ask = crate::Msg::Do(crate::Command::Review);
-                if first <= room {
-                    small(ui, "review", Icon::Review, "Review", ask)
+                if let Some(words) = words {
+                    small_with(ui, "review", Icon::Review, words, ask).tip(t(super::under::REVIEWS), "");
                 } else {
-                    ui.row("review", bx().h(28.0).mid(), |ui| drop(ui.small_button("ask", Icon::Review, false, ask).tip(t("Review"), "")));
+                    ui.row("review", bx().h(28.0).mid(), |ui| drop(ui.small_button("ask", Icon::Review, false, ask).tip(t(super::under::REVIEWS), "")));
                 }
             }
             if copy::has_answer(turn) {
@@ -285,11 +302,14 @@ fn one<'a>(k: &'a Kalka, ui: &mut Ui<'a, crate::Msg>, c: &'a Chat, i: usize, tur
     }
 }
 fn small(ui: &mut Ui<'_, crate::Msg>, key: &str, icon: Icon, words: &'static str, m: crate::Msg) {
+    small_with(ui, key, icon, words, m);
+}
+fn small_with<'a, 'u>(ui: &'u mut Ui<'a, crate::Msg>, key: &str, icon: Icon, words: &'static str, m: crate::Msg) -> kalka_ui::On<'u, 'a, crate::Msg> {
     ui.row(key, bx().h(28.0).mid().gap(6.0).pad_xy(9.0, 0.0).round(8.0).bg(FIELD).hover(FIELD_HOVER).enter(Enter::From(0.0, 4.0, 0.0)), |ui| {
         ui.icon(icon, 14.0, INK_LABEL);
         ui.text(t(words), txt(12.0));
     })
-    .on_click(m);
+    .on_click(m)
 }
 /// A part of an answer without a question in it: what it says, then how it got there, folded in a line, then
 /// what it is doing now.
@@ -388,7 +408,7 @@ fn stretch<'a>(k: &'a Kalka, ui: &mut Ui<'a, crate::Msg>, c: &'a Chat, i: usize,
     }
 }
 /// A time, as short as it can be said.
-fn long(s: u64) -> String {
+pub(super) fn long(s: u64) -> String {
     if s < 60 { say("{0} s", &[&s]) } else { say("{0} min {1} s", &[&(s / 60), &(s % 60)]) }
 }
 /// What it is doing at this moment.

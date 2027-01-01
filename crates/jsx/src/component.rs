@@ -513,6 +513,39 @@ pub fn from_layers(d: &mut Doc, component: Id) -> Result<(), Problem> {
     done.map(|_| ())
 }
 
+/// Gives a component that code draws what one of its instances changed, in its code; its other instances follow.
+/// What the code cannot say stays the instance's own. `false` when there was nothing it could say.
+pub fn push(d: &mut Doc, instance: Id) -> bool {
+    let Some(c) = kalka_parts::component_of(d, instance).filter(|c| kalka_parts::is_instance(d, instance) && !kalka_parts::is_borrowed(d, *c)) else { return false };
+    let Some(code) = kalka_parts::code::code_of(d, c) else { return false };
+    let given: Vec<(Property, String)> = kalka_parts::defined(d, c).into_iter().filter_map(|p| Some((kalka_parts::given_to(d, instance, &p)?, p))).map(|(v, p)| (p, v)).collect();
+    let icons = match props::member(d, c, "componentCodeIcons") {
+        Some(Json::Object(m)) => m,
+        _ => Members::new(),
+    };
+    let Ok(a) = about(&code) else { return false };
+    let uses: Vec<(String, Id)> = a.uses.iter().filter_map(|(n, _)| Some((n.clone(), Document.component(d, n)?))).collect();
+    let find = |n: &str| uses.iter().find(|u| u.0 == n).map(|u| u.1);
+    let own = !d.is_editing();
+    if own {
+        d.begin("Push changes to component")
+    }
+    let taken = crate::back::take_copy(d, instance, &Asked { code: &code, given: &given, find: &find, icons });
+    let done = taken.is_some_and(|(code, whole)| {
+        if set_code(d, c, &code, &[]).is_err() {
+            return false;
+        }
+        let said: Vec<String> = whole.iter().map(|i| d.attr(*i, name::KALKA_ID).to_string()).collect();
+        let kept: Vec<_> = kalka_parts::overrides(d, instance).into_iter().filter(|o| !said.contains(&o.node) || !kalka_parts::is_look(d, instance, o)).collect();
+        kalka_parts::set_overrides(d, instance, &kept);
+        true
+    });
+    if own {
+        if done { d.commit() } else { d.cancel() }
+    }
+    done
+}
+
 /// The layer of a component that the element beginning at a place of its code draws.
 pub fn layer_at(d: &Doc, component: Id, code: &str, at: usize) -> Option<Id> {
     let place = places(code).remove(&at)?;

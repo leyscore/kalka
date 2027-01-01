@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+## 0.3.4 — 2027-01-01
+
+Kalka 0.3.4 fixes two serious faults of 0.3.3. Everyone on 0.3.3 should update.
+
+### Fixed
+
+- **Memory.** When Kalka's window was covered and something in it was still moving, as on the welcome screen, its memory could grow without end and slow the whole computer down. It now stays level, and Kalka rests while nobody sees it
+- **Styles written by an agent.** Rules such as `.card h2` or `.card.top` were kept in the file but never drawn, so headings came out too small and colors were missing. They now show on the canvas and in pictures. Files you already have are right as soon as you open them
+- WordPress: **Put it here** adds the section to that page only, and no longer to every page that shares its template
+- WordPress plugin 0.1.1: a list put on a page can show a field of its entries
+- Build: when some new pages could not be made, the bar says so and **New pages** asks for those again. A page you threw away is no longer shown
+- The line of a closed vector can go inside or outside its edge
+- A layer that sits between two pixels can be moved by less than one pixel
+- A change made on a copy of a component says so, and one press gives it to the component
+- `.pen` files: what a copy of a component changes is read in every case
+- React code: an import written over several lines is read
+- The icons of a row and of a column were swapped in the list of layers
+- Russian speaks to you the same way everywhere
+
+### New, in Beta
+
+- **Control by voice.** Say what to change, and Pebble does it on the canvas while you speak. It is off until you switch it on in Settings › Agent, and nothing listens before that. Simple orders work in English and French; the rest goes to your agent. It has been tried with recorded voices, not yet in a noisy room: tell us how it goes
+
+### Dictation
+
+- `blood-stt` 0.1.2 writes words down sooner, and Parakeet v2 no longer drops the letters "er". It is now under the Apache License 2.0, as are the TinyASR files it reads
+
 ## 0.3.3 — 2026-12-29
 
 Kalka is a new app, written in Rust. It takes the place of 0.3.2 and keeps your language, preferences, recent files and skills. Your keys come over once you say yes.

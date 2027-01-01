@@ -383,21 +383,22 @@ impl Gpu {
         }
         self.queue.write_buffer(&self.uniform, 0, bytemuck::cast_slice(&[self.size.0 as f32, self.size.1 as f32, 0.0, 0.0]));
 
-        let frame = match &self.surface {
-            None => None,
-            Some((s, c)) => match s.get_current_texture() {
-                wgpu::CurrentSurfaceTexture::Success(t) | wgpu::CurrentSurfaceTexture::Suboptimal(t) => Some(t),
-                wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
-                    s.configure(&self.device, c);
-                    match s.get_current_texture() {
-                        wgpu::CurrentSurfaceTexture::Success(t) | wgpu::CurrentSurfaceTexture::Suboptimal(t) => Some(t),
-                        _ => return false,
-                    }
+        let frame = self.surface.as_ref().and_then(|(s, c)| match s.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(t) | wgpu::CurrentSurfaceTexture::Suboptimal(t) => Some(t),
+            wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
+                s.configure(&self.device, c);
+                match s.get_current_texture() {
+                    wgpu::CurrentSurfaceTexture::Success(t) | wgpu::CurrentSurfaceTexture::Suboptimal(t) => Some(t),
+                    _ => None,
                 }
-                _ => return false,
-            },
+            }
+            _ => None,
+        });
+        let Some(target) = frame.as_ref().map(|f| &f.texture).or(self.plain.as_ref()) else {
+            // What was written waits for a submission, its memory with it: a window out of sight would fill the card.
+            self.queue.submit([]);
+            return false;
         };
-        let target = frame.as_ref().map(|f| &f.texture).or(self.plain.as_ref()).expect("a window or a plain texture");
         let mut e = self.device.create_command_encoder(&Default::default());
         self.pass(&mut e, target, &self.bind, &self.uniform);
         self.queue.submit([e.finish()]);
@@ -601,4 +602,33 @@ const _: () = assert!(size_of::<Quad>() == 100);
 #[allow(dead_code)]
 fn quads_are_plain() -> Quad {
     Quad::zeroed()
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+    use crate::Rect;
+
+    fn megabytes() -> usize {
+        let all = std::fs::read_to_string("/proc/self/statm").unwrap();
+        all.split(' ').nth(1).unwrap().parse::<usize>().unwrap() * 4 / 1024
+    }
+
+    #[test]
+    fn a_window_out_of_sight_keeps_no_memory() {
+        let Ok(mut g) = Gpu::plain((64, 64)) else { return };
+        let (mut s, mut text) = (Scene::new(1.0), Text::new());
+        for i in 0..2000 {
+            s.fill(Rect::new(i as f32, 0.0, 4.0, 4.0), Color::WHITE)
+        }
+        assert!(g.draw(&s, &mut text, Color::BLACK));
+        // What a window gives when nothing of it is seen: nowhere to draw.
+        g.plain = None;
+        let had = megabytes();
+        for _ in 0..1000 {
+            assert!(!g.draw(&s, &mut text, Color::BLACK))
+        }
+        let more = megabytes().saturating_sub(had);
+        assert!(more < 40, "{more} MB more after 1000 frames that nobody saw")
+    }
 }

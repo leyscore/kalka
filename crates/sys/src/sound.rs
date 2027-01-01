@@ -15,9 +15,16 @@ impl Sound {
     pub fn play(sound: &'static [u8], rate: u32) -> Sound {
         let (_stop, until) = channel();
         // That it is not heard changes nothing for the person.
-        kalka_here::thread::spawn(move || _ = play(sound, rate, &until));
+        if !is_silent() {
+            kalka_here::thread::spawn(move || _ = play(sound, rate, &until));
+        }
         Sound { _stop }
     }
+}
+
+/// `KALKA_SILENT=1` tries the app without a sound, on the computer of someone who works.
+fn is_silent() -> bool {
+    std::env::var_os("KALKA_SILENT").is_some()
 }
 
 /// Makes the moments to come, each its left and its right. It is told how many of them a second has, and how long it
@@ -30,7 +37,15 @@ pub struct Player {
 }
 impl Player {
     /// `fill` runs on a thread of its own, which nothing may hold: what it does not have, it leaves silent.
-    pub fn start(fill: impl FnMut(&mut [[f32; 2]], u32, Duration) + Send + 'static) -> Player {
+    pub fn start(mut fill: impl FnMut(&mut [[f32; 2]], u32, Duration) + Send + 'static) -> Player {
+        // What plays goes by what the sound says of the time: it is made, and not heard.
+        let silent = is_silent();
+        let fill = move |out: &mut [[f32; 2]], own: u32, in_: Duration| {
+            fill(out, own, in_);
+            if silent {
+                out.fill([0.0; 2])
+            }
+        };
         let (_stop, until) = channel();
         kalka_here::thread::spawn(move || _ = make(Box::new(fill), &until));
         Player { _stop }

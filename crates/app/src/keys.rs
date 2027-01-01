@@ -185,7 +185,7 @@ fn lines(k: &Kalka) -> Vec<Line> {
     for (menu, entries) in MENUS {
         under(menu, entries, &mut all)
     }
-    let made = |c| !commands::is_left_out(k.has_ai(), c);
+    let made = |c| !commands::is_left_out(k.has_ai(), c) && !commands::is_switched_off(k, c);
     let mut v: Vec<Line> = all.into_iter().filter(|(l, _)| !l.keys.is_empty() && made(l.command)).map(|(l, family)| Line { words: l.words, family, ways: ways(l.keys).collect(), used: used(l.words) }).collect();
     v.extend(ON_THE_CANVAS.iter().map(|(words, family, ways)| Line { words, family: *family, ways: ways.to_vec(), used: false }));
     v

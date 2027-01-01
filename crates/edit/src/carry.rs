@@ -6,7 +6,7 @@
 //! says where it would go. Anywhere else a layer goes at once where it is seen, and is counted from there.
 use kalka_element::mover;
 use crate::flow::{Flow, flow_of, gaps_of, is_closed, is_frame, is_kept, is_reversed, kind_of, padding_of};
-use crate::place::{Axis, Stand, floats, settle};
+use crate::place::{Axis, Stand, floats, near_by, settle};
 use crate::snap::Lines;
 use crate::turn::{Held, matrix_of};
 use crate::{Editor, Sight};
@@ -154,7 +154,7 @@ impl Editor {
     fn shift_home(&mut self, h: &Home, by: (f32, f32)) {
         let id = h.held.id;
         if self.doc.is_artboard(id) {
-            return self.doc.set_place(id, self.whole(h.place.0 + by.0), self.whole(h.place.1 + by.1));
+            return self.doc.set_place(id, self.near(h.place.0, by.0), self.near(h.place.1, by.1));
         }
         // The way it goes for what holds it.
         let by = h.held.up.back().unwrap_or_default().bend(pt(by.0, by.1));
@@ -162,9 +162,13 @@ impl Editor {
         if h.floats {
             restyle(&mut self.doc, id, &h.stand.moved([(by.0, by.0), (by.1, by.1)]))
         } else {
-            let to = [("position", "relative".to_string()), ("left", kalka_doc::px_text(self.whole(h.shifted.0 + by.0))), ("top", kalka_doc::px_text(self.whole(h.shifted.1 + by.1))), ("right", String::new()), ("bottom", String::new())];
+            let to = [("position", "relative".to_string()), ("left", kalka_doc::px_text(self.near(h.shifted.0, by.0))), ("top", kalka_doc::px_text(self.near(h.shifted.1, by.1))), ("right", String::new()), ("bottom", String::new())];
             restyle(&mut self.doc, id, &to)
         }
+    }
+    /// Where a side lands when it is moved, by the habits of the person.
+    fn near(&self, from: f32, by: f32) -> f32 {
+        if self.habits.pixels && by != 0.0 { near_by(from, by) } else { from + by }
     }
     fn put_back(&mut self, c: &Carry) {
         // The last first: each goes before one that is already back.

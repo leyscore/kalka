@@ -210,3 +210,59 @@ fn a_component_made_of_layers_becomes_code() {
     kalka_parts::code::put_code(&mut d, c, None, &[], &[], Default::default());
     assert!(!kalka_parts::code::is_coded(&d, c) && d.layers(c).count() == 2)
 }
+
+const ITEM: &str = r##"const looks = {
+  default: { bg: "#ffffff", ink: "#555555" },
+  hover: { bg: "#ffffff", ink: "#111111" },
+  active: { bg: "#111111", ink: "#ffffff" },
+}
+
+export default function NavItem({ label = "Home", state = "default" }) {
+  const s = looks[state]
+  return (
+    <Frame name="NavItem" w={260} flex="row" items="center" gap={12} px={14} py={12} bg={s.bg} rounded={10}>
+      <Text size={15} color={s.ink}>{label}</Text>
+    </Frame>
+  )
+}
+"##;
+
+#[test]
+fn what_was_changed_on_a_copy_goes_in_the_code_for_what_it_shows() {
+    let mut d = doc();
+    let c = made(&mut d, ITEM);
+    let (a, b, other) = (placed(&mut d, c), placed(&mut d, c), placed(&mut d, c));
+    for (i, state) in [(b, "active"), (other, "active")] {
+        set_property(&mut d, i, "code:state", state);
+    }
+    set_property(&mut d, b, "code:label", "People");
+    assert!(!looks_changed(&d, b), "its values are no change");
+    // It fills its frame: that is its own.
+    step(&mut d, |d| d.set_styles(b, &[("width", "100%"), ("align-self", "stretch")]));
+    assert!(!looks_changed(&d, b) && !push(&mut d, b));
+
+    step(&mut d, |d| d.set_styles(b, &[("padding", "8px"), ("background", "#0000ff")]));
+    assert!(looks_changed(&d, b));
+    let steps = d.steps();
+    assert!(push(&mut d, b));
+    assert_eq!(d.steps(), steps + 1);
+    has(&d, c, "p={8}");
+    has(&d, c, "active: { bg: \"#0000ff\"");
+    has(&d, c, "default: { bg: \"#ffffff\"");
+    has(&d, c, "label = \"Home\", state = \"default\"");
+    let of = |d: &Doc, i| (d.style(i, "padding").to_string(), kalka_style::Rgba::parse(d.style(i, "background")).or(kalka_style::Rgba::parse(d.style(i, "background-color"))).unwrap().digits());
+    assert_eq!(of(&d, other), ("8px".into(), "0000FF".into()), "the others follow");
+    assert_eq!(of(&d, a), ("8px".into(), "FFFFFF".into()), "each in its state");
+    assert_eq!(of(&d, b), of(&d, other));
+    assert!(!looks_changed(&d, b), "nothing is its own any more: {:?}", overrides(&d, b));
+    assert_eq!((d.style(b, "width"), d.text_of(text(&d, b, 0))), ("100%", "People".into()));
+    d.undo();
+    assert!(looks_changed(&d, b) && of(&d, other).0 != "8px");
+
+    // A layer in it.
+    let t = text(&d, a, 0);
+    style(&mut d, t, "font-size", "18px");
+    assert!(looks_changed(&d, a) && push(&mut d, a));
+    has(&d, c, "size={18}");
+    assert_eq!(d.style(text(&d, other, 0), "font-size"), "18px")
+}

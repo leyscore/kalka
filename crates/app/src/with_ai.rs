@@ -32,6 +32,11 @@ fn screen(k: &Kalka) -> Option<kalka_doc::Id> {
     e.picked().iter().find_map(|p| e.doc.artboard_of(*p))
 }
 
+/// A component or an instance laid on the page, which is no screen.
+pub(crate) fn is_piece(d: &kalka_doc::Doc, id: kalka_doc::Id) -> bool {
+    kalka_parts::is_component(d, id) || kalka_parts::is_set(d, id) || kalka_parts::is_instance(d, id)
+}
+
 /// The conversation on screen, when the chat is.
 fn shown(k: &Kalka) -> Option<Option<u64>> {
     (k.panel == Some(Panel::Agent)).then(|| k.agents.chat_of(k.now()).filter(|c| !c.turns.is_empty()).map(|c| c.number))
@@ -42,7 +47,9 @@ pub fn can(k: &Kalka, w: Wish) -> bool {
     k.has_ai()
         && k.own.prefs.access != Access::Look
         && match w {
-            Wish::Versions | Wish::States => screen(k).is_some(),
+            Wish::Versions => screen(k).is_some(),
+            // Empty, loading, error: those of a screen. A component says its own.
+            Wish::States => screen(k).is_some_and(|s| !is_piece(&k.now().edit.doc, s)),
         }
 }
 

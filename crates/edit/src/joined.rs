@@ -6,7 +6,7 @@ use crate::drawing::{VIEW, drawn_for, redraw as redraw_regular, regular_of, text
 use crate::drawn::{forget_points, path_in};
 use crate::flow::{is_closed, is_kept};
 use crate::outlines::{Inks, Part, grey, outline_of, paint_of};
-use crate::place::{Axis, floats, moved, room};
+use crate::place::{Axis, floats, just, moved, room};
 use crate::turn::{Frame, Held, own_matrix, placed};
 use crate::{Editor, Sight};
 use kalka_doc::{Change, Doc, Id, NONE, Name, name, px, px_text};
@@ -91,7 +91,7 @@ fn redraw(d: &mut Doc, id: Id, again: bool, ends: bool) {
         if floats(d, id) && !d.is_artboard(id) {
             for (side, by) in [(a.near(), by), (a.far(), -by - (size - was))] {
                 let said = d.look(id, side).into_owned();
-                if by.abs() > 0.001 && !said.ends_with('%') && let Some(v) = moved(&said, 0.0, by, false) {
+                if by.abs() > 0.001 && !said.ends_with('%') && let Some(v) = moved(&said, 0.0, by, just) {
                     css.push((side, v))
                 }
             }

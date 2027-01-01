@@ -36,6 +36,8 @@ pub enum To {
     Home,
     /// The one under what is selected on the canvas.
     Here,
+    /// No field: they are done on the canvas while they are said.
+    Live,
 }
 #[derive(Clone, Debug)]
 pub enum Msg {
@@ -164,6 +166,9 @@ pub fn update(k: &mut Kalka, m: Msg) {
                     // The chat is where one writes.
                     return update(k, Msg::Listen(To::Chat(0)));
                 }
+            }
+            if to == To::Live && !crate::agent::live::begin(k) {
+                return;
             }
             // Asked first: no conversation begins for nothing.
             let Some(mic) = k.listen(crate::Msg::Voice(Msg::Listen(to))) else { return };
@@ -347,6 +352,7 @@ fn is_seen(k: &Kalka, to: To) -> bool {
         && match to {
             To::Home => k.is_home(),
             To::Here => !k.is_home() && !k.bare && crate::agent::here::is_open(k),
+            To::Live => crate::agent::live::is_seen(k),
             To::Chat(n) => !k.is_home() && !k.bare && k.panel == Some(crate::Panel::Agent) && k.tabs.get(k.tab).and_then(|t| k.agents.chat_of(t)).is_some_and(|c| c.number == n),
         }
 }
@@ -370,10 +376,13 @@ impl Live {
         }
     }
     /// What the field has of it now, and how it ended once it is all there.
-    fn take(&mut self, now: f64, calm: bool) -> (String, Option<Option<String>>) {
+    fn take(&mut self, now: f64, calm: bool, early: bool) -> (String, Option<Option<String>>) {
         while self.over.is_none() {
             match self.from.try_recv() {
-                Ok(News::Said(Said::Words(w))) => {
+                Ok(News::Said(Said::Words(mut w, maybe))) => {
+                    if early {
+                        w += &maybe
+                    }
                     self.goal = w.trim_start().into();
                     self.until = now + FLOWS
                 }
@@ -464,7 +473,10 @@ fn flow(k: &mut Kalka, now: f64, calm: bool) {
         let most = if k.voice.stand_in.is_some() && !calm { ((now - *since) * 16_000.0) as usize } else { usize::MAX };
         l.give(mic, most)
     }
-    let (new, end) = l.take(now, calm);
+    // What is done as it is said waits neither for its letters to flow nor for the words to be sure: a gesture is taken
+    // back when they change.
+    let live = *to == To::Live;
+    let (new, end) = l.take(now, calm || live, live);
     let was = std::mem::replace(&mut l.said, new.clone());
     let (to, silent, over, heard) = (*to, l.said.is_empty(), matches!(does, Does::Ends(_)), l.language.take());
     if new != was {
@@ -488,7 +500,7 @@ fn flow(k: &mut Kalka, now: f64, calm: bool) {
             system::look_again(k);
             k.say_so(Tone::Wrong, told(&why).into())
         }
-        Some(None) if silent && over => {
+        Some(None) if silent && over && to != To::Live => {
             k.voice.now = None;
             k.say_so(Tone::Wrong, t("No words were heard. Speak a little closer to the microphone.").into())
         }
@@ -581,6 +593,7 @@ fn change(k: &mut Kalka, to: To, takes: bool, how: impl FnOnce(&mut String)) {
     match to {
         To::Chat(n) => k.agents.hear(n, takes, how),
         To::Here => crate::agent::here::hear(k, takes, how),
+        To::Live => crate::agent::live::hear(k, how),
         To::Home => {
             how(&mut k.home.words);
             k.voice.wrote += takes as u32
@@ -592,6 +605,15 @@ fn join(before: &mut String, said: &str) {
         before.push(' ')
     }
     before.push_str(said)
+}
+
+/// It listens for this now, or writes the last words.
+pub(crate) fn hears(k: &Kalka, to: To) -> bool {
+    k.voice.now.as_ref().is_some_and(|n| n.to == to)
+}
+/// How loud the voice was, the last at the end.
+pub(crate) fn loud(k: &Kalka, to: To) -> impl Iterator<Item = f32> {
+    k.voice.now.as_ref().filter(|n| n.to == to).into_iter().flat_map(|n| n.loud.iter().copied())
 }
 
 /// The button that starts it.

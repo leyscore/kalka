@@ -66,6 +66,7 @@ pub fn update(k: &mut Kalka, m: Msg, cx: &mut Cx) {
     if matches!(p.act, Act::Down | Act::Drag) {
         k.stage.typed = cx.time()
     }
+    agent::live::point(k, &p);
     let space = k.stage.space;
     let mods = p.mods;
     let press = Press { x: p.x, y: p.y, shift: mods.shift, alt: mods.alt, cmd: mods.cmd, clicks: p.clicks, pan: space || p.button == Button::Middle };
@@ -387,6 +388,7 @@ pub fn view<'a>(k: &'a Kalka, ui: &mut Ui<'a, crate::Msg>, spot: Rect) {
             agent::look::view(k, ui, spot);
             agent::takes::view(k, ui, spot);
             agent::here::view(k, ui, spot);
+            agent::live::view(k, ui, spot);
             agent::under::view(k, ui, spot);
             design::retouch::view(k, ui, spot)
         }

@@ -4,6 +4,7 @@
 use crate::ground::{self, Grounds, OF};
 use crate::look::{AsIf, as_if_sheet};
 use std::cell::RefCell;
+use std::collections::HashSet;
 use kalka_doc::{Doc, Id, Kind, decls, escape_attr, escape_text, is_void, name, px};
 
 /// Where a document's files are for the engine: `styles.css` is at `kalka://doc/styles.css`.
@@ -85,9 +86,10 @@ pub(crate) fn page_with(d: &Doc, artboard: Id, styles: u64, extra: &Extra) -> St
         out.push_str("</style>")
     }
     out.push_str("</head><body");
-    attrs(d, page.body, None, extra, &mut out);
+    let asked = asked_of(d, artboard);
+    attrs(d, page.body, None, &asked, extra, &mut out);
     out.push('>');
-    node(d, artboard, Some(artboard), extra, &mut out);
+    node(d, artboard, Some(artboard), &asked, extra, &mut out);
     out.push_str("</body></html>");
     out
 }
@@ -137,7 +139,14 @@ pub fn mask_of(d: &Doc, id: Id) -> Option<&'static str> {
     Some(if is("LUMINANCE") { "luminance" } else if is("VECTOR") { "outline" } else { "alpha" })
 }
 
-fn attrs(d: &Doc, id: Id, artboard: Option<Id>, extra: &Extra, out: &mut String) {
+/// The ids that rules written in the artboard go by: `@scope ([data-kalka-id="…"])`, as agents have theirs.
+type Asked<'a> = HashSet<&'a str>;
+fn asked_of(d: &Doc, artboard: Id) -> Asked<'_> {
+    let rules = d.walk(artboard).filter(|i| d.node(*i).kind() == Kind::Raw).map(|i| d.node(i).text()).filter(|t| t.starts_with("<style"));
+    rules.flat_map(|t| t.split("[data-kalka-id=").skip(1)).filter_map(|t| t.split(']').next()).map(|t| t.trim_matches(['"', '\''])).collect()
+}
+
+fn attrs(d: &Doc, id: Id, artboard: Option<Id>, asked: &Asked, extra: &Extra, out: &mut String) {
     let film = match &extra.movies {
         Films::Still => None,
         Films::Apart => movie_of(d, id).map(|_| ""),
@@ -154,6 +163,13 @@ fn attrs(d: &Doc, id: Id, artboard: Option<Id>, extra: &Extra, out: &mut String)
         out.push_str(" style=\"");
         escape_attr(out, d.attr(id, name::STYLE));
         out.push_str(&format!(";-kalka-mask:{how}\""))
+    }
+    // Most layers go without: nothing asks for them by this name, and it would be a good part of the page.
+    let own = || d.node(id).attr(name::KALKA_ID).filter(|o| asked.contains(*o));
+    if let Some(mark) = (!asked.is_empty()).then(|| d.scope_mark(id).or_else(own)).flatten() {
+        out.push_str(&format!(" {}=\"", name::KALKA_ID.text()));
+        escape_attr(out, mark);
+        out.push('"')
     }
     for a in d.node(id).attrs() {
         // What only the app reads: often longer than all the rest. `hidden` is taken off, not outweighed:
@@ -179,7 +195,7 @@ fn attrs(d: &Doc, id: Id, artboard: Option<Id>, extra: &Extra, out: &mut String)
     }
 }
 
-fn node(d: &Doc, id: Id, artboard: Option<Id>, extra: &Extra, out: &mut String) {
+fn node(d: &Doc, id: Id, artboard: Option<Id>, asked: &Asked, extra: &Extra, out: &mut String) {
     let n = d.node(id);
     match n.kind() {
         Kind::Text => return escape_text(out, n.text()),
@@ -195,7 +211,7 @@ fn node(d: &Doc, id: Id, artboard: Option<Id>, extra: &Extra, out: &mut String) 
         out.push_str(crate::look::LETTERS)
     }
     extra.as_if.attrs(id, n.tag(), out);
-    attrs(d, id, artboard, extra, out);
+    attrs(d, id, artboard, asked, extra, out);
     if artboard == Some(id) {
         // The canvas places it: its page starts at its corner.
         out.push_str(" style=\"");
@@ -214,7 +230,7 @@ fn node(d: &Doc, id: Id, artboard: Option<Id>, extra: &Extra, out: &mut String) 
     // What a joined shape is made of is only there to be edited.
     let joined = d.is_joined(id);
     for c in d.children(id).filter(|c| !joined || !d.is_layer(*c)) {
-        node(d, c, None, extra, out)
+        node(d, c, None, asked, extra, out)
     }
     out.push_str("</");
     out.push_str(n.tag());

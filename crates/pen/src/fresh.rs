@@ -27,8 +27,22 @@ pub fn is_step(id: &str, step: &str) -> bool {
     id.strip_suffix(step).is_some_and(|before| before.is_empty() || before.ends_with(OF))
 }
 
+/// Files of the former Kalka may say what an instance changes as a list of pairs, under `$$map`.
+fn unpaired(v: &mut Value) {
+    if let Some(pairs) = v.get_mut("$$map").map(Value::take) {
+        let Value::Array(pairs) = pairs else { return };
+        *v = Value::Object(pairs.into_iter().filter_map(|mut p| Some((p.get(0)?.as_str()?.to_string(), p.get_mut(1)?.take()))).collect())
+    }
+    match v {
+        Value::Object(o) => o.values_mut().for_each(unpaired),
+        Value::Array(l) => l.iter_mut().for_each(unpaired),
+        _ => {}
+    }
+}
+
 /// None for a file with no list of layers.
 pub fn ready(mut all: Value, get: Get) -> Option<Ready> {
+    unpaired(&mut all);
     let map = |v: &mut Value| if let Value::Object(m) = v.take() { m } else { Map::new() };
     let mut pages = pages_of(all["children"].take())?;
     let (mut variables, mut themes) = (map(&mut all["variables"]), map(&mut all["themes"]));

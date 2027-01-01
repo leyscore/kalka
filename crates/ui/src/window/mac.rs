@@ -5,7 +5,7 @@
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{AnyThread, MainThreadMarker, class, define_class, msg_send, sel};
-use objc2_app_kit::{NSApplication, NSView, NSWindowButton};
+use objc2_app_kit::{NSApplication, NSView, NSWindowButton, NSWindowOcclusionState};
 use objc2_foundation::{NSPoint, NSString};
 use std::sync::{Mutex, OnceLock};
 use crate::Wake;
@@ -30,6 +30,11 @@ pub fn pointer(w: &Window) -> Option<(f32, f32)> {
     let at = view.convertPoint_fromView(view.window()?.mouseLocationOutsideOfEventStream(), None);
     let y = if view.isFlipped() { at.y } else { view.frame().size.height - at.y };
     Some((at.x as f32, y as f32))
+}
+
+/// Behind others, on another desktop, or the screen is off. One just opened is said to be for a moment.
+pub fn is_covered(w: &Window) -> bool {
+    view(w).and_then(|v| v.window()).is_some_and(|w| !w.occlusionState().contains(NSWindowOcclusionState::Visible))
 }
 
 /// Whether the system moves the window when it is pulled by its top. Not while the pointer is on something of ours

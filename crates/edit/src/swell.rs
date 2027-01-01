@@ -1,6 +1,6 @@
 // This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not
 // distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
-//! Vectors whose stroke changes width along the path, or is drawn with a brush. Such a drawing holds two
+//! Vectors whose stroke changes width along the path, is drawn with a brush, or is on one side of its edge. Such a drawing holds two
 //! paths: the one a person edits, whose own stroke is not painted, and what the stroke covers, drawn again
 //! each time the first changes. The widths and the brush are among the layer's props, with the path as the
 //! official app reads it.
@@ -16,10 +16,10 @@ use crate::{Editor, Sight, Tool, regular_of};
 use kalka_doc::{Change, Doc, Id, NONE, Name, name, px};
 use kalka_style::paint::ink;
 use kalka_style::props::{self, member, num};
-use kalka_style::stroke::drawn;
+use kalka_style::stroke::{Align, drawn, side_of, sided_shape};
 use kalka_style::swell::{BRUSH, POINTS, WIDTHS, read_brush, read_points, read_widths, write_points};
 use kalka_style::{Fill, Said, Stroke};
-use kalka_vector::{Brush, Matrix, Path, Profile, Pt, Rail, Swell, Width, brushed, rails, swells, swollen};
+use kalka_vector::{Brush, Join, Matrix, Path, Pen, Profile, Pt, Rail, Shape, Swell, Width, brushed, dashed, join, outline, rails, swells, swollen};
 use serde_json::{Value, json};
 
 
@@ -34,6 +34,10 @@ pub fn brush_of(d: &Doc, id: Id) -> Option<Brush> {
 fn is_dressed(d: &Doc, id: Id) -> bool {
     d.node(id).tag_name() == name::SVG && [WIDTHS, BRUSH].iter().any(|k| member(d, id, k).is_some())
 }
+/// Whether what the stroke covers is drawn beside the path: SVG would not draw it so.
+fn is_covered(d: &Doc, id: Id) -> bool {
+    is_dressed(d, id) || side_of(d, id) != Align::Center
+}
 /// What the stroke of a vector covers, drawn beside its path.
 fn cover_of(d: &Doc, id: Id) -> Option<Id> {
     d.children(id).find(|k| d.has_attr(*k, name::KALKA_SWELL))
@@ -45,7 +49,7 @@ fn is_theirs(d: &Doc, id: Id) -> bool {
 /// The shape of a line, a polygon or a star, which can be made a path. An arrow is several.
 fn lone_shape(d: &Doc, id: Id) -> Option<Id> {
     regular_of(d, id)?;
-    let mut all = d.children(id).filter(|k| d.node(*k).tag_name().is_ink());
+    let mut all = d.children(id).filter(|k| d.node(*k).tag_name().is_ink() && !d.has_attr(*k, name::KALKA_SWELL));
     all.next().filter(|_| all.next().is_none())
 }
 /// Whether a layer is a vector whose stroke can be given widths or a brush.
@@ -133,9 +137,9 @@ fn is_plain(v: &Option<Value>) -> bool {
 
 /// Draws again what the stroke covers, or lets the path show its own once it is plain.
 fn redraw(d: &mut Doc, id: Id, ends: bool) {
-    let Some(k) = path_in(d, id) else { return };
+    let Some(k) = path_in(d, id).or_else(|| sided_shape(d, id)) else { return };
     let (unseen, shown) = (Name::of("stroke-opacity"), Name::of("fill-opacity"));
-    if !is_dressed(d, id) {
+    if !is_covered(d, id) {
         if let Some(c) = cover_of(d, id) {
             let faded = d.attr(c, shown).to_string();
             d.remove(c);
@@ -171,8 +175,16 @@ fn redraw(d: &mut Doc, id: Id, ends: bool) {
     let (path, pen) = (path_of(d, k), pen_of(s, k));
     let line = drawn(s, id, k);
     let w = Swell::new(&widths_of(d, id));
+    let side = side_of(d, id);
     let covers = match brush_of(d, id) {
         _ if line.is_none() => Path::default(),
+        _ if side != Align::Center => {
+            // Twice as wide, one half is on each side: the other is cut away along the edge.
+            let dash: Vec<f64> = line.iter().flat_map(|l| &l.dash).copied().map(f64::from).collect();
+            let both = outline(&dashed(&path, &dash), Pen { width: pen.width * 2.0, ..pen });
+            let within = Shape { path, odd: ink(s, k, "fill-rule") == "evenodd" };
+            join(&[both.into(), within], if side == Align::Inside { Join::Intersect } else { Join::Subtract })
+        }
         Some(b) => brushed(&path, &b, &w, pen),
         None => swollen(&path, &w, pen),
     };
@@ -188,7 +200,7 @@ fn redraw(d: &mut Doc, id: Id, ends: bool) {
     say(cover, "fill", if line.is_some() { &said } else { "none" });
     say(cover, "stroke", "none");
     say(cover, "transform", &turn);
-    if !ends {
+    if !ends || !is_dressed(d, id) {
         return;
     }
     // What the official app draws from.
@@ -210,16 +222,16 @@ pub(crate) fn tend(d: &mut Doc, changes: &[Change], ends: bool) {
     let mut seen = std::collections::HashSet::new();
     for c in changes {
         match *c {
-            // While it is moved, nothing in it changes.
-            Change::Attr(id, name::STYLE) if !ends && d.node(id).tag_name() == name::SVG => {}
+            // While it is moved, nothing in it changes. A star is drawn again for each size.
+            Change::Attr(id, name::STYLE) if !ends && d.node(id).tag_name() == name::SVG && regular_of(d, id).is_none() => {}
             Change::Attr(id, n) => {
                 let svg = d.up(id).find(|u| !d.node(*u).tag_name().is_ink()).filter(|u| d.node(*u).tag_name() == name::SVG);
                 // A drawing of the official app stays as it is until it is painted or bent.
-                all.extend(svg.filter(|u| (is_dressed(d, *u) || cover_of(d, *u).is_some()) && !(n == name::STYLE && *u == id && is_theirs(d, id))))
+                all.extend(svg.filter(|u| (is_covered(d, *u) || cover_of(d, *u).is_some()) && !(n == name::STYLE && *u == id && is_theirs(d, id))))
             }
             Change::Inserted { node, .. } if ends => {
                 if seen.insert(node) {
-                    all.extend(d.walk(node).filter(|i| d.node(*i).tag_name() == name::SVG && !is_theirs(d, *i) && is_dressed(d, *i)))
+                    all.extend(d.walk(node).filter(|i| d.node(*i).tag_name() == name::SVG && !is_theirs(d, *i) && is_covered(d, *i)))
                 }
             }
             _ => {}

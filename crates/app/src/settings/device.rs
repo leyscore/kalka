@@ -126,7 +126,7 @@ pub fn save_diary(k: &mut Kalka, to: &Path) {
 // ---- usage
 
 /// `1234567` is `1.2M`.
-fn short(n: i64) -> String {
+pub(crate) fn short(n: i64) -> String {
     let cut = |v: f64, unit: &str| {
         if v < 10.0 { format!("{:.1}{unit}", (v * 10.0).floor() / 10.0) } else { format!("{}{unit}", v as i64) }
     };
@@ -137,7 +137,7 @@ fn short(n: i64) -> String {
         _ => cut(n as f64 / 1e9, "B"),
     }
 }
-fn price(v: f32) -> String {
+pub(crate) fn price(v: f32) -> String {
     if v > 0.0 && v < 0.01 { "< $0.01".into() } else { format!("${v:.2}") }
 }
 

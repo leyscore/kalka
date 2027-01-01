@@ -62,13 +62,33 @@ pub(crate) fn add(list: &mut Vec<Override>, node: &str, field: &str, value: Valu
     new
 }
 
-/// Whether an instance differs from its component.
 /// Says anew what an instance changed. Its layers are the caller's to agree with it.
 pub fn set_overrides(d: &mut Doc, instance: Id, list: &[Override]) {
     crate::keeper::put_list(d, instance, list)
 }
+/// Whether an instance differs from its component.
 pub fn has_changes(d: &Doc, instance: Id) -> bool {
     overrides(d, instance).iter().any(|o| o.field != STANDS_FOR)
+}
+
+/// Whether a change is of how the instance looks: its name, whether it is there, and how it fills the frame it is
+/// in are what sets one instance apart from the others, and never the component's affair.
+pub fn is_look(d: &Doc, instance: Id, o: &Override) -> bool {
+    if o.field == STANDS_FOR {
+        return false;
+    }
+    if o.node != d.attr(instance, name::KALKA_ID) {
+        return true;
+    }
+    match &*o.field {
+        "name" | VISIBLE | "locked" | "layoutGrow" | "layoutAlignSelf" => false,
+        "width" | "height" => kalka_doc::px(d.style(instance, &o.field)).is_some(),
+        f => !f.strip_prefix("css/").is_some_and(crate::fields::is_place),
+    }
+}
+/// Whether an instance looks unlike its component by a change made on it alone.
+pub fn looks_changed(d: &Doc, instance: Id) -> bool {
+    overrides(d, instance).iter().any(|o| is_look(d, instance, o))
 }
 
 /// The kinds of change one can take back, in the order a menu lists them.

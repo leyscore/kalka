@@ -251,7 +251,7 @@ fn only_the_person_makes_a_page_and_sends() {
     assert!(said.contains("The person sees them") && h.app.reviews(), "{said}");
     calm(&mut h);
     shot(&mut h, "71-to-review");
-    assert!(h.app.site().unwrap().waiting.is_empty(), "nothing is sent");
+    assert!(h.app.site().unwrap().waiting.iter().all(|c| c.id.starts_with("made-")), "nothing but the page is there");
     // From another tab, they are told.
     h.send(on(Msg::Review(false)));
     h.app.add(Tab::new(kalka_files::blank(), None));

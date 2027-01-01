@@ -1,6 +1,6 @@
 // This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not
 // distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
-//! `blood-stt`, the program that hears. It is a work of its own, under another licence (GPL): it is started, and
+//! `blood-stt`, the program that hears. It is a work of its own, under another licence (Apache 2.0): it is started, and
 //! talked with by its input and output, as its README says. Nothing of it is in the app.
 use super::spoken::Language;
 use crate::t;
@@ -22,8 +22,8 @@ pub struct How {
 }
 /// What it says of a voice.
 pub enum Said {
-    /// All the words until now. Those that were there may have changed a little.
-    Words(String),
+    /// All the words until now, then what was heard only once after them. Those that were there may have changed a little.
+    Words(String, String),
     /// The language that is spoken.
     Language(String),
 }
@@ -108,7 +108,7 @@ impl Ears {
                     continue;
                 }
                 let goes_on = match (&v["words"], &v["language"]) {
-                    (Value::String(w), _) => on(Said::Words(w.clone())),
+                    (Value::String(w), _) => on(Said::Words(w.clone(), v["maybe"].as_str().unwrap_or_default().into())),
                     (_, Value::String(l)) => on(Said::Language(l.clone())),
                     _ if v["end"] == true => return Ok(()),
                     _ if v["wrong"].is_string() => return Err(broken()),

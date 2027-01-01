@@ -658,6 +658,11 @@ impl Doc {
     /// Has the props of a node and all it holds follow the ids its layers were given, both with their quotes.
     pub(crate) fn rename_in_props(&mut self, top: Id, ids: &HashMap<String, String>) {
         for n in self.walk(top).collect::<Vec<_>>() {
+            // Rules that see one layer by its id see its copy.
+            let node = &mut self.nodes[n as usize];
+            if let Some(css) = node.text.as_deref().filter(|t| node.kind == Kind::Raw && t.contains(MARK)) {
+                node.text = Some(with_marks(css, ids).into())
+            }
             for a in self.nodes[n as usize].attrs.iter_mut().filter(|a| a.name == name::KALKA_PROPS) {
                 // What an instance changed is listed by the ids of its layers.
                 if let Some(i) = a.value.find("\"instanceOverrides\":") {
@@ -784,6 +789,20 @@ fn with_ids(json: &str, ids: &HashMap<String, String>) -> String {
     }
     out.push_str(rest);
     out
+}
+
+const MARK: &str = "[data-kalka-id=\"";
+/// A `<style>` whose rules go by the ids layers have now.
+fn with_marks(css: &str, ids: &HashMap<String, String>) -> String {
+    let mut out = String::with_capacity(css.len());
+    let mut rest = css;
+    while let Some(i) = rest.find(MARK).map(|i| i + MARK.len() - 1) {
+        let Some(end) = rest[i + 1..].find('"').map(|e| i + e + 2) else { break };
+        out.push_str(&rest[..i]);
+        out.push_str(ids.get(&rest[i..end]).map_or(&rest[i..end], |s| s));
+        rest = &rest[end..]
+    }
+    out + rest
 }
 
 /// The same for a layer of a screen drawn for another width: copied without the one it follows, it follows

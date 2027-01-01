@@ -105,6 +105,8 @@ pub enum Command {
     NewWindow,
     /// The chat, ready to be written in.
     Ask,
+    /// What is said is done on the canvas at once.
+    Live,
     /// By a second agent.
     Review,
     /// Asked of the agent in ready words.
@@ -542,6 +544,7 @@ pub const OTHERS: &[Entry] = &[
     line(Palette, "Commands", "Mod+K"),
     line(PasteHere, "Paste here", ""),
     line(Ask, "Ask Pebble about this", "/"),
+    line(Live, "Talk to Pebble", "Shift+J"),
     line(Review, "Review the design with a second agent", ""),
     line(Agent, "Show or hide AI", "Mod+J"),
     line(Comment, "Comment", "C"),
@@ -696,7 +699,7 @@ pub fn can(k: &Kalka, c: Command) -> bool {
     if k.is_reading() && !crate::folder::stands(c) {
         return false;
     }
-    if is_left_out(k.has_ai(), c) {
+    if is_left_out(k.has_ai(), c) || is_switched_off(k, c) {
         return false;
     }
     // A page of a site has no tool bar: a tool armed there would draw unseen.
@@ -708,7 +711,7 @@ pub fn can(k: &Kalka, c: Command) -> bool {
     }
     let e = &k.now().edit;
     match c {
-        Ask | Agent | Review | Automations | AutoAgents | PointForAgent | Brief => true,
+        Ask | Live | Agent | Review | Automations | AutoAgents | PointForAgent | Brief => true,
         WithAi(w) => with_ai::can(k, w),
         SmallScreens => agent::after::can(k),
         Fill(_) => fill::can(k),
@@ -977,6 +980,7 @@ fn run_now(k: &mut Kalka, c: Command, cx: &mut Cx) {
         Wide => k.go_wide(),
         NewWindow => k.new_window(),
         Ask => agent::here::open(k),
+        Live => agent::live::flip(k),
         Review => agent::look::begin(k),
         WithAi(w) => with_ai::wish(k, w),
         SmallScreens => agent::after::by_hand(k),
@@ -1120,14 +1124,18 @@ pub fn items(k: &Kalka, entries: &'static [Entry]) -> Vec<Item<crate::Msg>> {
 pub fn is_left_out(has_ai: bool, c: Command) -> bool {
     kalka_here::BROWSER && is_of_computer(c) || !has_ai && is_of_ai(c)
 }
+/// What has to be switched on in the settings first.
+pub fn is_switched_off(k: &Kalka, c: Command) -> bool {
+    c == Live && !k.own.prefs.voice_control
+}
 /// What is only there for those who want AI.
 fn is_of_ai(c: Command) -> bool {
-    matches!(c, Ask | Agent | Review | Automations | AutoAgents | PointForAgent | Brief | WithAi(_) | Draw(_) | OpenDesign | Show(Show::Agents))
+    matches!(c, Ask | Live | Agent | Review | Automations | AutoAgents | PointForAgent | Brief | WithAi(_) | Draw(_) | OpenDesign | Show(Show::Agents))
 }
 /// Another window, a folder, a server, a site: what a page of a browser cannot reach. In that of a Cloud, developers are
 /// told of a file as on a computer.
 fn is_of_computer(c: Command) -> bool {
-    !crate::cloud::in_cloud() && matches!(c, HandOver | Prepare | BackToDraft) || matches!(c, Automations | AutoAgents | Brief | Draw(_) | OpenDesign) || matches!(c, NewWindow | OpenFolder | OpenStorage | SaveToStorage | SendToSite | MakeProject | Launch | AutoSave | TabToWindow | PlayApart | ExportSite(_) | Part(Deed::Libraries))
+    !crate::cloud::in_cloud() && matches!(c, HandOver | Prepare | BackToDraft) || matches!(c, Live | Automations | AutoAgents | Brief | Draw(_) | OpenDesign) || matches!(c, NewWindow | OpenFolder | OpenStorage | SaveToStorage | SendToSite | MakeProject | Launch | AutoSave | TabToWindow | PlayApart | ExportSite(_) | Part(Deed::Libraries))
 }
 /// The entries a menu shows: without AI, no line about it, no menu left empty and no two rules in a row.
 fn shown(has_ai: bool, entries: &'static [Entry]) -> Vec<&'static Entry> {

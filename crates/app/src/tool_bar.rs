@@ -46,8 +46,13 @@ enum Part {
 /// The canvas under which the tools have no room for words, nor for one row.
 const NARROW: f32 = 576.0;
 
+/// The microphone stands beside "Ask Pebble", once it is switched on in the settings.
+pub(crate) fn has_live(k: &Kalka) -> bool {
+    !kalka_here::BROWSER && k.own.prefs.voice_control
+}
+
 /// The rows of the bar over a canvas this wide: no tool is ever out of reach.
-fn rows(wide: f32) -> Vec<Vec<Part>> {
+fn rows(wide: f32, live: bool) -> Vec<Vec<Part>> {
     let mut parts = vec![Part::Grip];
     parts.extend((0..TOOLS.len()).map(Part::Tools));
     parts.extend([Part::Arrows, Part::Line, Part::Comment, Part::More, Part::Ask]);
@@ -58,6 +63,7 @@ fn rows(wide: f32) -> Vec<Vec<Part>> {
     let long = |p: &Part| match p {
         Part::Grip => 14.0,
         Part::Tools(i) if TOOLS[*i].len() > 1 => 52.0,
+        Part::Ask if live => 74.0,
         _ => 36.0,
     };
     let room = wide - 16.0 - 14.0;
@@ -74,22 +80,22 @@ fn rows(wide: f32) -> Vec<Vec<Part>> {
 }
 
 /// What stands over the tools leaves this at the foot of the canvas. In a narrow one, they take several rows.
-pub(crate) fn foot(stage: Rect) -> f32 {
-    46.0 + 38.0 * rows(stage.w).len() as f32
+pub(crate) fn foot(k: &Kalka, stage: Rect) -> f32 {
+    46.0 + 38.0 * rows(stage.w, has_live(k)).len() as f32
 }
 
 pub fn view<'a>(k: &'a Kalka, ui: &mut Ui<'a, crate::Msg>, stage: Rect) {
     let look = bx().round(12.0).bg(BAR).border(EDGE).floats();
     if is_upright(k.own.prefs.tools) {
         ui.col("tools", look.w(48.0).mid().gap(2.0).pad_xy(0.0, 6.0), |ui| {
-            for p in rows(f32::INFINITY).concat() {
+            for p in rows(f32::INFINITY, has_live(k)).concat() {
                 part(k, ui, p, stage, true)
             }
         });
         return;
     }
     ui.col("tools", look.mid().gap(2.0).pad_xy(6.0, 5.0), |ui| {
-        for (i, row) in rows(stage.w).into_iter().enumerate() {
+        for (i, row) in rows(stage.w, has_live(k)).into_iter().enumerate() {
             ui.row(("row", i), bx().h(36.0).mid().gap(2.0), |ui| {
                 for p in row {
                     part(k, ui, p, stage, false)
@@ -163,7 +169,12 @@ fn part<'a>(k: &'a Kalka, ui: &mut Ui<'a, crate::Msg>, p: Part, stage: Rect, up:
             });
         }
         Part::Ask if !k.has_ai() => {}
-        Part::Ask => ask(k, ui, up || stage.w < NARROW),
+        Part::Ask => {
+            ask(k, ui, up || stage.w < NARROW);
+            if has_live(k) {
+                button(ui, "live", Icon::Mic, crate::agent::live::is_on(k), Command::Live)
+            }
+        }
     }
 }
 
@@ -205,11 +216,11 @@ mod tests {
 
     #[test]
     fn no_tool_is_lost_on_a_small_canvas() {
-        let all = rows(2000.0)[0].len() - 1;
+        let all = rows(2000.0, true)[0].len() - 1;
         for wide in [120.0, 264.0, 330.0, 575.0] {
-            assert_eq!(rows(wide).iter().map(Vec::len).sum::<usize>(), all);
-            assert!(rows(wide).iter().all(|r| !r.is_empty()))
+            assert_eq!(rows(wide, true).iter().map(Vec::len).sum::<usize>(), all);
+            assert!(rows(wide, true).iter().all(|r| !r.is_empty()))
         }
-        assert_eq!(rows(330.0).len(), 2)
+        assert_eq!(rows(330.0, false).len(), 2)
     }
 }

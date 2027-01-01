@@ -93,6 +93,7 @@ export default function Button({ label = \"Send\", size = \"md\", color = \"#2f5
 - Elements: Frame, Text, Rectangle, Ellipse, svg, and the other components by name: <Button label=\"Go\" />. One at the top.
 - Props in pixels and CSS colors: w, h (a number, \"hug\", \"fill\"), flex (\"row\", \"col\"), gap, p, px, py, justify, items, wrap, grow, bg, stroke, strokeWidth, rounded, shadow, opacity, size, weight, color, font, lineHeight, letterSpacing, textAlign, name. designVar(\"accent\") is a variable of the document.
 - const, map, conditions, templates and functions work. No state, hook or import.
+- A sheet that shows its states is made of instances, one for each. Say to the person that they change a state on its copy there, then press Apply to component.
 - Few settings, named as a developer would; what never changes stays in the code."
         }
         "system" => {

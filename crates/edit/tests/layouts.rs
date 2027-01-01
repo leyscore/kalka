@@ -516,6 +516,33 @@ fn guides_and_layout_grids_stop_a_layer() {
 }
 
 #[test]
+fn a_layer_between_two_pixels_moves_by_less_than_one() {
+    let mut e = page(LOOSE);
+    let a = id(&e, "a");
+    e.doc.set_style(a, "left", "10.37px");
+    // Seen from near, where a hand can do that little.
+    e.camera.zoom = 18.94;
+    let mut go = |by: f32| {
+        let c = at(&e, "a").center();
+        e.pick([a]);
+        let p = |x: f32| {
+            let (x, y) = e.camera.to_view(x, c.1);
+            Press { x, y, clicks: 1, ..Press::default() }
+        };
+        let (from, to) = (p(c.0), p(c.0 + by));
+        e.press(&eyes(&e), from);
+        e.drag(&eyes(&e), to);
+        e.release(&eyes(&e), to);
+        e.doc.style(a, "left").to_string()
+    };
+    assert_eq!(go(0.32), "10.69px");
+    // The whole pixels hold it when it comes by, and take it once it goes farther than one.
+    assert_eq!(go(0.28), "11px");
+    assert_eq!(go(0.7), "12px");
+    assert_eq!(go(3.2), "15px")
+}
+
+#[test]
 fn copies_take_the_next_number_when_asked() {
     let mut e = page(LOOSE);
     e.doc.set_attr(id(&e, "a"), name::KALKA_NAME, "Card 4");

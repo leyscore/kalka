@@ -130,6 +130,19 @@ impl Editor {
     }
 }
 
+/// The selection, held to be scaled a little more each frame by something else than the pointer.
+pub struct Pull(Scaling);
+impl Editor {
+    pub fn hold_pull(&self, s: &impl Sight) -> Option<Pull> {
+        self.hold_scale(s, Grip(1, 1)).map(Pull)
+    }
+    /// This many times as large as it was when it was held, its top left corner staying. In the step that is open.
+    pub fn pull_to(&mut self, s: &impl Sight, p: &Pull, k: f32) {
+        self.scale_about(s, &p.0, k.max(0.01).into(), p.0.frame.at(0.0, 0.0));
+        self.end_scale(s, &p.0)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::scaled;

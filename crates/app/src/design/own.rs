@@ -155,7 +155,7 @@ fn place(own: &Own, is_text: bool) -> Option<(Part, String)> {
         Own::Inside => return Some(if is_text { (Part::Text, t("Text").into()) } else { (Part::Fill, t("Drawing").into()) }),
         Own::Kept(k) => match k.as_str() {
             "fills" | "backgroundFills" => return Some((Part::Fill, t("Fill").into())),
-            "strokes" | "strokeMiterLimit" | "strokeWidthProfile" | "strokeBrush" => return Some((Part::Stroke, t("Stroke").into())),
+            "strokes" | "strokeMiterLimit" | "strokeWidthProfile" | "strokeBrush" | "strokeAlign" => return Some((Part::Stroke, t("Stroke").into())),
             "effects" => return Some((Part::Effects, t("Effects").into())),
             "layoutGrids" => return Some((Part::Look, t("Layout guide").into())),
             "cornerSmoothing" => "border-radius",

@@ -38,7 +38,7 @@ fn spot(k: &Kalka, window: (f32, f32)) -> Option<(super::Placed, Pt)> {
     let others: Vec<Rect> = all.iter().filter_map(|p| p.label(super::wide(&p.arrow.label))).collect();
     let stage = Spots::of(k, window).stage;
     let sight = t.panes.sight(stage);
-    let foot = crate::tool_bar::foot(stage);
+    let foot = crate::tool_bar::foot(k, stage);
     let least = EDGE_GAP + RULER;
     let seen = Rect::new(RULER, RULER, sight.w - RULER, sight.h - RULER);
     // Beside its line, as near to its label as it can be, and over the screens as little as it can.

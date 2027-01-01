@@ -486,7 +486,7 @@ pub(crate) fn view(k: &Kalka, ui: &mut U, spot: Rect) {
     ui.watch(id);
     let top = EDGE_GAP + 24.0;
     let under = b.bottom() + if paints.is_some() { EDGE_GAP } else { GAP };
-    let foot = crate::tool_bar::foot(spot);
+    let foot = crate::tool_bar::foot(k, spot);
     let y = if under + was.1 <= sight.h - foot { under } else { sight.h - foot - was.1 };
     let x = (b.x + (b.w - was.0) / 2.0).clamp(top, (sight.w - was.0 - EDGE_GAP).max(top));
     let at = Float::At(sight.x - spot.x + x, sight.y - spot.y + y.max(top));

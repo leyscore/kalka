@@ -1,7 +1,7 @@
 // This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not
 // distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 //! Agent: what it may do, how many work at once, and what the app adds to their work.
-use super::bricks::{HANGS, choose, column, creature, field, fold, grid, hint, line_button, part, part_with, row, switch, way};
+use super::bricks::{HANGS, choose, column, creature, field, fold, grid, hint, line_button, part, part_with, press, row, switch, way};
 use super::{Msg as All, Page, msg};
 use crate::words::say;
 use crate::{Kalka, t};
@@ -83,7 +83,28 @@ pub fn view<'a>(k: &'a Kalka, ui: &mut Ui<'a, crate::Msg>, wide: f32) {
             }
         })
     });
+    if !kalka_here::BROWSER {
+        part(ui, "Control by voice", "Say what to change, and Pebble does it on the canvas while you speak.", |ui| {
+            let m = msg(All::Flip(|p| &mut p.voice_control));
+            let about = t("Adds a microphone next to “Ask Pebble”. You can also press Shift+J. Your voice also answers its questions and gives it permissions.");
+            press(
+                ui,
+                t("Talk to Pebble"),
+                about,
+                |ui| {
+                    beta(ui);
+                    ui.toggle("switch", p.voice_control, m.clone());
+                },
+                m.clone(),
+            )
+        });
+    }
     fold(ui, k, |ui| more(k, ui));
+}
+
+/// What still changes, and may fail.
+fn beta(ui: &mut Ui<'_, crate::Msg>) {
+    ui.row("beta", bx().h(20.0).center().pad_xy(7.0, 0.0).round(6.0).bg(FIELD), |ui| _ = ui.text(t("Beta"), txt(11.0).medium().color(INK_LABEL)));
 }
 
 /// What few people change.

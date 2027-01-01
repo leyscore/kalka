@@ -809,7 +809,10 @@ impl Pen<'_> {
                 return self.fills(|l| l.push(new));
             }
             Act::Add(List::Behind) => return self.behind(|l| l.push(Fill::default())),
-            Act::Add(List::Strokes) => return self.strokes(|l| l.list.push(l.list.last().map_or(Stroke::default(), |o| Stroke { paint: Fill::solid(Rgba::BLACK), ..o.clone() }))),
+            Act::Add(List::Strokes) => {
+                let first = self.ids.first().map_or_else(Stroke::default, |i| stroke::first_line(&self.e.doc, *i));
+                return self.strokes(|l| l.list.push(l.list.last().map_or(first, |o| Stroke { paint: Fill::solid(Rgba::BLACK), ..o.clone() })));
+            }
             Act::Add(List::Effects) => return self.effects(|l| l.push(Effect::default())),
             Act::Add(List::Tints) => {
                 return self.shade(|s| {
@@ -966,7 +969,7 @@ impl Pen<'_> {
     /// Each layer keeps its own paints, however different they are.
     fn swap(&mut self, id: Id) {
         let (fills, mut lines) = (self.say(id, paint::fills), self.say(id, stroke::strokes));
-        let like = lines.list.last().cloned().unwrap_or_default();
+        let like = lines.list.last().cloned().unwrap_or_else(|| stroke::first_line(&self.e.doc, id));
         let paints: Vec<Fill> = lines.list.iter().map(|s| s.paint.clone()).collect();
         lines.list = fills.into_iter().map(|paint| Stroke { paint, ..like.clone() }).collect();
         stroke::set_strokes(&mut self.e.doc, self.rules, id, &lines);

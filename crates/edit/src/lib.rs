@@ -46,6 +46,7 @@ mod typing;
 mod view;
 mod words;
 
+pub use scale::Pull;
 pub use arrange::Side;
 pub use carry::Landing;
 pub use clip::{Clips, Look, PasteTo};

@@ -500,6 +500,10 @@ impl<M: Clone + 'static> Host<M> {
     pub fn wake(&self) -> Option<f64> {
         self.core.wake
     }
+    /// Another frame, as soon as the window may.
+    pub(crate) fn wake_soon(&mut self) {
+        self.core.wake_in(0.0)
+    }
     /// Declares, lays out and draws a frame.
     pub fn frame<'a>(&mut self, now: f64, size: (f32, f32), scale: f32, light: bool, view: impl FnOnce(&mut Ui<'a, M>)) -> (&Scene, &mut Text) {
         let mut core = std::mem::replace(&mut self.core, Core::new());

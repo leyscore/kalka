@@ -30,7 +30,7 @@ pub use fields::is_place;
 pub use instance::{can_hold, can_show, detach, insert_instance, make_component, make_instance, push_to_component, reset, reset_kind, restore_component, swap};
 pub use keeper::{watch, watch_with};
 pub use links::Links;
-pub use overrides::{CHANGE_KINDS, Override, change_kinds, has_changes, overrides, set_overrides};
+pub use overrides::{CHANGE_KINDS, Override, change_kinds, has_changes, is_look, looks_changed, overrides, set_overrides};
 pub use property::{Drives, PropertyKind, Property, add_property, can_expose, defined, drive, driven, driven_by, drop_property, expose, expose_instance, free_name, is_exposed, move_property, given_to, properties, rename_property, set_default, set_property, value_of};
 pub use slot::{SlotRules, can_be_slot, clear_slot, fill_slot, is_filled, make_slot, refused_in, reset_slot, set_slot_rules, slot_of, slot_rules, slots_in};
 pub use tree::{

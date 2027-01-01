@@ -405,6 +405,19 @@ fn a_press_beside_keeps_a_typed_key() {
 
 /// Waits for words another thread brings.
 #[track_caller]
+#[test]
+fn the_control_by_voice_is_off_until_it_is_pressed() {
+    let mut h = open(None);
+    assert!(!h.app.own.prefs.voice_control);
+    h.click_text("Agent");
+    down(&mut h);
+    assert!(h.sees("Control by voice") && h.sees("Beta"));
+    h.click_text("Talk to Pebble");
+    assert!(h.app.own.prefs.voice_control);
+    h.click_text("Talk to Pebble");
+    assert!(!h.app.own.prefs.voice_control)
+}
+
 fn shows(h: &mut Harness<Kalka>, words: &str) {
     let start = std::time::Instant::now();
     while !h.sees(words) {

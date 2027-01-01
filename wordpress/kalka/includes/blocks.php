@@ -143,13 +143,13 @@ const BINDS = array( 'core/paragraph' => 'content', 'core/heading' => 'content',
  * Makes a block show a field, or no longer: it then keeps the words visitors read there now. In a template they
  * differ from one page to the next, and the block goes back to those it was written with.
  */
-function bind( &$b, $field, $t, $all ) {
+function bind( &$b, $field, $t, $all, $listed = false ) {
 	$name = BINDS[ $b['blockName'] ] ?? null;
 	if ( ! $name ) {
 		return true;
 	}
 	if ( '' !== $field ) {
-		$to = Own\binding( $field, $t );
+		$to = Own\binding( $field, $t, $listed );
 		if ( ! $to || ( 'url' === $name ) !== is_picture( $field, $t ) ) {
 			return Content\no( 'value', "WordPress cannot show the field $field there." );
 		}
@@ -439,6 +439,15 @@ function &found( &$blocks, $at ) {
 	}
 	return $none;
 }
+/** Whether the block of this place is in a list of contents: what it shows is then of each of them. */
+function in_list( $blocks, $at ) {
+	foreach ( $blocks as $b ) {
+		if ( 'core/post-template' === $b['blockName'] ? null !== found( $b['innerBlocks'], $at ) : in_list( $b['innerBlocks'], $at ) ) {
+			return true;
+		}
+	}
+	return false;
+}
 /** Each block remembers its place: it stays true while others come and go. */
 function placed( $blocks, $before = '' ) {
 	foreach ( $blocks as $i => &$b ) {
@@ -648,7 +657,7 @@ function changed( $content, $changes, $t = null, $all = array() ) {
 		if ( null === $b ) {
 			return missing( $c['at'] );
 		}
-		$error = isset( $c['bind'] ) ? bind( $b, (string) $c['bind'], $t, $all ) : false;
+		$error = isset( $c['bind'] ) ? bind( $b, (string) $c['bind'], $t, $all, in_list( $blocks, (string) $c['at'] ) ) : false;
 		if ( ! $error && isset( $c['image'] ) ) {
 			$error = put_picture( $b, $c['image'] );
 		}

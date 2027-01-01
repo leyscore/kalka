@@ -3,6 +3,7 @@
 //! Strokes: the lines around a layer.
 use crate::paint::{self, is_drawing, set_ink, shapes};
 use crate::props::{self, num, num_of, restyle, text_of};
+use crate::swell;
 use crate::value::{px, show, to_px, words};
 use crate::{Fill, Kind, Rgba, Rules, Said};
 use kalka_doc::{Doc, Id, Name, name};
@@ -144,6 +145,40 @@ fn is_drawn(d: &Doc, id: Id) -> bool {
     is_drawing(d, id) || d.text_path(id).is_some()
 }
 
+/// On which side of its edge the line of a drawing is, when that is not the middle: `INSIDE` or `OUTSIDE`. SVG has no word
+/// for it. What such a line covers is drawn beside the shape, as that of a brush is.
+pub const SIDE: &str = "strokeAlign";
+/// The shape of a drawing whose line can be on one side of its edge: a single one, closed all around, whose line has one
+/// width.
+pub fn sided_shape(d: &Doc, id: Id) -> Option<Id> {
+    if d.node(id).tag_name() != name::SVG || d.is_text_layer(id) || d.is_joined(id) || [swell::WIDTHS, swell::BRUSH].iter().any(|k| props::member(d, id, k).is_some()) {
+        return None;
+    }
+    let [one] = shapes(d, id)[..] else { return None };
+    let closed = match d.node(one).tag() {
+        "path" => {
+            let p = kalka_vector::Path::read(d.attr(one, Name::of("d")));
+            !p.is_empty() && p.loops.iter().all(|l| l.closed)
+        }
+        "line" | "polyline" => false,
+        _ => true,
+    };
+    (closed && d.parent(one) == Some(id)).then_some(one)
+}
+/// The side a drawing's line is on. In the middle when its shape has no inside.
+pub fn side_of(d: &Doc, id: Id) -> Align {
+    let said = match props::member(d, id, SIDE) {
+        Some(v) if v == "INSIDE" => Align::Inside,
+        Some(v) if v == "OUTSIDE" => Align::Outside,
+        _ => return Align::Center,
+    };
+    if sided_shape(d, id).is_some() { said } else { Align::Center }
+}
+/// The first line a layer is given: over the edge of a drawing, within that of a box.
+pub fn first_line(d: &Doc, id: Id) -> Stroke {
+    Stroke { align: if is_drawn(d, id) { Align::Center } else { Align::Inside }, ..Stroke::default() }
+}
+
 /// The line of one shape of the drawing `id`, as its own attributes say it.
 pub fn drawn(s: Said, id: Id, shape: Id) -> Option<Stroke> {
     let said = |n: &str| paint::ink(s, shape, n);
@@ -184,6 +219,10 @@ pub fn strokes(s: Said, id: Id) -> Strokes {
     }
     if let Some(Value::Array(a)) = props::member(d, id, "strokes") {
         out.list = a.iter().filter_map(Stroke::of_json).collect();
+        if drawing {
+            let side = side_of(d, id);
+            out.list.iter_mut().for_each(|l| l.align = side)
+        }
         return out;
     }
     if drawing {
@@ -195,6 +234,8 @@ pub fn strokes(s: Said, id: Id) -> Strokes {
         {
             l.cap = Cap::Arrow
         }
+        let side = side_of(d, id);
+        out.list.iter_mut().for_each(|l| l.align = side);
         return out;
     }
     let now = || Rgba::parse(&s.inherited(id, "color")).unwrap_or(Rgba::BLACK);
@@ -328,7 +369,16 @@ pub fn set_strokes(d: &mut Doc, rules: &Rules, id: Id, to: &Strokes) {
         }
         // Its own attributes say all of one plain line.
         let more = to.list.len() > 1 || to.list.iter().any(|s| s.paint.is_beyond_css() || s.paint.kind != Kind::Solid || matches!(s.cap, Cap::Arrow | Cap::Triangle));
-        return props::set(d, id, [("strokes", more.then(|| to.list.iter().map(|s| Stroke { align: Align::Center, ..s.clone() }.to_json()).collect()))]);
+        let side = l.align;
+        let sided = top.is_some() && side != Align::Center && sided_shape(d, id).is_some();
+        return props::set(
+            d,
+            id,
+            [
+                ("strokes", more.then(|| to.list.iter().map(|s| Stroke { align: if sided { side } else { Align::Center }, ..s.clone() }.to_json()).collect())),
+                (SIDE, sided.then(|| side.json().into())),
+            ],
+        );
     }
     if is_around_letters(Said { doc: d, rules }, id) {
         let line = top.map_or(String::new(), |s| format!("{} {}", to_px(s.weight), s.color_css()));

@@ -91,7 +91,7 @@ pub(super) fn write_live(k: &Kalka) -> (Sender<Sound>, Receiver<News>) {
     let (mac, wake, (to, sounds), (tell, news)) = (mac(k), k.waker(), channel(), channel());
     kalka_here::thread::spawn(move || {
         let r = mac.hear(&sounds, &mut |w| {
-            let wanted = tell.send(News::Said(Said::Words(w.into()))).is_ok();
+            let wanted = tell.send(News::Said(Said::Words(w.into(), String::new()))).is_ok();
             wake();
             wanted
         });

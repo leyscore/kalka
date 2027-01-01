@@ -92,15 +92,30 @@ pub(crate) fn length(v: &str, all: f32) -> Option<f32> {
     }
 }
 /// A place moved, still said the way it was. `None` when it is not said in a way that can be.
-pub(crate) fn moved(v: &str, all: f32, by: f32, whole: bool) -> Option<String> {
-    let to = length(v, all)? + by;
+pub(crate) fn moved(v: &str, all: f32, by: f32, land: fn(f32, f32) -> f32) -> Option<String> {
+    let from = length(v, all)?;
+    let to = from + by;
     Some(if v.starts_with("calc(50%") {
         half(to - all / 2.0)
     } else if v.ends_with('%') && all > 0.0 {
         share(to / all)
     } else {
-        px_text(if by == 0.0 || !whole { to } else { to.round() })
+        px_text(if by == 0.0 { to } else { land(from, by) })
     })
+}
+/// Where a side lands: just there, on a whole pixel, or near where it was.
+pub(crate) fn just(from: f32, by: f32) -> f32 {
+    from + by
+}
+fn whole(from: f32, by: f32) -> f32 {
+    (from + by).round()
+}
+/// On whole pixels, except that what stands between two can be moved by less than one: it would jump to the next at the
+/// first touch. The whole pixels hold it when it comes by.
+pub(crate) fn near_by(from: f32, by: f32) -> f32 {
+    let to = from + by;
+    let is_between = (from - from.round()).abs() > 0.005;
+    if is_between && by.abs() < 1.0 && (to - to.round()).abs() > 0.1 { to } else { to.round() }
 }
 fn half(off: f32) -> String {
     let off = off.round();
@@ -183,7 +198,9 @@ impl Stand {
     pub(crate) fn moved(&self, by: [(f32, f32); 2]) -> Vec<(&'static str, String)> {
         let mut out = vec![];
         for ((a, [near, far]), (by, all)) in Axis::BOTH.into_iter().zip(&self.at).zip(by.into_iter().zip([self.room.0, self.room.1])) {
-            let (near, far) = (moved(near, all, by.0, self.whole), moved(far, all, -by.1, self.whole));
+            // Both sides go together when it is moved, and one alone when it is resized: its size is whole then.
+            let land = if !self.whole { just } else if by.0 == by.1 { near_by } else { whole };
+            let (near, far) = (moved(near, all, by.0, land), moved(far, all, -by.1, land));
             // What says nothing that can be moved goes: the other side holds it.
             if let Some(v) = near.or_else(|| far.is_some().then(String::new)) {
                 out.push((a.near(), v))

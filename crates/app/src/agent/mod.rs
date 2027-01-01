@@ -19,6 +19,7 @@ mod kept;
 pub(crate) use kept::{bring_talks, has_talks, talks, MOST_CHATS as MOST_KEPT, add as add_kept, read_again as read_kept_again, settle as settle_kept};
 mod linked;
 mod links;
+pub(crate) mod live;
 pub(crate) mod look;
 mod changes;
 pub(crate) mod minds;
@@ -99,6 +100,7 @@ pub(crate) struct State {
     pub(super) fade: fade::State,
     pub(crate) finished: finished::State,
     here: here::State,
+    pub(crate) live: live::State,
     autos: autos::State,
     team: team::State,
     daily: daily::State,
@@ -310,6 +312,7 @@ fn follow(k: &mut Kalka, start: Instant, cx: &mut Cx) {
     craft::follow(k);
     remote::follow(k);
     crate::voice::follow(k, cx.time(), cx.is_calm());
+    live::follow(k, cx);
     look::follow(k);
     skills::follow(k);
     after::follow(k);

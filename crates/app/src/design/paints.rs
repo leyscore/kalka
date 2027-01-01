@@ -227,8 +227,8 @@ fn stroke(ui: &mut U, c: Cards) {
         return line(ui, "width", |ui| number(ui, c, Prop::Weight, letter("W")));
     }
     line(ui, "width", |ui| {
-        // Side by side, a stroke is a border: always inside.
-        if !sides {
+        // Side by side, a stroke is a border: always inside. An open line has no inside.
+        if !sides && c.s.sided == Some(true) {
             choice(ui, c, t(one.align.name()), Pop::StrokeAlign, || one_of(Align::ALL, Some(one.align), Align::name, Act::StrokeAlign));
         }
         ui.row("w", bx().w(76.0), |ui| number(ui, c, Prop::Weight, letter("W")));

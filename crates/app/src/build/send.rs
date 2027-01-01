@@ -47,6 +47,10 @@ pub struct Design {
     ways: bool,
     /// The new pages that are not filled yet, with the artboard each is for.
     queue: Vec<(String, String)>,
+    /// They are all made, and the first is still to be opened: one was in another tab.
+    ready: bool,
+    /// The artboards that are on their page.
+    filled: BTreeSet<String>,
     /// Where the artboards are on the site, by the same.
     there: HashMap<String, (String, String)>,
     /// The site the pages were made on.
@@ -97,7 +101,7 @@ fn collect(k: &Kalka) -> Option<Design> {
     let read = |f: &str| files.read(f);
     let all = roots(d, k.now().edit.body());
     let boards = kalka_export::site::pages_of(d, &all).into_iter().map(|p| (d.attr(p.id, name::KALKA_ID).to_string(), p.name)).collect();
-    let mut out = Design { pieces: vec![], files: BTreeMap::new(), boards, faces: String::new(), lost: BTreeSet::new(), fonts: BTreeSet::new(), ways: false, queue: vec![], there: HashMap::new(), site: String::new() };
+    let mut out = Design { pieces: vec![], files: BTreeMap::new(), boards, faces: String::new(), lost: BTreeSet::new(), fonts: BTreeSet::new(), ways: false, queue: vec![], ready: false, filled: BTreeSet::new(), there: HashMap::new(), site: String::new() };
     for id in chosen(k) {
         let Some(p) = plain(d, &all, id, &read).filter(|p| !p.html.is_empty()) else { continue };
         out.lost.extend(p.lost);
@@ -188,27 +192,30 @@ pub fn update(k: &mut Kalka, m: Msg) {
             (d.ways, d.site) = (false, site);
             // Those that were made before something went wrong are not made twice.
             let names: Vec<(String, String)> = d.pieces.iter().filter(|p| !d.there.contains_key(&p.of)).map(|p| (p.of.clone(), p.name.clone())).collect();
+            // Those that could not be opened then are filled now.
+            d.queue = d.pieces.iter().filter(|p| !d.filled.contains(&p.of)).filter_map(|p| Some((p.of.clone(), d.there.get(&p.of)?.0.clone()))).collect();
             begin(k, Doing::Creating, move |_, tell| {
-                let mut trouble = None;
+                let mut trouble: Option<super::Fail> = None;
                 for (of, title) in names {
                     let made = tools::lock(&p).create(&list, title.trim()).map(|c| c.item);
                     match made.and_then(|item| Ok((tools::lock(&p).item(&item)?.address, item))) {
                         Ok((address, item)) => tell(Told::Born(Born { of, item, address })),
                         Err(e) => {
-                            trouble = Some(e);
+                            trouble = Some(e.into());
                             break;
                         }
                     }
                 }
-                tell(Told::Waiting(tools::lock(&p).changes(false)?));
-                briefs(&p, &pages, &search, tell)?;
-                match trouble {
-                    Some(e) => Err(e.into()),
-                    None => {
-                        tell(Told::AllBorn);
-                        Ok(())
-                    }
+                let lists = || {
+                    tell(Told::Waiting(tools::lock(&p).changes(false)?));
+                    briefs(&p, &pages, &search, tell)
+                };
+                // What went wrong is said, and the pages that are there are filled all the same.
+                if let Some(e) = trouble.or(lists().err()) {
+                    tell(Told::Failed(Doing::Creating, e))
                 }
+                tell(Told::AllBorn);
+                Ok(())
             })
         }
     }
@@ -220,14 +227,24 @@ pub(super) fn born(k: &mut Kalka, b: Born) {
         d.there.insert(b.of, (b.item, b.address));
     }
 }
-/// They all are: each is opened in its turn, and filled.
-pub(super) fn all_born(k: &mut Kalka) {
+/// They all are: each is opened in its turn, and filled. When one looks at another tab, once one is back.
+pub(super) fn all_born(k: &mut Kalka, here: bool) {
     if let Some(d) = &mut k.sending {
+        d.ready = !here;
+        if !here {
+            return;
+        }
         d.queue.retain(|q| d.pieces.iter().any(|p| p.of == q.0));
         let first = d.queue.first().map(|q| q.1.clone());
         if first.is_some() {
             go(k, first)
         }
+    }
+}
+/// A page did not open: those that wait for it stop there, and can be asked for again.
+pub(super) fn not_opened(k: &mut Kalka, item: Option<&str>) {
+    if let Some(d) = k.sending.as_mut().filter(|d| item.is_some() && d.queue.first().map(|q| &*q.1) == item) {
+        d.queue.clear()
     }
 }
 /// The page is on screen, and its changes were read.
@@ -236,6 +253,9 @@ fn is_open(k: &Kalka) -> bool {
 }
 /// Before a frame: the new page that is on screen gets what it was made for, then the next is opened.
 pub(super) fn follow(k: &mut Kalka) {
+    if k.sending.as_ref().is_some_and(|d| d.ready && k.site().is_some_and(|o| o.way.id == d.site && o.busy.is_none())) {
+        return all_born(k, true);
+    }
     let Some(d) = &k.sending else { return };
     let (Some((of, item)), Some(o)) = (d.queue.first().cloned(), k.site()) else { return };
     if d.site != o.way.id || !is_open(k) || o.busy.is_some() || o.item.as_deref() != Some(&*item) {
@@ -244,16 +264,21 @@ pub(super) fn follow(k: &mut Kalka) {
     let Some(mut d) = k.sending.take() else { return };
     let good = d.pieces.iter().position(|p| p.of == of).is_some_and(|i| put(k, &d, i));
     d.queue.remove(0);
-    if !good {
-        k.sending = Some(d);
-        return k.say_so(Tone::Wrong, t("The new page is there, but Kalka cannot fill it.").into());
+    if good {
+        d.filled.insert(of);
+        // What is on this page is read before it is put aside.
+        super::follow(k)
+    } else {
+        k.say_so(Tone::Wrong, t("The new page is there, but Kalka cannot fill it.").into())
     }
-    // What is on this page is read before it is put aside.
-    super::follow(k);
     let n = d.pieces.len();
     if let Some(next) = d.queue.first().map(|q| q.1.clone()) {
         k.sending = Some(d);
         return go(k, Some(next));
+    }
+    if d.filled.len() < n {
+        // The rest still waits.
+        return k.sending = Some(d);
     }
     if n > 1 {
         let first = d.there.get(&d.pieces[0].of).map(|t| t.0.clone());
@@ -280,11 +305,16 @@ fn parts(d: &Doc, at: Id) -> impl Iterator<Item = Id> {
     d.layers(at).filter(|i| !matches!(d.node(*i).tag(), "header" | "footer" | "nav" | "script" | "style"))
 }
 /// Where something new goes: in what waits to be filled, else under the part that is selected, else at the end.
-fn spot(d: &Doc, picked: &[Id]) -> Option<(Id, Id)> {
+/// In a page the site puts in a frame that others share, with its title for instance, it goes among what is the page's own.
+fn spot(d: &Doc, picked: &[Id], item: Option<&str>) -> Option<(Id, Id)> {
     if let Some(empty) = d.walk(board(d)?).find(|i| said(d, *i, FROM).is_some_and(|f| f.ends_with('@'))) {
         return Some((empty, NONE));
     }
-    let flow = flow(d)?;
+    let own = item.and_then(|item| {
+        let mine = |i: Id| said(d, i, FROM).and_then(|f| f.strip_prefix(item)).is_some_and(|f| f.starts_with('@'));
+        d.walk(board(d)?).find(|i| mine(*i)).and_then(|i| d.parent(i))
+    });
+    let flow = own.or_else(|| flow(d))?;
     let is = |i: &Id| owner(d, *i) == Some(*i);
     let under = picked.iter().rev().find_map(|p| d.up(*p).find(|i| d.parent(*i) == Some(flow))).filter(is);
     let after = under.or_else(|| parts(d, flow).filter(is).last())?;
@@ -306,10 +336,10 @@ fn put(k: &mut Kalka, w: &Design, i: usize) -> bool {
     // What it is on other screens is said apart.
     see_at(k, Size::All);
     let Some(o) = k.site() else { return false };
-    let boards = there(w, Some(o), &w.pieces[i].html);
+    let (boards, item) = (there(w, Some(o), &w.pieces[i].html), o.item.clone());
     let tab = k.now_mut();
     let picked = tab.edit.picked().to_vec();
-    let Some((into, before)) = spot(&tab.edit.doc, &picked) else { return false };
+    let Some((into, before)) = spot(&tab.edit.doc, &picked, item.as_deref()) else { return false };
     // Two sites may call two pictures the same.
     let mut names: HashMap<&str, String> = HashMap::new();
     for (f, bytes) in &w.files {
@@ -597,6 +627,47 @@ pub(super) mod tests {
         assert_eq!(all.iter().map(|a| a.0.as_str()).collect::<BTreeSet<_>>(), ["new-0", "new-1"].into());
         let said = format!("{all:?}");
         assert!(said.contains("https://moulin.example/new-1") && said.contains("https://moulin.example/new-0") && !said.contains(PAGE), "{said}")
+    }
+
+    #[test]
+    fn a_site_that_makes_only_one_of_the_pages_leaves_the_rest_to_be_asked_again() {
+        let Some(mut h) = window(1440.0, 900.0) else { return };
+        let mut b = Bakery::new();
+        b.makers = vec![("page+blank".into(), "Blank page".into())];
+        b.most = 1;
+        drawn(&mut h);
+        h.send(on(Build::Sends(Msg::Start)));
+        opened(&mut h, b);
+        calm(&mut h);
+        press(&mut h, "New pages");
+        until(&mut h, "the one page", |k| k.sending.as_ref().is_some_and(|d| d.filled.len() == 1 && d.queue.is_empty()) && k.site().is_some_and(|o| o.busy.is_none()));
+        calm(&mut h);
+        assert!(h.sees(t("New pages")) && !h.sees(t("Making it…")));
+        assert_eq!((site(&h).item.as_deref(), site(&h).count()), (Some("new-0"), 1));
+        // Asked again, the first is not made twice; the site still says no to the other.
+        press(&mut h, "New pages");
+        until(&mut h, "its answer", |k| k.site().is_some_and(|o| o.busy.is_none()));
+        calm(&mut h);
+        assert!(!h.sees(t("Making it…")) && h.app.sending.as_ref().is_some_and(|d| d.there.len() == 1))
+    }
+    #[test]
+    fn a_new_page_that_is_thrown_away_is_no_longer_shown() {
+        let Some(mut h) = window(1440.0, 900.0) else { return };
+        let mut b = Bakery::new();
+        b.makers = vec![("page+blank".into(), "Blank page".into())];
+        drawn(&mut h);
+        h.send(on(Build::Sends(Msg::Start)));
+        opened(&mut h, b);
+        calm(&mut h);
+        press(&mut h, "New pages");
+        until(&mut h, "the first", |k| k.sending.is_none() && k.site().is_some_and(|o| o.going.is_none() && o.busy.is_none() && o.item.as_deref() == Some("new-0")));
+        calm(&mut h);
+        assert_eq!(site(&h).count(), 2);
+        h.send(on(Build::Discard));
+        until(&mut h, "it to go", |k| k.site().is_some_and(|o| o.busy.is_none()));
+        calm(&mut h);
+        assert_eq!((site(&h).item.clone(), site(&h).count(), site(&h).waiting.len()), (None, 0, 0));
+        assert!(site(&h).problem.is_none(), "{:?}", site(&h).problem)
     }
 
     /// What is copied, once it is made.

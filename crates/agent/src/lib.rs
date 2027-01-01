@@ -16,6 +16,7 @@
 //! The document is only touched on the window's thread, and only for the time of the change itself: HTML
 //! of 400 layers takes about a millisecond. A picture never makes the window wait.
 
+pub mod orders;
 mod catalog;
 mod checks;
 mod components;

@@ -50,11 +50,13 @@ struct Back<'a> {
     asked: &'a Asked<'a>,
     now: Now,
     icons: Members,
+    /// It is a copy of the component: how it fills the frame it is in is its own affair.
+    copy: bool,
 }
 
 pub(crate) fn take(d: &mut Doc, c: Id, asked: &Asked) -> Option<Taken> {
     let (sketch, at) = sketch_at(d, asked).ok()?;
-    let mut b = Back { c, asked, now: Now { code: asked.code.into(), sketch, at }, icons: asked.icons.clone() };
+    let mut b = Back { c, asked, now: Now { code: asked.code.into(), sketch, at }, icons: asked.icons.clone(), copy: false };
     let there = places(d, c);
     let (mut said, mut looks) = (vec![], vec![]);
     let mut left = MOST;
@@ -79,6 +81,26 @@ pub(crate) fn take(d: &mut Doc, c: Id, asked: &Asked) -> Option<Taken> {
     let uses = find_uses(&a, asked.find)?;
     b.icons.retain(|n, _| a.icons.contains(n));
     Some(Taken { code: b.now.code, all: a.properties, uses, icons: b.icons, keys, said, looks })
+}
+
+/// What was changed on a copy of a component, written in the code of that one as it is with the values the copy
+/// was given: a change made on the copy that is pressed is the change of what is pressed. Gives the code, and the
+/// layers all of whose changes are in it.
+pub(crate) fn take_copy(d: &mut Doc, copy: Id, asked: &Asked) -> Option<(String, Vec<Id>)> {
+    let (sketch, at) = sketch_at(d, asked).ok()?;
+    let mut b = Back { c: copy, asked, now: Now { code: asked.code.into(), sketch, at }, icons: asked.icons.clone(), copy: true };
+    let there = places(d, copy);
+    let mut left = MOST;
+    let mut whole = vec![];
+    for (key, id) in ordered(&b.now.sketch, &there) {
+        let looks = b.look(d, &key, id, &mut left);
+        b.words(d, &key, id);
+        let says = !matches!(at_key(&b.now.sketch, &key).map(|s| &s.holds), Some(Holds::Words(w)) if d.is_text_layer(id) && *w != d.text_of(id));
+        if looks && says || !looks && says && at_key(&b.now.sketch, &key).is_some_and(|s| !is_changed(d, id, s)) {
+            whole.push(id)
+        }
+    }
+    (b.now.code != asked.code).then_some((b.now.code, whole))
 }
 
 fn each<'s>(s: &'s Sketch, f: &mut dyn FnMut(&'s Sketch)) {
@@ -276,7 +298,7 @@ fn name_in(v: &str) -> Option<&str> {
 impl Back<'_> {
     /// The code `new`, when it is sound and draws what `ok` looks for.
     fn try_it(&mut self, d: &mut Doc, new: String, ok: &mut dyn FnMut(&mut Doc, &Now) -> bool) -> bool {
-        let Ok((sketch, at)) = sketch_at(d, &Asked { code: &new, given: &[], find: self.asked.find, icons: self.icons.clone() }) else { return false };
+        let Ok((sketch, at)) = sketch_at(d, &Asked { code: &new, given: self.asked.given, find: self.asked.find, icons: self.icons.clone() }) else { return false };
         let next = Now { code: new, sketch, at };
         let done = ok(d, &next);
         if done {
@@ -299,7 +321,13 @@ impl Back<'_> {
     fn look(&mut self, d: &mut Doc, key: &str, id: Id, left: &mut usize) -> bool {
         let Some(s) = at_key(&self.now.sketch, key).filter(|s| !is_slot(s) && is_changed(d, id, s)).cloned() else { return false };
         let is_root = key.is_empty();
-        let ours = move |p: &(String, String)| !(is_root && matches!(p.0.as_str(), "name" | "x" | "y" | "position" | "visible" | "locked"));
+        let is_copy = is_root && self.copy;
+        let fills = |id| ["width", "height"].map(|n| is_copy && kalka_doc::px(d.style(id, n)).is_none());
+        let [w, h] = fills(id);
+        let ours = move |p: &(String, String)| {
+            let n = p.0.as_str();
+            !(is_root && matches!(n, "name" | "x" | "y" | "position" | "visible" | "locked") || is_copy && matches!(n, "grow" | "alignSelf" | "justifySelf") || w && n == "w" || h && n == "h")
+        };
         let after: Vec<_> = props_of(d, id).into_iter().filter(ours).collect();
         let before: Vec<_> = props_as(d, id, &s).into_iter().filter(ours).collect();
         let mut names: Vec<&str> = after.iter().filter(|p| !before.contains(p)).map(|p| p.0.as_str()).collect();

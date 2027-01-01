@@ -175,3 +175,20 @@ fn a_control_keeps_its_variants_once_exported_from_the_app() {
     assert!(code.contains("data-turns=") && code.contains("data-variant=") && code.contains("state-hover"), "{code}");
     assert_eq!(files.iter().filter(|f| f.path.starts_with("src/routes/") && !f.path.contains("__root")).count(), 2)
 }
+
+/// An instance says the rules of its component in the words of that one: they are about it too.
+#[test]
+fn an_instance_has_the_rules_its_component_was_written_with() {
+    let mut d = Doc::new();
+    let card = r#"<div data-kalka-id="card" data-kalka-name="Card" data-kalka-type="component" class="card"><style>@scope ([data-kalka-id="card"]) { .card h2 { color: red } }</style><h2 data-kalka-id="t">One</h2></div>"#;
+    let (body, _) = d.read_page(&format!(r#"<body><div data-kalka-id="home" data-kalka-name="Home" style="width: 800px; height: 600px">{card}</div></body>"#));
+    d.read_in_page(kalka_doc::Page { id: "p".into(), name: "Page".into(), file: "pages/p.html".into(), body, head: String::new(), internal: false });
+    let (home, c) = (at(&d, "home"), at(&d, "card"));
+    let i = kalka_parts::insert_instance(&mut d, c, home, kalka_doc::NONE).unwrap();
+    assert_eq!(d.scope_mark(i), Some("card"));
+    let (away, roots) = crate::Excerpt::of(&d, &[crate::Root { id: home, rect: [0.0, 0.0, 800.0, 600.0] }]).unwrap().open();
+    let (files, _) = make_site(&away, &roots, &|_| None, &named("Shop"), Target::Astro).unwrap();
+    let all: String = files.iter().filter(|f| f.path.starts_with("src/")).map(|f| String::from_utf8_lossy(&f.bytes)).collect();
+    let (rules, layers) = (all.matches("@scope ([data-scope").count(), all.matches("data-scope=\"").count());
+    assert!(rules > 0 && (layers - rules >= 2 || all.matches("<Card").count() >= 2), "{all}")
+}

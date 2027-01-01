@@ -1873,7 +1873,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-agent"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "getrandom 0.4.4",
  "image",
@@ -1893,7 +1893,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-app"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "aws-lc-rs",
  "base64",
@@ -1955,7 +1955,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-browser"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "js-sys",
  "kalka-app",
@@ -1971,7 +1971,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-canvas"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "foldhash",
  "image",
@@ -1986,7 +1986,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-chat"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "kalka-agent",
  "kalka-here",
@@ -1997,7 +1997,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-clip"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "kalka-here",
  "kalka-live",
@@ -2006,7 +2006,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-doc"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "foldhash",
  "memchr",
@@ -2014,7 +2014,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-edit"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "kalka-canvas",
  "kalka-doc",
@@ -2030,7 +2030,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-element"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "kalka-doc",
 ]
@@ -2062,7 +2062,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-export"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "image",
  "kalka-canvas",
@@ -2082,7 +2082,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-fig"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "base64",
  "image",
@@ -2106,7 +2106,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-files"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "crc32fast",
  "kalka-doc",
@@ -2118,7 +2118,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-film"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "kalka-canvas",
  "kalka-clip",
@@ -2136,7 +2136,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-foreign"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "kalka-doc",
  "kalka-parts",
@@ -2147,7 +2147,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-gfx"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "bytemuck",
  "foldhash",
@@ -2163,7 +2163,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-here"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "wasm-bindgen",
  "web-time",
@@ -2171,7 +2171,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-jsx"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "kalka-doc",
  "kalka-export",
@@ -2183,7 +2183,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-lint"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "kalka-canvas",
  "kalka-doc",
@@ -2195,7 +2195,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-live"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "block2 0.6.2",
  "libc",
@@ -2210,7 +2210,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-lottie"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "base64",
  "kalka-vector",
@@ -2219,7 +2219,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-machine"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "kalka-here",
  "kalka-live",
@@ -2231,7 +2231,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-net"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "aws-lc-rs",
  "kalka-here",
@@ -2247,7 +2247,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-notes"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "kalka-doc",
  "kalka-files",
@@ -2258,7 +2258,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-paper"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "kalka-doc",
  "kalka-files",
@@ -2275,7 +2275,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-parts"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "kalka-doc",
  "kalka-files",
@@ -2286,7 +2286,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-peers"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "aws-lc-rs",
  "kalka-here",
@@ -2298,11 +2298,11 @@ dependencies = [
 
 [[package]]
 name = "kalka-peers-browser"
-version = "0.3.3"
+version = "0.3.4"
 
 [[package]]
 name = "kalka-pen"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "kalka-doc",
  "kalka-files",
@@ -2315,7 +2315,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-penpot"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "kalka-doc",
  "kalka-files",
@@ -2329,7 +2329,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-prefs"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "base64",
  "kalka-here",
@@ -2338,7 +2338,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-proto"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "kalka-doc",
  "kalka-element",
@@ -2351,7 +2351,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-renew"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "aws-lc-rs",
  "base64",
@@ -2364,14 +2364,14 @@ dependencies = [
 
 [[package]]
 name = "kalka-renew-browser"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "kalka-net",
 ]
 
 [[package]]
 name = "kalka-room"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "kalka-doc",
  "kalka-files",
@@ -2381,7 +2381,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-sample"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "kalka-doc",
  "kalka-files",
@@ -2391,7 +2391,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-shade"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "kalka-doc",
  "kalka-gfx",
@@ -2400,7 +2400,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-sites"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "base64",
  "jiff",
@@ -2418,7 +2418,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-sketch"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "base64",
  "image",
@@ -2433,7 +2433,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-solid"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "base64",
  "image",
@@ -2444,7 +2444,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-sound"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "opus-pure",
  "symphonia",
@@ -2452,7 +2452,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-style"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "kalka-doc",
  "kalka-vector",
@@ -2461,7 +2461,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-sums"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "getrandom 0.4.4",
  "sha1",
@@ -2470,7 +2470,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-sys"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "arboard",
  "aws-lc-rs",
@@ -2500,7 +2500,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-sys-browser"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "js-sys",
  "kalka-here",
@@ -2510,7 +2510,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-ui"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "foldhash",
  "image",
@@ -2527,14 +2527,14 @@ dependencies = [
 
 [[package]]
 name = "kalka-vector"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "kalka-here",
 ]
 
 [[package]]
 name = "kalka-versions"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "kalka-doc",
  "kalka-files",
@@ -2546,7 +2546,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-video"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "gif",
  "kalka-here",
@@ -2554,7 +2554,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-web"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "base64",
  "encoding_rs",
@@ -2570,7 +2570,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-widths"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "kalka-doc",
  "kalka-parts",
@@ -2580,7 +2580,7 @@ dependencies = [
 
 [[package]]
 name = "kalka-xd"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "kalka-doc",
  "kalka-files",

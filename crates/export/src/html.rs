@@ -783,7 +783,7 @@ impl<'a, 'p> Writer<'a, 'p> {
         if self.marks && !id_of(self.p, id).is_empty() {
             attr("data-kalka-node-id", id_of(self.p, id).into())
         }
-        if let Some(s) = MARKS.iter().find_map(|m| self.scopes.get(&format!("{m}={}", n.attrs().iter().find(|a| a.name.text() == *m)?.value))) {
+        if let Some(s) = MARKS.iter().find_map(|m| self.scopes.get(&format!("{m}={}", self.p.doc.scope_mark(id).filter(|_| *m == MARKS[0]).or(n.attrs().iter().find(|a| a.name.text() == *m).map(|a| &*a.value))?))) {
             attr(SCOPE, s.clone())
         }
         if !class.is_empty() {

@@ -13,7 +13,7 @@ use kalka_doc::{Id, NONE, Name, name, px_text};
 use kalka_gfx::Rect;
 use kalka_style::paint::set_fills;
 use kalka_style::props::restyle;
-use kalka_style::stroke::{Align, set_strokes, strokes};
+use kalka_style::stroke::{Align, side_of, set_strokes, strokes};
 use kalka_style::{Fill, Rules, Said};
 use kalka_vector::{Corner, Matrix, Path, Shape, offset, simplify};
 
@@ -160,6 +160,8 @@ impl Editor {
                     if bare {
                         set_fills(&mut e.doc, &Rules::default(), id, &[], (1.0, 1.0), &mut |f| f.image.clone())
                     }
+                    let mut line = line;
+                    line.list.iter_mut().for_each(|l| l.align = Align::Center);
                     set_strokes(&mut e.doc, &Rules::default(), id, &line)
                 }
                 return;
@@ -173,7 +175,9 @@ impl Editor {
     fn only_shape(&self, h: &Held) -> Option<Path> {
         let d = &self.doc;
         let r = h.frame.r;
-        let mut inks = d.children(h.id).filter(|k| d.node(*k).tag_name().is_ink() && d.node(*k).tag_name() != name::DEFS);
+        // What a brush covers is a shape as well; a line on one side of its edge is told again.
+        let sided = side_of(d, h.id) != Align::Center;
+        let mut inks = d.children(h.id).filter(|k| d.node(*k).tag_name().is_ink() && d.node(*k).tag_name() != name::DEFS && !(sided && d.has_attr(*k, name::KALKA_SWELL)));
         let one = inks.next().filter(|k| d.node(h.id).tag_name() == name::SVG && d.node(*k).tag_name() != name::G)?;
         if inks.next().is_some() {
             return None;

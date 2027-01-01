@@ -527,7 +527,8 @@ pub(crate) fn view(k: &Kalka, ui: &mut Ui<'_, crate::Msg>, spot: Rect) {
     let here = |r: &&Run| r.page == tab.edit.body() && std::ptr::eq(r.files.as_ptr(), Arc::as_ptr(&tab.files));
     let runs = || k.agents.takes.runs.iter().filter(here);
     for r in runs() {
-        bar(k, ui, &r.set, Some(r.states), spot)
+        let of = |l: &Lane| k.agents.chats.iter().find(|c| c.number == l.chat).map(|c| c.seconds());
+        bar(k, ui, &r.set, Some((r.states, r.lanes.iter().filter_map(of).max().unwrap_or(0))), spot)
     }
     if k.is_reading() {
         return;
@@ -536,7 +537,7 @@ pub(crate) fn view(k: &Kalka, ui: &mut Ui<'_, crate::Msg>, spot: Rect) {
         bar(k, ui, s, None, spot)
     }
 }
-fn bar(k: &Kalka, ui: &mut Ui<'_, crate::Msg>, set: &Set, writing: Option<bool>, spot: Rect) {
+fn bar(k: &Kalka, ui: &mut Ui<'_, crate::Msg>, set: &Set, writing: Option<(bool, u64)>, spot: Rect) {
     let (tab, key) = (k.now(), ("takes", set.id.clone()));
     let sight = tab.panes.sight(spot);
     let Some(r) = around(tab, set).map(|r| tab.edit.camera.rect_to_view(r)) else { return };
@@ -554,9 +555,14 @@ fn bar(k: &Kalka, ui: &mut Ui<'_, crate::Msg>, set: &Set, writing: Option<bool>,
     let (d, page) = (&tab.edit.doc, tab.edit.page);
     let ready: Vec<&Take> = set.there(d, page).filter(|t| is_written(d, t.0)).map(|t| t.1).collect();
     ui.row(key, bx().h(BAR_H).mid().gap(6.0).pads(12.0, 0.0, if writing.is_some() { 14.0 } else { 8.0 }, 0.0).round(12.0).bg(PANEL).border(EDGE).shadow(10.0, 24.0, 0.35).float(Float::At(sight.x - spot.x + x, sight.y - spot.y + y)), |ui| {
-        if let Some(states) = writing {
+        if let Some((states, seconds)) = writing {
             super::panel::creature(ui, 18.0);
             ui.text(if states { t("Writing the states…").to_string() } else { say("Writing {0} versions…", &[&set.takes.len()]) }, txt(12.0).medium());
+            // An agent that starts writes nothing at first: the time says that it is at it.
+            if seconds > 0 {
+                ui.text(super::panel::long(seconds), txt(12.0).color(INK_FAINT));
+            }
+            ui.again_in(1.0);
             return;
         }
         if ready.is_empty() {

@@ -567,17 +567,7 @@ pub fn copy(desk: &mut dyn Desk, w: &mut Worker, a: &Args) -> Result<String, Str
     if a.has("name") {
         d.set_attr(new, name::KALKA_NAME, a.text("name")?)
     }
-    // Rules that see one layer by its id see its copy too.
     let is = id_of(d, new);
-    for r in d.walk(new).filter(|c| d.node(*c).kind() == Kind::Raw).collect::<Vec<_>>() {
-        let mut t = d.node(r).text().to_string();
-        for (o, n) in d.walk(id).zip(d.walk(new)) {
-            if d.is_layer(o) && t.contains(d.attr(o, name::KALKA_ID)) {
-                t = t.replace(&format!("[data-kalka-id=\"{}\"]", id_of(d, o)), &format!("[data-kalka-id=\"{}\"]", id_of(d, n)))
-            }
-        }
-        d.set_text(r, &t)
-    }
     let (above, before) = match to {
         Some(p) => (p, NONE),
         None => (d.parent(id).ok_or("This layer is on no page.")?, d.next(id).unwrap_or(NONE)),
